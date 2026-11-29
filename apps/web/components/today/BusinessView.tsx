@@ -15,27 +15,16 @@ import { PageHeader } from "./PageHeader";
 import { siteLabel, useWorkspace } from "./workspace";
 
 /** What each document is for, in the order the founder reads them (canvas board Documents). */
-const ABOUT: Record<DocumentKind, { title: string; readers: string; lede: string }> = {
-  product: { title: "Product", readers: "every step", lede: "What you sell, in the words a customer would use. Sales reads it to judge fit; Post reads it so drafts never invent a feature." },
-  strategy: { title: "Strategy", readers: "Sales, Post, chat", lede: "Who you sell to and where they talk. This decides what Sales looks for and what this week is for." },
-  competitors: { title: "Competitors", readers: "Sales, Research", lede: "Who else they look at. Sales looks for people comparing you with each one." },
-  post_plan: { title: "Post plan", readers: "Post, Calendar", lede: "What you post about and how often. Topics come from what people said in your Library." },
-  brand: { title: "Brand", readers: "replies, posts, images", lede: "How you sound and how your images look. Replies and posts read the voice; images in Post use the look." },
+const ABOUT: Record<DocumentKind, { title: string; readers: string }> = {
+  product: { title: "Product", readers: "every step" },
+  strategy: { title: "Strategy", readers: "Sales, Post, chat" },
+  competitors: { title: "Competitors", readers: "Sales, Research" },
+  post_plan: { title: "Post plan", readers: "Post, Calendar" },
+  brand: { title: "Brand", readers: "replies, posts, images" },
 };
 
 /** Lists that read better as chips than as a list of lines. */
 const CHIPS = new Set(["features", "where_they_ask", "avoid", "image_styles"]);
-/** A line under a field's label: who uses it. */
-const USES: Record<string, string> = {
-  one_liner: "Used in replies that may name you",
-  problems: "Sales looks for these",
-  where_they_ask: "Sales looks here first",
-  this_week: "The planner sets it on Monday",
-  topics: "From the Library",
-  voice_samples: "Replies and posts follow how these read",
-  intro_line: "Every reply that names you",
-  avoid: "Plus the stock phrases every draft leaves out",
-};
 const CHANNEL_LABEL: Record<string, string> = { x: "X", linkedin: "LinkedIn", threads: "Threads" };
 
 /** "Strategy", "Strategy and Brand", "Product, Strategy and Brand". */
@@ -51,12 +40,11 @@ const when = (iso: string) => {
   return d.toDateString() === new Date().toDateString() ? "today" : new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(d);
 };
 
-function Section({ label, uses, children }: { label: string; uses?: string; children: ReactNode }) {
+function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
     <section className="uip-field">
       <div className="uip-field__label">
         <span>{label}</span>
-        {uses ? <span className="ui-t-xs ui-muted">{uses}</span> : null}
       </div>
       <div className="uip-field__value">{children}</div>
     </section>
@@ -95,7 +83,7 @@ function Look({ look, name }: { look: Record<string, unknown>; name: string }) {
   return (
     <>
       <Section label="Look · logo">{logo ? <span>{siteLabel(logo)}</span> : <Empty />}</Section>
-      <Section label="Look · colours and font" uses="Read from your site">
+      <Section label="Look · colours and font">
         {colors.length ? (
           <div className="ui-row" style={{ gap: "12px" }} data-testid="brand-colors">
             {colors.map((c) => (
@@ -111,7 +99,7 @@ function Look({ look, name }: { look: Record<string, unknown>; name: string }) {
         {font ? <div style={{ marginTop: "8px", fontFamily: `"${font}", var(--font-sans, system-ui)` }}>{font}</div> : null}
       </Section>
       {shots.length ? (
-        <Section label="Look · product screenshots" uses="Images in Post use these">
+        <Section label="Look · product screenshots">
           <Items items={shots.map((s) => s.split("/").pop() ?? s)} />
         </Section>
       ) : null}
@@ -122,9 +110,6 @@ function Look({ look, name }: { look: Record<string, unknown>; name: string }) {
           <span style={{ fontSize: "18px", fontWeight: "700" }}>One line from a post</span>
           <span style={{ alignSelf: "flex-start", fontSize: "12px", padding: "2px 8px", borderRadius: "999px", background: accent }}>Your accent colour</span>
         </div>
-        <p className="ui-t-xs ui-muted" style={{ margin: "8px 0 0" }}>
-          What Ferreto learned about your look from your website. Quote cards on a post use the Brand Kit you set in the editor.
-        </p>
       </Section>
     </>
   );
@@ -194,7 +179,7 @@ function DocumentBody({ kind, body, name }: { kind: DocumentKind; body: Record<s
           content = v ? <p style={{ margin: "0", whiteSpace: "pre-wrap" }}>{v}</p> : <Empty />;
         }
         return content === null ? null : (
-          <Section key={field.key} label={label} uses={USES[field.key]}>
+          <Section key={field.key} label={label}>
             {content}
           </Section>
         );
@@ -224,9 +209,6 @@ function SamplesEditor({ value, onChange }: { value: string[]; onChange: (next: 
   return (
     <fieldset className="cmo-group" data-testid="brand-samples">
       <legend>Your writing samples</legend>
-      <p className="ui-t-xs ui-muted" style={{ margin: "0 0 8px" }}>
-        Paste things you wrote yourself: a post, a comment, an email to a client. Replies and posts are written to sound like them.
-      </p>
       {boxes.map((sample, i) => (
         <label key={i} className="cmo-field" htmlFor={`biz-sample-${i}`}>
           <span>Sample {i + 1}</span>
@@ -382,7 +364,7 @@ export function BusinessView() {
         <PageHeader
           id="business-title"
           title={ABOUT[kind].title}
-          status={written ? `Version ${written.version} · ${written.created_by === "user" ? "edited by you" : "drafted by Ferreto"} ${when(written.created_at)} · read by ${ABOUT[kind].readers}` : "Not written yet"}
+          status={written ? `Version ${written.version} · ${written.created_by === "user" ? "edited by you" : "drafted by Ferreto"} ${when(written.created_at)}` : "Not written yet"}
           actions={
             draft ? (
               <button type="button" className="ui-btn ui-btn--ghost" disabled={saving} onClick={() => setDraft(null)}>
@@ -402,7 +384,6 @@ export function BusinessView() {
             )
           }
         />
-        <p className="ui-t-sm ui-muted uip-lede">{ABOUT[kind].lede}</p>
 
         {failed ? (
           <p role="alert">Your documents could not be read. Reload the page to try again.</p>
@@ -425,7 +406,6 @@ export function BusinessView() {
         ) : (
           <div className="ui-card ui-empty">
             <p className="ui-empty__title">Not written yet.</p>
-            <p>Ferreto writes it from your website, or you can write it yourself.</p>
             <div className="ui-row">
               <Link href="/app/setup" className="ui-btn ui-btn--ghost">
                 Set up from your website

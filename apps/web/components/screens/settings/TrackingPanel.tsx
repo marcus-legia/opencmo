@@ -54,11 +54,6 @@ export function TrackingPanel() {
     <Panel id="settings-tracking" title="Tracking">
       <div className="v2-panel-body scr-form" data-testid="settings-tracking">
         {site ? (
-          <p className="scr-small scr-muted" style={{ margin: "0" }}>
-            One link per place, for your profile and posts.
-          </p>
-        ) : null}
-        {site ? (
           <ul style={{ listStyle: "none", margin: "0", padding: "0", display: "flex", flexDirection: "column", gap: "8px" }}>
             {TRACKING_SOURCES.map(({ src, label }) => {
               const link = trackingLink(site, src);
@@ -79,7 +74,7 @@ export function TrackingPanel() {
           </ul>
         ) : (
           <p className="scr-small scr-muted" style={{ margin: "0" }}>
-            <a href="/app/business">Add your website</a> to get one link per place for your profile and posts.
+            <a href="/app/business">Add your website</a>
           </p>
         )}
       </div>

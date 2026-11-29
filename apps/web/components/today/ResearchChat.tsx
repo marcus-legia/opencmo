@@ -110,7 +110,6 @@ export function ResearchChat({ onAdded }: { onAdded: () => void }) {
   return (
     <aside aria-label="Find competitors" className="ui-card uip-ask" data-testid="research-chat">
       <h2 className="uip-ask__title">Ask what else they use</h2>
-      <p className="ui-t-sm ui-muted uip-flat">Searches Reddit, Hacker News and the web for the tools people mention. Nothing is added until you press Add.</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();

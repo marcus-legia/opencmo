@@ -199,7 +199,6 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
         </p>
       ) : null}
       {loading && !s ? <p className="ui-t-sm ui-muted">Reading r/{sub}&apos;s rules…</p> : null}
-      {!s && !loading && !error ? <p className="ui-t-sm ui-muted">Type a subreddit to see its rules.</p> : null}
       {s ? (
         <div className="ui-stack">
           <p className="ui-t-sm">
@@ -272,7 +271,7 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
             </details>
           ) : null}
           <p className="ui-t-xs ui-subtle">
-            Rules read {new Date(s.readAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}. Following them makes removal less likely; nothing guarantees a post stays up.
+            Rules read {new Date(s.readAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.
           </p>
         </div>
       ) : null}
@@ -665,17 +664,7 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
           ) : null}
         </div>
 
-        {platform === "reddit" ? <BeforeYouWrite context={context} sub={sub} loading={loading} error={ctxError} /> : (
-          <section className="ui-card pcm-before" data-testid="composer-before">
-            <div className="ui-card__head">
-              <h2>{LABEL[platform]}</h2>
-            </div>
-            {profile ? <p className="ui-t-sm">{profile.tone}</p> : null}
-            <p className="ui-t-xs ui-muted">
-              Up to {profile?.limit.toLocaleString("en-US")} characters, no hashtags, the link in a reply. Your daily drafts stay in <Link href="/app/writer">Posts</Link>; open one here to rework it.
-            </p>
-          </section>
-        )}
+        {platform === "reddit" ? <BeforeYouWrite context={context} sub={sub} loading={loading} error={ctxError} /> : null}
 
         {platform === "reddit" ? (
           <Editor id="composer-title" label="Title" value={title} onChange={setTitle} issues={issues.filter((i) => i.field === "title")} rows={1} maxLength={REDDIT_TITLE_MAX + 50} single />
@@ -725,7 +714,6 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
             {checkError}
           </p>
         ) : null}
-        {blocks && canOpen ? <p className="ui-t-xs ui-muted">Lines marked Fix are likely to get the post removed. You decide what goes out.</p> : null}
       </main>
 
       <aside className="pcm-side" aria-label="Checks">

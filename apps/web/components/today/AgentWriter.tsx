@@ -452,7 +452,6 @@ export function AgentWriter() {
             {drafts.length === 0 ? (
               <div className="ui-card ui-empty">
                 <p className="ui-empty__title">No posts yet</p>
-                <p>The week&apos;s posts are planned every Sunday from what people asked in Sales. Ask for one above to start now.</p>
               </div>
             ) : null}
             {drafts.length
@@ -499,7 +498,7 @@ export function AgentWriter() {
               Week view
             </Link>
           </div>
-          {week.length === 0 ? <p className="ui-t-sm ui-muted">The week&apos;s plan lands here on Sunday.</p> : null}
+          {week.length === 0 ? <p className="ui-t-sm ui-muted">Nothing this week.</p> : null}
           {week.length ? (
             <ul className="pw-week">
               {week.map((d) => {
@@ -527,7 +526,6 @@ export function AgentWriter() {
           <div className="ui-card__head">
             <h2 id="writer-voice-title">Your voice</h2>
           </div>
-          <p className="ui-t-sm ui-muted">Ferreto learns how you write from what you change in its drafts.</p>
           {data?.voice.wordsCut.length ? (
             <div className="pw-side__group">
               <p className="ui-label">Words you cut</p>
@@ -581,7 +579,6 @@ function SchedulePanel({ draft, timezone, saving, onMove, onClose }: { draft: Dr
             New time ({timezone})
           </label>
           <input id={`writer-at-${draft.id}`} className="ui-input pw-time" type="datetime-local" value={value} onChange={(e) => setValue(e.target.value)} data-testid="writer-time-input" />
-          <p className="ui-t-xs ui-muted pw-time__note">Ferreto asks you to approve the new time before it goes out.</p>
         </div>
       ) : (
         <p className="ui-t-sm ui-muted">Its time is set in the calendar.</p>

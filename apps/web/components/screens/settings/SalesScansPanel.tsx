@@ -48,7 +48,7 @@ export function SalesScansPanel() {
   }
 
   return (
-    <Panel id="settings-sales-scans" title="Sales scans" sub="The days Sales looks for new people on its own. Scan now on the Sales page works any day.">
+    <Panel id="settings-sales-scans" title="Sales scans">
       <div className="v2-panel-body scr-form" data-testid="settings-sales-scans">
         {/* One choice per row, its name next to the week it scans (owner, 2026-11-25: squares alone said nothing). */}
         <div role="group" aria-label="When Sales scans on its own" data-sec="find" className="scr-cadence">

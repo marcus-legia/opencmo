@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { BillingButton } from "@/components/billing/BillingButton";
 import { dollars, INCLUDED, savePercent } from "@/components/landing/data";
@@ -19,6 +19,7 @@ export function OfferCard({
   site,
   label = "Upgrade now",
   testId,
+  top,
 }: {
   monthly?: OfferPlan;
   annual?: OfferPlan;
@@ -26,6 +27,8 @@ export function OfferCard({
   label?: string;
   /** Test id for each Monthly / Annual option, from its slug. */
   testId?: (slug: string) => string;
+  /** Above the plan name, inside the card: the plan sheet's title and close button. */
+  top?: ReactNode;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
   const options = [monthly, annual].filter((plan): plan is OfferPlan => Boolean(plan));
@@ -37,6 +40,7 @@ export function OfferCard({
 
   return (
     <article className="up-offer" aria-label="Ferreto Pro" data-testid="offer-card">
+      {top}
       <div className="up-offer-head">
         <h3>
           <LogoMark size={22} />
@@ -65,23 +69,30 @@ export function OfferCard({
         </p>
         <span>{isAnnual ? `Billed $${chosen.billedPrice} once a year` : save > 0 ? `Billed monthly · annual saves ${save}%` : "Billed monthly"}</span>
       </div>
-      <ul className="up-included">
-        {INCLUDED.map((line) => (
-          <li key={line.title}>
-            <span className="up-included-icon" aria-hidden="true">
-              <LineIcon d={line.icon} size={15} width={2} color="currentColor" />
-            </span>
-            <span>
-              <b>{line.title}</b>
-              <small>{line.body}</small>
-            </span>
-          </li>
-        ))}
-      </ul>
+      <IncludedList />
       <div className="up-cta-zone">
         <BillingButton path="/api/v1/billing/checkout" product={chosen.slug} site={site} label={`${label} →`} className="up-cta" />
         <small>Secure checkout by Creem. Cancel anytime, full refund within 7 days. Nothing is ever posted for you.</small>
       </div>
     </article>
+  );
+}
+
+/** What the plan includes, on white icon tiles: the same lines as the landing page's pricing. */
+export function IncludedList() {
+  return (
+    <ul className="up-included">
+      {INCLUDED.map((line) => (
+        <li key={line.title}>
+          <span className="up-included-icon" aria-hidden="true">
+            <LineIcon d={line.icon} size={15} width={2} color="currentColor" />
+          </span>
+          <span>
+            <b>{line.title}</b>
+            <small>{line.body}</small>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

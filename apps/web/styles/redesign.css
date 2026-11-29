@@ -175,14 +175,25 @@ html[data-theme="dark"] .pl-badge[data-ink] { background: #2b2d31 !important; bo
 @keyframes up-shine { 0%, 55% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .up-cta, .up-cta::after { animation: none; } }
 
-/* The plan sheet: the offer card is the dialog. */
-dialog.v2-dialog.up-sheet { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 18px; background: transparent; box-shadow: 0 30px 80px -20px rgb(0 0 0 / .5); overflow: auto; }
-.up-sheet-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 14px; background: #fafaf8; color: #2b2723; }
-.up-sheet-top h2 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.02em; }
-.up-sheet-top p { margin: 3px 0 0; font-size: 13px; color: #69695d; }
-.up-sheet-close { flex: 0 0 auto; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #ecece4; color: #2b2723; cursor: pointer; }
-.up-sheet .up-offer { border-radius: 0; }
-.up-sheet-note { margin: 0; padding: 18px 20px; background: #fafaf8; color: #2b2723; font-size: 14px; }
+/* The plan sheet: the orange offer card is the dialog; its title and close button sit inside the card. */
+dialog.v2-dialog.up-sheet { width: min(500px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 22px; background: transparent;
+  box-shadow: 0 40px 90px -24px rgb(60 20 5 / .55), 0 0 0 1px rgb(255 255 255 / .08); overflow: auto; }
+dialog.v2-dialog.up-sheet::backdrop { background: rgb(28 22 18 / .45); backdrop-filter: blur(6px); }
+dialog.v2-dialog.up-sheet[open] { animation: up-sheet-in .28s cubic-bezier(.2, .9, .3, 1.1); }
+@keyframes up-sheet-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { dialog.v2-dialog.up-sheet[open] { animation: none; } }
+.up-sheet .up-offer { border-radius: 22px; gap: 22px; padding: 26px 28px 24px;
+  background: radial-gradient(120% 80% at 100% 0%, #ef5a2a 0%, transparent 55%), linear-gradient(160deg, #df4419 0%, #c9370f 100%); }
+.up-sheet-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; position: relative; z-index: 1; color: #fff; }
+.up-sheet-top h2 { margin: 0; font: 650 22px/1.2 Inter, system-ui, sans-serif; letter-spacing: -.03em; color: #fff; }
+.up-sheet-top p { margin: 6px 0 0; font: 500 11px "Source Code Pro", ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; color: rgb(255 255 255 / .82); }
+.up-sheet-close { flex: 0 0 auto; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(255 255 255 / .18); color: #fff; cursor: pointer; transition: background .2s, transform .15s; }
+.up-sheet-close:hover { background: rgb(255 255 255 / .3); transform: rotate(90deg); }
+.up-sheet .up-offer-head { padding-top: 18px; border-top: 1px solid rgb(255 255 255 / .28); }
+.up-sheet .up-offer-price strong { font-size: clamp(60px, 14vw, 88px); }
+.up-sheet-note { position: relative; z-index: 1; padding: 16px 18px; border-radius: 14px; background: rgb(255 255 255 / .14); color: #fff; font-size: 14px; line-height: 1.5; }
+.up-sheet-note p { margin: 0; }
+.up-sheet-note a { color: #fff; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 
 /* Billing for a free account: the usual way next to the offer, as on the landing. */
 .up-billing { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); border-radius: 16px; overflow: hidden; border: 1px solid var(--line); }

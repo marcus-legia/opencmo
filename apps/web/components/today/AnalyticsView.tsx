@@ -68,9 +68,9 @@ function FunnelSection({ days }: { days: number }) {
     <section className="ui-card" aria-labelledby="funnel-title" data-testid="analytics-funnel">
       <div className="ui-card__head">
         <h2 id="funnel-title">From a thread to a customer</h2>
-        <span className="ui-t-xs ui-muted">People, not posts · last {days} days</span>
+        <span className="ui-t-xs ui-muted">Last {days} days</span>
       </div>
-      {failed ? <p className="ui-t-sm ui-muted uip-flat">The funnel could not be read. It comes back on the next visit.</p> : null}
+      {failed ? <p className="ui-t-sm ui-muted uip-flat">The funnel could not be read.</p> : null}
       {!rows && !failed ? <p className="ui-t-sm ui-muted uip-flat">Loading…</p> : null}
       {all ? (
         <ol className="uip-funnel">
@@ -121,7 +121,7 @@ function FunnelSection({ days }: { days: number }) {
         </div>
       ) : all && all.found === 0 ? (
         <p className="ui-t-sm ui-muted uip-flat" style={{ marginTop: "var(--sp-3)" }}>
-          No one found yet in this range. Sales scans on the days set in Settings › Sales scans, or when you press Scan now.
+          No one found yet in this range.
         </p>
       ) : null}
     </section>
@@ -257,7 +257,7 @@ export function AnalyticsView() {
           {platform ? (
             <DayBars points={points} platformLabel={PLATFORM_LABEL[platform]} />
           ) : (
-            <p className="ui-t-sm ui-muted uip-flat">Connect X, LinkedIn or Threads in Settings and their daily views show here.</p>
+            <p className="ui-t-sm ui-muted uip-flat">No views yet.</p>
           )}
           {best?.value && posts[0] ? (
             <p className="ui-t-sm ui-muted uip-flat" style={{ marginTop: "var(--sp-3)" }}>
@@ -269,7 +269,6 @@ export function AnalyticsView() {
         <section className="ui-card" aria-labelledby="times-title">
           <div className="ui-card__head">
             <h2 id="times-title">Best times to post</h2>
-            <span className="ui-t-xs ui-muted">From your posts in this range</span>
           </div>
           {data?.bestTimes ? (
             <>
@@ -298,7 +297,7 @@ export function AnalyticsView() {
               </div>
             </>
           ) : (
-            <p className="ui-t-sm ui-muted uip-flat">Shows once three of your posts have reported their views.</p>
+            <p className="ui-t-sm ui-muted uip-flat">Not enough posts yet.</p>
           )}
         </section>
       </div>
@@ -307,9 +306,8 @@ export function AnalyticsView() {
         <section className="ui-card" aria-labelledby="worked-title">
           <div className="ui-card__head">
             <h2 id="worked-title">What worked</h2>
-            <span className="ui-t-xs ui-muted">Your posts, by views</span>
           </div>
-          {posts.length === 0 ? <p className="ui-t-sm ui-muted uip-flat">Your best and worst posts show here once they report.</p> : null}
+          {posts.length === 0 ? <p className="ui-t-sm ui-muted uip-flat">No posts yet.</p> : null}
           <ul className="uip-list">
             {posts.slice(0, 3).map((p) => {
               const worse = p.vsMedian !== null && p.vsMedian < 1;
@@ -340,9 +338,8 @@ export function AnalyticsView() {
         <section className="ui-card" aria-labelledby="outliers-title">
           <div className="ui-card__head">
             <h2 id="outliers-title">Competitors&apos; outliers</h2>
-            <span className="ui-t-xs ui-muted">From Research</span>
           </div>
-          {outliers.length === 0 ? <p className="ui-t-sm ui-muted uip-flat">Research adds what works for your competitors after its next run.</p> : null}
+          {outliers.length === 0 ? <p className="ui-t-sm ui-muted uip-flat">None yet.</p> : null}
           <ul className="uip-list">
             {outliers.map((o) => (
               <li key={o.id} className="uip-list__row">

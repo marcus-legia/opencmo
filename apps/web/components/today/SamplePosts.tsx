@@ -39,11 +39,7 @@ export function SamplePosts() {
     <section className="ui-card ps" data-testid="sample-posts" aria-labelledby="sample-posts-title">
       <div className="ps-head">
         <div>
-          <h2 id="sample-posts-title">What your posts look like</h2>
-          <p className="ui-t-sm ui-muted">
-            Samples for a made-up invoicing app, not posts about your product. With a plan, Ferreto writes yours from your
-            site and what people said in your scans, for the platforms you connect, and you approve each one.
-          </p>
+          <h2 id="sample-posts-title">Sample posts</h2>
         </div>
         <button type="button" className="ui-btn ui-btn--primary" onClick={() => setPlans(true)}>
           See plans

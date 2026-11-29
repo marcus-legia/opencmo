@@ -93,7 +93,6 @@ export function RedditAccountRow() {
         <span>
           <b>Reddit</b>
           {account?.username && known ? <span className="scr-small scr-muted"> · {known}</span> : null}
-          <span className="scr-small scr-muted scr-account-note">You post on Reddit yourself. Ferreto checks your post against the sub&apos;s rules and your account.</span>
           {loadError ? <span className="scr-status is-stuck scr-account-note" role="alert">{loadError}</span> : null}
           {note ? <span className="scr-small scr-account-note" role="status">{note}</span> : null}
         </span>
