@@ -287,3 +287,14 @@
 .k .pcm-quote { display: block; padding-left: var(--sp-2); border-left: 2px solid var(--line-2); color: var(--text); font-style: normal; quotes: none; overflow-wrap: anywhere; }
 .k .pcm-suggest { color: var(--muted); }
 .k .pcm-suggest span { color: var(--text); }
+
+/* Post's tabs (Drafts / Calendar / Plan, owner 2026-11-29) and the Plan page. */
+.k .ui-post .pt-tabs { margin: 0 0 var(--sp-2); }
+.k .pc-plan { margin: 0; padding: 0 2px; }
+.k .pl-plan .pc-main { max-width: 760px; }
+.k .pl-plan .pl-days, .k .pl-plan .pl-field { display: flex; flex-direction: column; gap: 6px; }
+.k .pl-plan .pl-days .ui-label, .k .pl-plan .pl-field .ui-label { margin: 0; color: var(--text); }
+.k .pl-plan .pl-days .ui-row { gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.k .pl-plan .pl-days .ui-chip { min-width: 46px; justify-content: center; }
+.k .pl-plan .pl-field textarea { margin-top: 4px; resize: vertical; }
+.k .pl-plan .pl-save { gap: var(--sp-3); align-items: center; }

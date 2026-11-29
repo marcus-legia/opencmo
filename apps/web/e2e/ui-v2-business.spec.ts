@@ -49,7 +49,7 @@ test("Your business: five documents, Brand voice and look, a pasted sample, and 
   await page.getByRole("complementary", { name: "Context" }).getByTestId("context-documents").click();
   await expect(page).toHaveURL(/\/app\/business$/);
   const nav = page.getByRole("navigation", { name: "Documents" });
-  await expect(nav.getByTestId("business-doc")).toHaveText([/^Product/, /^Strategy/, /^Competitors/, /^Post plan/, /^Brand/]);
+  await expect(nav.getByTestId("business-doc")).toHaveText([/^Product/, /^Strategy/, /^Competitors/, /^Brand/]);
   await expect(page.getByRole("heading", { level: 1, name: "Product" })).toBeVisible();
 
   await nav.getByRole("button", { name: /^Strategy/ }).click();

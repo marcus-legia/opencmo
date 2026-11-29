@@ -16,7 +16,7 @@ const PAGES: [string, string][] = [
   ["/app/analytics", "This week"],
   ["/app/research", "Competitors"],
   // Post's list view (four tabs, 2026-11-19).
-  ["/app/writer", "Posts"],
+  ["/app/writer", "Drafts"],
   ["/app/studio", "Videos"],
   ["/app/sales", "Sales"],
   ["/app/library", "Library"],

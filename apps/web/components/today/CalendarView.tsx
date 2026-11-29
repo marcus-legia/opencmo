@@ -15,7 +15,8 @@ import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
 import type { ScheduleScreen } from "@/lib/screens/schedule";
 
 import { PageHeader } from "./PageHeader";
-import { PostingPlanPanel } from "./PostingPlanPanel";
+import { planSummary } from "./PlanView";
+import { PostTabs } from "./PostTabs";
 import { SamplePosts } from "./SamplePosts";
 import { useDecide } from "./useDecide";
 import { PlatformMark, hasLogo } from "./platform-logos";
@@ -60,22 +61,20 @@ const MOVABLE: ReadonlySet<SlotStatus> = new Set(["proposed", "waiting_founder",
 const movable = (s: Slot) => !s.ghost && MOVABLE.has(s.status);
 
 /**
- * Post's one view switch (redesign 2026-11-28): List, Week and Month in a single control. Before, the Calendar showed
- * List/Week and Week/Month side by side. Links, so each view has its address (`?range=month`) and Back works.
+ * The Calendar's Week / Month switch (owner, 2026-11-29: Drafts, Calendar and Plan became Post's tabs, so this only
+ * picks the span). Links, so each span has its address (`?range=month`) and Back works.
  */
-export function PostViews({ current, from }: { current: "list" | "week" | "month"; from?: string | null }) {
+function RangeSwitch({ current, from }: { current: "week" | "month"; from?: string | null }) {
   const week = from ? `/app/schedule?from=${from}` : "/app/schedule";
   const month = `/app/schedule?${new URLSearchParams({ ...(from ? { from } : {}), range: "month" })}`;
-  const item = (id: typeof current, label: string, href: string) => (
-    <Link href={href} aria-current={current === id ? "page" : undefined} scroll={false}>
-      {label}
-    </Link>
-  );
   return (
-    <nav aria-label="Post view" className="ui-seg" data-testid="post-view-switch">
-      {item("list", "List", "/app/writer")}
-      {item("week", "Week", week)}
-      {item("month", "Month", month)}
+    <nav aria-label="Calendar span" className="ui-seg" data-testid="post-view-switch">
+      <Link href={week} aria-current={current === "week" ? "page" : undefined} scroll={false}>
+        Week
+      </Link>
+      <Link href={month} aria-current={current === "month" ? "page" : undefined} scroll={false}>
+        Month
+      </Link>
     </nav>
   );
 }
@@ -214,9 +213,11 @@ export function CalendarView() {
   return (
     <div className="ui-post pc" data-testid="v2-schedule" data-range={range}>
       <main className="pc-main">
-        <PageHeader title="Post calendar" status={status} actions={<PostViews current={range} from={from} />}>
+        <PostTabs current="calendar" />
+        <PageHeader title="Calendar" status={status}>
           <div className="pc-bar">
             <div className="pc-nav">
+              <RangeSwitch current={range} from={from} />
               <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" aria-label={range === "month" ? "Previous month" : "Previous week"} onClick={() => step(-1)}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="m15 18-6-6 6-6" />
@@ -324,7 +325,10 @@ export function CalendarView() {
         ) : null}
 
         {data ? (
-          <PostingPlanPanel initial={data.postingPlan} accounts={data.accounts} live={state.status === "ready" && state.live.postingPlan} onSaved={reload} />
+          // The plan is set on Post › Plan only (owner, 2026-11-29); the Calendar says what it is and links there.
+          <p className="ui-t-sm ui-muted pc-plan" data-testid="calendar-plan-line">
+            Plan: {planSummary(data.postingPlan, data.accounts)} · <Link href="/app/plan">Edit plan →</Link>
+          </p>
         ) : null}
       </main>
 

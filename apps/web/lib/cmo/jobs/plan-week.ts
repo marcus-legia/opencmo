@@ -196,6 +196,9 @@ export function toPlanItems(
     });
   }
 
+  const picked = newsDays(opts.docs);
+  for (const item of out) if (item.department === "post") item.news = newsDayMode(item.news ?? "hook", item.day, item.slot, Boolean(item.sources?.length), picked);
+
   const salesDays = new Set<string>();
   for (const item of plan.items) {
     if (item.department !== "sales") continue;
@@ -231,6 +234,28 @@ function skeletonBlock(posting: PostingPlan): string {
     ? slots.map((s) => `- day_offset ${s.day_offset}, slot ${s.slot}: ${s.targets.map((t) => postPlatform(t)).join(", ")}`).join("\n")
     : "(no posts this week: the founder set every platform to 0)";
   return `<post_slots>\n${posts}\n</post_slots>`;
+}
+
+/** `news_days` values by weekday (0 = Sunday), as `Date.getUTCDay()` counts them. */
+export const NEWS_DAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+
+/** The weekdays the founder picked in Post › Plan for a news post; empty when none were picked. */
+export function newsDays(docs: Documents | undefined): Set<number> {
+  const picked = docs?.post_plan?.news_days;
+  const keys: readonly string[] = NEWS_DAY_KEYS;
+  return new Set((Array.isArray(picked) ? picked : []).flatMap((v) => (typeof v === "string" && keys.includes(v) ? [keys.indexOf(v)] : [])));
+}
+
+/**
+ * The news days decide in code, over the model's mark (owner, 2026-11-29): on a picked day the day's first post rides
+ * the news; any other post that has its own sources only opens from a story when one fits. With no day picked the
+ * plan's mark stands.
+ */
+export function newsDayMode(mode: NewsMode, day: string, slot: number | undefined, hasSources: boolean, days: Set<number>): NewsMode {
+  if (!days.size) return mode;
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  if (days.has(weekday) && (slot === undefined || slot === 0)) return "required";
+  return mode === "required" && hasSources ? "hook" : mode;
 }
 
 /** Whether the founder wrote a content plan (Post plan › content_plan). */

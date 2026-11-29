@@ -165,8 +165,8 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
       {/* A <div>, not <header>: inside a section it would still read as a banner to some checkers. */}
       <div className="pp-head">
         <div>
-          <h2>Posting plan</h2>
-          <p>Pick where you post and how often. Ferreto writes to this plan.</p>
+          <h2>How often</h2>
+          <p>Where you post and how many a day. Ferreto writes them every morning.</p>
         </div>
         <span className="ui-chip" data-tone={live ? "ok" : undefined}>
           {live ? "Saved as you change it" : "Sample plan: changes stay on this page"}
@@ -175,12 +175,9 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
 
       <div className="pp-groups">
         <div className="pp-group" role="group" aria-labelledby="pp-posts">
-          <div className="pp-group-head">
-            <div>
-              <h3 id="pp-posts">Posts</h3>
-              <p>Written for you every morning, for the platforms you connect here. One post goes to each of them.</p>
-            </div>
-          </div>
+          <h3 id="pp-posts" className="v2-visually-hidden">
+            Posts
+          </h3>
           {/* Facebook Pages are not connectable since 2026-11-22: its row stays only for a plan that still has it on. */}
           {TEXT_PLATFORMS.filter((id) => (CONNECTABLE_PLATFORMS as readonly string[]).includes(id) || plan.text[id] > 0).map((id) => (
             <Row
@@ -228,9 +225,6 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
             ) : null}
           </p>
         ) : null}
-        <p>
-          What to write: <Link href="/app?doc=post_plan&edit=1">edit your content plan</Link>
-        </p>
       </div>
       {confirmOff ? (
         <div role="alertdialog" aria-label={`Disconnect ${confirmOff.name}`} className="pp-confirm">

@@ -33,7 +33,7 @@ export const DOC_ROWS: { id: DocId; title: string; readBy: string; readers: stri
   { id: "product", title: "Product", readBy: "Read by every agent", readers: ["Every agent"] },
   { id: "strategy", title: "Strategy", readBy: "Planner, Writer", readers: ["Planner", "Writer", "Chat"] },
   { id: "competitors", title: "Competitors", readBy: "Research, Sales", readers: ["Research", "Sales"] },
-  { id: "post_plan", title: "Post plan", readBy: "Planner, Writer", readers: ["Planner", "Writer"] },
+  // Post plan is edited on Post › Plan with how often and the news days (owner, 2026-11-29), not here.
   // Wave 3 A4: Brand is a document now (voice and look); the editor's Brand Kit stays in the editor.
   { id: "brand", title: "Brand", readBy: "Writer, Sales", readers: ["Writer", "Sales"] },
 ];

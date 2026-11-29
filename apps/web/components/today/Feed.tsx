@@ -450,10 +450,6 @@ export function Feed({ email }: { email?: string | null }) {
                   Open in Post
                 </Link>
               )
-            ) : d.column === "scheduled" || d.column === "posted" ? (
-              <Link className="skip td-rowlink" href="/app/schedule">
-                Calendar
-              </Link>
             ) : null}
           </>
         }
@@ -489,9 +485,6 @@ export function Feed({ email }: { email?: string | null }) {
           actions={
             <>
               <span className="stage ok">{wanted === "posted" ? "Posted" : "Approved"}</span>
-              <Link className="skip td-rowlink" href="/app/schedule">
-                Calendar
-              </Link>
             </>
           }
         />
@@ -521,20 +514,6 @@ export function Feed({ email }: { email?: string | null }) {
             }
             actions={
               <>
-                {/* The planner lives on the calendar: a founder who lands here first needs a way to it (which platforms, how often). */}
-                <Link href="/app/schedule#posting-plan" className="ui-btn ui-btn--quiet ui-btn--icon" aria-label="Posting plan: pick your platforms and how often" title="Posting plan: pick your platforms and how often" data-testid="feed-posting-plan">
-                  <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M4 21v-7" />
-                    <path d="M4 10V3" />
-                    <path d="M12 21v-9" />
-                    <path d="M12 8V3" />
-                    <path d="M20 21v-5" />
-                    <path d="M20 12V3" />
-                    <path d="M2 14h4" />
-                    <path d="M10 8h4" />
-                    <path d="M18 16h4" />
-                  </svg>
-                </Link>
                 <button type="button" className="ui-btn ui-btn--quiet ui-btn--icon" aria-label="Refresh" title="Refresh" onClick={() => void reload()}>
                   <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
@@ -646,7 +625,9 @@ export function Feed({ email }: { email?: string | null }) {
                 <h2>This week</h2>
                 <span className="meta">
                   {drafts.filter((d) => d.column === "scheduled" || d.column === "posted").length} of {drafts.length} approved ·{" "}
-                  <Link href="/app/schedule">Calendar</Link>
+                  <Link href="/app/schedule" data-testid="feed-open-calendar">
+                    Open calendar →
+                  </Link>
                 </span>
               </div>
               <Box testId="feed-week">{writer.status === "error" ? emptyRow("This week could not be read. Refresh to try again.") : drafts.map(weekRow)}</Box>

@@ -16,7 +16,7 @@ import { PLATFORM_LABEL } from "@/lib/screens/common";
 import type { WriterScreen } from "@/lib/screens/writer";
 import { formatWhen, fromLocalInput, localMonday, toLocalInput } from "@/lib/time-zone";
 
-import { PostViews } from "./CalendarView";
+import { PostTabs } from "./PostTabs";
 import type { ComposePlatform } from "@/lib/composer/types";
 import { KIND_ICON, PLATFORM_ICON } from "./cards";
 import { PageHeader } from "./PageHeader";
@@ -377,15 +377,15 @@ export function AgentWriter() {
   return (
     <div className="ui-post pw" data-testid="v2-writer">
       <main className="pw-main">
+        <PostTabs current="drafts" />
         <PageHeader
-          title="Posts"
+          title="Drafts"
           status={statusLine}
           platforms={[
             { id: "x", label: "X" },
             { id: "linkedin", label: "LinkedIn" },
             { id: "threads", label: "Threads" },
           ]}
-          actions={<PostViews current="list" />}
         />
 
         <AllowanceBanner state={usageState} />

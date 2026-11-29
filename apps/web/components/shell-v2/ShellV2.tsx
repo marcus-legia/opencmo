@@ -67,6 +67,9 @@ function screenFor(segment: string | null): Screen {
     // Post's week view (the old Calendar tab, owner 2026-11-19: four tabs).
     case "schedule":
       return { page: "main", view: "calendar", top: { kind: "views", current: "post" }, chat: "column" };
+    // Post › Plan (owner, 2026-11-29): how often, news days and what to write, in one place.
+    case "plan":
+      return { page: "main", view: "calendar", top: { kind: "views", current: "post" }, chat: "column" };
     // The photo-post page is gone from the bar (B2B channels only, 2026-11-18); its route stays until wave 4 deletes it.
     case "photos":
       return { page: "main", view: "calendar", top: { kind: "views", current: "post" }, chat: "column" };
