@@ -14,6 +14,7 @@ test("Post tabs look: Drafts, Calendar, Plan and the Feed at 1440 and 390", asyn
   for (const [name, path, ready] of [
     ["drafts", "/app/writer", "post-tabs"],
     ["calendar", "/app/schedule", "calendar-plan-line"],
+    ["composer", "/app/compose", "v2-composer"],
     ["plan", "/app/plan", "plan-content"],
     ["feed", "/app", "dash-headline"],
   ] as const) {

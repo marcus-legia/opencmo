@@ -226,14 +226,12 @@ test("Writer filters drafts per platform", async ({ page }) => {
   await filter.getByRole("button", { name: "All", exact: true }).click();
   await expect(rows).toHaveCount(all);
   await page.screenshot({ path: "test-results/writer-filters-1440.png" });
-  // The Composer button on Post's tab bar opens the composer over the page, on X; Close shuts it.
-  await page.getByTestId("post-compose").click();
-  const sheet = page.getByTestId("writer-composer-sheet");
-  await expect(sheet.getByTestId("v2-composer")).toBeVisible();
-  await expect(sheet.getByTestId("composer-platform-x")).toHaveAttribute("aria-pressed", "true");
-  await page.screenshot({ path: "test-results/writer-composer-sheet-1440.png" });
-  await sheet.getByTestId("composer-close").click();
-  await expect(sheet).toHaveCount(0);
+  // Composer is one of Post's tabs, in the same row as Drafts and Calendar; it opens on X.
+  await page.getByTestId("post-tabs").getByRole("link", { name: "Composer" }).click();
+  await expect(page).toHaveURL(/\/app\/compose$/);
+  await expect(page.getByTestId("v2-composer")).toBeVisible();
+  await expect(page.getByTestId("composer-platform-x")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("post-tabs").getByRole("link", { name: "Composer" })).toHaveAttribute("aria-current", "page");
 });
 
 // ------------------------------------------------------------------ C3: posts and captions on live rows
