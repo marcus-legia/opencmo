@@ -563,3 +563,18 @@ html:not([data-theme="dark"]) .k { --ok: #16744c; --warn: #8f5a0e; }
 /* A disabled primary button reads as disabled (2026-11-23: "Copy and open thread" waits for the founder's own words). */
 .td-frame .primary:disabled { opacity: 0.45; cursor: not-allowed; }
 .td-frame .primary:disabled:hover { background: var(--accent); }
+
+/* Settings (2026-11-29): short choices take their own width, a text and its control share one row, autopilot as rows. */
+.td-settings-body select.v2-input, .td-settings-body .scr-input-short { width: auto; min-width: 120px; max-width: 100%; flex: 0 0 auto; align-self: flex-start; }
+.td-settings-body #timezone { min-width: min(320px, 100%); }
+.td-settings-body .scr-inline-field { flex-wrap: wrap; }
+.td-settings-body .st-row { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
+.td-settings-body .st-row > .scr-small { flex: 1 1 240px; min-width: 0; }
+.td-settings-body .theme-switch { width: max-content; flex: 0 0 auto; }
+.td-settings-body .theme-switch button { padding: 6px 12px; font-size: 13px; }
+.td-settings-body .st-auto { list-style: none; margin: 4px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.td-settings-body .st-auto-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.td-settings-body .st-auto-row + .st-auto-row { border-top: 1px solid var(--line); }
+.td-settings-body .st-auto-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.td-settings-body .st-auto-text a { color: var(--accent-text); }
+.td-settings-body .scr-settings-grid > .v2-panel { flex: 1 1 100%; }
