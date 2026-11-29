@@ -171,10 +171,6 @@ test("Post › Plan is the one place for the plan: news days and the content pla
   await page.getByTestId("calendar-plan-line").getByRole("link", { name: "Edit plan →" }).click();
   await expect(page).toHaveURL(/\/app\/plan$/);
   await expect(page.getByTestId("post-tabs").getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
-  // The composer is on the same bar on every Post tab.
-  await page.getByTestId("post-compose").click();
-  await expect(page.getByTestId("writer-composer-sheet").getByTestId("v2-composer")).toBeVisible();
-  await page.getByTestId("composer-close").click();
 
   const days = page.getByTestId("plan-news-days");
   await days.getByRole("button", { name: "Mon" }).click();

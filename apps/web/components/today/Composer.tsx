@@ -16,6 +16,7 @@ import { COMPOSE_PLATFORMS, type AccountContext, type ComposeCheckOutput, type C
 import { createClient } from "@/lib/supabase/client";
 
 import { PageHeader } from "./PageHeader";
+import { PostTabs } from "./PostTabs";
 import { PlatformBadge } from "./platform-logos";
 
 /**
@@ -619,9 +620,10 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
   return (
     <div className="ui-post pcm" data-testid="v2-composer">
       <main className="pcm-main">
+        {/* On its own page it is one of Post's tabs; with `onClose` it sits over another page and has its own Close. */}
+        {onClose ? null : <PostTabs current="composer" />}
         <PageHeader
-          title="Post composer"
-          status={`You write the post. Ferreto checks it against ${platform === "reddit" ? "the sub's rules" : `${LABEL[platform]}'s norms`} and flags lines that read as AI. You post it from your own account.`}
+          title="Composer"
           actions={
             <>
               {sample ? <span className="ui-chip">Sample data</span> : null}
@@ -631,11 +633,7 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
                     <path d="M18 6 6 18M6 6l12 12" />
                   </svg>
                 </button>
-              ) : (
-                <Link href="/app/writer" className="ui-btn ui-btn--ghost">
-                  Posts
-                </Link>
-              )}
+              ) : null}
             </>
           }
         />
