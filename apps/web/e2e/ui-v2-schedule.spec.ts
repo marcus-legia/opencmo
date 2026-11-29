@@ -238,6 +238,6 @@ test("no LinkedIn account: an approved post is scheduled nowhere, and the plan s
 
   // And the founder is told where to fix it, on the page that connects accounts.
   await signIn(page, user);
-  await page.goto("/app/schedule#posting-plan");
+  await page.goto("/app/plan");
   await expect(page.getByTestId("posting-plan")).toContainText("Not connected, so nothing is written for it.");
 });

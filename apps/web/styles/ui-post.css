@@ -31,7 +31,6 @@
 /* Platform filters as logos (28/11): square chips, the logo in the middle. */
 .k .pw-logo-chip { min-width: 32px; justify-content: center; padding-inline: 8px; }
 .k .pw-ask__kinds .pl-badge { border-radius: 4px !important; }
-.k .pw-ask__self { gap: 6px; }
 /* The composer over Posts (2026-11-29): a modal sheet, nearly full size, the page dimmed behind. */
 .k .pw-compose-sheet { width: min(1180px, calc(100vw - 32px)); max-width: none; height: calc(100vh - 48px); max-height: none; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--text); box-shadow: var(--shadow-pop); overflow: auto; }
 .k .pw-compose-sheet::backdrop { background: rgba(20, 19, 17, .45); }
@@ -287,3 +286,16 @@
 .k .pcm-quote { display: block; padding-left: var(--sp-2); border-left: 2px solid var(--line-2); color: var(--text); font-style: normal; quotes: none; overflow-wrap: anywhere; }
 .k .pcm-suggest { color: var(--muted); }
 .k .pcm-suggest span { color: var(--text); }
+
+/* Post's tabs (Drafts / Calendar / Plan, owner 2026-11-29) and the Plan page. */
+.k .ui-post .pt-bar { display: flex; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-2); border-bottom: 1px solid var(--line); }
+.k .ui-post .pt-tabs { flex: 1 1 auto; border-bottom: 0; }
+.k .ui-post .pt-compose { flex: 0 0 auto; }
+.k .pc-plan { margin: 0; padding: 0 2px; }
+.k .pl-plan .pc-main { max-width: 760px; }
+.k .pl-plan .pl-days, .k .pl-plan .pl-field { display: flex; flex-direction: column; gap: 6px; }
+.k .pl-plan .pl-days .ui-label, .k .pl-plan .pl-field .ui-label { margin: 0; color: var(--text); }
+.k .pl-plan .pl-days .ui-row { gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.k .pl-plan .pl-days .ui-chip { min-width: 46px; justify-content: center; }
+.k .pl-plan .pl-field textarea { margin-top: 4px; resize: vertical; }
+.k .pl-plan .pl-save { gap: var(--sp-3); align-items: center; }

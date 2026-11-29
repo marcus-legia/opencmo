@@ -18,7 +18,7 @@ import { mondayOf } from "./summarize-memory";
 import { goalBlock, knownNumbers, recall } from "./context";
 import { goalLine, nextGoalFallback } from "./review-week";
 import { DAY_FILL_STAND_IN, pickDueItem } from "./draft-post";
-import { fakePlan, toPlanItems } from "./plan-week";
+import { fakePlan, newsDayMode, newsDays, toPlanItems } from "./plan-week";
 import type { PostingPlan } from "../posting-plan";
 import { drainCmoQueue } from "./runner";
 import { factIssues } from "./check-post";
@@ -245,6 +245,18 @@ async function main() {
   assert.equal((card!.body.sources as { opportunityId: string }[] | undefined)?.length, 1, "the draft keeps its source");
   for (const leak of ["mo", "Clients pay late", "reddit.com"]) assert.ok(!new RegExp(`\\b${leak.replace(".", "\\.")}\\b`, "i").test(card!.body.text as string), `no "${leak}" in the post`);
   assert.equal((card!.body.news as PostNews | undefined)?.rowId, "w2-news", "the card keeps the story it rode, with its sources");
+
+  // Post › Plan's news days (owner, 2026-11-29): the first post of a picked day must ride news; other days drop
+  // "required" to "hook" when the post has sources, and no days picked leaves the plan's mode alone.
+  {
+    const picked = newsDays({ post_plan: { news_days: ["mon"] } } as unknown as Documents);
+    assert.deepEqual([...picked], [1]);
+    assert.equal(newsDayMode("hook", "2026-11-30", 0, true, picked), "required", "Monday's first post rides the news");
+    assert.equal(newsDayMode("hook", "2026-11-30", 1, true, picked), "hook", "Monday's second post does not");
+    assert.equal(newsDayMode("required", "2026-12-01", 0, true, picked), "hook", "Tuesday is not a news day");
+    assert.equal(newsDayMode("required", "2026-12-01", 0, false, picked), "required", "with nothing else to write from, keep the news");
+    assert.equal(newsDayMode("required", "2026-12-01", 0, true, new Set()), "required", "no days picked: the plan decides");
+  }
 
   // Part B6 (plan 2026-11-27): today's X News. A required post rides a fresh story or is not written.
   {

@@ -226,8 +226,8 @@ test("Writer filters drafts per platform", async ({ page }) => {
   await filter.getByRole("button", { name: "All", exact: true }).click();
   await expect(rows).toHaveCount(all);
   await page.screenshot({ path: "test-results/writer-filters-1440.png" });
-  // "Write it yourself" opens the composer over Posts, on the platform picked for the ask; Close shuts it.
-  await page.getByTestId("writer-write-yourself").click();
+  // The Composer button on Post's tab bar opens the composer over the page, on X; Close shuts it.
+  await page.getByTestId("post-compose").click();
   const sheet = page.getByTestId("writer-composer-sheet");
   await expect(sheet.getByTestId("v2-composer")).toBeVisible();
   await expect(sheet.getByTestId("composer-platform-x")).toHaveAttribute("aria-pressed", "true");

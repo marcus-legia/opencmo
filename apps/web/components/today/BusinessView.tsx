@@ -40,7 +40,9 @@ const CHANNEL_LABEL: Record<string, string> = { x: "X", linkedin: "LinkedIn", th
 
 /** "Strategy", "Strategy and Brand", "Product, Strategy and Brand". */
 const andList = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
-const isKind = (value: string | null): value is DocumentKind => !!value && (DOCUMENT_KINDS as readonly string[]).includes(value);
+/** Post plan is edited on Post › Plan (owner, 2026-11-29), with how often and the news days: not a tab here. */
+const BUSINESS_KINDS = DOCUMENT_KINDS.filter((k) => k !== "post_plan");
+const isKind = (value: string | null): value is DocumentKind => !!value && (BUSINESS_KINDS as readonly string[]).includes(value);
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v.trim() !== "") : []);
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
@@ -252,6 +254,9 @@ export function BusinessView() {
   const { toast } = useShellState();
   const asked = params.get("d");
   const kind: DocumentKind = isKind(asked) ? asked : "product";
+  useEffect(() => {
+    if (asked === "post_plan") router.replace("/app/plan");
+  }, [asked, router]);
   const [state, setState] = useState<CmoState | null>(null);
   const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState<Body | null>(null);
@@ -333,7 +338,7 @@ export function BusinessView() {
           leaving a document with unsaved changes asks first. */}
       <nav aria-label="Documents" className="uip-docnav">
         <div className="ui-tabs uip-docnav__tabs">
-          {DOCUMENT_KINDS.map((k) => (
+          {BUSINESS_KINDS.map((k) => (
             <button
               key={k}
               type="button"

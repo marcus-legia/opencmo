@@ -24,7 +24,7 @@ test("the planner shows the three connectable post platforms, a logo each, and s
 }) => {
   const { user } = await seedCoreDraft();
   await signIn(page, user);
-  await page.goto("/app/schedule#posting-plan");
+  await page.goto("/app/plan");
   const planner = page.getByTestId("posting-plan");
   await expect(planner).toBeVisible();
   const rows = planner.locator(".pp-row");
@@ -158,13 +158,35 @@ test("one Feed card for three platforms; approving it gives the three schedule c
     ).toBeVisible();
 });
 
-test("the icon next to Refresh opens the calendar at the planner", async ({
+test("Post › Plan is the one place for the plan: news days and the content plan save, the Calendar links to it", async ({
   page,
 }) => {
   const { user } = await seedCoreDraft();
   await signIn(page, user);
+  // The Feed no longer has its own way into the plan; the Calendar says what the plan is and links to it.
   await page.goto("/app");
-  await page.getByTestId("feed-posting-plan").click();
-  await expect(page).toHaveURL(/\/app\/schedule#posting-plan$/);
-  await expect(page.getByTestId("posting-plan")).toBeInViewport();
+  await expect(page.getByTestId("feed-posting-plan")).toHaveCount(0);
+  await page.goto("/app/schedule");
+  await expect(page.getByTestId("posting-plan")).toHaveCount(0);
+  await page.getByTestId("calendar-plan-line").getByRole("link", { name: "Edit plan →" }).click();
+  await expect(page).toHaveURL(/\/app\/plan$/);
+  await expect(page.getByTestId("post-tabs").getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
+  // The composer is on the same bar on every Post tab.
+  await page.getByTestId("post-compose").click();
+  await expect(page.getByTestId("writer-composer-sheet").getByTestId("v2-composer")).toBeVisible();
+  await page.getByTestId("composer-close").click();
+
+  const days = page.getByTestId("plan-news-days");
+  await days.getByRole("button", { name: "Mon" }).click();
+  await days.getByRole("button", { name: "Thu" }).click();
+  await page.getByTestId("plan-content").fill("Week 1: why invoices get paid late.");
+  await page.getByTestId("plan-save").click();
+  await expect(page.getByTestId("plan-summary")).toContainText("news on Mon and Thu");
+  await expect
+    .poll(async () => {
+      const { data } = await admin().from("marketing_documents_latest").select("body").eq("user_id", user.id).eq("kind", "post_plan").maybeSingle();
+      const body = (data?.body ?? {}) as { news_days?: string[]; content_plan?: string };
+      return [body.news_days, body.content_plan];
+    })
+    .toEqual([["mon", "thu"], "Week 1: why invoices get paid late."]);
 });

@@ -36,7 +36,7 @@ import type { JobContext, JobOutput } from "./runner";
 import { isoDay, NEWS_MODES, type ItemRow, type NewsMode, type PostSource } from "./types";
 import type { LibraryTopTheme } from "../library";
 import { libraryBlock, libraryRefs, NO_LIBRARY, sourcesBlock, sourcesFor, storedSources, themeSources } from "./library-sources";
-import { contentPlanBlock, hasContentPlan, withoutContentPlan } from "./plan-week";
+import { contentPlanBlock, hasContentPlan, newsDayMode, newsDays, withoutContentPlan } from "./plan-week";
 import {
   acceptPicks,
   candidatesBlock,
@@ -241,6 +241,11 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
     const offNews = day.news === "none" && hasContentPlan(docs);
     mode = offNews ? "none" : !planned.length ? "required" : day.news === "none" ? "hook" : day.news;
   }
+  // Post › Plan's news days (owner, 2026-11-29) decide here too, so a day changed mid-week counts from the next draft.
+  if (due && !fromFounder && run.input.thread !== true) {
+    const slot = typeof due.body?.slot === "number" ? due.body.slot : undefined;
+    mode = newsDayMode(mode, due.day, slot, planned.length > 0, newsDays(docs));
+  }
   // The chat's "write a post from that Sales conversation" (owner, 2026-11-24) names it by id: only the founder's own,
   // read as its Library line; another id writes the brief without a source.
   // A read that fails drafts the brief without the link rather than failing the founder's request.
@@ -248,7 +253,7 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
     ? await store.opportunitySource(run.user_id, run.input.opportunity_id).catch((error) => (console.error(`[cmo] post_draft ${run.id}: source not read`, error), null))
     : null;
   const closest = planned.length || fromFounder || dayFill ? null : closestTheme(idea, library);
-  const sources: PostSource[] = picked ? [picked] : planned.length ? planned : closest ? themeSources(closest.name, libraryRefs(library)) : [];
+  let sources: PostSource[] = picked ? [picked] : planned.length ? planned : closest ? themeSources(closest.name, libraryRefs(library)) : [];
   // The first week's drafts (onboarding) are the one exception: they are written before Sales has found anyone. So is
   // a post the plan made from the founder's brief or in the first week (`planned_from`), drafted on its day later.
   const plannedWithout = due?.body?.planned_from === "brief" || due?.body?.planned_from === "onboarding";
@@ -311,7 +316,13 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
   // Decision 7: a post rests on a Library source or a story; a required post needs its story whatever else it has.
   // A founder's brief and the first week's posts need neither (A5): a new founder's first drafts must not wait for the
   // news, so their required mark only means "open from a story when one fits".
-  if (!news && !needsNothing && (mode === "required" || !sources.length)) {
+  // A news post that found no story is written from the Library instead (owner, 2026-11-29): a news day must not leave
+  // the day without a post. Its own sources first, else the Library theme closest to its idea.
+  if (!news && !needsNothing && mode === "required" && !sources.length) {
+    const theme = closestTheme(idea, library);
+    if (theme) sources = themeSources(theme.name, libraryRefs(library));
+  }
+  if (!news && !needsNothing && !sources.length) {
     // A required post found no story; any other found neither a story nor a source, which a scan would give it.
     const noNews = mode === "required";
     // "Could not read the news" where the news was what the post needed: a required post, or any post the morning fill

@@ -40,7 +40,7 @@ test("the top bars move between views and agent pages; the chat is open on the f
   await chat.getByRole("button", { name: "Fold the chat" }).click();
   await expect(rail).toBeVisible();
   await expect(views.getByRole("link", { name: "Post" })).toHaveAttribute("aria-current", "page");
-  await page.getByTestId("post-view-switch").getByRole("link", { name: "Week" }).click();
+  await page.getByTestId("post-tabs").getByRole("link", { name: "Calendar" }).click();
   await expect(page).toHaveURL(/\/app\/schedule/);
   await expect(views.getByRole("link", { name: "Post" })).toHaveAttribute("aria-current", "page");
   await views.getByRole("link", { name: "Analytics" }).click();
