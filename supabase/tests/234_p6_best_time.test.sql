@@ -49,7 +49,14 @@ select is(public.schedule_candidate_times('e2340000-0000-4000-8000-00000000000a'
 -- The picker lands on 14:00 local, and moves a day on when a post already sits within the gap.
 create temp table picked (at timestamptz) on commit drop;
 insert into picked select public.schedule_pick_time('e2340000-0000-4000-8000-00000000000a', 'x', null);
-select is((select to_char(at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') from picked), '14:00', 'the best hour is picked');
+-- The picker walks today first: run after 14:00 local (CI's clock), today's best hour is gone and the next candidate
+-- still ahead today is the right answer; the best hour (14:00) is picked whenever it is still ahead.
+select is((select to_char(at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') from picked),
+  coalesce((select t from unnest(public.schedule_candidate_times('e2340000-0000-4000-8000-00000000000a', 'x')) with ordinality u(t, n)
+    where (((now() at time zone 'Asia/Ho_Chi_Minh')::date + t::time) at time zone 'Asia/Ho_Chi_Minh')
+          >= now() + make_interval(mins => (public.schedule_rules()->>'leadMinutes')::integer)
+    order by n limit 1), '14:00'),
+  'the best hour is picked, or the next candidate still ahead today');
 insert into public.work_orders (id, user_id, week, kind, title, brief, department, status) values
   ('e2341000-0000-4000-8000-00000000000a', 'e2340000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date, 'post_draft', 'Posts', '{}', 'writer', 'done');
 insert into public.content_items (id, user_id, department, platform, day, idea, status, body) values
