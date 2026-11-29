@@ -419,10 +419,11 @@ export function AgentWriter() {
                 </button>
               ))}
             </span>
-            <button type="submit" className="ui-btn ui-btn--primary">
-              Write it
+            {/* It fills the chat; the founder sends it there (`fillChat`). "Write it" read as if it wrote at once (28/11). */}
+            <button type="submit" className="ui-btn ui-btn--primary" title="The request opens in the chat: press Enter there and the draft comes back here.">
+              Ask in chat
             </button>
-            <button type="button" className="ui-btn ui-btn--ghost pw-ask__self" onClick={() => setComposing(true)} title="Write it yourself in the composer (Reddit posts too)" data-testid="writer-write-yourself">
+            <button type="button" className="ui-btn ui-btn--ghost pw-ask__self" onClick={() => setComposing(true)} title="Write it yourself: Ferreto checks each line against the platform’s rules and for lines that read as AI. Reddit posts too." data-testid="writer-write-yourself">
               <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 20h9" />
                 <path d="M16.4 3.6a2 2 0 0 1 2.9 2.9L7 18.8l-4 1 1-4Z" />
