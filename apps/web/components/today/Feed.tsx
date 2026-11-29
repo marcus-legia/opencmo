@@ -78,6 +78,18 @@ function draftWhen(d: Draft): string | null {
   return dayLabel(d);
 }
 
+/** Each department's line in Activity starts with its icon, not its name (owner, 2026-11-29); the name is the tooltip. */
+const WHO_ICON: Record<string, string> = {
+  you: "M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
+  brain: "m12 3-1.9 5.8L4 12l6.1 3.2L12 21l1.9-5.8L20 12l-6.1-3.2Z",
+  writer: "M12 20h9M16.4 3.6a2 2 0 0 1 2.9 2.9L7 18.8l-4 1 1-4Z",
+  studio: "m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 10.5M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z",
+  schedule: "m22 2-7 20-4-9-9-4ZM22 2 11 13",
+  publish: "m22 2-7 20-4-9-9-4ZM22 2 11 13",
+  sales: "M7.9 20A9 9 0 1 0 4 16.1L2 22Z",
+  research: "m21 21-4.3-4.3M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z",
+};
+
 const WHO: Record<string, string> = { you: "You", brain: "Ferreto", writer: "Writer", studio: "Video", schedule: "Post", publish: "Post", sales: "Sales", research: "Research" };
 
 /** "just now", "12 min ago", "3 h ago", then the day. */
@@ -660,14 +672,24 @@ export function Feed({ email }: { email?: string | null }) {
                 </button>
               </div>
               <ul className="td-activity" data-testid="feed-activity">
-                {data.log.slice(0, 6).map((line) => (
+                {data.log.slice(0, 6).map((line) => {
+                  // A decision is logged under the department it was for; the line itself starts with "You".
+                  const you = line.who === "you" || line.text.startsWith("You ");
+                  const who = you ? "You" : (WHO[line.who] ?? line.who);
+                  const icon = WHO_ICON[you ? "you" : line.who] ?? WHO_ICON.brain;
+                  return (
                   <li key={line.id}>
-                    {/* A decision is logged under the department it was for; the line itself starts with "You". */}
-                    <span className={line.who === "you" || line.text.startsWith("You ") ? "who you" : "who"}>{line.text.startsWith("You ") ? "You" : (WHO[line.who] ?? line.who)}</span>
+                    <span className={you ? "who you" : "who"} title={who}>
+                      <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d={icon} />
+                      </svg>
+                      <span className="v2-visually-hidden">{who}</span>
+                    </span>
                     <span className="what">{line.text}</span>
                     <time dateTime={line.at}>{ago(line.at, now)}</time>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             </>
           ) : null}

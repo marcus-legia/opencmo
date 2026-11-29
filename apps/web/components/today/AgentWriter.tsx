@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -16,6 +17,7 @@ import type { WriterScreen } from "@/lib/screens/writer";
 import { formatWhen, fromLocalInput, localMonday, toLocalInput } from "@/lib/time-zone";
 
 import { PostViews } from "./CalendarView";
+import type { ComposePlatform } from "@/lib/composer/types";
 import { KIND_ICON, PLATFORM_ICON } from "./cards";
 import { PageHeader } from "./PageHeader";
 import { PlatformBadge, PlatformMark, hasLogo } from "./platform-logos";
@@ -65,6 +67,22 @@ function composeHref(d: Draft, card: Card | undefined): string | null {
   if (!text.trim()) return null;
   return `/app/compose?${new URLSearchParams({ platform: d.platform, text })}`;
 }
+const Composer = dynamic(() => import("./Composer").then((m) => m.Composer), { loading: () => <p className="ui-t-sm ui-muted">Loading…</p> });
+
+/** The composer over Posts, in a modal sheet: Escape or Close shuts it, the draft stays saved in the browser. */
+function ComposerSheet({ platform, onClose }: { platform: ComposePlatform; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} className="pw-compose-sheet" aria-label="Post composer" onClose={onClose} data-testid="writer-composer-sheet">
+      <Composer onClose={() => ref.current?.close()} startPlatform={platform} />
+    </dialog>
+  );
+}
+
 const kindOf = (d: Draft) => (d.kind === "post" ? `${PLATFORM_LABEL[d.platform]} post` : KIND_LABEL[d.kind]);
 const iconOf = (d: Draft) => (d.kind === "caption" ? KIND_ICON.price : (PLATFORM_ICON[d.platform] ?? KIND_ICON.post));
 
@@ -149,6 +167,7 @@ export function AgentWriter() {
   const [timing, setTiming] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [ask, setAsk] = useState("");
+  const [composing, setComposing] = useState(false);
   const [askKind, setAskKind] = useState<(typeof ASK_KINDS)[number]["id"]>("post");
   // The platforms this week's drafts are for: a chip each (as the Calendar's), when there is more than one.
   const [platform, setPlatform] = useState<string | null>(null);
@@ -403,15 +422,16 @@ export function AgentWriter() {
             <button type="submit" className="ui-btn ui-btn--primary">
               Write it
             </button>
+            <button type="button" className="ui-btn ui-btn--ghost pw-ask__self" onClick={() => setComposing(true)} title="Write it yourself in the composer (Reddit posts too)" data-testid="writer-write-yourself">
+              <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.4 3.6a2 2 0 0 1 2.9 2.9L7 18.8l-4 1 1-4Z" />
+              </svg>
+              Write it yourself
+            </button>
           </div>
-          <p className="ui-t-xs ui-muted pw-ask__note">
-            Or{" "}
-            <Link href="/app/compose" data-testid="writer-write-yourself">
-              write it yourself
-            </Link>{" "}
-            (Reddit posts too).
-          </p>
         </form>
+        {composing ? <ComposerSheet platform={askKind === "post" ? "x" : askKind} onClose={() => setComposing(false)} /> : null}
 
         <div className="pw-bar">
           <div className="ui-tabs" role="tablist" aria-label="Writer">

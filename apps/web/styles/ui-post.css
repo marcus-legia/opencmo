@@ -31,7 +31,14 @@
 /* Platform filters as logos (28/11): square chips, the logo in the middle. */
 .k .pw-logo-chip { min-width: 32px; justify-content: center; padding-inline: 8px; }
 .k .pw-ask__kinds .pl-badge { border-radius: 4px !important; }
-.k .pw-ask__note { color: var(--muted); }
+.k .pw-ask__self { gap: 6px; }
+/* The composer over Posts (2026-11-29): a modal sheet, nearly full size, the page dimmed behind. */
+.k .pw-compose-sheet { width: min(1180px, calc(100vw - 32px)); max-width: none; height: calc(100vh - 48px); max-height: none; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--text); box-shadow: var(--shadow-pop); overflow: auto; }
+.k .pw-compose-sheet::backdrop { background: rgba(20, 19, 17, .45); }
+.k .pw-compose-sheet > .ui-post.pcm { padding-top: var(--sp-5); }
+@media (max-width: 720px) {
+  .k .pw-compose-sheet { width: 100vw; height: 100dvh; border-radius: 0; border: 0; }
+}
 
 .k .pw-bar { display: flex; align-items: flex-end; gap: var(--sp-3); flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 .k .pw-bar > .ui-tabs { border-bottom: 0; }

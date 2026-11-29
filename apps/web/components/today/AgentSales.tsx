@@ -349,12 +349,12 @@ function WhileYouWait() {
   );
 }
 
-function ScanProblem({ testId, title, detail, action }: { testId: string; title: string; detail: string; action?: { label: string; href?: string; onClick?: () => void } }) {
+function ScanProblem({ testId, title, detail, action }: { testId: string; title: string; detail?: string; action?: { label: string; href?: string; onClick?: () => void } }) {
   return (
     <div className="ui-card" role="status" data-testid={testId} style={{ marginTop: "14px", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
       <div style={{ flex: "1 1 260px", minWidth: "0" }}>
         <b>{title}</b>
-        <div className="meta">{detail}</div>
+        {detail ? <div className="meta">{detail}</div> : null}
       </div>
       {action?.href ? (
         <a href={action.href} className="ui-btn ui-btn--ghost">
@@ -1102,8 +1102,7 @@ export function AgentSales() {
         {noStrategy ? (
           <ScanProblem
             testId="sales-not-set-up"
-            title="Sales does not know who to look for yet"
-            detail="It reads your Strategy: who your customers are and the problems they write about. Add your website or fill in the Strategy, then scan."
+            title="Add your Strategy so Sales knows who to look for"
             action={{ label: "Open Your business", href: "/app/business?d=strategy" }}
           />
         ) : null}
