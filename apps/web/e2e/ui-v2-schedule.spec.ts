@@ -160,7 +160,7 @@ test("a schedule card is approved; dragging its slot to another day asks again w
 
   await signIn(page, user);
   const card = await openCard(page, slot.approval_id!);
-  await expect(card).toContainText("You approve when it posts");
+  await expect(card).toContainText("Approve and it posts");
   await card.getByRole("button", { name: "Approve time" }).click();
   await expect.poll(async () => (await db.from("schedule_slots").select("status").eq("id", slot.id).single()).data?.status).toBe("waiting");
 

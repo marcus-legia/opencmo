@@ -37,6 +37,7 @@ test("on the fixture, approving drops every count and empties the feed", async (
   // The first row is the open one, marked data-active (redesign 2026-11-28: no inverted card).
   await expect(rows.first()).toHaveAttribute("data-active", "");
   await expect(rows.first().getByTestId("approval-card")).toBeVisible();
+  await page.screenshot({ path: "test-results/feed-1440.png", fullPage: true });
 
   // The X post card itself; after 1.2 a post you post yourself reads "Approve for this time", others "Approve".
   const post = await openRow(page.getByTestId("approval-queue").locator('[data-card-id="card-post"]'));
@@ -122,6 +123,7 @@ test("the phone shows the feed without sideways scroll, and one card per page", 
 
   await expect(cardRows(page)).toHaveCount(5);
   await expect(page.getByTestId("flow-waiting")).toContainText("5");
+  await page.screenshot({ path: "test-results/feed-390.png", fullPage: true });
   const overflow = await sidewaysOverflow(page);
   expect(overflow.width, `sideways scroll from: ${overflow.culprits.join("; ")}`).toBeLessThanOrEqual(390);
 

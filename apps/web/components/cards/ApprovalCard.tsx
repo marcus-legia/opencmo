@@ -548,7 +548,8 @@ export function ApprovalCard({
             </p>
           ) : null}
           {/* A post card's time line already names where and when; its "2 versions · X · goes out…" repeated it. */}
-          {foot && !(proposed && card.priceCredits === null) ? <div className="v2-card-meta">{foot}</div> : null}
+          {/* A time card's "Posts from @handle" repeats its Where box. */}
+          {foot && !((proposed || card.kind === "schedule") && card.priceCredits === null) ? <div className="v2-card-meta">{foot}</div> : null}
 
           {"lookNote" in card.body && card.body.lookNote ? (
             <p className="v2-card-state is-expired" data-testid="look-note">

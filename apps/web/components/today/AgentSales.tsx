@@ -554,7 +554,7 @@ function TheirPost({ t }: { t: Thread }) {
         <>
           {lead ? <p className="sl-post-text">“{bare(lead)}”</p> : null}
           <a className="sl-link" href={t.url} target="_blank" rel="noopener noreferrer">
-            Read their post on {where} before you reply ↗
+            Read their post on {where} ↗
           </a>
         </>
       )}

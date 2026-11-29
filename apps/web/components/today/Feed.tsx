@@ -57,6 +57,21 @@ const draftKind = (d: Draft) =>
 const draftIcon = (d: Draft) =>
   d.kind === "caption" ? KIND_ICON.price : (PLATFORM_ICON[d.platform] ?? KIND_ICON.post);
 
+/**
+ * A row whose tile is the platform's logo does not write the platform again (owner, 2026-11-28: logos, not words): a
+ * post shows only its title, a time shows "Time", a reply only its community, and not even that when the title has it.
+ * undefined: the tile is not a logo, the whole kind shows.
+ */
+function cardShortKind(card: Card): string | null | undefined {
+  if (card.kind === "post" && card.account && (card.body.kind !== "post" || (card.body.targets?.length ?? 1) <= 1)) return null;
+  if (card.kind === "schedule" && card.account) return "Time";
+  if (card.body.kind === "reply") {
+    const community = card.body.community;
+    return community && !card.title.includes(community) ? community : null;
+  }
+  return undefined;
+}
+
 /** "Thu 12 Nov, 09:00" for a draft with a time, its day otherwise. */
 function draftWhen(d: Draft): string | null {
   if (d.at) return timeLine.format(new Date(d.at));
@@ -100,11 +115,14 @@ function Row({
   actions,
   children,
   cardId,
+  shortKind,
   testId = "feed-row",
 }: {
   testId?: string;
   icon: ReactNode;
   kind: string;
+  /** What the row shows of `kind` when its tile already names the platform; null shows nothing. `kind` stays for screen readers. */
+  shortKind?: string | null;
   title: string;
   meta?: ReactNode;
   open?: boolean;
@@ -118,7 +136,18 @@ function Row({
     <>
       <span className="tile">{icon}</span>
       <span className="ttl">
-        <span className="kind">{kind} · </span>
+        {shortKind === undefined ? (
+          <span className="kind">{kind} · </span>
+        ) : (
+          <>
+            <span className="v2-visually-hidden">{kind} · </span>
+            {shortKind ? (
+              <span className="kind" aria-hidden="true">
+                {shortKind} ·{" "}
+              </span>
+            ) : null}
+          </>
+        )}
         {title}
       </span>
       {meta ? <span className="meta">{meta}</span> : null}
@@ -162,6 +191,7 @@ function CardRow({ card, open, onToggle, onLater, onDecide, sample }: { card: Ca
       cardId={card.id}
       icon={cardIcon(card)}
       kind={label}
+      shortKind={cardShortKind(card)}
       title={card.title}
       meta={meta}
       open={open}
@@ -390,6 +420,7 @@ export function Feed({ email }: { email?: string | null }) {
         testId="week-row"
         icon={draftIcon(d)}
         kind={draftKind(d)}
+        shortKind={d.kind === "caption" || !PLATFORM_ICON[d.platform] ? undefined : null}
         title={d.title}
         meta={d.column === "scheduled" && when ? `Goes out ${when}` : d.column === "posted" && when ? when : (when ?? undefined)}
         actions={
@@ -440,6 +471,7 @@ export function Feed({ email }: { email?: string | null }) {
           key={s.id}
           icon={PLATFORM_ICON[s.where.platform] ?? KIND_ICON.post}
           kind={`${s.where.platform === "x" ? "X" : s.where.platform.charAt(0).toUpperCase() + s.where.platform.slice(1)} post`}
+          shortKind={PLATFORM_ICON[s.where.platform] ? null : undefined}
           title={s.title}
           meta={s.note ?? timeLine.format(new Date(s.at))}
           actions={
@@ -613,7 +645,7 @@ export function Feed({ email }: { email?: string | null }) {
             <>
               <div className="sec">
                 <h2>From last week</h2>
-                <span className="meta">{leftOver.length} not approved yet · approve or skip them</span>
+                <span className="meta">{leftOver.length} not approved yet</span>
               </div>
               <Box testId="feed-left-over">{leftOver.map(weekRow)}</Box>
             </>

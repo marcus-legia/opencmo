@@ -701,7 +701,7 @@ export function ScheduleBody({
       <div className="v2-card-meta">
         {body.why ? <span>Why this time: {body.why}</span> : null}
         {body.mode === "publish" ? (
-          <span>You approve when it posts: it goes out on your {platform} account at this time, as shown here.</span>
+          <span>Approve and it posts on your {platform} account at this time.</span>
         ) : (
           <span>
             {ownVideo
