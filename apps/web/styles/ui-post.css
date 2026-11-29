@@ -31,7 +31,6 @@
 /* Platform filters as logos (28/11): square chips, the logo in the middle. */
 .k .pw-logo-chip { min-width: 32px; justify-content: center; padding-inline: 8px; }
 .k .pw-ask__kinds .pl-badge { border-radius: 4px !important; }
-.k .pw-ask__self { gap: 6px; }
 /* The composer over Posts (2026-11-29): a modal sheet, nearly full size, the page dimmed behind. */
 .k .pw-compose-sheet { width: min(1180px, calc(100vw - 32px)); max-width: none; height: calc(100vh - 48px); max-height: none; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--text); box-shadow: var(--shadow-pop); overflow: auto; }
 .k .pw-compose-sheet::backdrop { background: rgba(20, 19, 17, .45); }
@@ -289,7 +288,9 @@
 .k .pcm-suggest span { color: var(--text); }
 
 /* Post's tabs (Drafts / Calendar / Plan, owner 2026-11-29) and the Plan page. */
-.k .ui-post .pt-tabs { margin: 0 0 var(--sp-2); }
+.k .ui-post .pt-bar { display: flex; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-2); border-bottom: 1px solid var(--line); }
+.k .ui-post .pt-tabs { flex: 1 1 auto; border-bottom: 0; }
+.k .ui-post .pt-compose { flex: 0 0 auto; }
 .k .pc-plan { margin: 0; padding: 0 2px; }
 .k .pl-plan .pc-main { max-width: 760px; }
 .k .pl-plan .pl-days, .k .pl-plan .pl-field { display: flex; flex-direction: column; gap: 6px; }
