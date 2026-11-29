@@ -6,7 +6,7 @@ create extension if not exists pgtap with schema extensions;
 begin;
 set search_path to public, extensions;
 
-select plan(28);
+select plan(29);
 
 select ok(not has_function_privilege('authenticated', 'public.schedule_take_proposal(public.deliverables,text)', 'execute'), 'the slot rule is internal');
 select ok(not has_function_privilege('authenticated', 'public.post_change_proposal(public.approvals,text,jsonb)', 'execute'), 'the change goes through approval_decide');
@@ -123,7 +123,8 @@ select throws_ok(format($$ select public.approval_decide(%L, 'approve', %L) $$, 
   jsonb_build_object('content_hash', (select hash from t_card where name = 'X one'))),
   'P0001', null, 'the old card is refused');
 
--- A time taken in the meantime (another post went to the same hour): one schedule card asks for a new time.
+-- A time taken in the meantime (another post went to the same hour): the post moves to the next free time on its own
+-- (owner, 2026-11-29, 20270209020000), and no card asks the founder to pick one.
 reset role;
 insert into public.deliverables (id, user_id, order_id, kind, ref_kind, ref_id, status)
 values ('e2763000-0000-4000-8000-00000000000a', 'e2760000-0000-4000-8000-00000000000a', 'e2761000-0000-4000-8000-00000000000a',
@@ -138,11 +139,12 @@ select public.approval_decide((select id from t_card where name = 'Gone'), 'appr
 reset role;
 create temp table t_gone on commit drop as
 select s.* from public.schedule_slots s join public.deliverables d on d.id = s.deliverable_id where d.ref_id = 'e2762000-0000-4000-8000-00000000000d';
+select is((select count(*)::int from t_gone where status = 'waiting'), 1, 'the post still gets its slot');
+select ok((select publish_at from t_gone) >= (select (snapshot->'proposed'->>'at')::timestamptz + interval '3 hours' from t_card where name = 'Gone')
+  or (select publish_at from t_gone) <= (select (snapshot->'proposed'->>'at')::timestamptz - interval '3 hours' from t_card where name = 'Gone'),
+  'at a free time, away from the post that took its hour');
 select is((select count(*)::int from public.approvals a join public.schedule_slots s on s.id = a.ref_id join public.deliverables d on d.id = s.deliverable_id
-  where a.ref_kind = 'schedule_slot' and a.status = 'waiting' and d.ref_id = 'e2762000-0000-4000-8000-00000000000d'), 1, 'one schedule card asks');
-select is((select a.snapshot->>'last_error' from public.approvals a join public.schedule_slots s on s.id = a.ref_id join public.deliverables d on d.id = s.deliverable_id
-  where a.ref_kind = 'schedule_slot' and a.status = 'waiting' and d.ref_id = 'e2762000-0000-4000-8000-00000000000d'),
-  'The time you approved is no longer free. Pick a new one.', 'and says why');
+  where a.ref_kind = 'schedule_slot' and a.status = 'waiting' and d.ref_id = 'e2762000-0000-4000-8000-00000000000d'), 0, 'no card asks for a new time');
 
 -- Asked again later (that card expired): the new card does not claim the founder approved its time.
 reset role;
