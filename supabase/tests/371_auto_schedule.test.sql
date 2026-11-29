@@ -6,7 +6,7 @@ create extension if not exists pgtap with schema extensions;
 begin;
 set search_path to public, extensions;
 
-select plan(13);
+select plan(14);
 
 select ok(not has_function_privilege('authenticated', 'public.schedule_day_cap(uuid,text)', 'execute'), 'the day cap is internal');
 select ok(not has_function_privilege('authenticated', 'public.post_proposal_taken(uuid,uuid,jsonb)', 'execute'), 'so is the taken check');
@@ -23,6 +23,11 @@ select is(public.schedule_day_cap('e3710000-0000-4000-8000-00000000000a', 'x'), 
 update public.profiles set posting_plan = '{"text":{"x":0,"threads":0,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'
 where id = 'e3710000-0000-4000-8000-00000000000a';
 select is(public.schedule_day_cap('e3710000-0000-4000-8000-00000000000a', 'x'), 5, 'a plan of 0: the safety cap, so a hand-written post still gets a time');
+update public.profiles set posting_plan = '{"text":{"x":2,"threads":0,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'
+where id = 'e3710000-0000-4000-8000-00000000000a';
+update public.profiles set posting_plan = '{"text":{"x":3.0,"threads":0,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'
+where id = 'e3710000-0000-4000-8000-00000000000a';
+select is(public.schedule_day_cap('e3710000-0000-4000-8000-00000000000a', 'x'), 3, 'a plan saved as 3.0 reads as 3, never an error');
 update public.profiles set posting_plan = '{"text":{"x":2,"threads":0,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'
 where id = 'e3710000-0000-4000-8000-00000000000a';
 select is(public.schedule_day_cap('e3710000-0000-4000-8000-00000000000a', 'x'), 2, 'a plan of 2 a day: 2');

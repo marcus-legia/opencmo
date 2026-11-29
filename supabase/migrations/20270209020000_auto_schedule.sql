@@ -13,8 +13,11 @@ create or replace function public.schedule_day_cap(p_user uuid, p_platform text)
 as $$
   select case
     when (public.schedule_rules()->'platforms'->p_platform->>'dailyCap') is null then null
-    when jsonb_typeof(p.posting_plan->'text'->p_platform) = 'number' and (p.posting_plan->'text'->>p_platform)::integer > 0
-      then least((public.schedule_rules()->'platforms'->p_platform->>'dailyCap')::integer, (p.posting_plan->'text'->>p_platform)::integer)
+    -- Through numeric: a saved plan can hold 3.0 (save_posting_plan accepts whole numbers in any form), and a cast
+    -- straight to integer would raise inside the hourly refresh, which reads every founder's cap.
+    when jsonb_typeof(p.posting_plan->'text'->p_platform) = 'number' and (p.posting_plan->'text'->>p_platform)::numeric >= 1
+      then least((public.schedule_rules()->'platforms'->p_platform->>'dailyCap')::integer,
+        least(trunc((p.posting_plan->'text'->>p_platform)::numeric), 1000)::integer)
     else (public.schedule_rules()->'platforms'->p_platform->>'dailyCap')::integer
   end
   from (select (select posting_plan from public.profiles where id = p_user) as posting_plan) p

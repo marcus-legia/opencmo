@@ -4458,8 +4458,8 @@ begin
     raise exception 'Posts on % can be at most % characters.', v_label, to_char(v_limit, 'FM999,999') using errcode = '22023';
   end if;
   if (select count(*) from public.operation_log
-      where user_id = v_user and platform = v_profile and action = 'approve' and at > now() - interval '1 day') >= 5 then
-    raise exception 'You can approve 5 posts for % a day. Try again tomorrow.', v_label using errcode = 'P0001';
+      where user_id = v_user and platform = v_profile and action = 'approve' and at > now() - interval '1 day') >= 10 then
+    raise exception 'You can approve 10 posts for % a day. Try again tomorrow.', v_label using errcode = 'P0001';
   end if;
   insert into public.operation_log (user_id, platform, action, target) values (v_user, v_profile, 'approve', p_id::text);
   update public.content_items set status = 'approved', final_text = v_text, decided_at = now(), updated_at = now()
@@ -15915,8 +15915,11 @@ CREATE FUNCTION public.schedule_day_cap(p_user uuid, p_platform text) RETURNS in
     AS $$
   select case
     when (public.schedule_rules()->'platforms'->p_platform->>'dailyCap') is null then null
-    when jsonb_typeof(p.posting_plan->'text'->p_platform) = 'number' and (p.posting_plan->'text'->>p_platform)::integer > 0
-      then least((public.schedule_rules()->'platforms'->p_platform->>'dailyCap')::integer, (p.posting_plan->'text'->>p_platform)::integer)
+    -- Through numeric: a saved plan can hold 3.0 (save_posting_plan accepts whole numbers in any form), and a cast
+    -- straight to integer would raise inside the hourly refresh, which reads every founder's cap.
+    when jsonb_typeof(p.posting_plan->'text'->p_platform) = 'number' and (p.posting_plan->'text'->>p_platform)::numeric >= 1
+      then least((public.schedule_rules()->'platforms'->p_platform->>'dailyCap')::integer,
+        least(trunc((p.posting_plan->'text'->>p_platform)::numeric), 1000)::integer)
     else (public.schedule_rules()->'platforms'->p_platform->>'dailyCap')::integer
   end
   from (select (select posting_plan from public.profiles where id = p_user) as posting_plan) p
