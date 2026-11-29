@@ -509,7 +509,7 @@ export function Feed({ email }: { email?: string | null }) {
                 : needs === 0
                   ? held > 0
                     ? `Nothing in the queue today. ${held} ${held === 1 ? "card is" : "cards are"} held until tomorrow.`
-                    : "Nothing waits on you. Your team keeps working."
+                    : "Nothing waits on you."
                   : `${needs} ${needs === 1 ? "item needs" : "items need"} your attention today.`
             }
             actions={

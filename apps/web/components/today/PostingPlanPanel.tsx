@@ -166,7 +166,6 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
       <div className="pp-head">
         <div>
           <h2>How often</h2>
-          <p>Where you post and how many a day. Ferreto writes them every morning.</p>
         </div>
         <span className="ui-chip" data-tone={live ? "ok" : undefined}>
           {live ? "Saved as you change it" : "Sample plan: changes stay on this page"}

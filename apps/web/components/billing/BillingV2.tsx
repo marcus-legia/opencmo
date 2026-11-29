@@ -78,7 +78,7 @@ export function BillingV2({
       <div data-testid="v2-billing" className="uip-billing">
         <PageHeader
           title="Billing"
-          status={paid ? `${planName}, ${billing}${usage.interval === "month" && usage.resetsAt ? ` · renews on ${day(usage.resetsAt)}` : ""}` : "Free plan · your first scan is free"}
+          status={paid ? `${planName}, ${billing}${usage.interval === "month" && usage.resetsAt ? ` · renews on ${day(usage.resetsAt)}` : ""}` : "Free plan"}
         />
         {justPaid ? (
           <p className="ui-t-sm uip-flat" role="status">
@@ -114,9 +114,7 @@ export function BillingV2({
                   .filter(Boolean)
                   .join(" · ")}
               </p>
-            ) : (
-              <p className="ui-t-sm ui-muted uip-flat">Your first scan is free. A plan writes the replies and the week of posts.</p>
-            )}
+            ) : null}
             <div className="ui-row" style={{ marginTop: "var(--sp-2)" }}>
               {!paid ? (
                 <a href="#billing-plans" className="ui-btn ui-btn--primary">
@@ -247,14 +245,12 @@ export function BillingV2({
                 </article>
               ))}
             </div>
-            <p className="ui-t-xs ui-muted uip-flat">For a month with more searches than usual. A pack costs more per credit than the plan.</p>
           </section>
         ) : null}
 
         <section className="ui-card ui-card--flush" data-testid="billing-payments" aria-labelledby="billing-payments-title">
           <div className="ui-card__head uip-cardpad">
             <h2 id="billing-payments-title">Payments</h2>
-            {hasPortal ? <span className="ui-t-xs ui-muted">Invoices are in Creem&apos;s billing page</span> : null}
           </div>
           {ledger.length === 0 ? <p className="ui-t-sm ui-muted uip-flat uip-cardbody">No payments yet.</p> : null}
           {ledger.length ? (

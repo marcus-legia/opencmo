@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { OfferCard } from "@/components/billing/OfferCard";
+import { IncludedList, OfferCard } from "@/components/billing/OfferCard";
 import { api } from "@/components/clipping/api";
 import type { PlanOffer } from "@/lib/plan-offer";
 import { SUPPORT_EMAIL } from "@/lib/site";
@@ -61,6 +61,19 @@ export function PlanSheet({ open, onClose, action = "approve and post" }: { open
   if (!open) return null;
 
   const monthly = plans?.find((plan) => plan.interval === "month");
+  const top = (
+    <div className="up-sheet-top">
+      <div>
+        <h2 id="plan-sheet-title">Pick a plan to {action}</h2>
+        <p>One plan. Everything included.</p>
+      </div>
+      <button type="button" className="up-sheet-close" aria-label="Not now" onClick={() => ref.current?.close()}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+  );
   const annual = plans?.find((plan) => plan.interval === "year");
 
   return (
@@ -74,31 +87,28 @@ export function PlanSheet({ open, onClose, action = "approve and post" }: { open
         if (event.target === ref.current) ref.current?.close();
       }}
     >
-      <div className="up-sheet-top">
-        <div>
-          <h2 id="plan-sheet-title">Pick a plan to {action}</h2>
-          <p>One plan. Everything included.</p>
-        </div>
-        <button type="button" className="up-sheet-close" aria-label="Not now" onClick={() => ref.current?.close()}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-            <path d="M18 6 6 18M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-      {plans === null && !failed ? <p className="up-sheet-note">Loading plans…</p> : null}
-      {failed ? (
-        <p className="up-sheet-note" role="alert">
-          The plans could not be loaded. Try again in a moment, or <a href="/app/billing">open Billing</a>.
-        </p>
-      ) : null}
-      {/* No catalogue row: say so and offer nothing to click. */}
-      {plans && !monthly && !annual ? (
-        <p className="up-sheet-note" data-testid="plan-sheet-closed">
-          Plans can&apos;t be bought yet. What you have here stays. Write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> and we will tell
-          you when they can.
-        </p>
-      ) : null}
-      {monthly || annual ? <OfferCard monthly={monthly} annual={annual} label="Upgrade now" testId={(slug) => `plan-sheet-${slug}`} /> : null}
+      {monthly || annual ? (
+        <OfferCard monthly={monthly} annual={annual} label="Upgrade now" testId={(slug) => `plan-sheet-${slug}`} top={top} />
+      ) : (
+        // Loading, failed or nothing on sale: the same orange card, with the note where the price goes.
+        <article className="up-offer" aria-label="Ferreto Pro">
+          {top}
+          <div className="up-sheet-note">
+            {plans === null && !failed ? <p>Loading plans…</p> : null}
+            {failed ? (
+              <p role="alert">
+                The plans could not be loaded. Try again in a moment, or <a href="/app/billing">open Billing</a>.
+              </p>
+            ) : null}
+            {plans && !failed ? (
+              <p data-testid="plan-sheet-closed">
+                Plans can&apos;t be bought yet. Write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> and we will tell you when they can.
+              </p>
+            ) : null}
+          </div>
+          <IncludedList />
+        </article>
+      )}
     </dialog>
   );
 }

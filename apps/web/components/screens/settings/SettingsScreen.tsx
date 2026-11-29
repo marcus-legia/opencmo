@@ -60,7 +60,6 @@ export function SettingsScreen({ mcpEndpoint, paid, editor = false }: { mcpEndpo
               </h2>
             </div>
             <div className="v2-panel-body st-row">
-              <span className="scr-small scr-muted">System follows your computer&apos;s light or dark mode.</span>
               <ThemeSwitch />
             </div>
           </section>
@@ -131,13 +130,11 @@ function AutopilotField({ initial, accounts, live }: { initial: Autopilot; accou
               <PlatformBadge platform={id} size={24} />
               <span className="st-auto-text">
                 <b>{AUTOPILOT_LABEL[id]}</b>
-                <span className="scr-tiny scr-muted">
-                  {ready ? (
-                    on ? "Posts go out at their time unless you change them." : "Every post waits for your Approve."
-                  ) : (
+                {ready ? null : (
+                  <span className="scr-tiny scr-muted">
                     <a href={`#${ACCOUNTS_PANEL_ID}`}>Connect it first</a>
-                  )}
-                </span>
+                  </span>
+                )}
               </span>
               <button
                 type="button"
@@ -284,9 +281,6 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
             </h2>
           </div>
           <div className="v2-panel-body st-row">
-            <span className="scr-small scr-muted">
-              {pausedAt ? "Nothing runs and nothing posts. Resume picks up where it stopped." : "Stops every order and every scheduled post within a minute. Nothing is deleted."}
-            </span>
             <PauseButton pausedAt={pausedAt} live={live.cmo} onChange={setPausedAt} />
           </div>
         </section>

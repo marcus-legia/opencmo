@@ -100,7 +100,7 @@ export function ResearchView({ withChat = false }: { withChat?: boolean }) {
       <main className="uip-research__main">
         <PageHeader
           title="Competitors"
-          status={list.length ? `${list.length} kept · named in ${mentioned} ${mentioned === 1 ? "conversation" : "conversations"} this week` : "The tools your customers compare you with"}
+          status={list.length ? `${list.length} kept · named in ${mentioned} ${mentioned === 1 ? "conversation" : "conversations"} this week` : null}
           actions={
             withChat ? null : (
               <button type="button" className="ui-btn ui-btn--ghost" onClick={() => focusChat()} title="Ask the chat to find them">
@@ -166,7 +166,6 @@ export function ResearchView({ withChat = false }: { withChat?: boolean }) {
         {state.status === "ready" && list.length === 0 && !named.length ? (
           <div className="ui-card ui-empty" data-testid="research-empty">
             <p className="ui-empty__title">No competitors yet.</p>
-            <p>Paste the website of a tool your customers compare you with.</p>
           </div>
         ) : null}
         {list.length ? (

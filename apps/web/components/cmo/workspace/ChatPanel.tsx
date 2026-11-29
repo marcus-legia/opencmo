@@ -482,7 +482,7 @@ export function ChatPanel({
                     </button>
                   ))
                 ) : (
-                  <p className="cmo-muted cmo-history-empty">Your conversations show up here.</p>
+                  <p className="cmo-muted cmo-history-empty">No conversations yet.</p>
                 )}
               </div>
             ) : null}
@@ -498,15 +498,13 @@ export function ChatPanel({
             <span />
           </li>
         ) : messages.length === 0 ? (
-          <li className="cmo-msg is-cmo">
-            <div className="cmo-msg-body">
-              <p>
-                {enabled
-                  ? "I know your product from your website and documents. Ask me what to post, who your customer is, or to plan the week."
-                  : "Chat is not connected on this server yet. Your plan, calendar and drafts still work."}
-              </p>
-            </div>
-          </li>
+          enabled ? null : (
+            <li className="cmo-msg is-cmo">
+              <div className="cmo-msg-body">
+                <p>Chat is not connected on this server yet.</p>
+              </div>
+            </li>
+          )
         ) : (
           messages.map((m) =>
             m.note ? (

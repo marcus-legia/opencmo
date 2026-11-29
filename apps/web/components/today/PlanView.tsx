@@ -121,7 +121,6 @@ export function PlanView() {
           <div className="pp-head">
             <div>
               <h2 id="plan-write">What to write</h2>
-              <p>Ferreto reads this before every draft.</p>
             </div>
           </div>
 
@@ -135,7 +134,6 @@ export function PlanView() {
                 <span id="plan-news-label" className="ui-label">
                   News days
                 </span>
-                <span className="ui-t-sm ui-muted">On these days the first post opens from that day&apos;s X News. No story fits? It is written from your Library.</span>
                 <div className="ui-row" data-testid="plan-news-days">
                   {DAYS.map(([d, label]) => (
                     <button key={d} type="button" className="ui-chip" aria-pressed={days.includes(d)} onClick={() => toggle(d)}>
@@ -147,7 +145,6 @@ export function PlanView() {
 
               <label className="pl-field">
                 <span className="ui-label">Content plan</span>
-                <span className="ui-t-sm ui-muted">Topics, a launch, what this month is about. Empty: Ferreto picks from what people said in your Library.</span>
                 <textarea
                   className="ui-input"
                   rows={6}

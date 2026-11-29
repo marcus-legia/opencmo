@@ -155,7 +155,6 @@
 .k .uip-confirm { display: flex; flex-direction: column; gap: var(--sp-2); border-color: var(--warn); }
 .k .uip-doc { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 .k .uip-doc > .ui-ph { margin-bottom: 0; }
-.k .uip-lede { margin: 0; max-width: 64ch; }
 .k .uip-fields { padding-top: 0; padding-bottom: 0; }
 .k .uip-field { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr); gap: 8px 24px; padding: 14px 0; border-top: 1px solid var(--line); }
 .k .uip-field:first-child { border-top: 0; }

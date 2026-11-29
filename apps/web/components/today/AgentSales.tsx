@@ -1157,7 +1157,6 @@ export function AgentSales() {
             {list.length === 0 && data.lastScan?.verdict !== "none" ? (
               <div className="ui-empty">
                 <p className="ui-empty__title">No threads yet</p>
-                <p>Sales scans the communities your customers use and scores what it finds.</p>
               </div>
             ) : null}
             {linkGone ? (
@@ -1172,7 +1171,7 @@ export function AgentSales() {
                 To reply <span className="ui-num">{worth.length}</span>
               </h2>
             ) : null}
-            {list.length && !worth.length ? <p className="sl-note">Nothing waits on a reply. The next scan adds new people here.</p> : null}
+            {list.length && !worth.length ? <p className="sl-note">Nothing waits on a reply.</p> : null}
             {toReply.map((section) => (
               <section key={section.key} className="sl-section" aria-label={section.scan?.at ? `Scan, ${runTime(section.scan.at)}` : "Earlier"} data-testid="sales-scan-section">
                 <h3 className="sl-section-head">

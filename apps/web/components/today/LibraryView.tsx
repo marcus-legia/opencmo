@@ -114,8 +114,8 @@ export function LibraryView() {
     ...SALES_PLATFORMS.map((p) => ({ id: p, label: PLATFORM_LABEL[p], n: counts?.bySource[p] ?? null })),
   ];
   const status = counts
-    ? [plural(counts.total, "conversation", "conversations"), counts.thisWeek > 0 ? `+${counts.thisWeek} this week` : null, "what people said, in their own words"].filter(Boolean).join(" · ")
-    : "What people said in the conversations Sales kept, in their own words";
+    ? [plural(counts.total, "conversation", "conversations"), counts.thisWeek > 0 ? `+${counts.thisWeek} this week` : null].filter(Boolean).join(" · ")
+    : null;
 
   return (
     <div className="uip uip-library" data-testid="v2-library">
@@ -147,7 +147,6 @@ export function LibraryView() {
       {state.status === "ready" && themes.length === 0 ? (
         <div className="ui-card ui-empty" data-testid="library-empty">
           <p className="ui-empty__title">{source ? `Nothing from ${PLATFORM_LABEL[source]} yet.` : "Nothing saved yet."}</p>
-          <p>Each Sales scan saves what people said in the conversations it keeps: a one-line summary and their own words.</p>
           <div className="ui-row">
             <Link href="/app/sales" className="ui-btn ui-btn--ghost">
               Open Sales

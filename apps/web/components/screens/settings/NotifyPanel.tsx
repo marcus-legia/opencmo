@@ -164,7 +164,7 @@ export function NotifyPanel({ digestDays, digestHour, emailLog, timezone, live }
   }
 
   return (
-    <Panel id="settings-notify" title="Notifications" sub="They only tell you what waits. You decide in the app, never from an email or a push.">
+    <Panel id="settings-notify" title="Notifications">
       {/* The morning email's footer links here ("Change when it comes"). */}
       <span id="notifications" aria-hidden="true" />
       <div className="v2-panel-body scr-form">
@@ -218,9 +218,6 @@ export function NotifyPanel({ digestDays, digestHour, emailLog, timezone, live }
                   {saving ? "Saving…" : "Save"}
                 </Button>
               </span>
-              <span className="scr-small scr-muted">
-                People asking come first, then follow-ups and the posts that wait. A morning with nothing new sends nothing.
-              </span>
               {note ? (
                 <span role="status" className="scr-small scr-ok-text">
                   {note}
@@ -263,7 +260,7 @@ export function NotifyPanel({ digestDays, digestHour, emailLog, timezone, live }
         <div className="v2-field" data-testid="email-log">
           <span>Sent and skipped, last 14 days</span>
           {emailLog.length === 0 ? (
-            <span className="scr-small scr-muted">Nothing yet. The first morning email shows here, and so does a morning with nothing new.</span>
+            <span className="scr-small scr-muted">Nothing yet.</span>
           ) : (
             // A list, not a table: at phone width four columns squeeze the subject into one word a line.
             <ul className="td-emaillog">

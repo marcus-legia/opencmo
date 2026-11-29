@@ -133,7 +133,7 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
   }
 
   return (
-    <Panel id={ACCOUNTS_PANEL_ID} title="Connected accounts" sub="Your own accounts, one per platform. Nothing posts without your OK.">
+    <Panel id={ACCOUNTS_PANEL_ID} title="Connected accounts">
       {note ? (
         <p className={cx("v2-panel-body", note.ok ? "scr-status-line is-ok" : "scr-status-line is-stuck")} role={note.ok ? "status" : "alert"}>
           {note.text}
