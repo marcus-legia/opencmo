@@ -4458,8 +4458,8 @@ begin
     raise exception 'Posts on % can be at most % characters.', v_label, to_char(v_limit, 'FM999,999') using errcode = '22023';
   end if;
   if (select count(*) from public.operation_log
-      where user_id = v_user and platform = v_profile and action = 'approve' and at > now() - interval '1 day') >= 5 then
-    raise exception 'You can approve 5 posts for % a day. Try again tomorrow.', v_label using errcode = 'P0001';
+      where user_id = v_user and platform = v_profile and action = 'approve' and at > now() - interval '1 day') >= 10 then
+    raise exception 'You can approve 10 posts for % a day. Try again tomorrow.', v_label using errcode = 'P0001';
   end if;
   insert into public.operation_log (user_id, platform, action, target) values (v_user, v_profile, 'approve', p_id::text);
   update public.content_items set status = 'approved', final_text = v_text, decided_at = now(), updated_at = now()

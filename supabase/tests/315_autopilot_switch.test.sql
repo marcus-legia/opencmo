@@ -98,10 +98,10 @@ select is((select autopilot_note from public.profiles where id = 'e3150000-0000-
   'Turned off for X after you skipped three posts in a row.', 'and says why');
 select is((pg_temp.card(3)).auto_at, null, 'the post still counting down waits for the founder');
 
--- The day's cap (five approvals a platform) holds for an automatic approval too: the card goes back to waiting.
+-- The day's cap (ten approvals a platform since 20270209010000) holds for an automatic approval too: the card goes back to waiting.
 update public.profiles set autopilot_platforms = array['x'], autopilot_note = null where id = 'e3150000-0000-4000-8000-00000000000a';
 insert into public.operation_log (user_id, platform, action, target)
-select 'e3150000-0000-4000-8000-00000000000a', 'x', 'approve', 'seed-' || g from generate_series(1, 5) g;
+select 'e3150000-0000-4000-8000-00000000000a', 'x', 'approve', 'seed-' || g from generate_series(1, 10) g;
 select pg_temp.raise(7);
 update public.approvals set auto_at = now() - interval '1 minute' where id = (pg_temp.card(7)).id;
 select is(public.approval_auto_decide(), 0, 'past the day''s cap nothing is approved');
