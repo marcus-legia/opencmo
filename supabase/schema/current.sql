@@ -11820,6 +11820,29 @@ $$;
 
 
 --
+-- Name: post_proposal_taken(uuid, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.post_proposal_taken(p_user uuid, p_item uuid, p_body jsonb) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  with p as (
+    select public.post_proposed_at(p_body) as at, p_body->'proposed'->>'platform' as platform,
+      make_interval(hours => (public.schedule_rules()->>'minGapHours')::integer) as gap
+  )
+  select p.at is not null and p.platform is not null and (
+    exists (select 1 from public.schedule_slots s join public.deliverables d on d.id = s.deliverable_id
+      where s.user_id = p_user and s.platform = p.platform
+        and s.status in ('proposed', 'waiting', 'due', 'reminded', 'publishing', 'published')
+        and not (d.ref_kind = 'content_item' and d.ref_id = p_item)
+        and s.publish_at > p.at - p.gap and s.publish_at < p.at + p.gap)
+    or public.schedule_day_count(p_user, p.platform, p.at, null) >= public.schedule_day_cap(p_user, p.platform))
+  from p
+$$;
+
+
+--
 -- Name: post_proposed_at(jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11854,7 +11877,10 @@ begin
   for v_row in
     select c.id, c.user_id, c.platform from public.content_items c
     where c.department = 'post' and c.status = 'in_review'
-      and public.post_proposed_at(c.body) < now() + v_lead
+      and (public.post_proposed_at(c.body) < now() + v_lead
+        -- Owner, 2026-11-29: a time Ferreto picked that another post took since (or a day now full) is picked again,
+        -- so the card shows the time it will really go out. A time the founder picked stays.
+        or (c.body->'proposed'->>'picked' is distinct from 'founder' and public.post_proposal_taken(c.user_id, c.id, c.body)))
     order by public.post_proposed_at(c.body), c.id
     limit greatest(1, least(coalesce(p_limit, 500), 2000))
     for update of c skip locked
@@ -15880,6 +15906,27 @@ $$;
 
 
 --
+-- Name: schedule_day_cap(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.schedule_day_cap(p_user uuid, p_platform text) RETURNS integer
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select case
+    when (public.schedule_rules()->'platforms'->p_platform->>'dailyCap') is null then null
+    -- Through numeric: a saved plan can hold 3.0 (save_posting_plan accepts whole numbers in any form), and a cast
+    -- straight to integer would raise inside the hourly refresh, which reads every founder's cap.
+    when jsonb_typeof(p.posting_plan->'text'->p_platform) = 'number' and (p.posting_plan->'text'->>p_platform)::numeric >= 1
+      then least((public.schedule_rules()->'platforms'->p_platform->>'dailyCap')::integer,
+        least(trunc((p.posting_plan->'text'->>p_platform)::numeric), 1000)::integer)
+    else (public.schedule_rules()->'platforms'->p_platform->>'dailyCap')::integer
+  end
+  from (select (select posting_plan from public.profiles where id = p_user) as posting_plan) p
+$$;
+
+
+--
 -- Name: schedule_day_count(uuid, text, timestamp with time zone, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -16170,7 +16217,7 @@ declare
   v_tz text := public.schedule_timezone(p_user);
   v_gap interval := make_interval(hours => (v_rules->>'minGapHours')::integer);
   v_earliest timestamptz := now() + make_interval(mins => (v_rules->>'leadMinutes')::integer);
-  v_cap integer := (v_rules->'platforms'->p_platform->>'dailyCap')::integer;
+  v_cap integer := public.schedule_day_cap(p_user, p_platform);
   v_today date := (now() at time zone v_tz)::date;
   v_times text[] := public.schedule_candidate_times(p_user, p_platform);
   v_parent uuid;
@@ -16392,6 +16439,8 @@ declare
   v_snapshot jsonb;
   v_id uuid;
   v_gone constant text := 'The time you approved is no longer free. Pick a new one.';
+  v_founder boolean;
+  v_free boolean;
 begin
   -- "I posted it" approves and marks the post posted at once: nothing is scheduled for it.
   if coalesce(current_setting('opencmo.posted_self', true), '') = 'on' then
@@ -16417,17 +16466,27 @@ begin
     return 'none';
   end if;
   v_at := (v_p->>'at')::timestamptz;
-  if v_at < now() + interval '1 minute' then
-    return 'The time you approved has passed. Pick a new one.';
-  end if;
+  v_founder := v_item.body->'proposed'->>'picked' is not distinct from 'founder';
   -- The founder's own pick is kept next to another post (`schedule_change` keeps it too); the picked one is not.
-  if (v_item.body->'proposed'->>'picked' is distinct from 'founder' and exists (select 1 from public.schedule_slots
+  v_free := v_at >= now() + interval '1 minute'
+    and (v_founder or not exists (select 1 from public.schedule_slots
         where user_id = p_d.user_id and platform = p_platform and deliverable_id <> p_d.id
           and status in ('proposed', 'waiting', 'due', 'reminded', 'publishing', 'published')
           and publish_at > v_at - v_gap and publish_at < v_at + v_gap))
-     or public.schedule_day_count(p_d.user_id, p_platform, v_at, null)
-        >= (v_rules->'platforms'->p_platform->>'dailyCap')::integer then
-    return v_gone;
+    and public.schedule_day_count(p_d.user_id, p_platform, v_at, null)
+        < case when v_founder then (v_rules->'platforms'->p_platform->>'dailyCap')::integer
+               else public.schedule_day_cap(p_d.user_id, p_platform) end;
+  if not v_free then
+    -- A time the founder picked is theirs: ask again rather than move it.
+    if v_founder then
+      return case when v_at < now() + interval '1 minute' then 'The time you approved has passed. Pick a new one.' else v_gone end;
+    end if;
+    -- Owner, 2026-11-29: a time Ferreto picked that has passed, is taken or falls on a full day moves to the next free
+    -- one (the next day when today is full) instead of asking the founder to pick.
+    v_at := public.schedule_pick_time(p_d.user_id, p_platform, p_d.id, v_item.id);
+    if v_at is null then
+      return 'Your calendar has no free time on ' || public.schedule_platform_label(p_platform) || ' in the next two weeks. Pick a time.';
+    end if;
   end if;
   -- Copy and open was approved, but an account is connected now: the founder decides again with the account.
   if v_p->>'mode' = 'intent' and exists (select 1 from public.social_accounts
