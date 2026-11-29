@@ -84,9 +84,6 @@ function LockedTab({ kind, why, opens, testId }: { kind: "dm" | "email"; why: st
         <span style={{ fontWeight: "500", color: "var(--text)" }}>Opens when </span>
         {opens}
       </p>
-      <div className="reach-locked-draft" aria-hidden="true">
-        {kind === "dm" ? "One short message, written from their post. You send it from your own account." : "To: the address they published · Subject: about their post · One email, with a line to say no."}
-      </div>
     </div>
   );
 }
@@ -143,7 +140,7 @@ export function ReachPanel({ t, publicReply, onSent, why }: { t: Thread; publicR
       : null;
   const subject = emailSubject(t.title);
   const links = reach?.emailFound ? mailLinks(reach.emailFound, subject, email) : { gmail: null, mailto: null };
-  const emailLock = !reach?.emailFound ? "No address they published themselves was found." : level !== "email_ready" || aged ? (dmLock ?? "Reply in public first.") : null;
+  const emailLock = !reach?.emailFound ? "They published no email address." : level !== "email_ready" || aged ? (dmLock ?? "Reply in public first.") : null;
 
   async function sent(via: "dm" | "email") {
     setBusy(true);

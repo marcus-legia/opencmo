@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -16,9 +17,10 @@ import type { WriterScreen } from "@/lib/screens/writer";
 import { formatWhen, fromLocalInput, localMonday, toLocalInput } from "@/lib/time-zone";
 
 import { PostViews } from "./CalendarView";
+import type { ComposePlatform } from "@/lib/composer/types";
 import { KIND_ICON, PLATFORM_ICON } from "./cards";
 import { PageHeader } from "./PageHeader";
-import { PlatformBadge } from "./platform-logos";
+import { PlatformBadge, PlatformMark, hasLogo } from "./platform-logos";
 import { whereSaid } from "./LibraryView";
 import { useDecide } from "./useDecide";
 import { POST_SECTIONS, dayLabel, draftsLeftOver, draftsThisWeek, postSections } from "./week";
@@ -65,6 +67,22 @@ function composeHref(d: Draft, card: Card | undefined): string | null {
   if (!text.trim()) return null;
   return `/app/compose?${new URLSearchParams({ platform: d.platform, text })}`;
 }
+const Composer = dynamic(() => import("./Composer").then((m) => m.Composer), { loading: () => <p className="ui-t-sm ui-muted">Loading…</p> });
+
+/** The composer over Posts, in a modal sheet: Escape or Close shuts it, the draft stays saved in the browser. */
+function ComposerSheet({ platform, onClose }: { platform: ComposePlatform; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} className="pw-compose-sheet" aria-label="Post composer" onClose={onClose} data-testid="writer-composer-sheet">
+      <Composer onClose={() => ref.current?.close()} startPlatform={platform} />
+    </dialog>
+  );
+}
+
 const kindOf = (d: Draft) => (d.kind === "post" ? `${PLATFORM_LABEL[d.platform]} post` : KIND_LABEL[d.kind]);
 const iconOf = (d: Draft) => (d.kind === "caption" ? KIND_ICON.price : (PLATFORM_ICON[d.platform] ?? KIND_ICON.post));
 
@@ -89,24 +107,28 @@ function SourceList({ sources }: { sources: readonly Source[] }) {
   return (
     <section aria-label="What this post is based on" data-testid="writer-sources" className="pw-sources">
       <p className="ui-t-xs ui-muted">
-        Based on {sources.length === 1 ? "this conversation" : `these ${sources.length} conversations`} in your <Link href="/app/library">Library</Link>
+        Written from {sources.length === 1 ? "this conversation" : `these ${sources.length} conversations`} in your <Link href="/app/library">Library</Link>
       </p>
       <ul>
         {sources.map((s) => (
           <li key={s.opportunityId} data-testid="writer-source">
-            {s.summary}{" "}
-            {s.ref ? (
-              <a href={`/app/sales#thread-${s.opportunityId}`} data-testid="writer-source-sales">
-                From Scan #{s.ref.split(".")[0]} · {s.ref}
-              </a>
-            ) : null}{" "}
-            {s.url ? (
-              <a className="ui-muted" href={s.url} target="_blank" rel="noopener noreferrer" data-testid="writer-source-link">
-                {whereSaid(s)} thread ↗
-              </a>
-            ) : (
-              <span className="ui-muted">{whereSaid(s)}</span>
-            )}
+            {hasLogo(s.platform) ? <PlatformMark platform={s.platform} size={14} /> : null}
+            <span className="pw-sources__text">
+              {s.summary}{" "}
+              {/* The scan reference ("3.1") is the way back to the person on Sales; the words around it were noise. */}
+              {s.ref ? (
+                <a className="ui-muted" href={`/app/sales#thread-${s.opportunityId}`} data-testid="writer-source-sales" title={`From Scan #${s.ref.split(".")[0]}`}>
+                  #{s.ref}
+                </a>
+              ) : null}{" "}
+              {s.url ? (
+                <a className="ui-muted" href={s.url} target="_blank" rel="noopener noreferrer" data-testid="writer-source-link" >
+                  {whereSaid(s)} ↗
+                </a>
+              ) : (
+                <span className="ui-muted">{whereSaid(s)}</span>
+              )}
+            </span>
           </li>
         ))}
       </ul>
@@ -145,6 +167,7 @@ export function AgentWriter() {
   const [timing, setTiming] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [ask, setAsk] = useState("");
+  const [composing, setComposing] = useState(false);
   const [askKind, setAskKind] = useState<(typeof ASK_KINDS)[number]["id"]>("post");
   // The platforms this week's drafts are for: a chip each (as the Calendar's), when there is more than one.
   const [platform, setPlatform] = useState<string | null>(null);
@@ -259,7 +282,8 @@ export function AgentWriter() {
                     #{d.no}
                   </span>
                 ) : null}
-                <span className="ui-muted">{kindOf(d)} · </span>
+                {/* The row's icon already shows the platform (28/11 redesign): the words stay for screen readers. */}
+                <span className="v2-visually-hidden">{kindOf(d)}: </span>
                 {d.title}
               </span>
               {lastWeek.has(d.id) && d.column === "waiting" ? (
@@ -268,9 +292,14 @@ export function AgentWriter() {
                 </span>
               ) : null}
               {d.sources?.length ? (
-                <span className="pw-row__meta pw-row__meta--clip" data-testid="writer-based-on">
-                  {basedOn(d.sources)}
-                  {d.sources.some((s) => s.ref) ? ` · From ${d.sources.flatMap((s) => (s.ref ? [`Scan #${s.ref.split(".")[0]} · ${s.ref}`] : [])).join(", ")}` : ""}
+                <span className="pw-row__meta pw-row__sources" data-testid="writer-based-on" title={basedOn(d.sources)}>
+                  {[...new Set(d.sources.map((s) => s.platform))].map((p) =>
+                    hasLogo(p) ? <PlatformMark key={p} platform={p} size={13} /> : null,
+                  )}
+                  <span className="v2-visually-hidden">{basedOn(d.sources)}</span>
+                  <span aria-hidden="true">
+                    {d.sources.length} {d.sources.length === 1 ? "source" : "sources"}
+                  </span>
                 </span>
               ) : null}
             </span>
@@ -377,25 +406,33 @@ export function AgentWriter() {
             {/* Which platform, as the platforms' own icons: a toggle each instead of a select (owner, 2026-11-23). */}
             <span role="group" aria-label="Write for" className="ui-seg pw-ask__kinds">
               {ASK_KINDS.map((k) => (
-                <button key={k.id} type="button" aria-pressed={askKind === k.id} onClick={() => setAskKind(k.id)} data-testid={`ask-kind-${k.id}`}>
-                  <PlatformBadge platform={k.id === "post" ? "x" : k.id} size={16} />
-                  {k.label.replace(/ post$/, "")}
+                <button
+                  key={k.id}
+                  type="button"
+                  aria-pressed={askKind === k.id}
+                  onClick={() => setAskKind(k.id)}
+                  data-testid={`ask-kind-${k.id}`}
+                  aria-label={k.label.replace(/ post$/, "")}
+                  title={k.label}
+                >
+                  <PlatformBadge platform={k.id === "post" ? "x" : k.id} size={18} />
                 </button>
               ))}
             </span>
             {/* It fills the chat; the founder sends it there (`fillChat`). "Write it" read as if it wrote at once (28/11). */}
-            <button type="submit" className="ui-btn ui-btn--primary">
+            <button type="submit" className="ui-btn ui-btn--primary" title="The request opens in the chat: press Enter there and the draft comes back here.">
               Ask in chat
             </button>
+            <button type="button" className="ui-btn ui-btn--ghost pw-ask__self" onClick={() => setComposing(true)} title="Write it yourself: Ferreto checks each line against the platform’s rules and for lines that read as AI. Reddit posts too." data-testid="writer-write-yourself">
+              <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.4 3.6a2 2 0 0 1 2.9 2.9L7 18.8l-4 1 1-4Z" />
+              </svg>
+              Write it yourself
+            </button>
           </div>
-          <p className="ui-t-xs ui-muted pw-ask__note">
-            The request opens in the chat: press Enter there and the draft comes back here. Or{" "}
-            <Link href="/app/compose" data-testid="writer-write-yourself">
-              write it yourself
-            </Link>
-            : Ferreto checks each line against the platform&apos;s rules and for lines that read as AI. Reddit posts are written there.
-          </p>
         </form>
+        {composing ? <ComposerSheet platform={askKind === "post" ? "x" : askKind} onClose={() => setComposing(false)} /> : null}
 
         <div className="pw-bar">
           <div className="ui-tabs" role="tablist" aria-label="Writer">
@@ -413,8 +450,17 @@ export function AgentWriter() {
           {tab !== "voice" && platforms.length > 1 ? (
             <div role="group" aria-label="Platform" className="ui-row pw-bar__filter">
               {[null, ...platforms].map((p) => (
-                <button key={p ?? "all"} type="button" className="ui-chip" aria-pressed={active === p} onClick={() => setPlatform(p)}>
-                  {p ? PLATFORM_LABEL[p] : "All"}
+                <button
+                  key={p ?? "all"}
+                  type="button"
+                  className="ui-chip pw-logo-chip"
+                  aria-pressed={active === p}
+                  onClick={() => setPlatform(p)}
+                  aria-label={p ? PLATFORM_LABEL[p] : undefined}
+                  title={p ? PLATFORM_LABEL[p] : undefined}
+                >
+                  {/* Platforms as their logos, not words (owner, 28/11); the name stays the button's label. */}
+                  {p && hasLogo(p) ? <PlatformMark platform={p} size={15} /> : p ? PLATFORM_LABEL[p] : "All"}
                 </button>
               ))}
             </div>
@@ -492,7 +538,11 @@ export function AgentWriter() {
                     {/* The same instant as the row's, in the founder's zone: day and time, never the plan's day alone. */}
                     <span className="pw-week__when ui-num">{at ? zoned(at, timezone, { weekday: "short", hour: "2-digit", minute: "2-digit" }) : (d.dayText ?? "").slice(0, 3)}</span>
                     <span className="pw-week__dot" data-done={done || undefined} aria-hidden="true"></span>
-                    <span className="pw-week__what">{kindOf(d)}</span>
+                    <span className="pw-week__what">
+                      {hasLogo(d.platform) ? <PlatformMark platform={d.platform} size={13} /> : null}
+                      <span className={hasLogo(d.platform) ? "v2-visually-hidden" : undefined}>{kindOf(d)}</span>
+                      {hasLogo(d.platform) ? <span aria-hidden="true">{d.title}</span> : null}
+                    </span>
                     <span className="ui-t-xs ui-muted">{badgeOf(d)[0].toLowerCase()}</span>
                   </li>
                 );

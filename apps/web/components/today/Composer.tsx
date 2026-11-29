@@ -329,7 +329,11 @@ function checkOutput(output: unknown): ComposeCheckOutput | null {
   return { verdict: o.verdict, summary: typeof o.summary === "string" ? o.summary : "", issues: issues.map((i) => ({ ...i, source: "ai", suggestion: typeof i.suggestion === "string" ? i.suggestion : null })) };
 }
 
-export function Composer() {
+/**
+ * The composer page, or the same composer in a sheet over Posts (owner, 2026-11-29: "a button that opens the composer").
+ * In a sheet (`onClose`) it starts on `startPlatform` and does not read or rewrite the page's address.
+ */
+export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () => void; startPlatform?: ComposePlatform } = {}) {
   const [sample, setSample] = useState(false);
   const [platform, setPlatform] = useState<ComposePlatform>("reddit");
   const [subInput, setSubInput] = useState("");
@@ -366,16 +370,16 @@ export function Composer() {
     const q = new URLSearchParams(window.location.search);
     const isSample = q.get("sample") === "1";
     setSample(isSample);
-    const p = q.get("platform");
-    const start: ComposePlatform = (COMPOSE_PLATFORMS as readonly string[]).includes(p ?? "") ? (p as ComposePlatform) : "reddit";
-    const s = cleanSub(q.get("sub") ?? "");
+    const p = onClose ? null : q.get("platform");
+    const start: ComposePlatform = (COMPOSE_PLATFORMS as readonly string[]).includes(p ?? "") ? (p as ComposePlatform) : startPlatform;
+    const s = onClose ? "" : cleanSub(q.get("sub") ?? "");
     const startSub = SUB_NAME.test(s) ? s : "";
     lastKey.current = draftKey(start, startSub);
     setBooted(true);
     setPlatform(start);
     setSubInput(startSub);
     setSub(startSub);
-    const text = q.get("text");
+    const text = onClose ? null : q.get("text");
     const saved = loadDraft(draftKey(start, startSub));
     if (text) {
       setBody(text.slice(0, 40_000));
@@ -398,6 +402,8 @@ export function Composer() {
           const name = (data as { body?: { name?: unknown } } | null)?.body?.name;
           if (typeof name === "string" && name.trim()) setProducts([name.trim()]);
         });
+    // Read once: the sheet keeps its start platform while it is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The draft follows the platform and the sub it is written for.
@@ -619,9 +625,17 @@ export function Composer() {
           actions={
             <>
               {sample ? <span className="ui-chip">Sample data</span> : null}
-              <Link href="/app/writer" className="ui-btn ui-btn--ghost">
-                Posts
-              </Link>
+              {onClose ? (
+                <button type="button" className="ui-btn ui-btn--quiet ui-btn--icon" aria-label="Close" title="Close" onClick={onClose} data-testid="composer-close">
+                  <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              ) : (
+                <Link href="/app/writer" className="ui-btn ui-btn--ghost">
+                  Posts
+                </Link>
+              )}
             </>
           }
         />
@@ -629,9 +643,8 @@ export function Composer() {
         <div className="pcm-toolbar">
           <span role="group" aria-label="Write for" className="ui-seg pcm-platforms">
             {COMPOSE_PLATFORMS.map((p) => (
-              <button key={p} type="button" aria-pressed={platform === p} onClick={() => setPlatform(p)} data-testid={`composer-platform-${p}`}>
-                <PlatformBadge platform={p} size={16} />
-                {LABEL[p]}
+              <button key={p} type="button" aria-pressed={platform === p} onClick={() => setPlatform(p)} data-testid={`composer-platform-${p}`} aria-label={LABEL[p]} title={LABEL[p]}>
+                <PlatformBadge platform={p} size={18} />
               </button>
             ))}
           </span>
