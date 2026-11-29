@@ -5,7 +5,7 @@
  */
 
 /* ── Feed ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
-.k .fd-page { flex: 1 1 auto; overflow: auto; width: 100%; max-width: 920px; margin: 0 auto; padding: var(--sp-6) var(--sp-6) 40px; }
+.k .fd-page { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; width: 100%; max-width: 920px; margin: 0 auto; padding: var(--sp-6) var(--sp-6) 40px; }
 
 /* The week's steps: icon, number and word always visible; the row wraps instead of cutting a word. */
 .k .fd-flow { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-6); }

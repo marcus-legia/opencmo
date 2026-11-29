@@ -19,6 +19,10 @@ html[data-ui="v2"][data-theme="dark"] body { background: #121110; }
   .pg-main .cols > .left, .pg-main .cols > .chat { overflow: auto; }
   .pg-main .cols > .mid { min-height: 0; }
 }
+/* Each column is the containing block of what it scrolls: an absolutely positioned child (a visually hidden label, say)
+   whose containing block sat outside the scroll box escaped it, made the document taller than the window, and a
+   scroll then moved the whole frame up over an empty band (owner, 2026-11-29). */
+@media (min-width: 901px) { .pg-main .cols > :is(.left, .mid, .chat) { position: relative; } }
 
 /* ---- menus behind the business name and the avatar ---- */
 .td-menuwrap { position: relative; }

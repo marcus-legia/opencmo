@@ -196,7 +196,10 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
   // Part B6: how this post uses today's news. A founder's brief (and a thread, which only the chat asks for) is
   // written as they asked, without a story.
   // A post with no calendar item (none was due) has nothing to hold a story on, so it never rides one.
-  let mode: NewsMode = !due || fromFounder || run.input.thread === true ? "none" : newsModeOf(due.body);
+  // The one exception (owner, 2026-11-29): the founder asked the chat for a post on X News (`news: true`), so it opens
+  // from a story; with none that fits it is still written from their brief.
+  const askedNews = run.input.news === true && run.input.thread !== true;
+  let mode: NewsMode = askedNews ? "required" : !due || fromFounder || run.input.thread === true ? "none" : newsModeOf(due.body);
   // Wave 3 B3: the conversations this post is written from. The plan's own; for an item planned before them, the
   // Library theme closest to its idea.
   let planned = storedSources(due?.body);
@@ -293,8 +296,10 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
           // story may have been free, so the post is not skipped as "none fits".
           const picks = acceptPicks(answer, candidates);
           let errors = 0;
+          // A post the founder asked for in the chat has no calendar item to hold the story on: it takes the best pick.
+          if (!due) return { pick: picks[0] ?? null, failed: false };
           for (const pick of picks) {
-            const held = await store.reserveNewsTopic(run.user_id, run.id, due!.id, pick.candidate.topicKey, pick.candidate.storyId).catch((error) => {
+            const held = await store.reserveNewsTopic(run.user_id, run.id, due.id, pick.candidate.topicKey, pick.candidate.storyId).catch((error) => {
               console.error(`[cmo] post_draft ${run.id}: news not reserved`, error instanceof Error ? error.message : error);
               errors += 1;
               return false;
