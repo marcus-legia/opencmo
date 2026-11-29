@@ -302,6 +302,20 @@ async function main() {
     assert.ok(asks.some((p) => p.includes("<news ") && p.includes("runs coding tasks for 7 hours")), "the writer reads the story");
     assert.ok(asks.filter((p) => p.includes("<stories>")).every((p) => !p.includes("Chiefs win")), "an off-topic story is never offered");
 
+    // The founder asks the chat for a post on X News (`news: true`): no calendar item, and it still rides the story.
+    const chat = memoryStore(docs);
+    chat.news.push(story());
+    const asked = chat.enqueue("post_draft", { idea: "A post on today's AI news", brief: "A post on today's AI news", news: true });
+    await drainCmoQueue(chat.store, { think: async (call) => call.fake!() });
+    assert.equal(asked.status, "done", `the chat's news post is written (${asked.error})`);
+    assert.equal((chat.items.find((i) => i.status === "in_review")?.body.news as PostNews | undefined)?.rowId, "n1", "it rides today's story");
+    // Without the flag a chat post stays as the founder wrote it, with no story.
+    const plain = memoryStore(docs);
+    plain.news.push(story());
+    plain.enqueue("post_draft", { idea: "A post on first customers", brief: "A post on first customers" });
+    await drainCmoQueue(plain.store, { think: async (call) => call.fake!() });
+    assert.equal(plain.items.find((i) => i.status === "in_review")?.body.news, undefined, "no story unless asked");
+
     // No snapshot in six hours: the news could not be read. Nothing written, and a post due today is left for tomorrow.
     const stale = memoryStore(docs);
     stale.news.push(story({ takenAt: new Date(Date.now() - 7 * 3_600_000).toISOString() }));

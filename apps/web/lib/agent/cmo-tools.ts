@@ -81,10 +81,11 @@ export const CMO_TOOL_SPECS: ToolSpec[] = [
       type: "object",
       properties: {
         agent: { type: "string", enum: ["planner", "x_writer", "sales", "research"] },
-        brief: { type: "string", description: "One to three sentences." },
+        brief: { type: "string", description: "One to three sentences, under 600 characters." },
         when: { type: "string", description: "\"now\" or a date YYYY-MM-DD." },
         handles: { type: "array", items: { type: "string" }, description: "Research only: up to 4 X handles to study." },
         thread: { type: "boolean", description: "x_writer only: true when the founder asked for an X thread." },
+        news: { type: "boolean", description: "x_writer only, when = now: true when the founder asks for a post on today's X News (\"X news\", \"from the news\", \"what's trending on X\"). The writer opens it from a fresh story." },
         post_platform: { type: "string", enum: ["x", "threads", "linkedin"], description: "x_writer only, when = now: the platform the post is for. Leave it out for X." },
         opportunity_id: { type: "string", description: "x_writer only, when = now: the id of a Sales conversation from list_conversations (a uuid, never a url) to write the post from." },
         platforms: {
@@ -244,10 +245,12 @@ const updateInput = z.object({ kind: z.enum(DOCUMENT_KINDS), fields_json: z.stri
 const skillInput = z.object({ name: z.string() });
 const taskInput = z.object({
   agent: z.enum(["planner", "x_writer", "sales", "research"]),
-  brief: z.string().trim().min(3).max(300),
+  // 600, not 300 (owner, 2026-11-29): a refused brief made the model say "Brief too long; shortening" to the founder.
+  brief: z.string().trim().min(3).max(600),
   when: z.string().trim().regex(/^(now|\d{4}-\d{2}-\d{2})$/).default("now"),
   handles: z.array(z.string().trim().min(1).max(80)).max(4).optional(),
   thread: z.boolean().optional(),
+  news: z.boolean().optional(),
   post_platform: z.enum(["x", "threads", "linkedin"]).optional(),
   opportunity_id: z.uuid().optional(),
   platforms: z.array(z.enum(SALES_PLATFORMS)).min(1).max(4).optional(),
@@ -453,9 +456,10 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
       if (!parsed.success && parsed.error.issues.some((i) => i.path[0] === "opportunity_id")) {
         return invalid("opportunity_id must be a conversation's id from list_conversations (a uuid), not a url.");
       }
-      if (!parsed.success) return invalid("agent must be planner, x_writer, sales or research; brief 3-300 characters; when \"now\" or YYYY-MM-DD.");
+      if (!parsed.success) return invalid("agent must be planner, x_writer, sales or research; brief 3-600 characters; when \"now\" or YYYY-MM-DD.");
       const task = parsed.data;
       if (task.thread && task.agent !== "x_writer") return invalid("thread is for x_writer only.");
+      if (task.news && (task.agent !== "x_writer" || task.when !== "now" || task.thread)) return invalid("news is for one x_writer post written now, not a thread.");
       if (task.thread && task.when !== "now") return invalid("A thread is written now; when must be \"now\".");
       if (task.platforms && task.agent !== "sales") return invalid("platforms is for sales only.");
       if (task.post_platform && task.agent !== "x_writer") return invalid("post_platform is for x_writer only.");
@@ -489,7 +493,7 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
           if (nowhere) return invalid(nowhere);
         }
         const input =
-          kind === "post_draft" ? { idea: task.brief, brief: task.brief, ...(task.thread ? { thread: true } : {}), ...(task.post_platform && task.post_platform !== "x" ? { platform: task.post_platform } : {}), ...(task.opportunity_id ? { opportunity_id: task.opportunity_id } : {}) }
+          kind === "post_draft" ? { idea: task.brief, brief: task.brief, ...(task.thread ? { thread: true } : {}), ...(task.news ? { news: true } : {}), ...(task.post_platform && task.post_platform !== "x" ? { platform: task.post_platform } : {}), ...(task.opportunity_id ? { opportunity_id: task.opportunity_id } : {}) }
           : kind === "competitor_research" ? { brief: task.brief, handles: task.handles ?? [] }
           : kind === "sales_scan" && task.platforms ? { brief: task.brief, platforms: task.platforms }
           : { brief: task.brief };
