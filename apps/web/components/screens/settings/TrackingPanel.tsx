@@ -53,9 +53,11 @@ export function TrackingPanel() {
   return (
     <Panel id="settings-tracking" title="Tracking">
       <div className="v2-panel-body scr-form" data-testid="settings-tracking">
-        <p className="scr-small scr-muted" style={{ margin: "0" }}>
-          One link per place, for your profile and posts.
-        </p>
+        {site ? (
+          <p className="scr-small scr-muted" style={{ margin: "0" }}>
+            One link per place, for your profile and posts.
+          </p>
+        ) : null}
         {site ? (
           <ul style={{ listStyle: "none", margin: "0", padding: "0", display: "flex", flexDirection: "column", gap: "8px" }}>
             {TRACKING_SOURCES.map(({ src, label }) => {
@@ -77,7 +79,7 @@ export function TrackingPanel() {
           </ul>
         ) : (
           <p className="scr-small scr-muted" style={{ margin: "0" }}>
-            Add your website in Your business to get your links.
+            <a href="/app/business">Add your website</a> to get one link per place for your profile and posts.
           </p>
         )}
       </div>

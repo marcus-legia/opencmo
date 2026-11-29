@@ -7,7 +7,7 @@ import type { AccountSummary } from "@/components/clipping/web/AccountUsage";
 import { ApiKeys } from "@/components/clipping/web/ApiKeys";
 import { ConnectedApps } from "@/components/clipping/web/ConnectedApps";
 import { ThemeSwitch } from "@/components/theme";
-import { Button, MonoLabel } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { formatBytes } from "@/lib/upload";
 import { AUTOPILOT_HOURS, AUTOPILOT_PLATFORMS, BUDGET_MAX, BUDGET_MIN, type Autopilot, type SettingsScreen as Data } from "@/lib/screens/settings";
 
@@ -15,8 +15,10 @@ import { publishAutopilot, useAutopilotChanges } from "@/components/today/autopi
 import { PageHeader as UiPageHeader } from "@/components/today/PageHeader";
 
 import { PauseButton } from "../brain/PauseButton";
-import { cx, ErrorNote, PageHeader, Panel, Screen, SkeletonBlocks } from "../parts";
+import { ErrorNote, Panel, SkeletonBlocks } from "../parts";
 import { isSample, useScreen } from "../useScreen";
+import { PlatformBadge } from "@/components/today/platform-logos";
+
 import { ACCOUNTS_PANEL_ID, AccountsPanel } from "./AccountsPanel";
 import { DeleteAccount } from "./DeleteAccount";
 import { NotifyPanel } from "./NotifyPanel";
@@ -46,15 +48,21 @@ export function SettingsScreen({ mcpEndpoint, paid, editor = false }: { mcpEndpo
 
   return (
     <div className="v2 scr td-cardhost td-v2host" data-testid="v2-settings">
-      <UiPageHeader title="Settings" status={state.status === "ready" && isSample(state.live) ? "Sample data" : "Connected accounts, Sales scans, planning and notifications"} />
+      <UiPageHeader title="Settings" status={state.status === "ready" && isSample(state.live) ? "Sample data" : undefined} />
         <div className="td-settings-body">
           {state.status === "loading" && <SkeletonBlocks />}
           {state.status === "error" && <ErrorNote>{state.message}</ErrorNote>}
-          {state.status === "ready" && <SettingsBody data={state.data} live={state.live} editor={editor} />}
+          {state.status === "ready" && <SettingsBody data={state.data} live={state.live} />}
           <section aria-labelledby="appearance-title" className="v2-panel" data-testid="settings-appearance">
-            <h2 id="appearance-title">Appearance</h2>
-            <p className="scr-tiny scr-muted">System follows your computer&apos;s light or dark mode.</p>
-            <ThemeSwitch />
+            <div className="v2-panel-head">
+              <h2 id="appearance-title" className="v2-panel-title">
+                Appearance
+              </h2>
+            </div>
+            <div className="v2-panel-body st-row">
+              <span className="scr-small scr-muted">System follows your computer&apos;s light or dark mode.</span>
+              <ThemeSwitch />
+            </div>
           </section>
           {/* Today's account, API keys and connected apps: kept whole so nothing the old page did is lost. */}
           <AccountPanel paid={paid} editor={editor} />
@@ -113,24 +121,37 @@ function AutopilotField({ initial, accounts, live }: { initial: Autopilot; accou
           </Button>
         </span>
       ) : null}
-      {AUTOPILOT_PLATFORMS.map((id) => {
-        const on = value.platforms.includes(id);
-        const ready = connected(id);
-        return (
-          <label key={id} className={cx("scr-radio", on && "is-on")}>
-            <input
-              type="checkbox"
-              checked={on}
-              disabled={busy || (!ready && !on)}
-              onChange={() => void send({ platforms: on ? value.platforms.filter((p) => p !== id) : [...value.platforms, id], hours: value.hours })}
-            />
-            <span>
-              <b>{AUTOPILOT_LABEL[id]}</b>
-              <span className="scr-tiny scr-muted">{ready ? (on ? "Posts go out at their time unless you change them." : "Every post waits for your Approve.") : "Connect this account first."}</span>
-            </span>
-          </label>
-        );
-      })}
+      {/* One row per platform: its logo, what happens, a switch (owner, 2026-11-29: the boxes were ugly). */}
+      <ul className="st-auto">
+        {AUTOPILOT_PLATFORMS.map((id) => {
+          const on = value.platforms.includes(id);
+          const ready = connected(id);
+          return (
+            <li key={id} className="st-auto-row" data-on={on || undefined}>
+              <PlatformBadge platform={id} size={24} />
+              <span className="st-auto-text">
+                <b>{AUTOPILOT_LABEL[id]}</b>
+                <span className="scr-tiny scr-muted">
+                  {ready ? (
+                    on ? "Posts go out at their time unless you change them." : "Every post waits for your Approve."
+                  ) : (
+                    <a href={`#${ACCOUNTS_PANEL_ID}`}>Connect it first</a>
+                  )}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="sw"
+                role="switch"
+                aria-checked={on}
+                aria-label={`Post on ${AUTOPILOT_LABEL[id]} without asking me`}
+                disabled={busy || (!ready && !on)}
+                onClick={() => void send({ platforms: on ? value.platforms.filter((p) => p !== id) : [...value.platforms, id], hours: value.hours })}
+              />
+            </li>
+          );
+        })}
+      </ul>
       <label className="v2-field" htmlFor="autopilot-hours">
         Time to change a post first
         <select
@@ -156,7 +177,7 @@ function AutopilotField({ initial, accounts, live }: { initial: Autopilot; accou
   );
 }
 
-function SettingsBody({ data, live, editor }: { data: Data; live: Record<keyof Data, boolean>; editor: boolean }) {
+function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boolean> }) {
   const [budget, setBudget] = useState(String(data.weeklyCreditBudget));
   const [timezone, setTimezone] = useState(data.timezone);
   const [saving, setSaving] = useState(false);
@@ -255,27 +276,18 @@ function SettingsBody({ data, live, editor }: { data: Data; live: Record<keyof D
           </form>
         </Panel>
 
-        <section aria-labelledby="off-title" className="v2-panel scr-dark scr-off">
-          <MonoLabel small>Off switch</MonoLabel>
-          <h2 id="off-title">
-            {pausedAt ? "Ferreto is paused. Nothing runs and nothing posts." : "Pause stops every order and every scheduled post within a minute."}
-          </h2>
-          <p>Nothing is deleted. Resume picks up where it stopped; posts whose time passed ask you again.</p>
-          <span>
-            <PauseButton variant="on-dark" pausedAt={pausedAt} live={live.cmo} onChange={setPausedAt} />
-          </span>
-          <div className="scr-off-foot">
-            <span className="scr-off-plan">
-              <span>Plan</span>
-              <span className="scr-num">
-                {data.plan.name}
-              </span>
+        {/* The off switch as a plain row (2026-11-29): the dark card and its Billing/Brand links repeated the menu. */}
+        <section aria-labelledby="off-title" className="v2-panel" data-testid="settings-pause">
+          <div className="v2-panel-head">
+            <h2 id="off-title" className="v2-panel-title">
+              {pausedAt ? "Ferreto is paused" : "Pause"}
+            </h2>
+          </div>
+          <div className="v2-panel-body st-row">
+            <span className="scr-small scr-muted">
+              {pausedAt ? "Nothing runs and nothing posts. Resume picks up where it stopped." : "Stops every order and every scheduled post within a minute. Nothing is deleted."}
             </span>
-            <span className="scr-off-links">
-              <a href="/app/billing">Billing</a>
-              <a href="/app/business?d=brand">Brand</a>
-              {editor ? <a href="#api-keys">API keys</a> : null}
-            </span>
+            <PauseButton pausedAt={pausedAt} live={live.cmo} onChange={setPausedAt} />
           </div>
         </section>
       </div>
