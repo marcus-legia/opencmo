@@ -156,6 +156,7 @@ html[data-theme="dark"] .pl-badge[data-ink] { background: #2b2d31 !important; bo
 .up-offer-price strong { font: 500 clamp(64px, 8vw, 104px)/.85 Inter, system-ui, sans-serif; letter-spacing: -.06em; color: #fff; }
 .up-offer-price p span { font-size: 15px; color: #fff; }
 .up-offer-price > span { font-size: 13.5px; color: #fff; }
+.up-offer-price > .up-best { order: -1; align-self: flex-start; margin-bottom: 12px; padding: 4px 10px; border-radius: 999px; background: #fff; color: var(--up-brand); font: 600 11px var(--up-mono); letter-spacing: .06em; text-transform: uppercase; }
 .up-included { margin: 0; padding: 18px 0 0; list-style: none; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid rgb(255 255 255 / .35); }
 .up-included li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; }
 .up-included-icon { width: 28px; height: 28px; border-radius: 7px; background: #fff; color: var(--up-brand); display: grid; place-items: center; }

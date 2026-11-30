@@ -19,7 +19,7 @@ type Due = { subscription_id: string; user_id: string; email: string; ends_at: s
 export function trialReminder(input: { endsAt: Date; priceCents: number | null; interval: string | null; appUrl: string }): { subject: string; text: string; html: string } {
   const day = input.endsAt.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
   const price = input.priceCents != null ? `$${(input.priceCents / 100).toFixed(input.priceCents % 100 ? 2 : 0)}` : "your plan's price";
-  const per = input.interval === "year" ? " for the year" : input.interval === "month" ? " for the month" : "";
+  const per = input.interval === "year" ? " for the year" : input.interval === "quarter" ? " for the next 3 months" : input.interval === "month" ? " for the month" : "";
   const billing = `${input.appUrl.replace(/\/$/, "")}/app/billing`;
   const lines = [
     `Your Ferreto trial ends on ${day}.`,

@@ -2874,7 +2874,7 @@ CREATE TABLE public.billing_catalog (
     sort integer DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT billing_catalog_credits_check CHECK ((credits > 0)),
-    CONSTRAINT billing_catalog_interval_check CHECK (("interval" = ANY (ARRAY['month'::text, 'year'::text]))),
+    CONSTRAINT billing_catalog_interval_check CHECK (("interval" = ANY (ARRAY['month'::text, 'quarter'::text, 'year'::text]))),
     CONSTRAINT billing_catalog_kind_check CHECK ((kind = ANY (ARRAY['plan'::text, 'pack'::text]))),
     CONSTRAINT billing_catalog_kind_shape CHECK ((((kind = 'plan'::text) AND (plan_id IS NOT NULL) AND ("interval" IS NOT NULL)) OR ((kind = 'pack'::text) AND (plan_id IS NULL) AND ("interval" IS NULL)))),
     CONSTRAINT billing_catalog_plan_id_check CHECK ((plan_id = ANY (ARRAY['starter'::text, 'creator'::text]))),
@@ -2930,6 +2930,55 @@ $_$;
 
 
 --
+-- Name: billing_catalog_put_quarterly(text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.billing_catalog_put_quarterly(p_product_id text, p_price_cents integer DEFAULT 14700) RETURNS public.billing_catalog
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare
+  v_row public.billing_catalog;
+  v_credits integer;
+begin
+  if p_product_id is null or p_product_id !~ '^prod_[A-Za-z0-9]{4,64}$' then
+    raise exception 'Give the Creem product id (prod_…).' using errcode = '22023';
+  end if;
+  if p_price_cents is null or p_price_cents < 100 or p_price_cents > 1000000 then
+    raise exception 'The price is in cents, between 100 and 1,000,000.' using errcode = '22023';
+  end if;
+  select * into v_row from public.billing_catalog where creem_product_id = p_product_id;
+  if found then
+    if v_row.kind <> 'plan' or v_row."interval" <> 'quarter' or v_row.price_cents <> p_price_cents then
+      raise exception 'That product is already listed as something else. A price change needs a new Creem product.'
+        using errcode = '22023';
+    end if;
+    update public.billing_catalog set on_sale = true where creem_product_id = p_product_id returning * into v_row;
+    update public.billing_catalog set on_sale = false where kind = 'plan' and "interval" = 'year' and on_sale;
+    return v_row;
+  end if;
+
+  select c.credits into v_credits from public.billing_catalog c
+  where c.kind = 'plan' and c."interval" = 'month' and c.on_sale
+  order by c.sort limit 1;
+  if v_credits is null then
+    raise exception 'List the monthly plan first: the 3-month plan grants the same credits each month.' using errcode = '55000';
+  end if;
+
+  update public.billing_catalog
+  set on_sale = false, slug = left('quarterly-' || creem_product_id, 100)
+  where kind = 'plan' and "interval" = 'quarter' and slug = 'quarterly';
+  update public.billing_catalog set on_sale = false where kind = 'plan' and "interval" = 'year' and on_sale;
+
+  insert into public.billing_catalog (creem_product_id, slug, kind, plan_id, credits, price_cents, "interval", on_sale, sort)
+  values (p_product_id, 'quarterly', 'plan', 'creator', v_credits, p_price_cents, 'quarter', true, 5)
+  returning * into v_row;
+  return v_row;
+end;
+$_$;
+
+
+--
 -- Name: billing_catalog_refuse_delete(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2957,9 +3006,9 @@ declare
   v_sub public.creem_subscriptions;
 begin
   select * into v_target from public.billing_catalog c
-  where c.slug = p_slug and c.kind = 'plan' and c."interval" = 'year' and c.on_sale;
+  where c.slug = p_slug and c.kind = 'plan' and c."interval" in ('quarter', 'year') and c.on_sale;
   if not found then
-    raise exception 'The annual plan is not on sale right now.' using errcode = '22023';
+    raise exception 'That plan is not on sale right now.' using errcode = '22023';
   end if;
   select s.* into v_sub from public.creem_subscriptions s
   where s.user_id = v_user and s.status in ('active', 'trialing', 'scheduled_cancel', 'past_due')
@@ -2968,8 +3017,8 @@ begin
   if not found then
     raise exception 'You have no plan to switch. Pick a plan first.' using errcode = 'P0002';
   end if;
-  if v_sub."interval" = 'year' or v_sub.product_id = v_target.creem_product_id then
-    raise exception 'You are already on the annual plan.' using errcode = '22023';
+  if v_sub."interval" <> 'month' or v_sub.product_id = v_target.creem_product_id then
+    raise exception 'You are already on a prepaid plan.' using errcode = '22023';
   end if;
   if v_sub.status <> 'active' then
     -- A trial, a card that failed or a cancellation already scheduled: Creem would charge or revive it mid-state.
@@ -9717,9 +9766,10 @@ declare
  v_due timestamptz; v_total integer := 0;
 begin
  for r in
-  select s.subscription_id,s.customer_id,s.user_id,s.product_id from public.creem_subscriptions s
-  where s.interval='year' and s.user_id is not null and s.grant_anchor is not null
-    and s.status in ('active','trialing','scheduled_cancel') and s.grants_in_period<12
+  select s.subscription_id,s.customer_id,s.user_id,s.product_id,s.interval from public.creem_subscriptions s
+  where s.interval in ('quarter','year') and s.user_id is not null and s.grant_anchor is not null
+    and s.status in ('active','trialing','scheduled_cancel')
+    and s.grants_in_period<(case s.interval when 'quarter' then 3 else 12 end)
     and s.grant_anchor + s.grants_in_period * interval '1 month' <= p_now
   order by s.grant_anchor limit p_limit
  loop
@@ -9732,18 +9782,21 @@ begin
   loop
    v_due := null;
    select s.grant_anchor + s.grants_in_period * interval '1 month' into v_due from public.creem_subscriptions s
-    where s.subscription_id=r.subscription_id and s.status in ('active','trialing','scheduled_cancel') and s.grants_in_period<12
+    where s.subscription_id=r.subscription_id and s.status in ('active','trialing','scheduled_cancel')
+      and s.grants_in_period<(case s.interval when 'quarter' then 3 else 12 end)
       and s.grant_anchor + s.grants_in_period * interval '1 month' <= p_now
       and (s.current_period_end is null or s.grant_anchor + s.grants_in_period * interval '1 month' < s.current_period_end);
    exit when v_due is null;
    select t.* into v_tran from public.creem_transactions t join public.creem_subscriptions s on s.current_transaction_id=t.transaction_id
     where s.subscription_id=r.subscription_id for update of t;
    exit when v_tran.transaction_id is null;
-   -- Fully refunded or disputed: nothing more is owed. Partly refunded: the rest of the year shrinks with the money.
+   -- Fully refunded or disputed: nothing more is owed. Partly refunded: the rest of the period shrinks with the money.
    exit when v_tran.amount>0 and v_tran.refunded_amount>=v_tran.amount;
    v_credits := case when v_tran.amount>0 then (v_monthly::numeric*(v_tran.amount-v_tran.refunded_amount)/v_tran.amount)::integer else v_monthly end;
    insert into public.credit_ledger(user_id,delta,reason,external_id)
-   select r.user_id,v_credits,'Annual plan monthly credits','creem:'||r.subscription_id||':'||to_char(v_due,'YYYY-MM')
+   select r.user_id,v_credits,
+     case r.interval when 'quarter' then '3-month plan monthly credits' else 'Annual plan monthly credits' end,
+     'creem:'||r.subscription_id||':'||to_char(v_due,'YYYY-MM')
    where v_credits>0
    on conflict(external_id) where external_id is not null do nothing;
    get diagnostics v_rows=row_count;
@@ -11437,12 +11490,12 @@ begin
     order by (c."interval" = 'month') desc, c.sort limit 1;
   end if;
 
-  if v_sub."interval" = 'year' and v_sub.grant_anchor is not null then
+  if v_sub."interval" in ('quarter', 'year') and v_sub.grant_anchor is not null then
     -- Whole months since the year was paid: the current month of the year starts there.
     v_months := (extract(year from age(now(), v_sub.grant_anchor)) * 12 + extract(month from age(now(), v_sub.grant_anchor)))::integer;
     v_start := v_sub.grant_anchor + make_interval(months => greatest(v_months, 0));
     v_reset := v_start + interval '1 month';
-  elsif v_sub."interval" = 'year' and v_sub.current_period_end is not null and v_sub.current_period_end > now() then
+  elsif v_sub."interval" in ('quarter', 'year') and v_sub.current_period_end is not null and v_sub.current_period_end > now() then
     -- A year not anchored yet: step back from its end, a month at a time, to the month running now.
     v_reset := v_sub.current_period_end;
     while v_reset - interval '1 month' > now() loop
@@ -20026,7 +20079,7 @@ CREATE TABLE public.creem_subscriptions (
     grants_in_period integer DEFAULT 0 NOT NULL,
     trial_reminded_at timestamp with time zone,
     CONSTRAINT creem_subscriptions_grants_in_period_check CHECK ((grants_in_period >= 0)),
-    CONSTRAINT creem_subscriptions_interval_check CHECK (("interval" = ANY (ARRAY['month'::text, 'year'::text]))),
+    CONSTRAINT creem_subscriptions_interval_check CHECK (("interval" = ANY (ARRAY['month'::text, 'quarter'::text, 'year'::text]))),
     CONSTRAINT creem_subscriptions_plan_check CHECK ((plan = ANY (ARRAY['starter'::text, 'creator'::text]))),
     CONSTRAINT creem_subscriptions_status_check CHECK ((status = ANY (ARRAY['active'::text, 'trialing'::text, 'paused'::text, 'past_due'::text, 'unpaid'::text, 'scheduled_cancel'::text, 'canceled'::text, 'expired'::text])))
 );
@@ -22216,10 +22269,10 @@ CREATE INDEX creem_customers_user_id_idx ON public.creem_customers USING btree (
 
 
 --
--- Name: creem_subscriptions_annual_due_idx; Type: INDEX; Schema: public; Owner: -
+-- Name: creem_subscriptions_prepaid_due_idx; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX creem_subscriptions_annual_due_idx ON public.creem_subscriptions USING btree (grant_anchor) WHERE ("interval" = 'year'::text);
+CREATE INDEX creem_subscriptions_prepaid_due_idx ON public.creem_subscriptions USING btree (grant_anchor) WHERE ("interval" = ANY (ARRAY['quarter'::text, 'year'::text]));
 
 
 --

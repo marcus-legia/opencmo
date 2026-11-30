@@ -77,15 +77,31 @@ export const PROMISES = [
   "We don't promise a number of customers. You see every conversation it found and what came of it.",
 ];
 
-/** Giá chạy trên trang: đọc từ PLANS ở server rồi truyền xuống (pricing.ts là server-only). */
-export type Prices = { monthly: number; annual: number; annualBilled: number };
+/**
+ * The plan paid for several months at once, which every offer opens on: 3 months from 2026-12-01 (owner: "the best
+ * offer"), a year before it. Founders already on the year keep it, so screens about their own plan still name it.
+ */
+export type PrepaidTerm = "quarter" | "year";
+
+/** The prices on the page, read from the catalogue on the server and passed down (pricing.ts is server-only). `annual` is the prepaid plan's month. */
+export type Prices = { monthly: number; annual: number; annualBilled: number; term: PrepaidTerm };
 
 /** "$69", "$57.50": an annual plan's month is 690 / 12, which printed as "$57.5" on the landing page (2026-11-23). */
 export function dollars(amount: number): string {
   return Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
 }
 
-export function savePercent(p: Prices): number {
+/** The prepaid plan's name on a toggle: "3 months" or "Annual". */
+export function termName(term: PrepaidTerm): string {
+  return term === "quarter" ? "3 months" : "Annual";
+}
+
+/** "Billed $147 every 3 months", "Billed $690 once a year". */
+export function billedLine(term: PrepaidTerm, billed: number): string {
+  return term === "quarter" ? `Billed $${dollars(billed)} every 3 months` : `Billed $${dollars(billed)} once a year`;
+}
+
+export function savePercent(p: Pick<Prices, "monthly" | "annual">): number {
   return Math.round((1 - p.annual / p.monthly) * 100);
 }
 
@@ -106,7 +122,7 @@ export const INCLUDED = [
 ];
 
 export function faqs(p: Prices | null): { q: string; a: string }[] {
-  const price = p ? ` $${p.annual} a month billed annually, or $${p.monthly} month to month.` : "";
+  const price = p ? ` $${dollars(p.annual)} a month billed ${p.term === "quarter" ? "every 3 months" : "annually"}, or $${dollars(p.monthly)} month to month.` : "";
   return [
     { q: `What does ${BRAND} do?`, a: `${BRAND} reads your website, then searches Reddit, Hacker News, Threads and Facebook groups for people describing the problem you solve. Each one comes with the quote that shows why, and an idea for your reply based on your business plan, which you write in your own words; when someone is ready for more, a drafted DM or email too. You send it from your own account. It also plans a week of posts for X, LinkedIn and Threads from what those people asked.` },
     { q: `Does ${BRAND} post anything without me?`, a: "Not unless you ask it to. Every reply and post waits for you to approve, edit or skip it. If you turn on autopilot for X, Threads or LinkedIn, a single post you leave untouched goes out at the time its card shows. Replies always wait for you." },

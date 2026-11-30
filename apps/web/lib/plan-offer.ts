@@ -6,7 +6,7 @@ export type PlanOffer = {
   price: number;
   billedPrice: number;
   listPrice: number | null;
-  interval: "month" | "year";
+  interval: "month" | "quarter" | "year";
   credits: number;
   highlight: boolean;
 };

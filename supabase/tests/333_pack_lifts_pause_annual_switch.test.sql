@@ -60,7 +60,7 @@ reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3330000-0000-4000-8000-00000000000b","role":"authenticated"}';
 select throws_ok($$ select * from public.billing_switch_target('test-333-year') $$, '22023',
-  'You are already on the annual plan.', 'not twice');
+  'You are already on a prepaid plan.', 'not twice');
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3330000-0000-4000-8000-00000000000c","role":"authenticated"}';

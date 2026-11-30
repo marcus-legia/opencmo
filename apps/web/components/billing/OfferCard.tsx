@@ -3,19 +3,20 @@
 import { type ReactNode, useState } from "react";
 
 import { BillingButton } from "@/components/billing/BillingButton";
-import { dollars, INCLUDED, savePercent } from "@/components/landing/data";
+import { billedLine, dollars, INCLUDED, savePercent, termName, type PrepaidTerm } from "@/components/landing/data";
 import { LineIcon, LogoMark } from "@/components/landing/Glyphs";
 
-export type OfferPlan = { slug: string; price: number; billedPrice: number };
+export type OfferPlan = { slug: string; price: number; billedPrice: number; interval?: "month" | PrepaidTerm };
 
 /**
  * The plan as the landing page's pricing shows it (owner, 2026-11-23: "the paywall should catch the eye like the
- * landing's pricing"): the brand-orange card, Monthly / Annual, the big price, what is included and one white button.
- * Used by the plan sheet (a 402) and by Billing for a free account. Prices come from the catalogue rows passed in.
+ * landing's pricing"): the brand-orange card, Monthly / 3 months, the big price, what is included and one white button.
+ * The prepaid plan opens first, marked as the best offer (owner, 2026-12-01). Used by the plan sheet (a 402), the
+ * paywall and Billing for a free account. Prices come from the catalogue rows passed in.
  */
 export function OfferCard({
   monthly,
-  annual,
+  prepaid: annual,
   site,
   label = "Upgrade now",
   testId,
@@ -23,7 +24,8 @@ export function OfferCard({
   fineprint,
 }: {
   monthly?: OfferPlan;
-  annual?: OfferPlan;
+  /** The plan paid for several months at once: 3 months, or a year before 2026-12-01. */
+  prepaid?: OfferPlan;
   site?: string;
   label?: string;
   /** Test id for each Monthly / Annual option, from its slug. */
@@ -35,11 +37,12 @@ export function OfferCard({
 }) {
   const [picked, setPicked] = useState<string | null>(null);
   const options = [monthly, annual].filter((plan): plan is OfferPlan => Boolean(plan));
-  // Annual first, as on the landing page.
+  // The prepaid plan first, as on the landing page.
   const chosen = options.find((plan) => plan.slug === picked) ?? annual ?? monthly;
   if (!chosen) return null;
   const isAnnual = chosen === annual;
-  const save = monthly && annual && monthly.price > 0 ? savePercent({ monthly: monthly.price, annual: annual.price, annualBilled: annual.billedPrice }) : 0;
+  const term: PrepaidTerm = annual?.interval === "year" ? "year" : "quarter";
+  const save = monthly && annual && monthly.price > 0 ? savePercent({ monthly: monthly.price, annual: annual.price }) : 0;
 
   return (
     <article className="up-offer" aria-label="Ferreto Pro" data-testid="offer-card">
@@ -56,7 +59,7 @@ export function OfferCard({
               const yearly = plan === annual;
               return (
                 <button key={plan.slug} type="button" role="radio" aria-checked={on} className={on ? "is-on" : ""} data-testid={testId?.(plan.slug)} onClick={() => setPicked(plan.slug)}>
-                  {yearly ? "Annual" : "Monthly"}
+                  {yearly ? termName(term) : "Monthly"}
                   {yearly && save > 0 ? <span className="up-save">-{save}%</span> : null}
                 </button>
               );
@@ -70,7 +73,14 @@ export function OfferCard({
           <strong>${dollars(chosen.price)}</strong>
           <span>/ month</span>
         </p>
-        <span>{isAnnual ? `Billed $${chosen.billedPrice} once a year` : save > 0 ? `Billed monthly · annual saves ${save}%` : "Billed monthly"}</span>
+        <span>
+          {isAnnual ? billedLine(term, chosen.billedPrice) : save > 0 ? `Billed monthly · ${termName(term).toLowerCase()} saves ${save}%` : "Billed monthly"}
+        </span>
+        {isAnnual && save > 0 ? (
+          <span className="up-best" data-testid="offer-best">
+            Best offer
+          </span>
+        ) : null}
       </div>
       <IncludedList />
       <div className="up-cta-zone">

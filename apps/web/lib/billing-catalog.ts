@@ -15,7 +15,7 @@ export type CatalogRow = {
   plan_id: string | null;
   credits: number;
   price_cents: number;
-  interval: "month" | "year" | null;
+  interval: "month" | "quarter" | "year" | null;
   sort: number;
 };
 
@@ -55,7 +55,7 @@ export async function plansOnSale(): Promise<SellablePlan[]> {
   return PLANS.map((plan) => {
     const row = rows.find((candidate) => candidate.kind === "plan" && candidate.plan_id === plan.id);
     if (!row) return plan;
-    return { ...withCatalogPrice(plan, row.price_cents, row.credits, monthly?.price_cents), slug: row.slug };
+    return { ...withCatalogPrice(plan, row.price_cents, row.credits, monthly?.price_cents, row.interval ?? plan.interval), slug: row.slug };
   });
 }
 
@@ -64,10 +64,10 @@ export async function packsOnSale(): Promise<CatalogRow[]> {
 }
 
 /** The numbers the landing page and blog print; null when either plan has no catalogue row (the page shows no price). */
-export async function offerPrices(): Promise<{ monthly: number; annual: number; annualBilled: number } | null> {
+export async function offerPrices(): Promise<{ monthly: number; annual: number; annualBilled: number; term: "quarter" | "year" } | null> {
   const plans = await plansOnSale();
   const monthly = plans.find((plan) => plan.id === "starter");
-  const annual = plans.find((plan) => plan.id === "creator");
-  if (!monthly?.slug || !annual?.slug) return null;
-  return { monthly: monthly.price, annual: annual.price, annualBilled: annual.billedPrice };
+  const prepaid = plans.find((plan) => plan.id === "creator");
+  if (!monthly?.slug || !prepaid?.slug || prepaid.interval === "month") return null;
+  return { monthly: monthly.price, annual: prepaid.price, annualBilled: prepaid.billedPrice, term: prepaid.interval };
 }

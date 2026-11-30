@@ -5,7 +5,7 @@ import { LocalTime } from "@/components/LocalTime";
 import { PageHeader } from "@/components/today/PageHeader";
 import { SettingsFrame } from "@/components/today/SettingsFrame";
 import type { SellablePlan } from "@/lib/billing-catalog";
-import { dollars, USUAL_WAY } from "@/components/landing/data";
+import { billedLine, dollars, USUAL_WAY } from "@/components/landing/data";
 import type { PlanUsage } from "@/lib/billing/usage";
 import { SUPPORT_EMAIL } from "@/lib/site";
 import type { LedgerEntry } from "@/lib/types";
@@ -19,6 +19,7 @@ type Pack = { slug: string; credits: number; price_cents: number };
 const PAYMENT_LABEL: Record<string, string> = {
   "Plan payment": "Plan payment",
   "Annual plan monthly credits": "This month's allowance from your annual plan",
+  "3-month plan monthly credits": "This month's allowance from your 3-month plan",
   "Credit pack purchase": "Extra pack for this month",
   Refund: "Refund",
   "Payment dispute": "Payment disputed",
@@ -64,20 +65,23 @@ export function BillingV2({
   trialEndsAt?: string | null;
 }) {
   const current = plans.find((plan) => plan.id === planId);
-  // Only a paid monthly founder, and only while the annual row is on sale (A7).
-  const annual = paid && usage.interval === "month" ? plans.find((plan) => plan.interval === "year" && plan.slug) : undefined;
+  // The prepaid plan on sale: 3 months from 2026-12-01, a year before.
+  const prepaid = plans.find((plan) => plan.interval !== "month" && plan.id !== "free" && plan.slug);
+  // Only a paid monthly founder, and only while the prepaid row is on sale (A7).
+  const switchTo = paid && usage.interval === "month" ? prepaid : undefined;
   const shown = plans.filter((plan) => plan.id === "free" || plan.slug || plan.id === planId);
-  const offer = (interval: "month" | "year"): OfferPlan | undefined => {
-    const plan = plans.find((candidate) => candidate.interval === interval && candidate.slug);
-    return plan?.slug ? { slug: plan.slug, price: plan.price, billedPrice: plan.billedPrice } : undefined;
-  };
-  const monthlyOffer = offer("month");
-  const annualOffer = offer("year");
+  const toOffer = (plan: SellablePlan | undefined): OfferPlan | undefined =>
+    plan?.slug ? { slug: plan.slug, price: plan.price, billedPrice: plan.billedPrice, interval: plan.interval } : undefined;
+  const monthlyOffer = toOffer(plans.find((plan) => plan.interval === "month" && plan.id !== "free" && plan.slug));
+  const prepaidOffer = toOffer(prepaid);
   // A free account sees the offer as the landing page shows it (owner, 2026-11-23) instead of the grid of plan boxes.
-  const showOffer = !paid && Boolean(monthlyOffer || annualOffer);
-  // Every paid plan is Pro; the catalogue rows are named by how they bill ("Monthly", "Annual").
+  const showOffer = !paid && Boolean(monthlyOffer || prepaidOffer);
+  // Every paid plan is Pro; the catalogue rows are named by how they bill ("Monthly", "3 months").
   const planName = "Pro";
-  const billing = current?.interval === "year" ? "billed yearly" : "billed monthly";
+  // How the founder's own subscription bills: a founder still on the year keeps it after it stopped being sold, and
+  // the `creator` row on sale is then the 3 months, so the subscription's interval decides, not the row.
+  const ownInterval = usage.interval ?? current?.interval;
+  const billing = ownInterval === "year" ? "billed yearly" : ownInterval === "quarter" ? "billed every 3 months" : "billed monthly";
   return (
     <SettingsFrame current="billing">
       <div data-testid="v2-billing" className="uip-billing">
@@ -124,7 +128,13 @@ export function BillingV2({
               <p className="ui-t-sm ui-muted uip-flat ui-num">
                 {[
                   // A price only from its catalogue row: no row, no number (cmo-review-2 S2.7).
-                  current?.slug ? (current.interval === "year" ? `$${current.billedPrice} a year` : `$${dollars(current.price)} a month`) : null,
+                  current?.slug && current.interval === ownInterval
+                    ? current.interval === "year"
+                      ? `$${current.billedPrice} a year`
+                      : current.interval === "quarter"
+                        ? `$${current.billedPrice} every 3 months`
+                        : `$${dollars(current.price)} a month`
+                    : null,
                   usage.interval === "month" && usage.resetsAt ? `renews on ${day(usage.resetsAt)}` : null,
                 ]
                   .filter(Boolean)
@@ -137,14 +147,14 @@ export function BillingV2({
                   Upgrade to Pro
                 </a>
               ) : null}
-              {annual ? <SwitchAnnual billed={annual.billedPrice} /> : null}
+              {switchTo?.slug && switchTo.interval !== "month" ? <SwitchAnnual slug={switchTo.slug} billed={switchTo.billedPrice} term={switchTo.interval} /> : null}
               {hasPortal ? <BillingButton path="/api/v1/billing/portal" label="Manage or cancel subscription" className="ui-btn ui-btn--ghost" /> : null}
             </div>
             <p className="ui-t-xs ui-muted uip-flat">Payments, invoices and cancelling are handled by Creem, our merchant of record.</p>
           </div>
           {paid ? (
             <div className="uip-plan__usage" data-testid="billing-usage">
-              <span className="ui-t-xs ui-muted">{usage.interval === "year" ? "This month of your year" : "This month"}</span>
+              <span className="ui-t-xs ui-muted">{usage.interval === "year" ? "This month of your year" : usage.interval === "quarter" ? "This month of your 3 months" : "This month"}</span>
               <div className="ui-row" style={{ alignItems: "baseline" }}>
                 <span className="uip-plan__pct ui-num">{usage.percent}%</span>
                 <span className="ui-t-sm ui-muted">of the fair-use allowance used</span>
@@ -191,7 +201,7 @@ export function BillingV2({
               </ul>
               <p className="up-usual-total">Or one plan that searches, scores and drafts for you.</p>
             </article>
-            <OfferCard monthly={monthlyOffer} annual={annualOffer} site={site} label={start ? "Start with Pro" : "Upgrade now"} />
+            <OfferCard monthly={monthlyOffer} prepaid={prepaidOffer} site={site} label={start ? "Start with Pro" : "Upgrade now"} />
           </section>
         ) : null}
 
@@ -226,7 +236,7 @@ export function BillingV2({
                         <span className="ui-muted"> / month</span>
                       </p>
                     ) : null}
-                    {plan.interval === "year" && plan.slug ? <span className="ui-t-xs ui-muted ui-num">Billed ${plan.billedPrice} once a year</span> : null}
+                    {plan.interval !== "month" && plan.slug ? <span className="ui-t-xs ui-muted ui-num">{billedLine(plan.interval, plan.billedPrice)}</span> : null}
                     <ul className="uip-plancard__features">
                       {plan.features.map((feature) => (
                         <li key={feature}>{feature}</li>

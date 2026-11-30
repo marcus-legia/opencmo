@@ -91,7 +91,7 @@ export function PaywallScreen({ email }: { email: string | null }) {
   }, [paying]);
 
   const monthly = plans?.find((p) => p.interval === "month");
-  const annual = plans?.find((p) => p.interval === "year");
+  const annual = plans?.find((p) => p.interval !== "month");
   const ends = new Date(Date.now() + TRIAL_DAYS * 86_400_000).toLocaleDateString("en-US", { month: "long", day: "numeric" });
   const people = data?.people;
   const locked = people ? Math.max(0, people.total - people.shown.length) : 0;
@@ -168,7 +168,7 @@ export function PaywallScreen({ email }: { email: string | null }) {
           {monthly || annual ? (
             <OfferCard
               monthly={monthly}
-              annual={annual}
+              prepaid={annual}
               label={`Start ${TRIAL_DAYS}-day free trial`}
               testId={(slug) => `paywall-${slug}`}
               fineprint={`$0 today. Your plan starts on ${ends}; cancel before then and you pay nothing. Nothing is ever posted for you.`}

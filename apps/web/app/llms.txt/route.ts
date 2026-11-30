@@ -25,7 +25,7 @@ export async function GET() {
     "",
     "## Pricing",
     "",
-    ...paid.map((plan) => `- ${plan.name}: $${plan.price}/month${plan.interval === "year" ? ` (billed $${plan.billedPrice} yearly)` : ""} — ${plan.features.join(", ")}`),
+    ...paid.map((plan) => `- ${plan.name}: $${plan.price}/month${plan.interval === "year" ? ` (billed $${plan.billedPrice} yearly)` : plan.interval === "quarter" ? ` (billed $${plan.billedPrice} every 3 months)` : ""} — ${plan.features.join(", ")}`),
     ...(paid.length ? [] : [`- See ${absoluteUrl("/#pricing")} for current prices.`]),
     "- The AI work spends the plan's monthly credits, shown in the app. When they run out, new scans pause until the next month; drafts keep working.",
     "",

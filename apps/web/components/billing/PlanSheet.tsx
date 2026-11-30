@@ -74,7 +74,7 @@ export function PlanSheet({ open, onClose, action = "approve and post" }: { open
       </button>
     </div>
   );
-  const annual = plans?.find((plan) => plan.interval === "year");
+  const annual = plans?.find((plan) => plan.interval !== "month");
 
   return (
     <dialog
@@ -88,7 +88,7 @@ export function PlanSheet({ open, onClose, action = "approve and post" }: { open
       }}
     >
       {monthly || annual ? (
-        <OfferCard monthly={monthly} annual={annual} label="Upgrade now" testId={(slug) => `plan-sheet-${slug}`} top={top} />
+        <OfferCard monthly={monthly} prepaid={annual} label="Upgrade now" testId={(slug) => `plan-sheet-${slug}`} top={top} />
       ) : (
         // Loading, failed or nothing on sale: the same orange card, with the note where the price goes.
         <article className="up-offer" aria-label="Ferreto Pro">

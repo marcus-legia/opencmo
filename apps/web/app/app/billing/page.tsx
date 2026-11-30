@@ -115,7 +115,11 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                   <span>/mo</span>
                 </p>
               ) : null}
-              {plan.interval === "year" && plan.slug && <p className="plan-billed">Billed ${plan.billedPrice} once a year</p>}
+              {plan.interval !== "month" && plan.slug && (
+                <p className="plan-billed">
+                  Billed ${plan.billedPrice} {plan.interval === "quarter" ? "every 3 months" : "once a year"}
+                </p>
+              )}
               <ul className="acct-list">
                 {plan.features.map((feature) => (
                   <li key={feature}>{feature}</li>

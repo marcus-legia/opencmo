@@ -73,7 +73,21 @@ test("people found: two shown with their words, the rest counted; one post whole
   await expect(page.getByTestId("paywall-post")).toContainText("The first post, shown whole.");
   await expect(page.getByTestId("paywall-post-locked")).not.toContainText("stays locked");
   await expect(page.getByRole("button", { name: "Start 3-day free trial" }).first()).toBeVisible();
+  // The 3 months open first, as the best offer: $49 a month, billed $147 every 3 months (owner, 2026-12-01).
+  const offer = page.getByTestId("offer-card");
+  await expect(offer.getByRole("radio", { name: /3 months/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("offer-best")).toHaveText("Best offer");
+  await expect(offer).toContainText("$49");
+  await expect(offer).toContainText("Billed $147 every 3 months");
   await page.screenshot({ path: "test-results/paywall-found-1440.png", fullPage: true });
+  await offer.getByRole("radio", { name: /Monthly/ }).click();
+  await expect(offer).toContainText("Billed monthly · 3 months saves 29%");
+  await expect(page.getByTestId("offer-best")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/paywall-monthly-1440.png", fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await offer.getByRole("radio", { name: /3 months/ }).click();
+  await offer.scrollIntoViewIfNeeded();
+  await offer.screenshot({ path: "test-results/paywall-offer-390.png" });
 });
 
 test("no one found: one more look, then the scan runs", async ({ page }) => {
@@ -88,4 +102,13 @@ test("no one found: one more look, then the scan runs", async ({ page }) => {
   await retry.getByRole("button", { name: "Look again" }).click();
   expect((await started).status()).toBe(200);
   await expect(page.getByTestId("paywall").getByRole("heading", { level: 1 })).toContainText("still looking");
+});
+
+test("the landing page's pricing opens on the 3 months", async ({ page }) => {
+  await page.goto("/#pricing");
+  const pricing = page.locator("#pricing");
+  await expect(pricing.getByRole("radio", { name: /3 months/ })).toHaveAttribute("aria-checked", "true");
+  await expect(pricing).toContainText("Billed $147 every 3 months");
+  await pricing.scrollIntoViewIfNeeded();
+  await pricing.screenshot({ path: "test-results/landing-pricing-1440.png" });
 });

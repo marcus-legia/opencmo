@@ -6,7 +6,7 @@
 
 export type PlanUsage = {
   plan: "free" | "pro";
-  interval: "month" | "year" | null;
+  interval: "month" | "quarter" | "year" | null;
   used: number; // credits spent this period
   allowance: number; // credits the plan gives per period (billing_catalog.credits)
   percent: number; // 0..100, rounded down
@@ -44,7 +44,7 @@ export function parsePlanUsage(row: unknown): PlanUsage {
   const used = count(o.used);
   const allowance = count(o.allowance);
   const percent = allowance > 0 ? Math.min(100, Math.floor((used * 100) / allowance)) : 0;
-  const interval = o.interval === "month" || o.interval === "year" ? o.interval : null;
+  const interval = o.interval === "month" || o.interval === "quarter" || o.interval === "year" ? o.interval : null;
   const rawReset = o.resets_at ?? o.resetsAt;
   const resetsAt = typeof rawReset === "string" && !Number.isNaN(Date.parse(rawReset)) ? rawReset : null;
   return { plan: "pro", interval, used, allowance, percent, resetsAt, paused: allowance > 0 && used >= allowance };
