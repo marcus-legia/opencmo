@@ -514,7 +514,10 @@ async function main() {
   assert.ok(mem3.opps.every((o) => new URL(o.url).hostname === HOST[o.platform ?? "reddit"]), "every link is on its own platform's host");
   // P6 R4: the fake HN story is scored with the rest; on HN a reply only helps (no product mention).
   const hn = mem3.opps.filter((o) => o.platform === "hn");
-  assert.ok(hn.length === 1 && hn[0]!.community === "Hacker News" && hn[0]!.rule === "no_product_mention", "one HN card, help only");
+  // Since the 24-hour window (2026-11-30) every fake Reddit thread is as fresh as the HN story and can outrank it for the
+  // five cards: the story is found and scored, and any HN card only helps.
+  assert.match(w4.steps.find((s) => s.tool === "hn_search")?.label ?? "", /1 new Hacker News thread/, "the HN story is found");
+  assert.ok(hn.every((o) => o.community === "Hacker News" && o.rule === "no_product_mention"), "an HN card only helps");
   assert.ok(mem3.opps.every((o) => o.gen?.model === "fake" && /^[0-9a-f]{12}$/.test(o.gen.prompt_version)), "replies record model and prompt");
   assert.equal((w4.output as { refund: boolean }).refund, false);
 
@@ -756,9 +759,37 @@ async function main() {
     readPost: async (url) => posts[url] ?? null,
   });
   assert.equal(runR.status, "done", `read then rescore (${runR.error})`);
-  assert.ok(runR.steps.some((s) => s.tool === "read_post") && runR.steps.some((s) => s.tool === "rescore_read"), runR.steps.map((s) => s.tool).join());
+  // 2026-11-30: the posts are read before the first scoring, so the first score already sees them.
+  const toolsR = runR.steps.map((s) => s.tool);
+  assert.ok(toolsR.indexOf("read_post_first") >= 0 && toolsR.indexOf("read_post_first") < toolsR.indexOf("score_thread"), toolsR.join());
   assert.equal(memR.people.get(bare(50, "").url)?.level, "dm_ready", `the founder found in the post is DM ready (${JSON.stringify(memR.people.get(bare(50, "").url)?.reach)})`);
   assert.equal(memR.people.get(bare(51, "").url)?.level ?? "reply_first", "reply_first", "the freelancer is not");
+  // 2026-11-30: a thread whose post could not be read was scored on its title alone; it is not passed over, so a
+  // later scan can read it and score it again.
+  const memT = memoryStore({ ...docs, strategy: { ...docs.strategy, pains: ["first customers"] } });
+  memT.salesSettings.platforms = ["reddit"];
+  const runT = memT.enqueue("sales_scan");
+  await drainCmoQueue(memT.store, {
+    searchReddit: async () => [bare(52, "Weekend thoughts")],
+    searchHn: async () => [],
+    searchConversations: async () => [],
+    readPost: async () => null,
+  });
+  assert.equal(runT.status, "done", `title-only scan (${runT.error})`);
+  assert.deepEqual((runT.output as { rejected: string[] }).rejected, [], "a title-only thread is not passed over");
+  // 2026-11-30: only the last 24 hours, and a post with no date is not shown to be from them.
+  const memAge = memoryStore({ ...docs, strategy: { ...docs.strategy, pains: ["first customers"] } });
+  memAge.salesSettings.platforms = ["reddit"];
+  const runAge = memAge.enqueue("sales_scan");
+  await drainCmoQueue(memAge.store, {
+    searchReddit: async () => [
+      { ...injected(60), author: "u/old", postedAt: new Date(Date.now() - 30 * 3_600_000).toISOString() },
+      { ...injected(61), author: "u/undated", postedAt: null },
+    ],
+    searchHn: async () => [],
+    searchConversations: async () => [],
+  });
+  assert.equal((runAge.output as { scanned: number }).scanned, 0, "a 30-hour-old thread and an undated one are not scanned");
   // 2026-11-25: the same searches kept scoring the same weak threads. A thread an earlier scan passed over is skipped,
   // and the query writer sees the last searches.
   const memRecent = memoryStore(docs);

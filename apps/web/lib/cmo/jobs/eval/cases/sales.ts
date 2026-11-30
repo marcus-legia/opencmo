@@ -260,7 +260,10 @@ function runReach(env: EvalEnv): CaseResult[] {
   const result = (name: string, pass: boolean, notes: string[] = []): CaseResult => ({ id: id(name), epoch: env.epoch, pass, decided_by: "code", notes });
 
   const ready = check(base);
-  const vendor = check({ ...base, text: "I built ReminderPro, launching today with 50% off. Is there a tool people actually use for this? DM me." }, { buyer: "I built ReminderPro, launching today" });
+  // A competitor launching sells to the same people: the model says so (no word list since 2026-11-30).
+  const vendor = check({ ...base, text: "I built ReminderPro, launching today with 50% off. Is there a tool people actually use for this? DM me." }, { buyer: "I built ReminderPro, launching today", sells: true });
+  // A founder launching their own, different product, who is the founder's ideal customer: still a buyer.
+  const launching = check({ ...base, text: `${base.text} I launched my own app today, 50% off for the first 100 users.` });
   const hn = check({ ...base, platform: "hn", url: "https://news.ycombinator.com/item?id=123", community: "Hacker News" });
   const noDms = check(base, {}, { verdict: "safe", summary: "ok", noDms: true });
   const old = check({ ...base, postedAt: at(24 * 16) });
@@ -275,6 +278,7 @@ function runReach(env: EvalEnv): CaseResult[] {
     result("theme-reuses-name", themeName("chasing late invoices.", ["Chasing late invoices", "Pricing"]) === "Chasing late invoices"),
     result("dm-ready", ready.level === "dm_ready" && ready.reach.buyer && ready.reach.warm && ready.reach.reasons.length >= 5, [ready.level, ...ready.reach.reasons]),
     result("vendor-not-buyer", !vendor.reach.buyer && vendor.level === "reply_first", [vendor.level]),
+    result("launching-founder-buyer", launching.reach.buyer, [launching.level]),
     result("hn-never-dm", !hn.reach.dmAllowed && hn.level === "reply_first" && hn.reach.reasons.includes("Hacker News has no DMs"), [hn.level, ...hn.reach.reasons]),
     result("rules-forbid-dms", noDms.level === "reply_first" && noDms.reach.reasons.includes("This community's rules forbid DMs"), [noDms.level]),
     result("stale-reply-first", !old.reach.fresh && old.level === "reply_first", [old.level]),

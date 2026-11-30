@@ -43,7 +43,7 @@ export async function findPostsViaGoogle<P extends PostRead>(opts: {
   read: (url: string, budget: ScBudget) => Promise<P>;
   toThread: (candidate: Candidate, post: P | null) => ConversationThread | null;
 }): Promise<ConversationThread[]> {
-  const results = await googleSearch(`site:${opts.site} ${opts.query}`, opts.budget, { datePosted: "last-month" });
+  const results = await googleSearch(`site:${opts.site} ${opts.query}`, opts.budget, { datePosted: "last-week" });
   const candidates = postCandidates(results, opts.pattern).filter((c) => !opts.skip?.(c.url));
   const readPosts = Math.max(0, opts.readPosts ?? 4);
   // Independent reads, each up to the lookup timeout: in parallel, so one slow post does not hold the others.

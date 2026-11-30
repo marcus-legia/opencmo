@@ -64,7 +64,7 @@ async function main() {
     // The query asked Google for last month's group posts.
     globalThis.fetch = (async (input: string) => {
       const url = new URL(input);
-      assert.equal(url.searchParams.get("date_posted"), "last-month");
+      assert.equal(url.searchParams.get("date_posted"), "last-week");
       assert.match(url.searchParams.get("query") ?? "", /^site:facebook\.com\/groups /);
       return new Response(JSON.stringify({ results: [] }), { status: 200 });
     }) as typeof fetch;

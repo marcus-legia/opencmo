@@ -56,7 +56,8 @@ function fakePosts(platform: SocialPost["platform"], seed: string, author: strin
     // A search returns posts by different people (Sales keeps one card per person); a profile's posts share one author.
     author: platform === "reddit" ? `u/fake_founder_${i}` : author,
     text: i === 0 ? `Stop doing ${seed} the hard way. Here's the 3-step version I wish I had.` : i === 1 ? `I tried 5 ways to handle ${seed}. Only one stuck.` : `Notes on ${seed}, part ${i}.`,
-    postedAt: new Date(Date.now() - (i + 1) * 20 * hour).toISOString(),
+    // Inside Sales' 24-hour window (2026-11-30): twelve posts, the oldest 18 hours old.
+    postedAt: new Date(Date.now() - (i + 1) * 1.5 * hour).toISOString(),
     views: platform === "tiktok" || platform === "youtube" ? p * 100 : 0,
     likes: platform === "tiktok" || platform === "youtube" ? p * 5 : Math.round(p * 0.8),
     replies: Math.round(p * 0.15),
