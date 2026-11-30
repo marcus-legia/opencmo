@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 
 import { clampDocument, DOCUMENT_KINDS, OnboardingSchema, wasCut } from "./documents";
-import { draftDocuments, firstContentPlan } from "./generate";
+import { draftDocuments, firstContentPlan, legacyFirstContentPlan } from "./generate";
 import { keepFounderContentPlan } from "./onboard";
 import { postProfile } from "./platforms";
 import { extractPage, normalizeSite, privateAddress, readSite, SiteError } from "./site";
@@ -65,15 +65,22 @@ async function main(): Promise<void> {
   OnboardingSchema.parse(drafts);
   for (const kind of DOCUMENT_KINDS) assert.ok(drafts[kind], `thiếu ${kind}`);
   assert.equal(drafts.product.name, "Acme & Co");
-  // A4: the onboarding writes a first content plan from the topics, with an empty "Never" list and no daily count.
+  // A4 (full template 2026-11-30): the onboarding writes a first content plan from the topics, with the mix, voice, hook
+  // and what never to write, naming X News openly, and no daily count.
   const firstPlan = drafts.post_plan.content_plan ?? "";
-  assert.ok(firstPlan.startsWith("Each day: ") && firstPlan.includes(`- ${drafts.post_plan.topics[0]}`) && firstPlan.endsWith("Never:"), firstPlan);
+  for (const part of ["Language: English.", "Weekly mix", "X News posts", "Conversation posts", "Product posts", "Voice:", "Hook:", "Never:"]) {
+    assert.ok(firstPlan.includes(part), `the first plan has "${part}"`);
+  }
+  assert.ok(firstPlan.includes(`- ${drafts.post_plan.topics[0]}`), firstPlan);
+  assert.ok(firstPlan.length <= 6000, "within the content plan limit");
   assert.ok(!/\b\d+ posts? a day\b/i.test(firstPlan), "the count stays on the posting plan");
   // Reading the website again keeps a content plan the founder changed, and rewrites one still as onboarding wrote it.
   const mine = "Each day: one post about invoices. Never: pricing.";
   assert.equal(keepFounderContentPlan(drafts, { ...drafts.post_plan, content_plan: mine }).post_plan.content_plan, mine);
   const untouched = { topics: ["Old topic"], rhythm: "", content_plan: firstContentPlan({ topics: ["Old topic"], rhythm: "" }) };
   assert.equal(keepFounderContentPlan(drafts, untouched).post_plan.content_plan, firstPlan, "an untouched first plan follows the new topics");
+  const legacy = { ...untouched, content_plan: legacyFirstContentPlan({ topics: ["Old topic"], rhythm: "" }) };
+  assert.equal(keepFounderContentPlan(drafts, legacy).post_plan.content_plan, firstPlan, "an untouched plan of the old template gets the new one");
   assert.equal(keepFounderContentPlan(drafts, null).post_plan.content_plan, firstPlan);
   // As saved: a long rhythm is cut, and the saved first plan still reads as untouched (it is built after the cut).
   assert.equal(keepFounderContentPlan(drafts, drafts.post_plan).post_plan.content_plan, firstPlan, "the saved first plan is the onboarding's");
