@@ -26,7 +26,7 @@ select 'e2340000-0000-4000-8000-00000000000a', id, '', case when published_at::t
 from public.content_items where user_id = 'e2340000-0000-4000-8000-00000000000a';
 
 select is(public.best_slots_refresh('e2340000-0000-4000-8000-00000000000a'), 0, 'nine posts are not enough');
-select is(public.schedule_candidate_times('e2340000-0000-4000-8000-00000000000a', 'x'), array['09:00', '12:00', '15:00', '18:00', '21:00'],
+select is(public.schedule_candidate_times('e2340000-0000-4000-8000-00000000000a', 'x'), array['08:00', '09:30', '11:00', '12:30', '14:00', '15:30', '17:00', '18:30', '20:00', '21:30'],
   'the defaults until then (five on X since 20270207010000)');
 
 -- The tenth X post, at 09:00 local; an older reading of a post does not count, its newest does.
@@ -42,7 +42,7 @@ select is((select array_agg(hour order by median_views_per_hour desc) from publi
   where user_id = 'e2340000-0000-4000-8000-00000000000a' and platform = 'x'), array[14, 9]::smallint[], 'local hours, best first');
 select is((select count(*)::int from public.best_slots where user_id = 'e2340000-0000-4000-8000-00000000000a' and platform = 'threads'), 0,
   'Threads keeps the defaults');
-select is(public.schedule_candidate_times('e2340000-0000-4000-8000-00000000000a', 'x'), array['14:00', '09:00', '12:00', '15:00', '18:00'],
+select is(public.schedule_candidate_times('e2340000-0000-4000-8000-00000000000a', 'x'), array['14:00', '09:00', '08:00', '09:30', '11:00', '12:30', '15:30', '17:00', '18:30', '20:00'],
   'X tries its best hours, then the defaults, as many as the defaults offer');
 select is(public.schedule_candidate_times('e2340000-0000-4000-8000-00000000000a', 'threads'), array['09:00', '12:00'], 'Threads its defaults');
 

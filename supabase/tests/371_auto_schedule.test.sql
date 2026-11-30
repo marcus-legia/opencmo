@@ -17,12 +17,12 @@ update public.profiles set plan = 'starter', timezone = 'UTC' where id = 'e37100
 select public.zernio_profile_save('e3710000-0000-4000-8000-00000000000a', 'prof-auto');
 select public.social_account_save('e3710000-0000-4000-8000-00000000000a', 'x', '@founder', null, 'acc-auto-x');
 
--- 1. The day cap follows the plan, under X's safety cap of 5; a plan of 0 keeps the safety cap.
+-- 1. The day cap follows the plan, under X's safety cap of 10 (20270210010000); a plan of 0 keeps the safety cap.
 update public.profiles set posting_plan = null where id = 'e3710000-0000-4000-8000-00000000000a';
-select is(public.schedule_day_cap('e3710000-0000-4000-8000-00000000000a', 'x'), 5, 'no plan: the safety cap');
+select is(public.schedule_day_cap('e3710000-0000-4000-8000-00000000000a', 'x'), 10, 'no plan: the safety cap');
 update public.profiles set posting_plan = '{"text":{"x":0,"threads":0,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'
 where id = 'e3710000-0000-4000-8000-00000000000a';
-select is(public.schedule_day_cap('e3710000-0000-4000-8000-00000000000a', 'x'), 5, 'a plan of 0: the safety cap, so a hand-written post still gets a time');
+select is(public.schedule_day_cap('e3710000-0000-4000-8000-00000000000a', 'x'), 10, 'a plan of 0: the safety cap, so a hand-written post still gets a time');
 update public.profiles set posting_plan = '{"text":{"x":2,"threads":0,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'
 where id = 'e3710000-0000-4000-8000-00000000000a';
 update public.profiles set posting_plan = '{"text":{"x":3.0,"threads":0,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'

@@ -1,4 +1,4 @@
--- 20270207010000: X takes 5 posts a day, the others 3; X has five default times; the week plan keeps slots 3 and 4,
+-- 20270207010000: X takes 5 posts a day (10 since 20270210010000), the others 3; X has five default times; the week plan keeps slots 3 and 4,
 -- a five-a-day week, and each post's news mode.
 create extension if not exists pgtap with schema extensions;
 
@@ -16,16 +16,16 @@ set local request.jwt.claims = '{"sub":"e3630000-0000-4000-8000-00000000000a"}';
 
 select lives_ok($$ select public.save_posting_plan('{"text":{"x":5,"threads":3,"linkedin":3,"facebook":3},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,
   'five on X and three on the others save');
-select throws_ok($$ select public.save_posting_plan('{"text":{"x":6,"threads":1,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,
-  '22023', 'X takes 0 to 5 posts a day; the others 0 to 3.', 'six on X is refused');
+select throws_ok($$ select public.save_posting_plan('{"text":{"x":11,"threads":1,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,
+  '22023', 'X takes 0 to 10 posts a day; the others 0 to 3.', 'eleven on X is refused');
 select throws_ok($$ select public.save_posting_plan('{"text":{"x":1,"threads":4,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,
-  '22023', 'X takes 0 to 5 posts a day; the others 0 to 3.', 'four on Threads is refused');
+  '22023', 'X takes 0 to 10 posts a day; the others 0 to 3.', 'four on Threads is refused');
 select throws_ok($$ select public.save_posting_plan('{"text":{"x":1,"threads":0,"linkedin":4,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,
-  '22023', 'X takes 0 to 5 posts a day; the others 0 to 3.', 'four on LinkedIn is refused');
+  '22023', 'X takes 0 to 10 posts a day; the others 0 to 3.', 'four on LinkedIn is refused');
 reset role;
 
-select is(public.schedule_rules()->'platforms'->'x', '{"times": ["09:00", "12:00", "15:00", "18:00", "21:00"], "dailyCap": 5}'::jsonb,
-  'X has five default times, three hours apart');
+select is(public.schedule_rules()->'platforms'->'x', '{"times": ["08:00", "09:30", "11:00", "12:30", "14:00", "15:30", "17:00", "18:30", "20:00", "21:30"], "dailyCap": 10, "minGapMinutes": 90}'::jsonb,
+  'X has ten default times, 90 minutes apart (20270210010000)');
 
 -- A five-a-day week: 35 posts, 21 videos and 7 Reddit items (63, over the old limit of 60).
 insert into public.cmo_runs (id, user_id, kind, status) values
@@ -40,8 +40,8 @@ select is(public.cmo_plan_week('e3630000-0000-4000-8000-00000000000a', 'e3631000
   || (select jsonb_agg(jsonb_build_object('department', 'sales', 'platform', 'Reddit', 'day', current_date + 1 + g, 'idea', 'Sales ' || g, 'reason', 'r'))
       from generate_series(0, 6) g)), 63, 'a week of five posts a day fits');
 select throws_ok($$ select public.cmo_plan_week('e3630000-0000-4000-8000-00000000000a', 'e3631000-0000-4000-8000-00000000000a',
-  (select jsonb_agg(jsonb_build_object('department', 'sales', 'platform', 'Reddit', 'day', current_date + 1, 'idea', 'S', 'reason', 'r')) from generate_series(1, 81))) $$,
-  '22023', 'This plan is not valid.', 'more than 80 items is still refused');
+  (select jsonb_agg(jsonb_build_object('department', 'sales', 'platform', 'Reddit', 'day', current_date + 1, 'idea', 'S', 'reason', 'r')) from generate_series(1, 121))) $$,
+  '22023', 'This plan is not valid.', 'more than 120 items is refused (80 before 20270210010000)');
 
 select is((select string_agg(distinct body->>'slot', ',' order by body->>'slot') from public.content_items
   where user_id = 'e3630000-0000-4000-8000-00000000000a' and department = 'post'), '0,1,2,3,4', 'slots 3 and 4 are kept');

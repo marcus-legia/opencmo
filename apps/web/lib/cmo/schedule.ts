@@ -44,7 +44,7 @@ export function loopHour(timezone: string | null | undefined, now = new Date()):
 
 /**
  * Posts drafted for one founder in a day: one run per due item, the oldest first, up to the planner's most posts a day
- * (`posting-plan.ts`: X takes 5 since 2026-11-27). Each item is one core post for every platform of its slot (daily
+ * (`posting-plan.ts`: X takes 10 since 2026-11-30). Each item is one core post for every platform of its slot (daily
  * core drafts, 2026-11-12).
  */
 const POST_RUNS_A_DAY = MAX_POSTS_A_DAY;

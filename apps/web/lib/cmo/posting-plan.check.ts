@@ -74,9 +74,9 @@ check("monthlyCredits: the most posts a day, 30 days, plus four week plans", () 
 check("the schema rejects out-of-range counts", () => {
   const base = defaultPostingPlan([]);
   assert.equal(PostingPlanSchema.safeParse(base).success, true);
-  // X takes 5 a day, the others 3 (owner, 2026-11-27).
-  assert.equal(PostingPlanSchema.safeParse({ ...base, text: { ...base.text, x: 5 } }).success, true);
-  assert.equal(PostingPlanSchema.safeParse({ ...base, text: { ...base.text, x: 6 } }).success, false);
+  // X takes 10 a day (owner, 2026-11-30), the others 3.
+  assert.equal(PostingPlanSchema.safeParse({ ...base, text: { ...base.text, x: 10 } }).success, true);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, text: { ...base.text, x: 11 } }).success, false);
   assert.equal(PostingPlanSchema.safeParse({ ...base, text: { ...base.text, threads: 4 } }).success, false);
   assert.equal(PostingPlanSchema.safeParse({ ...base, text: { ...base.text, linkedin: 3 } }).success, true);
   assert.equal(PostingPlanSchema.safeParse({ ...base, video: { ...base.video, tiktok: 8 } }).success, false);

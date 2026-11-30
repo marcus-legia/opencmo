@@ -8,8 +8,8 @@ set search_path to public, extensions;
 
 select plan(31);
 
-select is((public.schedule_rules()->'platforms'->'x'->>'dailyCap')::int, 5, 'X keeps five a day');
-select is((public.schedule_rules()->>'minGapHours')::int, 3, 'three hours between two posts on one platform');
+select is((public.schedule_rules()->'platforms'->'x'->>'dailyCap')::int, 10, 'X takes ten a day (20270210010000)');
+select is((public.schedule_rules()->>'minGapHours')::int, 3, 'three hours between two posts on a platform without its own gap');
 
 insert into auth.users (id, email) values
   ('e2160000-0000-4000-8000-00000000000a', 'p4a1@test.local'),
@@ -44,8 +44,8 @@ select is(public.schedule_propose('e2163000-0000-4000-8000-00000000000d'), 0, 'a
 
 create temp view s1 as select * from public.schedule_slots where deliverable_id = 'e2163000-0000-4000-8000-00000000000a';
 select is((select status || '/' || mode from s1), 'proposed/publish', 'proposed, from the connected account');
--- X has five default times (20270207010000): the first free one after the lead time, whatever hour the test runs.
-select ok((select to_char(publish_at at time zone 'UTC', 'HH24:MI') from s1) = any(array['09:00', '12:00', '15:00', '18:00', '21:00']),
+-- X has ten default times (20270210010000): the first free one after the lead time, whatever hour the test runs.
+select ok((select to_char(publish_at at time zone 'UTC', 'HH24:MI') from s1) = any(array['08:00', '09:30', '11:00', '12:30', '14:00', '15:30', '17:00', '18:30', '20:00', '21:30']),
   'at X''s default slot in the founder''s time');
 select ok((select publish_at >= now() + interval '30 minutes' from s1), 'never sooner than the lead time');
 select ok((select jitter_seconds between -240 and 240 and window_ends_at = publish_at + interval '15 minutes' from s1),
@@ -56,10 +56,10 @@ select is((select expires_at from public.approvals where id = (select approval_i
   'the card expires at its time');
 
 select public.schedule_propose('e2163000-0000-4000-8000-00000000000b');
-select ok((select abs(extract(epoch from (b.publish_at - a.publish_at))) >= 3 * 3600
+select ok((select abs(extract(epoch from (b.publish_at - a.publish_at))) >= 90 * 60
   from public.schedule_slots a, public.schedule_slots b
   where a.deliverable_id = 'e2163000-0000-4000-8000-00000000000a' and b.deliverable_id = 'e2163000-0000-4000-8000-00000000000b'),
-  'a second X post keeps three hours from the first');
+  'a second X post keeps X''s 90 minutes from the first');
 
 select public.schedule_propose('e2163000-0000-4000-8000-00000000000c');
 -- 20270206040000: a post is scheduled only where an account is connected. With no Threads account it gets no slot at
@@ -125,18 +125,18 @@ reset role;
 
 -- The daily cap holds for a time the founder picks.
 insert into public.deliverables (id, user_id, order_id, kind, ref_kind, ref_id, status)
-select ('e2166000-0000-4000-8000-00000000000' || i)::uuid, 'e2160000-0000-4000-8000-00000000000a', 'e2161000-0000-4000-8000-00000000000a',
-  'post', 'content_item', ('e2167000-0000-4000-8000-00000000000' || i)::uuid, 'decided'
-from generate_series(1, 5) i;
+select ('e2166000-0000-4000-8000-0000000000' || lpad(i::text, 2, '0'))::uuid, 'e2160000-0000-4000-8000-00000000000a', 'e2161000-0000-4000-8000-00000000000a',
+  'post', 'content_item', ('e2167000-0000-4000-8000-0000000000' || lpad(i::text, 2, '0'))::uuid, 'decided'
+from generate_series(1, 10) i;
 insert into public.schedule_slots (user_id, deliverable_id, platform, publish_at, window_ends_at)
-select 'e2160000-0000-4000-8000-00000000000a', ('e2166000-0000-4000-8000-00000000000' || i)::uuid, 'x',
+select 'e2160000-0000-4000-8000-00000000000a', ('e2166000-0000-4000-8000-0000000000' || lpad(i::text, 2, '0'))::uuid, 'x',
   date_trunc('day', now() + interval '10 days') + make_interval(hours => i), date_trunc('day', now() + interval '10 days') + make_interval(hours => i, mins => 15)
-from generate_series(1, 5) i;
+from generate_series(1, 10) i;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e2160000-0000-4000-8000-00000000000a"}';
 select throws_ok($$ select public.schedule_change((select id from public.schedule_slots where deliverable_id = 'e2163000-0000-4000-8000-00000000000b'),
   'change_time', jsonb_build_object('publish_at', to_char(date_trunc('day', now() + interval '10 days') + interval '20 hours', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))) $$,
-  'P0001', 'That day already has 5 posts on X.', 'X''s five a day hold for a time the founder picks');
+  'P0001', 'That day already has 10 posts on X.', 'X''s ten a day hold for a time the founder picks');
 reset role;
 
 select ok(not has_function_privilege('authenticated', 'public.schedule_propose(uuid)', 'execute'), 'only rules propose');

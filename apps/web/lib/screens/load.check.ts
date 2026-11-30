@@ -177,7 +177,7 @@ async function main(): Promise<void> {
   );
   assert.deepEqual(sched.data.slots.map((x) => x.title), ["Week one, longer.", "Week one.", "Short · Cut by words"]);
   assert.deepEqual(sched.data.accounts.map((a) => [a.platform, a.status]), [["x", "connected"], ["tiktok", "reconnect"]], "only accounts the founder has");
-  assert.ok(sched.data.rules.some((r) => r.includes("5 posts a day on X")));
+  assert.ok(sched.data.rules.some((r) => r.includes("10 posts a day on X")));
 
   const settings = compose("settings", (await LOADERS.settings!(ctx)) as never, { production: true, sample: false });
   assert.ok(settings.live.accounts, "Settings → Accounts is live");
