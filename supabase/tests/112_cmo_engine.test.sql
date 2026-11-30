@@ -123,16 +123,16 @@ select is((select array_agg(body) from public.cmo_memories where body like '%Too
   array['Skipped a draft on X about "Ad-hoc": Too salesy'], 'the skip reason is remembered once, as the voice note');
 select is((public.cmo_remember('Never mention pricing in posts.')).type, 'user', 'ghi điều người dùng dặn');
 
--- The approve cap: 10 posts per platform in 24 hours (20270209010000; 5 before).
+-- No approve cap since 20270210010000 (10 a day before, 5 before that): the plan's posts a day cap the calendar.
 reset role;
 insert into public.operation_log (user_id, platform, action, target)
-select 'e1120000-0000-4000-8000-00000000000a', 'x', 'approve', 'seed-' || g from generate_series(1, 9) g;
+select 'e1120000-0000-4000-8000-00000000000a', 'x', 'approve', 'seed-' || g from generate_series(1, 30) g;
 insert into public.content_items (id, user_id, department, platform, day, idea, status, body) values
   ('e1123000-0000-4000-8000-00000000000a', 'e1120000-0000-4000-8000-00000000000a', 'post', 'x', current_date, 'Over cap', 'in_review', '{"text":"over"}');
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e1120000-0000-4000-8000-00000000000a"}';
-select throws_ok($$ select public.cmo_decide_post('e1123000-0000-4000-8000-00000000000a', 'approve') $$,
-  'P0001', 'You can approve 10 posts for X a day. Try again tomorrow.', 'the approve cap is 10 a day');
+select is((public.cmo_decide_post('e1123000-0000-4000-8000-00000000000a', 'approve')).status, 'approved',
+  'thirty approvals in a day do not stop the next one');
 
 -- ------------------------------------------------------------ cô lập + credit
 set local request.jwt.claims = '{"sub":"e1120000-0000-4000-8000-00000000000b"}';

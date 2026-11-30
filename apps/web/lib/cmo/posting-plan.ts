@@ -19,8 +19,8 @@ export type PostingPlan = {
   video: Record<VideoPlatform, number>; // videos a week, 0–7
 };
 
-/** Posts a day each text platform takes (owner, 2026-11-27): X up to 5, the others up to 3. */
-export const TEXT_MAX: Record<TextPlatform, number> = { x: 5, threads: 3, linkedin: 3, facebook: 3 };
+/** Posts a day each text platform takes: X up to 10 (owner, 2026-11-30; 5 before), the others up to 3. */
+export const TEXT_MAX: Record<TextPlatform, number> = { x: 10, threads: 3, linkedin: 3, facebook: 3 };
 /** The most core posts a day can have: the largest `TEXT_MAX`. */
 export const MAX_POSTS_A_DAY = Math.max(...Object.values(TEXT_MAX));
 

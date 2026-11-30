@@ -23,7 +23,7 @@ type Rules = {
   horizonDays: number;
   maxProposals: number;
   jitterSeconds: number;
-  platforms: Record<string, { times: string[]; dailyCap: number }>;
+  platforms: Record<string, { times: string[]; dailyCap: number; minGapMinutes?: number }>;
 };
 
 const failures: string[] = [];
@@ -57,17 +57,18 @@ check("every publish platform has default slots, and nothing else does", () => {
 });
 
 check("slots are HH:MM, in order, and keep the minimum gap", () => {
-  for (const [platform, { times, dailyCap }] of Object.entries(rules.platforms)) {
+  for (const [platform, { times, dailyCap, minGapMinutes }] of Object.entries(rules.platforms)) {
+    const gap = minGapMinutes ?? rules.minGapHours * 60;
     const minutes = times.map((t) => {
       assert.match(t, /^([01][0-9]|2[0-3]):[0-5][0-9]$/, `${platform} ${t}`);
       return Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
     });
     for (let i = 1; i < minutes.length; i++) {
-      assert.ok(minutes[i]! - minutes[i - 1]! >= rules.minGapHours * 60, `${platform}: ${times[i - 1]} and ${times[i]} are closer than the gap`);
+      assert.ok(minutes[i]! - minutes[i - 1]! >= gap, `${platform}: ${times[i - 1]} and ${times[i]} are closer than the gap`);
     }
     assert.ok(Number.isInteger(dailyCap) && dailyCap >= times.length, `${platform}: the cap allows every default slot`);
   }
-  assert.equal(rules.platforms.x!.dailyCap, 5, "X keeps five a day (owner, 2026-10-26)");
+  assert.equal(rules.platforms.x!.dailyCap, 10, "X takes ten a day (owner, 2026-11-30)");
 });
 
 check("the jitter stays inside the window", () => {

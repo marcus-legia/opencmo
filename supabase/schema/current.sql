@@ -4457,10 +4457,7 @@ begin
     end if;
     raise exception 'Posts on % can be at most % characters.', v_label, to_char(v_limit, 'FM999,999') using errcode = '22023';
   end if;
-  if (select count(*) from public.operation_log
-      where user_id = v_user and platform = v_profile and action = 'approve' and at > now() - interval '1 day') >= 10 then
-    raise exception 'You can approve 10 posts for % a day. Try again tomorrow.', v_label using errcode = 'P0001';
-  end if;
+  -- No approve cap (owner, 2026-11-30): the plan's posts a day cap the calendar, and a full day moves the post on.
   insert into public.operation_log (user_id, platform, action, target) values (v_user, v_profile, 'approve', p_id::text);
   update public.content_items set status = 'approved', final_text = v_text, decided_at = now(), updated_at = now()
   where id = p_id returning * into v_row;
@@ -5511,7 +5508,7 @@ declare
   v_targets jsonb;
   v_sources jsonb;
 begin
-  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) > 80 then
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) > 120 then
     raise exception 'This plan is not valid.' using errcode = '22023';
   end if;
   delete from public.content_items where user_id = p_user and status = 'planned' and day >= current_date;
@@ -5529,7 +5526,7 @@ begin
       coalesce(v_item->>'department' = 'post' and jsonb_typeof(v_item->'image') = 'boolean' and (v_item->>'image')::boolean, false),
       (case
         when v_targets is null then '{}'::jsonb
-        when jsonb_typeof(v_item->'slot') = 'number' and (v_item->>'slot')::numeric in (0, 1, 2, 3, 4)
+        when jsonb_typeof(v_item->'slot') = 'number' and (v_item->>'slot')::numeric in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9)
           then jsonb_build_object('targets', v_targets, 'slot', (v_item->>'slot')::int)
         else jsonb_build_object('targets', v_targets)
       end) || jsonb_strip_nulls(jsonb_build_object(
@@ -11829,7 +11826,7 @@ CREATE FUNCTION public.post_proposal_taken(p_user uuid, p_item uuid, p_body json
     AS $$
   with p as (
     select public.post_proposed_at(p_body) as at, p_body->'proposed'->>'platform' as platform,
-      make_interval(hours => (public.schedule_rules()->>'minGapHours')::integer) as gap
+      public.schedule_gap(p_body->'proposed'->>'platform') as gap
   )
   select p.at is not null and p.platform is not null and (
     exists (select 1 from public.schedule_slots s join public.deliverables d on d.id = s.deliverable_id
@@ -15439,11 +15436,11 @@ begin
   if (select array_agg(k order by k) from jsonb_object_keys(p_plan->'text') k) is distinct from array['facebook', 'linkedin', 'threads', 'x'] then
     raise exception 'Posts a day are set for X, Threads, LinkedIn and Facebook.' using errcode = '22023';
   end if;
-  -- X takes up to 5 posts a day, the others up to 3 (owner, 2026-11-27; posting-plan.ts `TEXT_MAX`).
+  -- X takes up to 10 posts a day (owner, 2026-11-30), the others up to 3 (posting-plan.ts `TEXT_MAX`).
   for v_key, v_val in select * from jsonb_each(p_plan->'text') loop
     if jsonb_typeof(v_val) <> 'number' or (v_val #>> '{}')::numeric <> trunc((v_val #>> '{}')::numeric)
-       or (v_val #>> '{}')::numeric not between 0 and (case when v_key = 'x' then 5 else 3 end) then
-      raise exception 'X takes 0 to 5 posts a day; the others 0 to 3.' using errcode = '22023';
+       or (v_val #>> '{}')::numeric not between 0 and (case when v_key = 'x' then 10 else 3 end) then
+      raise exception 'X takes 0 to 10 posts a day; the others 0 to 3.' using errcode = '22023';
     end if;
   end loop;
 
@@ -16040,6 +16037,17 @@ $$;
 
 
 --
+-- Name: schedule_gap(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.schedule_gap(p_platform text) RETURNS interval
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'public'
+    AS $$ select make_interval(mins => coalesce((public.schedule_rules()->'platforms'->p_platform->>'minGapMinutes')::integer,
+                                               (public.schedule_rules()->>'minGapHours')::integer * 60)) $$;
+
+
+--
 -- Name: schedule_image_changed(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -16215,7 +16223,7 @@ CREATE FUNCTION public.schedule_pick_time(p_user uuid, p_platform text, p_delive
 declare
   v_rules jsonb := public.schedule_rules();
   v_tz text := public.schedule_timezone(p_user);
-  v_gap interval := make_interval(hours => (v_rules->>'minGapHours')::integer);
+  v_gap interval := public.schedule_gap(p_platform);
   v_earliest timestamptz := now() + make_interval(mins => (v_rules->>'leadMinutes')::integer);
   v_cap integer := public.schedule_day_cap(p_user, p_platform);
   v_today date := (now() at time zone v_tz)::date;
@@ -16395,7 +16403,7 @@ $$;
 CREATE FUNCTION public.schedule_rules() RETURNS jsonb
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'public'
-    AS $$ select '{"minGapHours": 3, "windowMinutes": 15, "leadMinutes": 30, "horizonDays": 14, "maxProposals": 3, "jitterSeconds": 240, "platforms": {"x": {"times": ["09:00", "12:00", "15:00", "18:00", "21:00"], "dailyCap": 5}, "threads": {"times": ["09:00", "12:00"], "dailyCap": 2}, "linkedin": {"times": ["16:00"], "dailyCap": 1}, "facebook": {"times": ["09:00", "13:00"], "dailyCap": 2}, "tiktok": {"times": ["09:00", "13:00"], "dailyCap": 2}, "instagram": {"times": ["09:00"], "dailyCap": 1}, "youtube": {"times": ["16:00", "19:00"], "dailyCap": 2}}}'::jsonb $$;
+    AS $$ select '{"minGapHours": 3, "windowMinutes": 15, "leadMinutes": 30, "horizonDays": 14, "maxProposals": 3, "jitterSeconds": 240, "platforms": {"x": {"times": ["08:00", "09:30", "11:00", "12:30", "14:00", "15:30", "17:00", "18:30", "20:00", "21:30"], "dailyCap": 10, "minGapMinutes": 90}, "threads": {"times": ["09:00", "12:00"], "dailyCap": 2}, "linkedin": {"times": ["16:00"], "dailyCap": 1}, "facebook": {"times": ["09:00", "13:00"], "dailyCap": 2}, "tiktok": {"times": ["09:00", "13:00"], "dailyCap": 2}, "instagram": {"times": ["09:00"], "dailyCap": 1}, "youtube": {"times": ["16:00", "19:00"], "dailyCap": 2}}}'::jsonb $$;
 
 
 --
@@ -16434,7 +16442,7 @@ declare
   v_item public.content_items;
   v_p jsonb;
   v_at timestamptz;
-  v_gap interval := make_interval(hours => (v_rules->>'minGapHours')::integer);
+  v_gap interval := public.schedule_gap(p_platform);
   v_slot public.schedule_slots;
   v_snapshot jsonb;
   v_id uuid;

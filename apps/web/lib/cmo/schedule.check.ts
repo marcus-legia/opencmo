@@ -134,16 +134,16 @@ async function main() {
   // up to the planner's most posts a day.
   const day: Record<string, Row[]> = { work_orders: [], cmo_runs: [] };
   const { admin: one } = fakeAdmin(day, new Set());
-  const xs = ["a", "b", "c", "d"].map((id) => ({ id, platform: "X" }));
-  assert.equal(await enqueueDueDrafts(one, "u", [...xs, { id: "e", platform: "X" }, { id: "f", platform: "X" }]), 5, "five X items on a day are five runs, the sixth waits");
-  assert.deepEqual(day.cmo_runs!.map((run) => (run.input as Row).item_id), ["a", "b", "c", "d", "e"], "the oldest first");
+  const xs = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].map((id) => ({ id, platform: "X" }));
+  assert.equal(await enqueueDueDrafts(one, "u", [...xs, { id: "k", platform: "X" }]), 10, "ten X items on a day are ten runs, the eleventh waits");
+  assert.deepEqual(day.cmo_runs!.map((run) => (run.input as Row).item_id), ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"], "the oldest first");
 
-  // A7 (2026-11-27): X takes five a day; the oldest day first, then the day's slots in order.
+  // A7: X takes ten a day (2026-11-30; five from 2026-11-27); the oldest day first, then the day's slots in order.
   const five: Record<string, Row[]> = { work_orders: [], cmo_runs: [], content_items: [] };
   const { admin: fiveAdmin } = fakeAdmin(five, new Set());
-  const slotted = [4, 2, 0, 3, 1, 5].map((slot) => ({ id: `s${slot}`, platform: "X", day: today, slot }));
-  assert.equal(await enqueueDueDrafts(fiveAdmin, "u", [{ id: "old", platform: "X", day: isoDay(-1), slot: 2 }, ...slotted]), 5);
-  assert.deepEqual(five.cmo_runs!.map((run) => (run.input as Row).item_id), ["old", "s0", "s1", "s2", "s3"], "yesterday first, then by slot");
+  const slotted = [4, 2, 0, 3, 1, 5, 9, 7, 6, 8, 10].map((slot) => ({ id: `s${slot}`, platform: "X", day: today, slot }));
+  assert.equal(await enqueueDueDrafts(fiveAdmin, "u", [{ id: "old", platform: "X", day: isoDay(-1), slot: 2 }, ...slotted]), 10);
+  assert.deepEqual(five.cmo_runs!.map((run) => (run.input as Row).item_id), ["old", "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"], "yesterday first, then by slot");
 
   // Two waves: the first half of the day's slots from the morning, the rest six hours on, never past 23:00 UTC.
   assert.deepEqual([0, 1, 2, 3, 4].map((slot) => draftWave(slot, 5, 0, 0)), [true, true, true, false, false], "5 slots: 3 in the morning");
@@ -161,9 +161,9 @@ async function main() {
   const overdue: Record<string, Row[]> = { work_orders: [], cmo_runs: [], content_items: [] };
   assert.equal(await enqueueDueDrafts(fakeAdmin(overdue, new Set()).admin, "u", [{ id: "y3", platform: "X", day: isoDay(-1), slot: 3 }],
     { wave: { n: 4, hour: 0, loopHour: 0, today } }), 1, "yesterday's late slot is drafted in the first wave");
-  const fiveDone = new Set(["p1", "p2", "p3", "p4", "p5"].map((id) => loopKey("u", "daily-post-draft", id)));
-  assert.equal(await enqueueDueDrafts(waveAdmin, "u", [{ id: "late", platform: "X", day: today, slot: 0 }], { done: fiveDone }), 0,
-    "five drafts queued earlier today: the day's cap is spent, whatever is still planned");
+  const tenDone = new Set(Array.from({ length: 10 }, (_, i) => loopKey("u", "daily-post-draft", `p${i + 1}`)));
+  assert.equal(await enqueueDueDrafts(waveAdmin, "u", [{ id: "late", platform: "X", day: today, slot: 0 }], { done: tenDone }), 0,
+    "ten drafts queued earlier today: the day's cap is spent, whatever is still planned");
 
   // The backlog guard (decision 6): ten drafts in review stop new drafts; nine leave room for one.
   assert.deepEqual([backlogRoom(0), backlogRoom(9), backlogRoom(BACKLOG_MAX), backlogRoom(14), backlogRoom(-1)], [10, 1, 0, 0, 10]);

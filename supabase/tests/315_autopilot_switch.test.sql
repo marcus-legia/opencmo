@@ -1,6 +1,6 @@
 -- 20270123010000: the top bar's switch turns autopilot off without forgetting the founder's platforms; off, every
 -- countdown stops and nothing new counts down. Also the two cases 298 left out: three skips in a row turn a platform
--- off, and an automatic approval past the day's cap leaves the card waiting.
+-- off, and an automatic approval is not stopped by earlier approvals (no approve cap since 20270210010000).
 create extension if not exists pgtap with schema extensions;
 
 begin;
@@ -98,15 +98,14 @@ select is((select autopilot_note from public.profiles where id = 'e3150000-0000-
   'Turned off for X after you skipped three posts in a row.', 'and says why');
 select is((pg_temp.card(3)).auto_at, null, 'the post still counting down waits for the founder');
 
--- The day's cap (ten approvals a platform since 20270209010000) holds for an automatic approval too: the card goes back to waiting.
+-- No approve cap since 20270210010000: after ten approvals today the countdown still approves; the calendar spreads posts.
 update public.profiles set autopilot_platforms = array['x'], autopilot_note = null where id = 'e3150000-0000-4000-8000-00000000000a';
 insert into public.operation_log (user_id, platform, action, target)
 select 'e3150000-0000-4000-8000-00000000000a', 'x', 'approve', 'seed-' || g from generate_series(1, 10) g;
 select pg_temp.raise(7);
 update public.approvals set auto_at = now() - interval '1 minute' where id = (pg_temp.card(7)).id;
-select is(public.approval_auto_decide(), 0, 'past the day''s cap nothing is approved');
-select is((pg_temp.card(7)).status || coalesce((pg_temp.card(7)).auto_at::text, ' and no countdown'), 'waiting and no countdown',
-  'the card waits for the founder');
+select is(public.approval_auto_decide(), 1, 'ten approvals earlier do not stop it');
+select is((pg_temp.card(7)).status, 'approved', 'the card is approved');
 
 select * from finish();
 rollback;
