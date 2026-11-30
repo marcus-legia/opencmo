@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 
 import { sidewaysOverflow, signIn, state } from "./helpers";
-import { ONBOARDING_DOCUMENT } from "./ui-v2-seed";
+import { ONBOARDING_DOCUMENT, givePlan } from "./ui-v2-seed";
 
 /**
  * Wave 3, C8: Research's chat (B7's find_competitors on the fake readers: two names, Add asks for the site), Sales'
@@ -25,6 +25,7 @@ async function founder(page: Page, opts: { strategy?: boolean; site?: string } =
   const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   if (created.error) throw new Error(created.error.message);
   const id = created.data.user!.id;
+  await givePlan(admin, id);
   expect((await admin.from("marketing_documents").insert({ user_id: id, ...ONBOARDING_DOCUMENT })).error).toBeNull();
   if (opts.strategy) {
     const doc = { user_id: id, kind: "strategy", version: 1, created_by: "user", body: { icp: "Freelance designers", pains: ["late invoices"], where_they_ask: ["r/freelance"], positioning: "", value_props: [], this_week: "" } };

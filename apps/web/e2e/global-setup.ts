@@ -127,6 +127,12 @@ export default async function globalSetup(): Promise<void> {
     });
     users[label] = { email, password, id: data.user.id };
   }
+  // A monthly plan on sale before the app reads the catalogue (it caches it): the paywall's trial offer needs one.
+  const onSale = await admin.from("billing_catalog").upsert(
+    { creem_product_id: "prod_e2e_paywall_month", slug: "e2e-paywall-monthly", kind: "plan", plan_id: "starter", credits: 580, price_cents: 6900, interval: "month", on_sale: true },
+    { onConflict: "creem_product_id", ignoreDuplicates: true },
+  );
+  if (onSale.error) throw new Error(`Could not put a plan on sale: ${onSale.error.message}`);
 
   const worker = spawn(
     join(ROOT, "packages", "engine", ".venv312", "bin", "python"),

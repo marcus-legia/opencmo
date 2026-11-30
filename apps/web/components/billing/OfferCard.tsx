@@ -20,6 +20,7 @@ export function OfferCard({
   label = "Upgrade now",
   testId,
   top,
+  fineprint,
 }: {
   monthly?: OfferPlan;
   annual?: OfferPlan;
@@ -29,6 +30,8 @@ export function OfferCard({
   testId?: (slug: string) => string;
   /** Above the plan name, inside the card: the plan sheet's title and close button. */
   top?: ReactNode;
+  /** The line under the button; the paywall states the trial's terms there (owner, 2026-11-30). */
+  fineprint?: string;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
   const options = [monthly, annual].filter((plan): plan is OfferPlan => Boolean(plan));
@@ -72,7 +75,7 @@ export function OfferCard({
       <IncludedList />
       <div className="up-cta-zone">
         <BillingButton path="/api/v1/billing/checkout" product={chosen.slug} site={site} label={`${label} →`} className="up-cta" />
-        <small>Secure checkout by Creem. Cancel anytime, full refund within 7 days. Nothing is ever posted for you.</small>
+        <small>{fineprint ?? "Secure checkout by Creem. Cancel anytime, full refund within 7 days. Nothing is ever posted for you."}</small>
       </div>
     </article>
   );

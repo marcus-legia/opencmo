@@ -133,3 +133,19 @@ export async function openFeedCard(page: Page, text: string | RegExp): Promise<L
   await expect(card).toBeVisible();
   return card;
 }
+
+/**
+ * The setup tour (hard paywall, owner 2026-11-30): once the documents are written, Setup shows Business, Post and Sales.
+ * Walks it with Next and finishes; the page then reloads into the app, or the paywall for a founder without a plan.
+ */
+export async function finishTour(page: Page, timeout = 180_000): Promise<void> {
+  const tour = page.getByTestId("setup-tour");
+  await expect(tour).toBeVisible({ timeout });
+  const next = page.getByTestId("tour-next");
+  for (const step of ["business", "post"]) {
+    await expect(tour).toHaveAttribute("data-step", step);
+    await next.click();
+  }
+  await expect(tour).toHaveAttribute("data-step", "sales");
+  await next.click();
+}

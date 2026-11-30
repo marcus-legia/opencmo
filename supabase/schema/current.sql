@@ -8631,6 +8631,41 @@ $$;
 
 
 --
+-- Name: creem_subscription_trial(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.creem_subscription_trial() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_left integer;
+begin
+  if new.user_id is null then return new; end if;
+  if new.status = 'trialing' and (tg_op = 'INSERT' or old.status is distinct from 'trialing') then
+    perform public.lock_credit_owner(new.user_id);
+    insert into public.credit_ledger(user_id, delta, reason, external_id)
+    values (new.user_id, public.trial_credits(), 'Trial credits', 'creem:trial:' || new.user_id)
+    on conflict (external_id) where external_id is not null do nothing;
+    update public.profiles set trial_used_at = coalesce(trial_used_at, now()) where id = new.user_id;
+  elsif new.status in ('canceled', 'expired') and tg_op = 'UPDATE' and old.status is distinct from new.status
+    and exists (select 1 from public.credit_ledger l where l.external_id = 'creem:trial:' || new.user_id)
+    and not exists (select 1 from public.creem_transactions t where t.subscription_id = new.subscription_id and t.amount > 0) then
+    perform public.lock_credit_owner(new.user_id);
+    -- What is left of the trial's credits, never more than the balance: a cancelled trial does not keep the app open
+    -- (`cmo_paid` counts a positive balance) and never goes negative.
+    select least(greatest(p.credit_balance, 0), public.trial_credits()) into v_left from public.profiles p where p.id = new.user_id;
+    if coalesce(v_left, 0) > 0 then
+      insert into public.credit_ledger(user_id, delta, reason, external_id)
+      values (new.user_id, -v_left, 'Trial ended', 'creem:trial-end:' || new.subscription_id)
+      on conflict (external_id) where external_id is not null do nothing;
+    end if;
+  end if;
+  return new;
+end $$;
+
+
+--
 -- Name: cut_shorts_order(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10464,6 +10499,20 @@ CREATE FUNCTION public.my_published_items(p_since timestamp with time zone) RETU
     SET search_path TO 'public'
     AS $$
   select * from public.published_items(public.require_user(), p_since) order by published_at desc limit 500
+$$;
+
+
+--
+-- Name: my_trial_end(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_trial_end() RETURNS timestamp with time zone
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select s.current_period_end from public.creem_subscriptions s
+  where s.user_id = auth.uid() and s.status = 'trialing'
+  order by s.current_period_end desc nulls last limit 1
 $$;
 
 
@@ -12453,10 +12502,15 @@ begin
    insert into public.creem_transactions(transaction_id,order_id,customer_id,user_id,product_id,subscription_id,amount,currency,paid_at)
    values(v_tran_id,v_order_id,v_customer,v_user,v_product,v_sub_id,v_amount,v_currency,p_event_at)
    on conflict(transaction_id) do nothing;
-   insert into public.credit_ledger(user_id,delta,reason,external_id)
-   values(v_user,v_catalog.credits,'Plan payment','creem:tran:'||v_tran_id)
-   on conflict(external_id) where external_id is not null do nothing;
-   get diagnostics v_rows=row_count;
+   -- A free trial's start may arrive as a $0 payment (20270211010000): it grants the trial credits (the subscription
+   -- trigger), never the plan's. The first real payment grants them.
+   v_rows := 0;
+   if v_status <> 'trialing' or v_amount > 0 then
+    insert into public.credit_ledger(user_id,delta,reason,external_id)
+    values(v_user,v_catalog.credits,'Plan payment','creem:tran:'||v_tran_id)
+    on conflict(external_id) where external_id is not null do nothing;
+    get diagnostics v_rows=row_count;
+   end if;
    if v_rows=1 then
     v_granted := v_catalog.credits;
     update public.creem_transactions set granted_credits=granted_credits+v_granted where transaction_id=v_tran_id;
@@ -16771,6 +16825,24 @@ $$;
 
 
 --
+-- Name: setup_finish(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.setup_finish() RETURNS timestamp with time zone
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_user uuid := auth.uid();
+  v_at timestamptz;
+begin
+  if v_user is null then raise exception 'Not signed in.' using errcode = '42501'; end if;
+  update public.profiles set setup_done_at = coalesce(setup_done_at, now()) where id = v_user returning setup_done_at into v_at;
+  return v_at;
+end $$;
+
+
+--
 -- Name: short_batch_create(uuid, text, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -18193,6 +18265,57 @@ $$;
 
 
 --
+-- Name: trial_credits(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.trial_credits() RETURNS integer
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$ select 60 $$;
+
+
+--
+-- Name: trial_reminder_claim(text, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.trial_reminder_claim(p_subscription text, p_claim boolean DEFAULT true) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_rows integer;
+begin
+  if p_claim then
+    update public.creem_subscriptions set trial_reminded_at = now()
+    where subscription_id = p_subscription and trial_reminded_at is null and status = 'trialing';
+  else
+    update public.creem_subscriptions set trial_reminded_at = null where subscription_id = p_subscription;
+  end if;
+  get diagnostics v_rows = row_count;
+  return v_rows = 1;
+end $$;
+
+
+--
+-- Name: trial_reminders_due(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.trial_reminders_due(p_limit integer DEFAULT 200) RETURNS TABLE(subscription_id text, user_id uuid, email text, ends_at timestamp with time zone, price_cents integer, "interval" text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select s.subscription_id, s.user_id, p.email, s.current_period_end, c.price_cents, s.interval
+  from public.creem_subscriptions s
+  join public.profiles p on p.id = s.user_id
+  left join public.billing_catalog c on c.creem_product_id = s.product_id
+  where s.status = 'trialing' and s.trial_reminded_at is null and p.email is not null
+    and s.current_period_end > now() and s.current_period_end <= now() + interval '30 hours'
+  order by s.current_period_end
+  limit greatest(1, least(coalesce(p_limit, 200), 500))
+$$;
+
+
+--
 -- Name: upload_reservation_allows(text, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -19517,6 +19640,8 @@ CREATE TABLE public.profiles (
     reddit_username text,
     reddit_karma integer,
     reddit_created_at date,
+    setup_done_at timestamp with time zone,
+    trial_used_at timestamp with time zone,
     CONSTRAINT profiles_autopilot_hours_check CHECK ((autopilot_hours = ANY (ARRAY[6, 12, 24]))),
     CONSTRAINT profiles_autopilot_note_check CHECK ((char_length(autopilot_note) <= 200)),
     CONSTRAINT profiles_autopilot_platforms_check CHECK ((autopilot_platforms <@ ARRAY['x'::text, 'threads'::text, 'linkedin'::text])),
@@ -19898,6 +20023,7 @@ CREATE TABLE public.creem_subscriptions (
     current_transaction_id text,
     grant_anchor timestamp with time zone,
     grants_in_period integer DEFAULT 0 NOT NULL,
+    trial_reminded_at timestamp with time zone,
     CONSTRAINT creem_subscriptions_grants_in_period_check CHECK ((grants_in_period >= 0)),
     CONSTRAINT creem_subscriptions_interval_check CHECK (("interval" = ANY (ARRAY['month'::text, 'year'::text]))),
     CONSTRAINT creem_subscriptions_plan_check CHECK ((plan = ANY (ARRAY['starter'::text, 'creator'::text]))),
@@ -22968,6 +23094,13 @@ CREATE TRIGGER content_items_post_proposal BEFORE INSERT OR UPDATE OF status, bo
 --
 
 CREATE TRIGGER content_items_quote_card_gone BEFORE UPDATE OF photos ON public.content_items FOR EACH ROW EXECUTE FUNCTION public.content_items_quote_card_gone();
+
+
+--
+-- Name: creem_subscriptions creem_subscription_trial; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER creem_subscription_trial AFTER INSERT OR UPDATE OF status ON public.creem_subscriptions FOR EACH ROW EXECUTE FUNCTION public.creem_subscription_trial();
 
 
 --

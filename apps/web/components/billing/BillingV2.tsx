@@ -22,6 +22,8 @@ const PAYMENT_LABEL: Record<string, string> = {
   "Credit pack purchase": "Extra pack for this month",
   Refund: "Refund",
   "Payment dispute": "Payment disputed",
+  "Trial credits": "Free trial started",
+  "Trial ended": "Free trial ended",
 };
 
 /** "18 Dec": the reset date the way the pause message says it. */
@@ -45,6 +47,7 @@ export function BillingV2({
   justPaid,
   start,
   site,
+  trialEndsAt = null,
 }: {
   planId: string;
   paid: boolean;
@@ -57,6 +60,8 @@ export function BillingV2({
   justPaid: boolean;
   start: boolean;
   site?: string;
+  /** When the 3-day trial turns into the first payment (`my_trial_end`); null when not trialing. */
+  trialEndsAt?: string | null;
 }) {
   const current = plans.find((plan) => plan.id === planId);
   // Only a paid monthly founder, and only while the annual row is on sale (A7).
@@ -78,16 +83,27 @@ export function BillingV2({
       <div data-testid="v2-billing" className="uip-billing">
         <PageHeader
           title="Billing"
-          status={paid ? `${planName}, ${billing}${usage.interval === "month" && usage.resetsAt ? ` · renews on ${day(usage.resetsAt)}` : ""}` : "Free plan"}
+          status={
+            trialEndsAt
+              ? `${planName}, free trial · ends on ${day(trialEndsAt)}`
+              : paid
+                ? `${planName}, ${billing}${usage.interval === "month" && usage.resetsAt ? ` · renews on ${day(usage.resetsAt)}` : ""}`
+                : "Free plan"
+          }
         />
         {justPaid ? (
           <p className="ui-t-sm uip-flat" role="status">
             Payment received. Your plan is active within a minute.
           </p>
         ) : null}
+        {trialEndsAt ? (
+          <p className="ui-t-sm uip-flat" role="status" data-testid="billing-trial">
+            Your free trial ends on {day(trialEndsAt)}. Your card is charged then; cancel before that day and you pay nothing.
+          </p>
+        ) : null}
         {start && !paid ? (
           <p className="ui-t-sm ui-muted uip-flat" role="status" data-testid="billing-start">
-            Your first scan is free: the people asking, in their own words. Pick a plan to get the replies written and to approve and post your drafts.
+            Start a 3-day free trial to open everything Ferreto found: $0 today, cancel anytime before it ends.
           </p>
         ) : null}
 

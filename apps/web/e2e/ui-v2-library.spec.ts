@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
 
 import { sidewaysOverflow, signIn, state } from "./helpers";
+import { givePlan } from "./ui-v2-seed";
 
 /**
  * The Library (wave 3, C1): what people said in the conversations Sales kept, by theme, with the source filter, the
@@ -22,6 +23,7 @@ async function founderWithLibrary() {
   const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true });
   if (error || !data.user) throw new Error(`could not create the founder: ${error?.message}`);
   const userId = data.user.id;
+  await givePlan(db, userId);
 
   const threads = [
     { url: "https://www.reddit.com/r/freelance/comments/e2e1/late_invoices/", platform: "reddit", community: "freelance", title: "How do you chase late invoices?" },
@@ -140,6 +142,7 @@ test("a new founder's Library says where its quotes will come from", async ({ pa
   const email = `e2e-library-empty-${Date.now()}@test.local`;
   const password = "e2e-library-password";
   const { data } = await db.auth.admin.createUser({ email, password, email_confirm: true });
+  await givePlan(db, data.user!.id);
   await signIn(page, { email, password, id: data.user!.id });
   await page.goto("/app/library");
   await expect(page.getByTestId("library-empty")).toContainText("Nothing saved yet.");

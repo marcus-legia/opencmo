@@ -100,7 +100,7 @@ export default async function LandingPage() {
             <div className="lv-container lv-stack-16">
               <p className="lv-eyebrow">Pricing</p>
               <h2 id="pricing-title" className="lv-h2">One plan, paid monthly or yearly.</h2>
-              <p className="lv-lede">Your first scan is free: the people asking, in their own words. Replies are written once you pick a plan. You see the plans and their prices after you sign in.</p>
+              <p className="lv-lede">It starts with a 3-day free trial: you see the first people asking, in their own words, then add a card and pay nothing for 3 days. You see the plans and their prices after you sign in.</p>
             </div>
           </section>
         )}

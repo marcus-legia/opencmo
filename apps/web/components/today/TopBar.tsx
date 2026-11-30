@@ -181,6 +181,8 @@ function Avatar({ email, editor }: { email: string | null; editor: boolean }) {
         {editor ? <a href="/app/studio" target="_blank" rel="noopener">Editor ↗</a> : null}
         <Link href="/app/settings">Settings</Link>
         <Link href="/app/billing">Billing</Link>
+        {/* The setup tour again: the business, what to post, where Sales looks (hard paywall, owner 2026-11-30). */}
+        <Link href="/app/setup?again=1" data-testid="setup-again">Set up again</Link>
         <form action="/auth/signout" method="post">
           <button type="submit">Sign out</button>
         </form>

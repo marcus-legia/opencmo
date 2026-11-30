@@ -43,7 +43,7 @@ export function Hero({ action }: { action: string }) {
           <input id="hero-site" name="site" type="text" inputMode="url" autoComplete="url" required placeholder="yourcompany.com" />
           <button type="submit" className="lv-btn-terra">See who&apos;s asking</button>
         </form>
-        <p data-intro="1" className="lv-hero-note">Free scan. No card.</p>
+        <p data-intro="1" className="lv-hero-note">3-day free trial. Cancel anytime.</p>
       </section>
 
       <ScrollEssay beats={BEATS} label="How it works" />

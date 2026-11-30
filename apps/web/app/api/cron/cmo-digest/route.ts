@@ -10,6 +10,7 @@ import { pushNewCards, vapidFromEnv } from "@/lib/notify/push";
 import { pushAutopilotSoon } from "@/lib/notify/autopilot";
 import { pushStrongMatches } from "@/lib/notify/strong-match";
 import { digestDue, sendDigestEmail, type Founder } from "@/lib/notify/send";
+import { sendTrialReminders } from "@/lib/notify/trial-reminder";
 import { SITE_URL } from "@/lib/site";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -65,6 +66,15 @@ async function run(request: NextRequest) {
       console.warn("[cron] cmo-digest: not sent", profile.id, err instanceof Error ? err.message : err);
     }
   }
+  // A day before a trial's first payment, one email saying when and how much (hard paywall, owner 2026-11-30).
+  let trial = 0;
+  if (send) {
+    try {
+      trial = await sendTrialReminders(admin, send, { appUrl: SITE_URL, deadline: started + (maxDuration - 60) * 1000 });
+    } catch (err) {
+      console.warn("[cron] cmo-digest: trial reminders not sent", err instanceof Error ? err.message : err);
+    }
+  }
   // One push per browser for the cards raised since its last push (P6 C1); none without VAPID keys.
   let pushed = 0;
   let autopilot = 0;
@@ -90,7 +100,7 @@ async function run(request: NextRequest) {
       console.warn("[cron] cmo-digest: pushes not sent", err instanceof Error ? err.message : err);
     }
   }
-  return NextResponse.json({ due, sent, skipped, pushed, autopilot, strong, released: released.data ?? 0, sender: send?.name ?? null });
+  return NextResponse.json({ due, sent, skipped, trial, pushed, autopilot, strong, released: released.data ?? 0, sender: send?.name ?? null });
 }
 
 /** Checks in with Sentry's cron monitor once the caller is the clock (`lib/ops/cron-monitor.ts`). */

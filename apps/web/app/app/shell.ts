@@ -15,6 +15,8 @@ export type ShellAccount = {
   pending: number | null;
   /** The fair-use bar on the v2 top bar (wave 2): a percentage, not a balance. */
   usage: PlanUsage;
+  /** When the founder finished the setup tour (hard paywall, owner 2026-11-30); null before. */
+  setupDoneAt: string | null;
 };
 
 /**
@@ -35,7 +37,7 @@ export async function shellAccount(
 ): Promise<ShellAccount> {
   const [{ data: balance }, { data: profile }, pending, { data: usage }] = await Promise.all([
     supabase.rpc("credit_balance", { p_user_id: user.id }),
-    supabase.from("profiles").select("plan").eq("id", user.id).maybeSingle<{ plan: string }>(),
+    supabase.from("profiles").select("plan, setup_done_at").eq("id", user.id).maybeSingle<{ plan: string; setup_done_at: string | null }>(),
     cmoPending(supabase),
     supabase.rpc("plan_usage"),
   ]);
@@ -47,5 +49,6 @@ export async function shellAccount(
     userId: user.id,
     pending,
     usage: parsePlanUsage(usage),
+    setupDoneAt: profile?.setup_done_at ?? null,
   };
 }

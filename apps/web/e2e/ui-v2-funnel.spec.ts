@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
 
 import { sidewaysOverflow, signIn, state } from "./helpers";
-import { ONBOARDING_DOCUMENT } from "./ui-v2-seed";
+import { ONBOARDING_DOCUMENT, givePlan } from "./ui-v2-seed";
 
 /**
  * The funnel (wave 3, C6): found, replied, answered back and signed up in the left panel (the week) and in Analytics
@@ -22,6 +22,7 @@ test("the funnel in the left panel and Analytics, and the scan days in Settings"
   const created = await db.auth.admin.createUser({ email, password, email_confirm: true });
   if (created.error) throw new Error(created.error.message);
   const userId = created.data.user!.id;
+  await givePlan(db, userId);
   expect((await db.from("marketing_documents").insert({ user_id: userId, ...ONBOARDING_DOCUMENT })).error).toBeNull();
   const now = new Date().toISOString();
   // Four found (three on Reddit, one on Hacker News), two replied to, one of them answered back, one signed up.

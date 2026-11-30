@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
 
 import { sidewaysOverflow, signIn, state } from "./helpers";
-import { ONBOARDING_DOCUMENT } from "./ui-v2-seed";
+import { ONBOARDING_DOCUMENT, givePlan } from "./ui-v2-seed";
 
 /**
  * Research (wave 3, C5): competitors added by website (read with the site reader; a `.test` host is its e2e fake),
@@ -22,6 +22,7 @@ test("add a competitor by website, see it in Research and the left panel, remove
   const created = await db.auth.admin.createUser({ email, password, email_confirm: true });
   if (created.error) throw new Error(created.error.message);
   const userId = created.data.user!.id;
+  await givePlan(db, userId);
   expect((await db.from("marketing_documents").insert({ user_id: userId, ...ONBOARDING_DOCUMENT })).error).toBeNull();
 
   await signIn(page, { email, password, id: userId });

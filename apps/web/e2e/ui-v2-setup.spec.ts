@@ -1,12 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
 
-import { signIn, state } from "./helpers";
+import { finishTour, signIn, state } from "./helpers";
 
 /**
  * Setup shows its work (CMO review 3, 3.2), with the fake model (`OPENCMO_AGENT_FAKE=1`/`OPENCMO_AI_FAKE=1`) and a
  * `.test` website. `?site=` starts the run at once; the steps appear in order, the answers are saved, Skip hides the
- * questions, and the end goes to Sales (the free scan) or the Dashboard. Screenshots at 1280 px and 390 px: `test-results/setup-*.png`.
+ * questions; then the tour (Business, Post, Sales), and a founder without a plan lands on the paywall (hard paywall,
+ * owner 2026-11-30). Screenshots at 1280 px and 390 px: `test-results/setup-*.png`.
  */
 test.skip(process.env.NEXT_PUBLIC_OPENCMO_UI !== "v2", "v2 UI only: run with npm run test:e2e:v2");
 
@@ -24,7 +25,7 @@ async function newFounder() {
 }
 
 for (const width of [1280, 390]) {
-  test(`at ${width} px: the steps in order, the answers saved, then the Dashboard`, async ({ page }) => {
+  test(`at ${width} px: the steps in order, the answers saved, the tour, then the paywall`, async ({ page }) => {
     test.setTimeout(240_000);
     const user = await newFounder();
     // One width in each theme (the theme follows the system); the other theme is shot on the website step below.
@@ -61,8 +62,20 @@ for (const width of [1280, 390]) {
     const { data: profile } = await admin().from("profiles").select("x_handle, post_platforms, heard_from, sells_to").eq("id", user.id).single();
     expect(profile).toEqual({ x_handle: "paylane_hq", post_platforms: ["linkedin", "x"], heard_from: "reddit", sells_to: "Freelance designers who invoice monthly" });
 
-    // Setup ends on Sales while the free scan runs or once it found people, on the Dashboard otherwise.
-    await expect(page).toHaveURL(/\/app(\/sales)?$/, { timeout: 180_000 });
+    // Once the documents are written, the tour: what Ferreto read can be corrected before Sales searches with it.
+    await expect(page.getByTestId("setup-tour")).toBeVisible({ timeout: 180_000 });
+    await expect(page.getByTestId("tour-one_liner")).not.toHaveValue("");
+    await page.screenshot({ path: `test-results/setup-tour-${width}-${theme}.png` });
+    await finishTour(page);
+    // The tour's end: the paywall, with the trial offer, on every page until a plan is on.
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByTestId("paywall")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start 3-day free trial" }).first()).toBeVisible();
+    await page.screenshot({ path: `test-results/paywall-${width}-${theme}.png`, fullPage: true });
+    await page.goto("/app/sales");
+    await expect(page.getByTestId("paywall")).toBeVisible();
+    const { data: done } = await admin().from("profiles").select("setup_done_at").eq("id", user.id).single();
+    expect(done!.setup_done_at).not.toBeNull();
     // The run wrote its real steps, in order (the fake model is quicker than the 2 s poll, so the list is read back).
     const { data: run } = await admin().from("cmo_runs").select("steps").eq("user_id", user.id).eq("kind", "onboard").single();
     expect(run!.steps).toEqual(["site", "product", "strategy", "competitors", "post_plan", "brand"].map((id) => ({ id, status: "done" })));
@@ -71,7 +84,8 @@ for (const width of [1280, 390]) {
     expect((plan!.body as { channels?: string[] }).channels).toEqual(["x", "linkedin"]);
     const { data: strategy } = await admin().from("marketing_documents_latest").select("body").eq("user_id", user.id).eq("kind", "strategy").single();
     expect(String((strategy!.body as { icp?: string }).icp)).toContain("Freelance designers who invoice monthly");
-    // Today opens with the strategy to read.
+    // With a plan (the trial's webhook), the app opens, and Today opens with the strategy to read.
+    expect((await admin().from("profiles").update({ plan: "starter" }).eq("id", user.id)).error).toBeNull();
     await page.goto("/app");
     await expect(page.getByTestId("approval-queue").getByTestId("feed-row").filter({ hasText: "Ready to read: your marketing strategy" })).toBeVisible();
   });
@@ -86,5 +100,16 @@ test("Skip hides the questions and saves nothing", async ({ page }) => {
   await expect(page.getByTestId("setup-questions")).toHaveCount(0);
   const { data: profile } = await admin().from("profiles").select("x_handle, post_platforms, heard_from").eq("id", user.id).single();
   expect(profile).toEqual({ x_handle: null, post_platforms: null, heard_from: null });
-  await expect(page).toHaveURL(/\/app(\/sales)?$/, { timeout: 180_000 });
+  await expect(page.getByTestId("setup-tour")).toBeVisible({ timeout: 180_000 });
+});
+
+test("on the tour, any other page sends the founder back to Setup", async ({ page }) => {
+  const user = await newFounder();
+  await signIn(page, user);
+  // Documents exist (the run ended), the tour is not finished, and there is no plan.
+  expect((await admin().from("marketing_documents").insert({ user_id: user.id, kind: "product", version: 1, created_by: "agent", body: { name: "Paylane", one_liner: "Invoices that chase themselves." } })).error).toBeNull();
+  await page.goto("/app/sales");
+  await expect(page).toHaveURL(/\/app\/setup$/);
+  await expect(page.getByTestId("setup-tour")).toBeVisible();
+  await expect(page.getByTestId("tour-one_liner")).toHaveValue("Invoices that chase themselves.");
 });

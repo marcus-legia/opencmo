@@ -25,7 +25,7 @@ export async function BlogCta({ variant = "end" }: { variant?: "inline" | "end" 
     <aside className="blog-cta" aria-labelledby={`${id}-title`}>
       <p className="blog-cta-kicker">Ferreto · for founders who sell software</p>
       <h2 id={`${id}-title`}>Find the people already asking for what you built.</h2>
-      <p>Each one comes with the words they wrote and a reply drafted from your business plan. You post it from your own account. Your first scan is free.</p>
+      <p>Each one comes with the words they wrote and a reply drafted from your business plan. You post it from your own account. Try it free for 3 days.</p>
       <form action={absoluteUrl("/login")} className="blog-cta-form">
         <label htmlFor={`${id}-site`} className="sr-only">Your website</label>
         <input id={`${id}-site`} name="site" type="text" inputMode="url" autoComplete="url" required placeholder="yourcompany.com" />

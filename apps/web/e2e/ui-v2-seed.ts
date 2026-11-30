@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { E2EUser } from "./global-setup";
 import { state } from "./helpers";
@@ -17,6 +17,15 @@ export const ONBOARDING_DOCUMENT = {
  * The v2 specs need founders past Setup: `/app` sends a founder with no documents to `/app/setup`. One product
  * document is enough; a second run finds it and inserts nothing.
  */
+/**
+ * Hard paywall (owner, 2026-11-30): a founder without a plan sees only the setup tour and then the paywall. Specs that
+ * test something else give their new founder a plan first.
+ */
+export async function givePlan(db: SupabaseClient, userId: string): Promise<void> {
+  const { error } = await db.from("profiles").update({ plan: "starter" }).eq("id", userId);
+  if (error) throw new Error(`Could not give the founder a plan: ${error.message}`);
+}
+
 export async function ensureOnboarded(): Promise<void> {
   const { url, service, users } = state();
   const admin = createClient(url, service, { auth: { persistSession: false } });
