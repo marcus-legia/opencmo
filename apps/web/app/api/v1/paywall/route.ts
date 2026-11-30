@@ -11,7 +11,7 @@ export const GET = withApi({}, async ({ supabase, user }) => {
   const [scan, opps, posts] = await Promise.all([
     // The last two scans: a single free scan that found no one may run once more (`cmo_first_run_free`).
     supabase.from("cmo_runs").select("status, output").eq("user_id", user.id).eq("kind", "sales_scan").order("created_at", { ascending: false }).limit(2).returns<{ status: string; output: { verdict?: unknown } | null }[]>(),
-    supabase.from("opportunities").select("id, platform, community, title, score_parts").eq("user_id", user.id).order("score", { ascending: false }).limit(50),
+    supabase.from("opportunities").select("id, platform, community, title, score_parts", { count: "exact" }).eq("user_id", user.id).order("score", { ascending: false }).limit(50),
     supabase.from("content_items").select("platform, body").eq("user_id", user.id).eq("department", "post").eq("status", "in_review").order("created_at", { ascending: true }).limit(3),
   ]);
   if (scan.error) throw scan.error;
@@ -30,6 +30,7 @@ export const GET = withApi({}, async ({ supabase, user }) => {
     scanStatus: runs[0]?.status ?? null,
     scanCanRetry: runs.length === 1 && runs[0].status === "done" && runs[0].output?.verdict === "none",
     opportunities,
+    total: opps.count ?? opportunities.length,
     summaries,
     posts: posts.data ?? [],
   });

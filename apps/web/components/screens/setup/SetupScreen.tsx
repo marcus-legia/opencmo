@@ -29,6 +29,9 @@ export function SetupScreen() {
   const account = useShellAccount();
   const paid = account.plan === "starter" || account.plan === "creator" || (account.credits ?? 0) > 0;
   const again = params.get("again") === "1";
+  // Where Setup starts is decided once, on load: the shell refreshes the account after mount, and a change then must
+  // not send a founder away from the tour.
+  const startedAs = useRef({ paid, again });
   const [docs, setDocs] = useState<CmoState | null>(null);
   const [status, setStatus] = useState<OnboardingStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +63,7 @@ export function SetupScreen() {
         if (current.run?.status === "running") setPhase("working");
         // With the documents written, a founder without a plan is on the tour (the layout keeps them here until it is
         // finished); one with a plan only when they asked to set up again.
-        else if (started && (again || !paid)) setPhase("tour");
+        else if (started && (startedAs.current.again || !startedAs.current.paid)) setPhase("tour");
         else if (started) router.replace("/app");
         else setPhase("form");
       })
@@ -68,7 +71,7 @@ export function SetupScreen() {
     return () => {
       alive = false;
     };
-  }, [read, router, again, paid]);
+  }, [read, router]);
 
   // While working: read the steps every 2 s, and start the tour once the documents are written.
   useEffect(() => {

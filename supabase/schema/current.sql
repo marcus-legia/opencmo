@@ -8654,10 +8654,11 @@ begin
     perform public.lock_credit_owner(new.user_id);
     -- What is left of the trial's credits, never more than the balance: a cancelled trial does not keep the app open
     -- (`cmo_paid` counts a positive balance) and never goes negative.
+    -- Once per account, like the grant: a later trial granted nothing, so it takes nothing back.
     select least(greatest(p.credit_balance, 0), public.trial_credits()) into v_left from public.profiles p where p.id = new.user_id;
     if coalesce(v_left, 0) > 0 then
       insert into public.credit_ledger(user_id, delta, reason, external_id)
-      values (new.user_id, -v_left, 'Trial ended', 'creem:trial-end:' || new.subscription_id)
+      values (new.user_id, -v_left, 'Trial ended', 'creem:trial-end:' || new.user_id)
       on conflict (external_id) where external_id is not null do nothing;
     end if;
   end if;

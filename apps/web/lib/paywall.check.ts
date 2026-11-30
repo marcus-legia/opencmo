@@ -71,4 +71,6 @@ assert.equal(shapePaywall({ scanStatus: null, opportunities: [], summaries: new 
 assert.equal(shapePaywall({ scanStatus: "done", scanCanRetry: true, opportunities: [], summaries: new Map(), posts: [] }).retry, true);
 assert.equal(shapePaywall({ scanStatus: "done", scanCanRetry: true, opportunities: [opp("1", "x")], summaries: new Map(), posts: [] }).retry, false);
 
+assert.equal(shapePaywall({ scanStatus: "done", opportunities: [opp("1", "x")], total: 80, summaries: new Map(), posts: [] }).people.total, 80, "the count, not the capped rows");
+
 console.log("paywall: ok");

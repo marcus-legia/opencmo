@@ -103,8 +103,11 @@ function BusinessStep() {
     const row = state?.documents[field.kind];
     const value = (values[`${field.kind}.${field.key}`] ?? "").trim();
     if (!row || value === String(row.body[field.key] ?? "").trim()) return;
+    // Every field of this document as it reads now: a save still in flight for another field must not be undone by
+    // this one, which starts from the version before it.
+    const fields = Object.fromEntries(FIELDS.filter((f) => f.kind === field.kind).map((f) => [f.key, (values[`${f.kind}.${f.key}`] ?? "").trim()]));
     try {
-      const saved = await api<NonNullable<typeof row>>(`/cmo/documents/${field.kind}`, jsonBody({ body: { ...row.body, [field.key]: value } }, "PUT"));
+      const saved = await api<NonNullable<typeof row>>(`/cmo/documents/${field.kind}`, jsonBody({ body: { ...row.body, ...fields } }, "PUT"));
       setState((was) => (was ? { ...was, documents: { ...was.documents, [field.kind]: saved } } : was));
       setNote("Saved.");
     } catch (err) {

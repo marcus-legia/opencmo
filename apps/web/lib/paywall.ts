@@ -57,6 +57,8 @@ export function shapePaywall(input: {
   scanStatus: string | null;
   scanCanRetry?: boolean;
   opportunities: OppRow[];
+  /** How many there are in all; the rows are capped. */
+  total?: number;
   summaries: Map<string, string>;
   posts: PostRow[];
 }): PaywallData {
@@ -73,5 +75,5 @@ export function shapePaywall(input: {
     return [{ platform: p.platform, text: i === 0 ? text : teaser(text), locked: i !== 0 }];
   });
   const retry = scan === "done" && input.opportunities.length === 0 && Boolean(input.scanCanRetry);
-  return { scan, retry, people: { total: input.opportunities.length, shown }, posts };
+  return { scan, retry, people: { total: Math.max(input.total ?? 0, input.opportunities.length), shown }, posts };
 }

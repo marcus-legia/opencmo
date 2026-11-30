@@ -27,7 +27,11 @@ export function PaywallScreen({ email }: { email: string | null }) {
   // Bumped to read the paywall again (after "Look again" starts a scan).
   const [version, setVersion] = useState(0);
   const [retry, setRetry] = useState<"idle" | "busy" | "refused">("idle");
-  const [paying] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("paid") === "1");
+  // Read after mount: the server render cannot see the query, and a different first render would not hydrate.
+  const [paying, setPaying] = useState(false);
+  useEffect(() => {
+    setPaying(new URLSearchParams(window.location.search).get("paid") === "1");
+  }, []);
 
   // The scan may still run when the tour ends: read again until it is done.
   useEffect(() => {
@@ -88,7 +92,7 @@ export function PaywallScreen({ email }: { email: string | null }) {
 
   const monthly = plans?.find((p) => p.interval === "month");
   const annual = plans?.find((p) => p.interval === "year");
-  const ends = new Date(Date.now() + TRIAL_DAYS * 86_400_000).toLocaleDateString(undefined, { month: "long", day: "numeric" });
+  const ends = new Date(Date.now() + TRIAL_DAYS * 86_400_000).toLocaleDateString("en-US", { month: "long", day: "numeric" });
   const people = data?.people;
   const locked = people ? Math.max(0, people.total - people.shown.length) : 0;
 
