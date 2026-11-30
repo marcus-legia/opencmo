@@ -574,7 +574,8 @@ export function replyThreadBlock(t: ScanThread, i: number, mention: boolean): st
   if (!t.replies?.length) return block;
   const text = (value: string) => escapeForTag(cleanUntrusted(value));
   const comments = t.replies.map((r) => `- ${text(r.author) || "someone"}: ${text(r.text)}`).join("\n");
-  return block.replace(/\n<\/thread>$/, `\n<comments>\n${comments}\n</comments>\n</thread>`);
+  // Concatenated, never a replace() string: a comment holding "$&" would otherwise write the closing tag back in.
+  return `${block.slice(0, -"\n</thread>".length)}\n<comments>\n${comments}\n</comments>\n</thread>`;
 }
 
 function fakeQueries(docs: Documents): string[] {
