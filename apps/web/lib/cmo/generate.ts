@@ -100,12 +100,37 @@ function clampAll(drafts: OnboardingDrafts): OnboardingDrafts {
 }
 
 /**
- * The first content plan (owner, 2026-11-27): written by code from the topics and rhythm the onboarding made, never by
- * the model reading the website, so it holds only what the founder will see in the other fields. Short Markdown the
- * founder edits. It says the mix, not how many posts a day: the count is the posting plan's number (decision 2), and a
- * number here would go stale the day they change it.
+ * The first content plan (owner, 2026-11-27; full template 2026-11-30): written by code from the topics and rhythm the
+ * onboarding made, never by the model reading the website, so it holds only what the founder will see in the other
+ * fields. It follows the owner's own plan: the weekly mix, voice, hook and what never to write. It says the mix, not how
+ * many posts a day: the count is the posting plan's number (decision 2), and a number here would go stale the day they
+ * change it. It names X News openly (owner, 2026-11-30); the writer still never says where a story came from.
  */
 export function firstContentPlan(postPlan: { topics?: string[]; rhythm?: string }): string {
+  const topics = (postPlan.topics ?? []).map((t) => t.trim()).filter(Boolean);
+  const rhythm = postPlan.rhythm?.trim();
+  return [
+    "Language: English.",
+    "",
+    "Weekly mix (how many posts a day is set on Post > Plan):",
+    "- X News posts. On news days, the first post opens from a fresh story on that day's X News about AI, SaaS or B2B. Share what happened and our view on it, as a founder talking to other founders. Never reuse a story already posted this week. If no story fits honestly, write a conversation post instead.",
+    "- Conversation posts. Each takes one problem people raised in the threads my Sales scans found this week. Share how they are handling it, with a detail from the thread, then what we think of that approach and why.",
+    "- Product posts, at most one a week: something we shipped or learned building the product, tied to a problem above.",
+    "",
+    "Write about:",
+    ...(topics.length ? topics.map((t) => `- ${t}`) : ["- What my product does and who it helps"]),
+    ...(rhythm ? ["", `Rhythm: ${rhythm}`] : []),
+    "",
+    "Voice: plain, direct, written by a founder for founders. State a view and back it with a fact from the story or the thread. It is fine to disagree with a story or with a common approach.",
+    "",
+    "Hook: the first line is a specific, sharp claim, a concrete number from the story or thread, or a cost the reader recognizes. The post delivers what the first line promises. No stock formulas, no hype words, no clickbait.",
+    "",
+    "Never: how-to steps or step-by-step lessons, pitching the product in a community that bans self-promotion, saying anything is automated, invented numbers or customers.",
+  ].join("\n");
+}
+
+/** The first content plan as onboarding wrote it until 2026-11-30, so re-onboarding still knows it was never edited. */
+export function legacyFirstContentPlan(postPlan: { topics?: string[]; rhythm?: string }): string {
   const topics = (postPlan.topics ?? []).map((t) => t.trim()).filter(Boolean);
   const rhythm = postPlan.rhythm?.trim();
   return [
