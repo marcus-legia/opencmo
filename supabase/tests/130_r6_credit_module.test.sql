@@ -24,7 +24,8 @@ select ok(not has_function_privilege('authenticated', 'public.credit_refund(uuid
 select is(
   (select array_agg(p.proname::text order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.prosrc ilike '%insert into public.credit_ledger%'),
-  array['credit_hold', 'credit_settle', 'grant_annual_credits', 'process_creem_event'],
+  -- creem_subscription_trial (20270211010000): the trial's credits in and out, from the subscription the webhook writes.
+  array['credit_hold', 'credit_settle', 'creem_subscription_trial', 'grant_annual_credits', 'process_creem_event'],
   'only the credit module and the payment webhook write to the ledger'
 );
 select throws_ok(
