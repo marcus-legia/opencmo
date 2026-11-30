@@ -56,8 +56,8 @@ export type JobContext = {
   searchHn?: (query: string) => Promise<HnThread[]>;
   /** Stands in for the Facebook groups and Threads finders (Sales finder B1: evals, checks); production leaves it unset. */
   searchConversations?: ConversationSearch;
-  /** Stands in for reading one Reddit post's text (checks); production leaves it unset. */
-  readPost?: (url: string) => Promise<string | null>;
+  /** Stands in for reading one Reddit post: its text, or its text and top comments (checks); production leaves it unset. */
+  readPost?: (url: string) => Promise<string | { text: string; replies?: { author: string; text: string }[] } | null>;
   /** Stands in for Zernio's analytics (checks); unset = picked from env like the publish adapter, null = none. */
   analytics?: PublishAnalytics | null;
 };
