@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
 
 import { signIn, state } from "./helpers";
-import { ONBOARDING_DOCUMENT } from "./ui-v2-seed";
+import { ONBOARDING_DOCUMENT, givePlan } from "./ui-v2-seed";
 
 /**
  * Post sources (wave 3, C2): a draft written from the Library says what it is based on in the Post list, and the open
@@ -22,6 +22,7 @@ test("a draft from the Library: Based on N conversations in the list, each sourc
   const created = await db.auth.admin.createUser({ email, password, email_confirm: true });
   if (created.error) throw new Error(created.error.message);
   const userId = created.data.user!.id;
+  await givePlan(db, userId);
   expect((await db.from("marketing_documents").insert({ user_id: userId, ...ONBOARDING_DOCUMENT })).error).toBeNull();
 
   const sources = [

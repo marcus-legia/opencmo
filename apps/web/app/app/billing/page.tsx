@@ -21,12 +21,12 @@ export const metadata: Metadata = { title: "Billing" };
  */
 export default async function BillingPage({ searchParams }: { searchParams: Promise<{ paid?: string; start?: string; site?: string }> }) {
   const { paid: justPaid, start, site: siteParam } = await searchParams;
-  // `start=1`: a link that asks for a plan up front (the plan sheet's Billing link, older emails). The first run is free.
+  // `start=1`: a link that asks for a plan up front (the plan sheet's Billing link, older emails).
   const site = typeof siteParam === "string" ? siteParam.slice(0, 300) : undefined;
   const supabase = await createServerClient();
 
   const ledgerRows = supabase.from("credit_ledger").select("*");
-  const [{ data: profile }, { data: ledger }, plans, packs, { data: usage }] = await Promise.all([
+  const [{ data: profile }, { data: ledger }, plans, packs, { data: usage }, { data: trialEnd }] = await Promise.all([
     supabase
       .from("profiles")
       .select("plan, creem_customer_id")
@@ -40,6 +40,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     plansOnSale(),
     packsOnSale(),
     supabase.rpc("plan_usage"),
+    supabase.rpc("my_trial_end"),
   ]);
 
   const planId = profile?.plan ?? "free";
@@ -61,6 +62,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         justPaid={justPaid === "1"}
         start={start === "1"}
         site={site}
+        trialEndsAt={typeof trialEnd === "string" ? trialEnd : null}
       />
     );
   }
@@ -76,7 +78,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       {justPaid === "1" && <p className="page-sub" role="status">Payment received. Your plan turns on within a minute.</p>}
       {start === "1" && !paid && (
         <p className="page-sub" role="status" data-testid="billing-start">
-          Your first scan is free: the people asking, in their own words. Pick a plan to get the replies written and to approve and post your drafts.
+          Start a 3-day free trial to open everything Ferreto found: $0 today, cancel anytime before it ends.
         </p>
       )}
 

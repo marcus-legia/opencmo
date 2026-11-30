@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 
-import { openFeedCard, showAssistant, signIn, state } from "./helpers";
+import { finishTour, openFeedCard, showAssistant, signIn, state } from "./helpers";
 
 /**
  * cmo-review-2 S2 and CMO review 3, 3.1 (the free first run, the first week within minutes, the rail, `/video` hidden, "I posted it"), on the local
@@ -27,7 +27,7 @@ async function founder(credits: number) {
 const post = (page: Page, path: string, data: unknown) =>
   page.request.post(path, { data, headers: { origin: new URL(page.url() || "http://127.0.0.1:3100").origin } });
 
-test("the free first run: website → documents, plan and drafts with no payment, then Approve asks for a plan", async ({ page }) => {
+test("the sample run: website → documents and drafts with no payment, the tour, then the paywall with most of it locked", async ({ page }) => {
   test.setTimeout(240_000);
   const user = await founder(0);
   await signIn(page, user);
@@ -35,9 +35,10 @@ test("the free first run: website → documents, plan and drafts with no payment
   // CMO review 3, 3.1: a new account goes to Setup, not Billing.
   await page.goto("/app?site=paylane.test");
   await expect(page).toHaveURL(/\/app\/setup\?site=paylane\.test/);
-  // `?site=` starts reading at once (free-scan B4); Setup ends on Sales (the free scan) or the Dashboard.
+  // `?site=` starts reading at once (free-scan B4); once the documents are written, the tour, then the paywall.
   await expect(page.getByTestId("setup-progress")).toBeVisible();
-  await expect(page).toHaveURL(/\/app(\/sales)?$/, { timeout: 180_000 });
+  await finishTour(page);
+  await expect(page.getByTestId("paywall")).toBeVisible();
 
   const db = admin();
   await expect
@@ -61,16 +62,22 @@ test("the free first run: website → documents, plan and drafts with no payment
   expect(again.status()).toBe(402);
   expect(((await again.json()) as { detail: { code: string } }).detail.code).toBe("plan_required");
 
-  // Approve on the post card answers with the plan sheet; the draft stays waiting.
-  // The Post plan from onboarding picks the channels (owner, 2026-11-24), so the first post can be one core post for
-  // several platforms ("Post for 2 platforms ·"); it still opens on the first platform, X.
-  await page.goto("/app");
-  const card = await openFeedCard(page, /\bpost( for \d+ platforms)? · /i);
-  await card.getByRole("button", { name: /^Approve( for this time)?$/ }).click();
-  await expect(page.getByTestId("plan-sheet")).toBeVisible();
-  await expect(page.getByTestId("plan-sheet")).toContainText("One plan. Everything included.");
-  const { count: waiting } = await db.from("approvals").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("kind", "post").eq("status", "waiting");
-  expect(waiting).toBeGreaterThan(0);
+  // The paywall shows the first post whole and the others as a first line only: the rest never leaves the server.
+  type Shown = { posts: { text: string; locked: boolean }[] };
+  let shown: Shown = { posts: [] };
+  await expect
+    .poll(async () => {
+      const read = await page.request.get("/api/v1/paywall");
+      shown = (await read.json()) as Shown;
+      return shown.posts.length > 0;
+    }, { timeout: 60_000, intervals: [3_000] })
+    .toBe(true);
+  await page.reload();
+  await expect(page.getByTestId("paywall-post")).toHaveCount(1);
+  for (const locked of shown.posts.filter((p) => p.locked)) expect(locked.text.length).toBeLessThanOrEqual(71);
+  // Every page of the app is the paywall until a plan is on.
+  await page.goto("/app/writer");
+  await expect(page.getByTestId("paywall")).toBeVisible();
 });
 
 test("unpaid onboarding: two runs ever, then the plan code", async ({ page }) => {
@@ -101,7 +108,9 @@ test("the first week: website → plan card and a first draft, then I posted it 
   const started = Date.now();
   await expect(page.getByTestId("setup-progress")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Start with your website." })).toHaveCount(0);
-  await expect(page).toHaveURL(/\/app(\/sales)?$/, { timeout: 180_000 });
+  // A founder with credits walks the same tour, and its end opens the app.
+  await finishTour(page);
+  await expect(page).toHaveURL(/\/app$/);
   const { data: onboard } = await admin().from("cmo_runs").select("input").eq("user_id", user.id).eq("kind", "onboard").single();
   expect((onboard!.input as { site?: string }).site).toBe("paylane.test");
   await page.goto("/app");

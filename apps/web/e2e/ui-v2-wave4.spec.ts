@@ -104,20 +104,6 @@ async function atFullUsage(): Promise<E2EUser> {
   return user;
 }
 
-/** A free founder whose free scan found people and whose free post draft is written (`my_usage_state`: free_scan_used). */
-async function afterFreeScan(): Promise<E2EUser> {
-  const db = admin();
-  const user = await founder("wave4-free");
-  must(
-    await db.from("cmo_runs").insert([
-      { user_id: user.id, kind: "post_draft", status: "done", credits: 0 },
-      { user_id: user.id, kind: "sales_scan", status: "done", credits: 0, output: { verdict: "found", cards: 3 } },
-    ]),
-    "the free runs",
-  );
-  return user;
-}
-
 async function noSideways(page: Page, label: string) {
   const width = page.viewportSize()!.width;
   const overflow = await sidewaysOverflow(page);
@@ -284,36 +270,8 @@ test("C2: at 100% Sales, Post, Feed and Billing say what stopped, what still wor
   await expect(page.getByTestId("billing-usage").getByRole("link", { name: "See plans" })).toBeVisible();
 });
 
-test("C2: a free account after its free scan sees one locked card on Post and on Feed", async ({ page }) => {
-  mkdirSync(OUT, { recursive: true });
-  const user = await afterFreeScan();
-  await signIn(page, user);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/app");
-  const feed = page.getByTestId("free-locked-feed");
-  await expect(feed).toHaveCount(1);
-  await expect(feed).toContainText("Your free scan is done");
-  await expect(feed).toContainText("Locked: new scans, reply drafts and new post drafts.");
-  await feed.getByRole("button", { name: "See plans" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.screenshot({ path: join(OUT, "feed-free-locked-390.png"), fullPage: true });
-
-  await page.goto("/app/writer");
-  const post = page.getByTestId("free-locked-post");
-  await expect(post).toHaveCount(1);
-  await expect(post).toContainText("Your free post draft is used");
-  await noSideways(page, "post");
-  await page.screenshot({ path: join(OUT, "post-free-locked-390.png"), fullPage: true });
-  // A paid founder under the allowance sees neither.
-  const paid = await withThreads();
-  await page.context().clearCookies();
-  await signIn(page, paid);
-  await page.goto("/app/writer");
-  await expect(page.getByTestId("v2-writer")).toBeVisible();
-  await expect(page.getByTestId("free-locked-post")).toHaveCount(0);
-  await expect(page.getByTestId("usage-allowance-used")).toHaveCount(0);
-});
+// The free account after its free scan (one locked card) is gone: without a plan the app is the paywall (owner, 2026-11-30;
+// e2e/ui-v2-paywall.spec.ts).
 
 test("C5 look: Sales, Feed, Billing and Settings at 1440, 390 and 360 on seeded data", async ({ page }) => {
   test.setTimeout(240_000);

@@ -5,36 +5,41 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { PlanSheet, isPlanRequired } from "@/components/billing/PlanSheet";
 import { api, jsonBody } from "@/components/clipping/api";
+import { useShellAccount } from "@/components/clipping/web/WebShell";
 import { Icon } from "@/components/icons";
 import { DOCUMENT_KINDS } from "@/lib/cmo/documents";
-import { setupDestination, setupFinished, setupSteps, type OnboardingStatus } from "@/lib/cmo/onboard-status";
+import { setupSteps, type OnboardingStatus } from "@/lib/cmo/onboard-status";
 import type { CmoState } from "@/lib/cmo/state";
 
 import { SetupQuestions } from "./SetupQuestions";
+import { SetupTour, TOUR_STEPS } from "./SetupTour";
 
 const POLL_MS = 2_000;
 
 /**
- * Setup (S13): the website, then the work itself (CMO review 3, 3.2). The first run is free (3.1): reading the site
- * writes the four documents, then the free Sales scan and the first week's plan and drafts start at once
- * (`lib/cmo/onboard.ts`, free-scan plan). Setup shows each real step as it ends (the run's `steps`, then the scan, plan
- * and draft runs, read every 2 s) and asks three optional questions meanwhile. It ends on Sales while the scan runs or
- * once it found people (`setupDestination`), on the Dashboard otherwise. A `?site=` from the landing starts at once.
- *
- * Everything else is asked for later, where a task needs it: an account is connected when the first post is
- * scheduled, the Brand Kit when the first slideshow is built, and the goal comes on the week's plan card.
+ * Setup (S13; hard paywall, owner 2026-11-30): the website, then the tour. Reading the site writes the documents, then
+ * the sample Sales scan and the first drafts start at once (`lib/cmo/onboard.ts`). Setup shows each step as it ends
+ * (read every 2 s) and asks three optional questions meanwhile; once the documents are written it moves to the tour
+ * (Business, Post, Sales) while the scan and drafts keep running. A founder without a plan goes from the tour to the
+ * paywall; one with a plan comes back here with `?again=1` (Set up again). A `?site=` from the landing starts at once.
  */
 export function SetupScreen() {
   const router = useRouter();
   const params = useSearchParams();
+  const account = useShellAccount();
+  const paid = account.plan === "starter" || account.plan === "creator" || (account.credits ?? 0) > 0;
+  const again = params.get("again") === "1";
+  // Where Setup starts is decided once, on load: the shell refreshes the account after mount, and a change then must
+  // not send a founder away from the tour.
+  const startedAs = useRef({ paid, again });
   const [docs, setDocs] = useState<CmoState | null>(null);
   const [status, setStatus] = useState<OnboardingStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // "form": the website step; "working": a run this page started or found running.
-  const [phase, setPhase] = useState<"loading" | "form" | "working">("loading");
+  // "form": the website step; "working": a run this page started or found running; "tour": the documents exist.
+  const [phase, setPhase] = useState<"loading" | "form" | "working" | "tour">("loading");
+  const [tourStep, setTourStep] = useState(0);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [planSheet, setPlanSheet] = useState(false);
-  const endedAt = useRef<number | null>(null);
   // The run that was there before this page started one (a typo's failed run): until the new run shows up, the poll
   // must not read the old one's end as this one's.
   const previousRun = useRef<string | null>(null);
@@ -56,7 +61,9 @@ export function SetupScreen() {
         setDocs(state);
         const started = DOCUMENT_KINDS.some((kind) => state.documents[kind]);
         if (current.run?.status === "running") setPhase("working");
-        // Setup is done once the documents exist and nothing is running: the Dashboard is the home from then on.
+        // With the documents written, a founder without a plan is on the tour (the layout keeps them here until it is
+        // finished); one with a plan only when they asked to set up again.
+        else if (started && (startedAs.current.again || !startedAs.current.paid)) setPhase("tour");
         else if (started) router.replace("/app");
         else setPhase("form");
       })
@@ -66,7 +73,7 @@ export function SetupScreen() {
     };
   }, [read, router]);
 
-  // While working: read the steps every 2 s, and go to the Dashboard when the first drafts are done.
+  // While working: read the steps every 2 s, and start the tour once the documents are written.
   useEffect(() => {
     if (phase !== "working") return;
     let alive = true;
@@ -74,13 +81,12 @@ export function SetupScreen() {
       try {
         const next = await read();
         if (!alive || (next.run && next.run.id === previousRun.current)) return;
-        if (next.run && next.run.status !== "running") endedAt.current ??= Date.now();
         if (next.run?.status === "failed") {
           setSubmitError(next.run.error ?? "We could not build your plan. Try again in a minute.");
           setPhase("form");
           return;
         }
-        if (setupFinished(next, endedAt.current ? Date.now() - endedAt.current : 0)) router.push(setupDestination(next));
+        if (next.run?.status === "done") setPhase("tour");
       } catch {
         // A missed read is retried on the next tick.
       }
@@ -91,11 +97,10 @@ export function SetupScreen() {
       alive = false;
       window.clearInterval(timer);
     };
-  }, [phase, read, router]);
+  }, [phase, read]);
 
   async function start(site: string) {
     setSubmitError(null);
-    endedAt.current = null;
     previousRun.current = status?.run?.id ?? null;
     setPhase("working");
     try {
@@ -119,13 +124,11 @@ export function SetupScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, site, status]);
   const doneCount = steps.filter((x) => x.state === "done").length;
-  // The real order (free-scan plan): the website, the documents the CMO writes from it, then the first people asking.
-  // A plan is asked for on the first reply or post, an account when the first post is scheduled: neither is a Setup step.
   const scanStarted = status?.scan != null;
+  const onTour = phase === "tour";
   const stepper = [
-    { n: 1, label: "Website", cur: phase !== "working", done: phase === "working" },
-    { n: 2, label: "What it learned", cur: phase === "working" && !scanStarted, done: phase === "working" && scanStarted },
-    { n: 3, label: "First people", cur: phase === "working" && scanStarted, done: false },
+    { n: 1, label: "Website", cur: !onTour, done: onTour },
+    ...TOUR_STEPS.map((step, i) => ({ n: i + 2, label: step.label, cur: onTour && tourStep === i, done: onTour && tourStep > i })),
   ];
 
   return (
@@ -152,20 +155,21 @@ export function SetupScreen() {
         )}
         {params.get("paid") === "pending" && (
           <p role="status" className="meta" data-testid="setup-paid-pending" style={{ marginBottom: "16px" }}>
-            Your payment has not arrived yet. It usually takes under a minute after checkout; your first run is free either way.
+            Your payment has not arrived yet. It usually takes under a minute after checkout.
           </p>
         )}
         {error ? <p className="meta">{error}</p> : null}
         {phase === "loading" && !error ? <p className="meta">Loading…</p> : null}
         {phase === "form" && docs ? <WebsiteStep initial={site || docs.site || docs.lastRun?.input.site || ""} error={submitError} onStart={(value) => void start(value)} /> : null}
+        {onTour ? <SetupTour step={tourStep} onStep={setTourStep} paid={paid} /> : null}
         {phase === "working" ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: "32px", alignItems: "flex-start" }}>
             <div style={{ flex: "1 1 420px", minWidth: "0" }}>
               <div className="meta" style={{ marginBottom: "10px" }}>
-                Step {scanStarted ? 3 : 2} of 3{status?.suggestedHandle ? ` · @${status.suggestedHandle}` : ""}
+                Step 1 of {TOUR_STEPS.length + 1}{status?.suggestedHandle ? ` · @${status.suggestedHandle}` : ""}
               </div>
               <h1>{scanStarted ? "Sales is looking for people who need you." : "Ferreto is reading your website."}</h1>
-              <p className="lead">It writes the documents every agent works from, then looks for people describing the problem you solve, in their own words. Your first week of posts comes after. Nothing is posted: every draft waits for your approval.</p>
+              <p className="lead">It writes down what you sell and who buys it. Then you check it, pick what to post and where Sales looks, while Sales searches and Post drafts your first posts. Nothing is posted: every draft waits for your approval.</p>
               {status ? (
                 <div className="card v2" style={{ marginTop: "24px" }}>
                   <SetupQuestions status={status} />
@@ -223,7 +227,7 @@ function WebsiteStep({ initial, error, onStart }: { initial: string; error: stri
         }}
       >
         <div className="meta" style={{ marginBottom: "10px" }}>
-          Step 1 of 3
+          Step 1 of {TOUR_STEPS.length + 1}
         </div>
         <h1>Start with your website.</h1>
         <p className="lead">Ferreto reads it and writes the five documents every agent works from: Product, Strategy, Competitors, Post plan and Brand. You can change any of them later.</p>
@@ -246,7 +250,7 @@ function WebsiteStep({ initial, error, onStart }: { initial: string; error: stri
               </svg>
             </button>
           </div>
-          <span className="meta">Free. It reads public pages only and takes about a minute.</span>
+          <span className="meta">It reads public pages only and takes about a minute.</span>
           {error ? <span className="meta" role="alert" style={{ color: "var(--warn)" }}>{error}</span> : null}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "28px", color: "var(--muted)" }}>
@@ -260,15 +264,15 @@ function WebsiteStep({ initial, error, onStart }: { initial: string; error: stri
         <div style={{ fontWeight: "600", marginBottom: "12px" }}>What happens next</div>
         <div className="task">
           <span className="dot d-wait mono" style={{ fontSize: "12px" }}>1</span>
-          <span style={{ flex: "1" }}>Ferreto reads the site and writes your documents.</span>
+          <span style={{ flex: "1" }}>Ferreto reads the site and writes down what you sell. You check it and pick what to post.</span>
         </div>
         <div className="task">
           <span className="dot d-wait mono" style={{ fontSize: "12px" }}>2</span>
-          <span style={{ flex: "1" }}>Sales finds people who describe the problem you solve and shows you their words. This first scan is free.</span>
+          <span style={{ flex: "1" }}>Meanwhile Sales looks for people describing the problem you solve, and Post drafts your first three posts.</span>
         </div>
         <div className="task">
           <span className="dot d-wait mono" style={{ fontSize: "12px" }}>3</span>
-          <span style={{ flex: "1" }}>Post drafts a week of posts for X, LinkedIn and Threads from what people asked. To reply and post, you pick a plan.</span>
+          <span style={{ flex: "1" }}>Then you see what it found. To open all of it, start a 3-day free trial: $0 today, cancel anytime before it ends.</span>
         </div>
       </div>
     </div>

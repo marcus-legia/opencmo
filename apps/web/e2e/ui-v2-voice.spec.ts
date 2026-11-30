@@ -5,6 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 
 import type { E2EUser } from "./global-setup";
 import { signIn, state } from "./helpers";
+import { givePlan } from "./ui-v2-seed";
 
 /**
  * cmo-review-3 group 2, on live rows (`OPENCMO_AGENT_FAKE=1`: `distill_ratings` writes one rule per reason picked on a
@@ -24,6 +25,7 @@ async function founderWithDrafts(): Promise<E2EUser> {
   const created = await db.auth.admin.createUser({ email: user.email, password: user.password, email_confirm: true });
   expect(created.error).toBeNull();
   user.id = created.data.user!.id;
+  await givePlan(db, user.id);
   // An onboarded founder: Voice is a pane over the feed, and a founder with no document is sent to Setup first.
   const doc = await db.from("marketing_documents").insert({ user_id: user.id, kind: "product", version: 1, created_by: "user", body: { name: "Duely", one_liner: "Invoices that chase themselves." } });
   expect(doc.error).toBeNull();

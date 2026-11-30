@@ -50,7 +50,7 @@ export default function TermsPage() {
           heading: "7. Plans and payment",
           body: (
             <>
-              <p>Paid plans are subscriptions billed monthly or yearly. Each plan includes a fair-use allowance shown in the app; when it runs out, new searches pause until the next period. Free accounts get one free scan, as described in the app.</p>
+              <p>Paid plans are subscriptions billed monthly or yearly. Each plan includes a fair-use allowance shown in the app; when it runs out, new searches pause until the next period. A paid plan starts with a 3-day free trial, once per account. The trial needs a card; you are charged the plan&apos;s price when it ends unless you cancel before then, and we email you a day before. A trial cancelled before its end costs nothing, and its trial credits end with it.</p>
               <p>Payments are processed by our payment provider acting as merchant of record, which also handles sales tax and invoices. You can cancel at any time from Settings. Refunds follow our <Link href="/refund">Refund Policy</Link>.</p>
             </>
           ),

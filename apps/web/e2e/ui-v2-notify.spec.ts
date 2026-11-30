@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 
 import type { E2EUser } from "./global-setup";
 import { sidewaysOverflow, signIn, state } from "./helpers";
-import { ONBOARDING_DOCUMENT } from "./ui-v2-seed";
+import { ONBOARDING_DOCUMENT, givePlan } from "./ui-v2-seed";
 
 /**
  * Settings › Notifications (wave 2 C3): the morning email's days and hour, and the log of what was sent or skipped in
@@ -28,6 +28,7 @@ async function founderWithLog(): Promise<E2EUser> {
   const created = await db.auth.admin.createUser({ email: user.email, password: user.password, email_confirm: true });
   if (created.error) throw new Error(`Could not create a founder: ${created.error.message}`);
   user.id = created.data.user!.id;
+  await givePlan(db, user.id);
   const must = (r: { error: { message: string } | null }, what: string) => {
     if (r.error) throw new Error(`Could not seed ${what}: ${r.error.message}`);
   };

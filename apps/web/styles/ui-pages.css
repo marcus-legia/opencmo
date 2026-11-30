@@ -226,3 +226,21 @@
 .k .uip-ledger { list-style: none; margin: var(--sp-3) 0 0; padding: 0; }
 .k .uip-ledger li { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: var(--sp-3); align-items: baseline; padding: 10px var(--sp-4); border-top: 1px solid var(--line); font-size: var(--fs-sm); }
 @container uip (max-width: 480px) { .k .uip-ledger li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+
+/* The hard paywall (owner, 2026-11-30): what Ferreto found on the left, the trial offer on the right. */
+.pwl { min-height: 100vh; background: var(--bg); color: var(--text); }
+.pwl-head { height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+.pwl-logo { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; background: var(--text); color: var(--bg); font-weight: 700; font-size: 13px; }
+.pwl-main { max-width: 1080px; margin: 0 auto; padding: 40px 24px 48px; display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+.pwl-found { flex: 1 1 420px; min-width: 0; display: grid; gap: 12px; }
+.pwl-found h1 { margin: 0 0 4px; font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
+.pwl-sub { margin: 16px 0 0; font-size: 16px; font-weight: 600; }
+.pwl-person, .pwl-post { padding: 14px 16px; display: grid; gap: 6px; }
+.pwl-person p, .pwl-post p { margin: 0; }
+.pwl-person blockquote { margin: 0; padding-left: 10px; border-left: 2px solid var(--line); color: var(--muted); }
+.pwl-locked { color: var(--muted); border-style: dashed; }
+.pwl-locked::before { content: "Locked"; justify-self: start; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.pwl-offer { flex: 1 1 340px; max-width: 420px; display: grid; gap: 16px; }
+.pwl-paying { flex: 1 1 100%; margin: 0; }
+.pwl-delete summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+@media (max-width: 640px) { .pwl-main { padding: 24px 16px 40px; } .pwl-offer { max-width: none; } }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { useShellState } from "@/components/shell-v2/ShellState";
@@ -47,7 +47,7 @@ export function planSummary(plan: PostingPlan, accounts: ScheduleScreen["account
  * as it changes), which days open from X News, and what to write about (the Post plan document's content plan). The
  * Calendar and the Feed only point here.
  */
-export function PlanView() {
+export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
   const [state, reload] = useScreen("schedule");
   const { toast } = useShellState();
   const data = state.status === "ready" ? state.data : null;
@@ -100,12 +100,17 @@ export function PlanView() {
     }
   }
 
+  // On the setup tour (owner, 2026-11-30) the tour's Next leaves the page: a change not saved yet is saved on the way out.
+  const pending = useRef<(() => void) | null>(null);
+  pending.current = embedded && changed && !saving ? () => void save() : null;
+  useEffect(() => () => pending.current?.(), []);
+
   const toggle = (d: Day) => setDays((was) => DAYS.map(([x]) => x).filter((x) => (x === d ? !was.includes(d) : was.includes(x))));
 
   return (
     <div className="ui-post pc pl-plan" data-testid="v2-plan">
       <main className="pc-main">
-        <PostTabs current="plan" />
+        {embedded ? null : <PostTabs current="plan" />}
         <PageHeader
           title="Plan"
           status={data ? <span data-testid="plan-summary">{cap(planSummary(data.postingPlan, data.accounts, savedDays))}</span> : state.status === "loading" ? "Loading your plan…" : null}

@@ -68,7 +68,7 @@ export function PricingSection({ prices, action }: { prices: Prices; action: str
                 <input id="price-site" name="site" type="text" inputMode="url" autoComplete="url" required placeholder="yourcompany.com" />
                 <button type="submit" className="lv-btn-terra">See who&apos;s asking</button>
               </form>
-              <small>Run one scan free and see who is asking for your product before you pay. Cancel anytime.</small>
+              <small>Start with a 3-day free trial: $0 today, and you are charged only if you keep it past day 3. Cancel anytime.</small>
             </div>
           </article>
         </div>

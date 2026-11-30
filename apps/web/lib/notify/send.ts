@@ -31,7 +31,7 @@ async function claim(admin: SupabaseClient, userId: string, kind: "digest" | "we
 
 type NotifySettings = { unsubscribe_token: string; email_digest: boolean };
 
-async function settingsFor(admin: SupabaseClient, userId: string): Promise<NotifySettings> {
+export async function settingsFor(admin: SupabaseClient, userId: string): Promise<NotifySettings> {
   const { data, error } = await admin.rpc("notify_settings_for", { p_user: userId });
   if (error || !data) throw new Error(`notify_settings_for: ${error?.message ?? "missing"}`);
   return data as NotifySettings;

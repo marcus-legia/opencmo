@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
 
 import { sidewaysOverflow, signIn, state } from "./helpers";
+import { givePlan } from "./ui-v2-seed";
 
 /**
  * Your business (wave 3, C3): the five documents on one page, Strategy's where they ask and this week, the Brand's voice
@@ -24,6 +25,7 @@ async function founderWithDocuments() {
   const created = await db.auth.admin.createUser({ email, password, email_confirm: true });
   if (created.error) throw new Error(created.error.message);
   const userId = created.data.user!.id;
+  await givePlan(db, userId);
   const docs = [
     { kind: "product", created_by: "agent", body: { name: "Dunly", category: "SaaS", one_liner: "Sends the invoice reminders for you.", description: "", audience: "Freelancers", problems: ["Clients pay late"], features: ["Reminder schedules"], pricing: "$12/month" } },
     { kind: "strategy", created_by: "user", body: { icp: "A freelancer with 5 to 30 clients", pains: ["Chasing the same client for weeks"], where_they_ask: ["r/freelance", "Ask HN"], positioning: "The reminder tool that runs on its own.", value_props: [], this_week: "Reply to people asking about late payment." } },
