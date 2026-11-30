@@ -555,8 +555,8 @@ export type ApprovalCard = z.infer<typeof ApprovalCardSchema>;
 /** The one filled button of each kind; it always does what the head names. */
 export const PRIMARY_ACTION: Record<CardKind, string> = {
   post: "Approve",
-  // A reply idea is finished in the founder's words in Sales, not copied from the Feed (owner, 2026-11-23).
-  reply: "Write it in Sales",
+  // A drafted reply is edited and posted from Sales, not copied from the Feed (owner, 2026-11-23; drafted since 2026-11-30).
+  reply: "Edit it in Sales",
   goal: "Approve week",
   script: "Approve script",
   price: "Approve price",

@@ -2,6 +2,7 @@
 "use client";
 
 import { IdeaDraft } from "@/components/today/IdeaDraft";
+import { isIdea } from "@/lib/cmo/idea";
 import Link from "next/link";
 import { type ReactNode, useMemo, useState } from "react";
 
@@ -329,7 +330,17 @@ export function ReplyBody({ body }: { body: Body<"reply"> }) {
         </p>
       ) : null}
       {/* "You post it yourself" is on the card's meta line already. */}
-      {body.draft.trim() ? (
+      {body.draft.trim() && !isIdea(body.draft) ? (
+        // A drafted reply (2026-11-30): shown as written; it is edited and posted from Sales.
+        <>
+          <p className="v2-card-text" data-testid="reply-draft" style={{ whiteSpace: "pre-wrap" }}>
+            {body.draft}
+          </p>
+          <p className="v2-card-meta">
+            <Link href="/app/sales">Edit it in Sales</Link> before you post it from your own account.
+          </p>
+        </>
+      ) : body.draft.trim() ? (
         <>
           <IdeaDraft draft={body.draft} compact />
           <p className="v2-card-meta" data-testid="reply-idea-badge">

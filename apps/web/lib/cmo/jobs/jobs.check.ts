@@ -548,6 +548,10 @@ async function main() {
 
   // Code refuses what the model may still write.
   assert.deepEqual(replyProblems("Try example.io for this.", true, []), ["has a link"]);
+  // 2026-11-30: the reply-bot habits of accounts blocked for AI replies are refused and rewritten.
+  assert.deepEqual(replyProblems("Love this. Put the due date on the invoice.", true, []), ["opens with a reaction instead of the help"]);
+  assert.equal(replyProblems("Shipping is the easy part; distribution is the hard part.", true, []).length, 1, "the aphorism");
+  assert.deepEqual(replyProblems("Put the due date and the late fee on the invoice itself. Happy to jump on a quick call if you want to talk it through.", true, []), [], "a giver reply with a soft invitation passes");
   assert.deepEqual(replyProblems("I made Paylane for exactly this.", false, ["Paylane"]), ["names the product in a help-only reply"]);
   assert.deepEqual(replyProblems("Paylanes of reminders help.", false, ["Paylane"]), [], "part of another word is not the product");
   assert.deepEqual(replyProblems(Array(120).fill("word").join(" "), true, []), ["is not under 120 words"], "120 is not under 120");

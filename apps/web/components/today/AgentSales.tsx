@@ -1,6 +1,6 @@
 "use client";
 
-import { OWN_ENOUGH, ownShare } from "@/lib/cmo/idea";
+import { OWN_ENOUGH, isIdea, ownShare } from "@/lib/cmo/idea";
 import { STRONG_MATCH, matchLabel } from "@/lib/cmo/match";
 import { oldDays, ruleHeadline, scanSections } from "@/lib/cmo/sales-card";
 import { bare, isTheirWords } from "@/lib/cmo/quote";
@@ -475,6 +475,24 @@ function ReplyIdea({ id, idea, mine, onMine, done, checks }: { id: string; idea:
   );
 }
 
+/**
+ * The reply Sales drafted (owner, 2026-11-30): a finished, giver reply with a soft invitation to talk, already in the box
+ * for the founder to edit and post from their own account.
+ */
+function ReplyDraft({ id, mine, onMine, done, checks }: { id: string; mine: string; onMine: (text: string) => void; done: boolean; checks: string | null }) {
+  if (done) return checks ? <div className="meta">{checks}</div> : null;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+      <label htmlFor={`reply-${id}`} className="ui-label sl-reply-label">
+        Your reply
+      </label>
+      <textarea id={`reply-${id}`} className="idea-mine ui-input" value={mine} onChange={(e) => onMine(e.target.value)} rows={6} data-testid="reply-draft" />
+      <span className="meta">Edit it as you like. You post it from your own account.</span>
+      {checks ? <div className="meta">{checks}</div> : null}
+    </div>
+  );
+}
+
 /** The community's rule as one badge (`ruleHeadline`), with the rule reader's line beside it. */
 function RuleBadge({ t }: { t: Thread }) {
   const kind = t.rule.kind;
@@ -639,10 +657,11 @@ const BUBBLE = (
  * reach checks wait behind "Why" (redesign 2026-11-28). `n` is its number in the list as shown (bug 7).
  */
 function ThreadRow({ t, n, free, open, onToggle, onBack, onPlan, onDecide, onSent }: { t: Thread; n?: number; free: boolean; open: boolean; onToggle: () => void; onBack?: () => void; onPlan: (action: string) => void; onDecide: (t: Thread, action: "replied" | "dismissed", reason?: string, text?: string) => Promise<void>; onSent: (t: Thread, via: "dm" | "email") => Promise<void> }) {
-  // The founder's own reply. The idea (`t.draft`) shows above it and is never the text that gets copied.
-  const [draft, setDraft] = useState("");
-  // Copy and open waits until most of the reply is the founder's own words (owner, 2026-11-23).
-  const edited = ownShare(draft, t.draft ?? "") >= OWN_ENOUGH;
+  // An idea card (before 2026-11-30) shows the idea and an empty box; a drafted reply starts in the box.
+  const idea = isIdea(t.draft);
+  const [draft, setDraft] = useState(idea ? "" : (t.draft ?? ""));
+  // An idea card waits until most of the reply is the founder's own words (owner, 2026-11-23); a draft is ready.
+  const edited = !idea || ownShare(draft, t.draft ?? "") >= OWN_ENOUGH;
   const [copied, setCopied] = useState(false);
   const [dismissing, setDismissing] = useState(false);
   const [reason, setReason] = useState<string>(DISMISS_REASONS[0]);
@@ -676,7 +695,11 @@ function ThreadRow({ t, n, free, open, onToggle, onBack, onPlan, onDecide, onSen
     setBusy(false);
   }
 
-  const reply = <ReplyIdea id={t.id} idea={t.draft ?? ""} mine={draft} onMine={setDraft} done={done} checks={t.draftChecks} />;
+  const reply = idea ? (
+    <ReplyIdea id={t.id} idea={t.draft ?? ""} mine={draft} onMine={setDraft} done={done} checks={t.draftChecks} />
+  ) : (
+    <ReplyDraft id={t.id} mine={draft} onMine={setDraft} done={done} checks={t.draftChecks} />
+  );
   const withPerson = !skipped && !locked && t.draft !== null && Boolean(t.person) && t.status !== "dismissed";
 
   return (
