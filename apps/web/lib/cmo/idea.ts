@@ -14,6 +14,14 @@ export type IdeaPart = { kind: "idea" | "solution"; text: string; say: string[] 
 const LABEL = /^\s*(?:[-*•]\s*)?\**\s*(idea|solution)\s*\**\s*[:：]\s*\**\s*/i;
 const MARKS = /^[\s"“”'‘’]+|[\s"“”'‘’]+$/g;
 
+/**
+ * True for a reply written as an idea (Idea / Solution lines, 2026-11-23 to 2026-11-30). Since 2026-11-30 Sales writes
+ * a finished reply the founder edits; an idea card from before still shows as one.
+ */
+export function isIdea(draft: string | null | undefined): boolean {
+  return Boolean(draft && draft.split("\n").some((line) => LABEL.test(line.trim())));
+}
+
 export function parseIdea(draft: string): IdeaPart[] {
   const lines = draft.split("\n").map((line) => line.trim()).filter(Boolean);
   const parts: IdeaPart[] = [];

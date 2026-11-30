@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 
-import { ownShare, OWN_ENOUGH, parseIdea } from "@/lib/cmo/idea";
+import { isIdea, ownShare, OWN_ENOUGH, parseIdea } from "@/lib/cmo/idea";
 
 {
   const parts = parseIdea(
@@ -48,5 +48,10 @@ assert.deepEqual(parseIdea(""), []);
   assert.ok(ownShare("My first ten came from asking who pays", idea) < OWN_ENOUGH);
   assert.ok(ownShare("When we launched our invoicing tool, the first buyers were two agencies I already knew from meetups", idea) >= OWN_ENOUGH);
 }
+
+// 2026-11-30: a drafted reply is not an idea; an idea card from before still is.
+assert.equal(isIdea("Idea: Ask who pays first.\n\"My first ten came from asking.\""), true);
+assert.equal(isIdea("Put the due date on the invoice itself. Happy to jump on a call if you want to talk it through."), false);
+assert.equal(isIdea(null), false);
 
 console.log("idea ok");
