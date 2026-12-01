@@ -3,10 +3,12 @@
 ## Working style
 
 - Don't expand scope. Note out-of-scope improvements in the PR or an issue instead.
-- **Commit and push as you go (owner, 2026-10-27).** Finished work is committed and pushed to the task's branch and
-  its PR right away, without waiting to be asked; nothing is left only in a session or a container, which can be
-  reclaimed. Each commit is green on its own (the checks of what it touches). Commit messages in English. Deploys,
-  merges and force-pushes still wait for the owner.
+- **One commit, one push per task (owner, 2026-12-01; replaces "push as you go" of 2026-10-27).** Every push can start
+  a paid Vercel build, previews included. Finish the task, run the checks of what it touches, then make one commit,
+  push once and open the PR, without waiting to be asked. Review and CI fixes are gathered the same way: one commit,
+  one push for the round, not one per fix. Two exceptions: push before a cloud session or container ends, since it
+  can be reclaimed, and push when a fix can only be checked on Vercel. Sessions sharing a branch agree on who pushes.
+  Commit messages in English. Deploys, merges and force-pushes still wait for the owner.
 - **Docs stay few and current.** A plan for a wave lives in the PR description or the work note, not in `docs/`; when
   the code changes what a doc says, fix the doc in the same PR. `docs/README.md` lists what belongs there.
 - **Parallel sessions (owner, 2026-10-27): one branch, one PR.** When a plan splits work across sessions, every session
