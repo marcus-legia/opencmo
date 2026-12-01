@@ -171,7 +171,9 @@ export function PaywallScreen({ email }: { email: string | null }) {
               prepaid={annual}
               label={`Start ${TRIAL_DAYS}-day free trial`}
               testId={(slug) => `paywall-${slug}`}
-              fineprint={`$0 today. Your plan starts on ${ends}; cancel before then and you pay nothing. Nothing is ever posted for you.`}
+              fineprint={(plan) =>
+                `$0 today. On ${ends} you pay $${plan.billedPrice} ${plan.interval === "quarter" ? "for 3 months" : plan.interval === "year" ? "for the year" : "for the month"}; cancel before then and you pay nothing. Nothing is ever posted for you.`
+              }
             />
           ) : failed || plans?.length === 0 ? (
             <p role="alert">

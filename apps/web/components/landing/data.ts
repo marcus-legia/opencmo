@@ -101,8 +101,9 @@ export function billedLine(term: PrepaidTerm, billed: number): string {
   return term === "quarter" ? `Billed $${dollars(billed)} every 3 months` : `Billed $${dollars(billed)} once a year`;
 }
 
-export function savePercent(p: Pick<Prices, "monthly" | "annual">): number {
-  return Math.round((1 - p.annual / p.monthly) * 100);
+/** What the prepaid plan saves per billing period against paying month to month: 3 × $69 − $147 = $60. */
+export function saveDollars(term: PrepaidTerm, monthly: number, billed: number): number {
+  return Math.max(0, Math.round((monthly * (term === "quarter" ? 3 : 12) - billed) * 100) / 100);
 }
 
 /** The usual way, by hand. Estimates, footnoted under the pricing grid. */

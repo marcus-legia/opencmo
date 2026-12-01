@@ -76,13 +76,16 @@ test("people found: two shown with their words, the rest counted; one post whole
   // The 3 months open first, as the best offer: $49 a month, billed $147 every 3 months (owner, 2026-12-01).
   const offer = page.getByTestId("offer-card");
   await expect(offer.getByRole("radio", { name: /3 months/ })).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByTestId("offer-best")).toHaveText("Best offer");
+  await expect(offer.getByRole("radio", { name: /3 months/ }).getByTestId("offer-best")).toHaveText("Best offer");
+  await expect(page.getByTestId("offer-note")).toContainText("Customers come in the 3rd month, NOT the first.");
   await expect(offer).toContainText("$49");
-  await expect(offer).toContainText("Billed $147 every 3 months");
+  // The charge is stated next to the button, not under the price (owner, 2026-12-01).
+  await expect(page.getByTestId("offer-fineprint")).toContainText("you pay $147 for 3 months");
   await page.screenshot({ path: "test-results/paywall-found-1440.png", fullPage: true });
   await offer.getByRole("radio", { name: /Monthly/ }).click();
-  await expect(offer).toContainText("Billed monthly · 3 months saves 29%");
-  await expect(page.getByTestId("offer-best")).toHaveCount(0);
+  await expect(offer).toContainText("Billed monthly · 3 months saves $60");
+  await expect(page.getByTestId("offer-note")).toHaveCount(0);
+  await expect(page.getByTestId("offer-fineprint")).toContainText("you pay $69 for the month");
   await page.screenshot({ path: "test-results/paywall-monthly-1440.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await offer.getByRole("radio", { name: /3 months/ }).click();

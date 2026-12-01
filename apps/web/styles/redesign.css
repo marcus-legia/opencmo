@@ -146,17 +146,21 @@ html[data-theme="dark"] .pl-badge[data-ink] { background: #2b2d31 !important; bo
 .up-offer-head h3 { display: flex; align-items: center; gap: 9px; margin: 0; font: 650 21px Inter, system-ui, sans-serif; letter-spacing: -.035em; color: #fff; }
 .up-offer-head h3 img { filter: brightness(0) invert(1); }
 .up-offer-pro { padding: 3px 9px; border-radius: 999px; background: #fff; color: var(--up-brand); font: 600 11px var(--up-mono); letter-spacing: .1em; text-transform: uppercase; }
-.up-segment { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgb(0 0 0 / .16); }
-.up-segment button { display: flex; align-items: center; gap: 6px; padding: 7px 14px; border: 0; border-radius: 999px; background: transparent; color: #fff; font: 500 11.5px var(--up-mono); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
-.up-segment button.is-on { background: #fff; color: var(--up-ink); }
+.up-segment { display: flex; align-items: center; gap: 6px; padding: 0; background: transparent; }
+.up-segment button { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border: 0; border-radius: 999px; background: #d9d5cf; color: #6f6862; font: 500 10px var(--up-mono); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
+.up-segment button.is-on { background: #fff; color: var(--up-brand); box-shadow: 0 2px 10px rgb(0 0 0 / .12); }
+.up-segment button.is-prepaid { padding: 10px 18px; border-radius: 999px; letter-spacing: .1em; background: rgb(255 255 255 / .85); color: var(--up-brand); font-size: 13px; font-weight: 600; }
+.up-segment button.is-prepaid.is-on { background: #fff; box-shadow: 0 0 0 3px rgb(255 255 255 / .35), 0 4px 16px rgb(0 0 0 / .16); }
+.up-segment-term { display: flex; align-items: center; gap: 8px; }
 .up-save { padding: 2px 6px; border-radius: 999px; background: #2557d6; color: #fff; font: 600 10px var(--up-mono); letter-spacing: .02em; }
 .up-offer-price { display: flex; flex-direction: column; gap: 6px; position: relative; z-index: 1; }
 .up-offer-price p { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0; }
 .up-offer-price s { font: 400 24px Inter, system-ui, sans-serif; color: rgb(255 255 255 / .8); }
-.up-offer-price strong { font: 500 clamp(64px, 8vw, 104px)/.85 Inter, system-ui, sans-serif; letter-spacing: -.06em; color: #fff; }
+.up-offer-price strong { font: 500 clamp(128px, 16vw, 208px)/.85 Inter, system-ui, sans-serif; letter-spacing: -.06em; color: #fff; order: -1; flex-basis: 100%; }
 .up-offer-price p span { font-size: 15px; color: #fff; }
 .up-offer-price > span { font-size: 13.5px; color: #fff; }
-.up-offer-price > .up-best { order: -1; align-self: flex-start; margin-bottom: 12px; padding: 4px 10px; border-radius: 999px; background: #fff; color: var(--up-brand); font: 600 11px var(--up-mono); letter-spacing: .06em; text-transform: uppercase; }
+.up-offer-price > .up-note { margin-top: 10px; font: 600 clamp(20px, 2vw, 24px)/1.25 Inter, system-ui, sans-serif; letter-spacing: -.01em; color: #fff; text-wrap: balance; }
+.up-offer-price.is-monthly strong { order: 0; flex-basis: auto; font-size: clamp(56px, 6vw, 80px); }
 .up-included { margin: 0; padding: 18px 0 0; list-style: none; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid rgb(255 255 255 / .35); }
 .up-included li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; }
 .up-included-icon { width: 28px; height: 28px; border-radius: 7px; background: #fff; color: var(--up-brand); display: grid; place-items: center; }
@@ -191,7 +195,8 @@ dialog.v2-dialog.up-sheet[open] { animation: up-sheet-in .28s cubic-bezier(.2, .
 .up-sheet-close { flex: 0 0 auto; width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(255 255 255 / .18); color: #fff; cursor: pointer; transition: background .2s, transform .15s; }
 .up-sheet-close:hover { background: rgb(255 255 255 / .3); transform: rotate(90deg); }
 .up-sheet .up-offer-head { padding-top: 18px; border-top: 1px solid rgb(255 255 255 / .28); }
-.up-sheet .up-offer-price strong { font-size: clamp(60px, 14vw, 88px); }
+.up-sheet .up-offer-price strong { font-size: clamp(112px, 28vw, 176px); }
+.up-sheet .up-offer-price.is-monthly strong { font-size: clamp(52px, 12vw, 72px); }
 .up-sheet-note { position: relative; z-index: 1; padding: 16px 18px; border-radius: 14px; background: rgb(255 255 255 / .14); color: #fff; font-size: 14px; line-height: 1.5; }
 .up-sheet-note p { margin: 0; }
 .up-sheet-note a { color: #fff; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }

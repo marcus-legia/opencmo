@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { billedLine, BRAND, dollars, INCLUDED, savePercent, termName, USUAL_WAY, type Prices } from "./data";
+import { billedLine, BRAND, dollars, INCLUDED, saveDollars, termName, USUAL_WAY, type Prices } from "./data";
 import { LineIcon, LogoMark } from "./Glyphs";
 
 /**
@@ -12,7 +12,7 @@ import { LineIcon, LogoMark } from "./Glyphs";
 export function PricingSection({ prices, action }: { prices: Prices; action: string }) {
   const [annual, setAnnual] = useState(true);
   const price = annual ? prices.annual : prices.monthly;
-  const save = savePercent(prices);
+  const save = `$${dollars(saveDollars(prices.term, prices.monthly, prices.annualBilled))}`;
 
   return (
     <section id="pricing" aria-labelledby="pricing-title" className="lv-panel-section is-pricing">
@@ -26,7 +26,7 @@ export function PricingSection({ prices, action }: { prices: Prices; action: str
           <div role="radiogroup" aria-label="Billing" className="lv-segment is-billing">
             <button type="button" role="radio" aria-checked={!annual} className={annual ? "" : "is-on"} onClick={() => setAnnual(false)}>Monthly</button>
             <button type="button" role="radio" aria-checked={annual} className={`is-annual ${annual ? "is-on" : ""}`} onClick={() => setAnnual(true)}>
-              {termName(prices.term)}<span className="lv-save">Save {save}%</span>
+              {termName(prices.term)}<span className="lv-save">Save {save}</span>
             </button>
           </div>
         </div>
@@ -51,7 +51,7 @@ export function PricingSection({ prices, action }: { prices: Prices; action: str
                 <strong>${dollars(price)}</strong>
                 <span>/ month</span>
               </p>
-              <span>{annual ? billedLine(prices.term, prices.annualBilled) : `Billed monthly · ${termName(prices.term).toLowerCase()} saves ${save}%`}</span>
+              <span>{annual ? billedLine(prices.term, prices.annualBilled) : `Billed monthly · ${termName(prices.term).toLowerCase()} saves ${save}`}</span>
             </div>
             <ul className="lv-included">
               {INCLUDED.map((f) => (
