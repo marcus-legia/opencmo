@@ -17,13 +17,13 @@ insert into public.billing_catalog (creem_product_id, slug, kind, plan_id, credi
   ('prod_t374_month', 't374-monthly', 'plan', 'starter', 580, 6900, 'month', 10),
   ('prod_t374_year', 't374-annual', 'plan', 'creator', 580, 69000, 'year', 20);
 
-select throws_ok($$ select public.billing_catalog_put_quarterly('nope') $$, '22023', null, 'a Creem product id only');
-select is((public.billing_catalog_put_quarterly('prod_t374quarter')).slug, 'quarterly', 'listed as quarterly');
+select throws_ok($$ select public.billing_catalog_put_quarterly('nope', 14700) $$, '22023', null, 'a Creem product id only');
+select is((public.billing_catalog_put_quarterly('prod_t374quarter', 14700)).slug, 'quarterly', 'listed as quarterly');
 select is((select row(plan_id, credits, price_cents, interval, on_sale)::text from public.billing_catalog where creem_product_id = 'prod_t374quarter'),
   row('creator', 580, 14700, 'quarter', true)::text, 'the monthly credits, $147, every quarter, on sale');
 select is((select on_sale from public.billing_catalog where creem_product_id = 'prod_t374_year'), false, 'the year is no longer sold');
 select is((select slug from public.billing_catalog where on_sale and kind = 'plan' order by sort limit 1), 'quarterly', 'first in every offer');
-select is((public.billing_catalog_put_quarterly('prod_t374quarter')).slug, 'quarterly', 'a rerun is a no-op');
+select is((public.billing_catalog_put_quarterly('prod_t374quarter', 14700)).slug, 'quarterly', 'a rerun is a no-op');
 select throws_ok($$ select public.billing_catalog_put_quarterly('prod_t374quarter', 9900) $$, '22023', null, 'a new price needs a new product');
 
 -- A paid quarter.

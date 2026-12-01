@@ -9,15 +9,17 @@ select plan(9);
 
 select ok(not has_function_privilege('authenticated', 'public.billing_catalog_put_annual(text,integer)', 'execute'),
   'users cannot list products');
-select throws_ok($$ select public.billing_catalog_put_annual('prod_332year') $$, '55000', null, 'the monthly plan comes first');
+-- A clean catalogue: a database with seed rows on sale has a monthly plan already.
+update public.billing_catalog set on_sale = false where on_sale;
+select throws_ok($$ select public.billing_catalog_put_annual('prod_332year', 69000) $$, '55000', null, 'the monthly plan comes first');
 
 insert into public.billing_catalog (creem_product_id, slug, kind, plan_id, credits, price_cents, interval, sort) values
   ('prod_332month', 'test-332-month', 'plan', 'starter', 580, 6900, 'month', 10);
-select throws_ok($$ select public.billing_catalog_put_annual('not a product') $$, '22023', null, 'a product id is checked');
+select throws_ok($$ select public.billing_catalog_put_annual('not a product', 69000) $$, '22023', null, 'a product id is checked');
 
-select is((select row(slug, plan_id, credits, price_cents, "interval", on_sale)::text from public.billing_catalog_put_annual('prod_332year')),
+select is((select row(slug, plan_id, credits, price_cents, "interval", on_sale)::text from public.billing_catalog_put_annual('prod_332year', 69000)),
   row('annual', 'creator', 580, 69000, 'year', true)::text, '$690 a year, the monthly credits each month');
-select is((select slug from public.billing_catalog_put_annual('prod_332year')), 'annual', 'running it again changes nothing');
+select is((select slug from public.billing_catalog_put_annual('prod_332year', 69000)), 'annual', 'running it again changes nothing');
 select throws_ok($$ select public.billing_catalog_put_annual('prod_332year', 59000) $$, '22023', null,
   'a new price needs a new product');
 
