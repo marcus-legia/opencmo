@@ -2,9 +2,9 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { escapeHtml } from "@/lib/cmo/digest";
+import { button, emailLayout, escapeHtml, link, paragraph } from "./layout";
 
-import { unsubscribeUrl, type EmailSender } from "./email";
+import { SUPPORT_EMAIL, unsubscribeUrl, type EmailSender } from "./email";
 import { settingsFor } from "./send";
 
 /**
@@ -26,13 +26,22 @@ export function trialReminder(input: { endsAt: Date; priceCents: number | null; 
     `On that day your card is charged ${price}${per}, and your plan goes on with its monthly credits.`,
     `To stop it, cancel in Billing before then and you pay nothing: ${billing}`,
   ];
+  const subject = `Your Ferreto trial ends on ${day}`;
   return {
-    subject: `Your Ferreto trial ends on ${day}`,
+    subject,
     text: lines.join("\n\n"),
-    html: `<div style="font:15px/1.6 Inter,sans-serif;color:#111">${lines
-      .slice(0, 2)
-      .map((l) => `<p>${escapeHtml(l)}</p>`)
-      .join("")}<p>To stop it, cancel in <a href="${escapeHtml(billing)}">Billing</a> before then and you pay nothing.</p></div>`,
+    html: emailLayout({
+      preview: `Your card is charged ${price}${per} on ${day} unless you cancel before then.`,
+      eyebrow: "Trial reminder",
+      title: subject,
+      body: [
+        paragraph(escapeHtml(lines[1]!)),
+        paragraph(`To stop it, cancel in ${link(billing, "Billing")} before then and you pay nothing.`),
+        button(billing, "Open Billing"),
+      ].join(""),
+      footer: ["This email is about a payment, so it comes even when your morning emails are off."],
+      links: [{ href: `mailto:${SUPPORT_EMAIL}`, label: SUPPORT_EMAIL }],
+    }),
   };
 }
 

@@ -9,7 +9,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { escapeHtml } from "./digest";
+import { emailLayout, escapeHtml, item, link, paragraph, sectionTitle, stats, button, EMAIL } from "@/lib/notify/layout";
 import { PLATFORM_LABEL, SALES_PLATFORMS, type SalesPlatform } from "./social/conversations";
 
 export const WEEK_DAYS = 7;
@@ -138,31 +138,35 @@ export function buildWeekly(input: WeeklyInput): Weekly {
     `Stop these emails: ${stopUrl}`,
   ].join("\n");
 
-  const muted = "#69695d";
-  const accent = "#c93a0f";
-  const h2 = (t: string) => `<h2 style="font:600 12px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:${muted};margin:24px 0 8px">${escapeHtml(t)}</h2>`;
-  const a = (href: string, label: string, color = accent) => `<a href="${escapeHtml(href)}" style="color:${color}">${escapeHtml(label)}</a>`;
-  const html = [
-    `<div style="font:14px/1.5 Inter,sans-serif;color:#2b2723;max-width:560px">`,
-    `<div style="display:none;max-height:0;overflow:hidden">${escapeHtml(preview)}</div>`,
-    `<h1 style="font:600 18px Inter,sans-serif;margin:0 0 4px">${escapeHtml(subject)}</h1>`,
-    `<p style="color:${muted};margin:0">${escapeHtml(input.dateLabel)}</p>`,
-    h2("This week"),
-    `<table style="border-collapse:collapse">${rows.map(([label, n]) => `<tr><td style="padding:2px 16px 2px 0;color:${muted}">${escapeHtml(label)}</td><td style="font-weight:600">${n}</td></tr>`).join("")}</table>`,
-    input.bySource.length > 1
-      ? h2("By source") + input.bySource.map((s) => `<div>${escapeHtml(PLATFORM_LABEL[s.platform])}: ${s.found} found, ${s.replied} replied, ${s.answeredBack} answered back</div>`).join("")
-      : "",
-    worked ? h2("What worked") + `<p style="margin:0">${escapeHtml(worked)}</p>` : "",
-    theme ? h2("What people said most") + `<p style="margin:0">${a(`${base}/app/library`, theme, "#2b2723")}</p>` : "",
-    posts.length
-      ? h2("Posts that went out") + posts.map((p) => `<div><span style="color:${muted}">${escapeHtml(p.where)}</span> ${escapeHtml(p.title)}</div>`).join("") + (more > 0 ? `<div style="color:${muted}">and ${more} more</div>` : "")
-      : "",
-    `<p style="margin:20px 0 0">${a(`${base}/app/sales`, "Open Sales")}</p>`,
-    `<p style="font:12px/1.5 Inter,sans-serif;color:${muted};margin-top:28px;border-top:1px solid #e3e1da;padding-top:12px">` +
-      footer.map(escapeHtml).join(" ") +
-      ` ${a(settingsUrl, "Change when it comes", muted)} · ${a(stopUrl, "Stop these emails", muted)}</p>`,
-    `</div>`,
-  ].join("");
+  const html = emailLayout({
+    preview,
+    eyebrow: "Weekly report",
+    title: subject,
+    subtitle: input.dateLabel,
+    body: [
+      sectionTitle("This week"),
+      stats(rows),
+      input.bySource.length > 1
+        ? sectionTitle("By source") +
+          input.bySource
+            .map((s, i) => item({ first: i === 0, meta: `${s.found} found · ${s.replied} replied · ${s.answeredBack} answered back`, title: PLATFORM_LABEL[s.platform], href: `${base}/app/sales` }))
+            .join("")
+        : "",
+      worked ? sectionTitle("What worked") + paragraph(escapeHtml(worked), { margin: "0" }) : "",
+      theme ? sectionTitle("What people said most") + paragraph(link(`${base}/app/library`, theme, EMAIL.ink), { margin: "0" }) : "",
+      posts.length
+        ? sectionTitle("Posts that went out") +
+          posts.map((p, i) => item({ first: i === 0, meta: p.where, title: p.title, href: `${base}/app/writer` })).join("") +
+          (more > 0 ? paragraph(`and ${more} more`, { muted: true, margin: "4px 0 0" }) : "")
+        : "",
+      button(`${base}/app/sales`, "Open Sales"),
+    ].join(""),
+    footer,
+    links: [
+      { href: settingsUrl, label: "Change when it comes" },
+      { href: stopUrl, label: "Stop these emails" },
+    ],
+  });
   return {
     subject,
     preview,

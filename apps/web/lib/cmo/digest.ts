@@ -7,6 +7,8 @@
  * itself no longer shows what went out or what is stuck (the founder acts on people, not on our job log).
  */
 
+import { emailLayout, escapeHtml, item, link, paragraph, sectionTitle, button, EMAIL } from "@/lib/notify/layout";
+
 import { matchLabel, zoneOrUtc } from "./match";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -96,10 +98,8 @@ export function digestScheduleLabel(days: DigestDays, hour: number): string {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** The one HTML escaper of every email (the digest here, the footer in `lib/notify/email.ts`). */
-export function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-}
+/** The one HTML escaper of every email lives with the email layout; kept here for the callers that import it. */
+export { escapeHtml };
 
 
 /** Sources in the order they first appear, joined for a sentence: "r/SaaS, r/startups and Hacker News". */
@@ -188,46 +188,36 @@ export function buildDigest(input: DigestInput): Digest {
     `Questions: ${SUPPORT}`,
   ].join("\n");
 
-  const muted = "#69695d";
-  const accent = "#c93a0f";
-  const h2 = (t: string) => `<h2 style="font:600 12px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:${muted};margin:24px 0 8px">${escapeHtml(t)}</h2>`;
-  const a = (href: string, label: string, color = accent) => `<a href="${escapeHtml(href)}" style="color:${color}">${escapeHtml(label)}</a>`;
-  const html = [
-    `<div style="font:14px/1.5 Inter,sans-serif;color:#2b2723;max-width:560px">`,
-    // The preheader: mail clients show it after the subject; hidden in the body.
-    `<div style="display:none;max-height:0;overflow:hidden">${escapeHtml(preview)}</div>`,
-    `<h1 style="font:600 18px Inter,sans-serif;margin:0 0 4px">${escapeHtml(subject)}</h1>`,
-    `<p style="color:${muted};margin:0">${escapeHtml(input.dateLabel)}</p>`,
-    people.length
-      ? h2("People asking") +
-        people
-          .map(
-            (p) =>
-              `<div style="margin:0 0 14px">` +
-              `<div style="color:${muted};font-size:12px">${escapeHtml(p.source)} · ${escapeHtml(matchLabel(p.score))}${p.isNew ? " · new" : ""}</div>` +
-              `<div>${a(card(p.approvalId), p.title)}</div>` +
-              (p.quote ? `<div style="border-left:2px solid #e3e1da;padding-left:10px;margin-top:4px">“${escapeHtml(p.quote)}”</div>` : "") +
-              `</div>`,
-          )
-          .join("") +
-        (input.people.length > people.length ? `<p style="margin:0">${a(`${base}/app/sales`, `${input.people.length - people.length} more in Sales`, muted)}</p>` : "")
-      : "",
-    followUps.length
-      ? h2("Follow up") +
-        followUps
-          .map(
-            (f) =>
-              `<div style="margin:0 0 14px"><div style="color:${muted};font-size:12px">${escapeHtml(plural(f.replies, "reply", "replies"))} to your answer on ${escapeHtml(f.source)}</div>` +
-              `<div>${a(f.url, f.title)}</div></div>`,
-          )
-          .join("")
-      : "",
-    postsLine ? h2("Posts") + `<p style="margin:0">${a(posts.firstId ? card(posts.firstId) : `${base}/app/writer`, postsLine, "#2b2723")}</p>` : "",
-    `<p style="font:12px/1.5 Inter,sans-serif;color:${muted};margin-top:28px;border-top:1px solid #e3e1da;padding-top:12px">` +
-      footerLines.map(escapeHtml).join(" ") +
-      ` ${a(settingsUrl, "Change when it comes", muted)} · ${a(stopUrl, "Stop these emails", muted)} · ${a(`mailto:${SUPPORT}`, SUPPORT, muted)}</p>`,
-    `</div>`,
-  ].join("");
+  const postsHref = posts.firstId ? card(posts.firstId) : `${base}/app/writer`;
+  // The one button opens the strongest card: the top person, else the follow-up, else the posts.
+  const cta = people.length ? { href: card(people[0]!.approvalId), label: "Open in Ferreto" } : postsLine ? { href: postsHref, label: "Review your posts" } : null;
+  const html = emailLayout({
+    preview,
+    eyebrow: "Morning email",
+    title: subject,
+    subtitle: input.dateLabel,
+    body: [
+      people.length
+        ? sectionTitle("People asking") +
+          people
+            .map((p, i) => item({ first: i === 0, meta: `${p.source} · ${matchLabel(p.score)}`, badge: p.isNew ? "New" : null, title: p.title, href: card(p.approvalId), quote: p.quote }))
+            .join("") +
+          (input.people.length > people.length ? paragraph(link(`${base}/app/sales`, `${input.people.length - people.length} more in Sales`), { margin: "6px 0 0" }) : "")
+        : "",
+      followUps.length
+        ? sectionTitle("Follow up") +
+          followUps.map((f, i) => item({ first: i === 0, meta: `${plural(f.replies, "reply", "replies")} to your answer on ${f.source}`, title: f.title, href: f.url })).join("")
+        : "",
+      postsLine ? sectionTitle("Posts") + paragraph(link(postsHref, postsLine, EMAIL.ink), { margin: "0" }) : "",
+      cta ? button(cta.href, cta.label) : "",
+    ].join(""),
+    footer: footerLines,
+    links: [
+      { href: settingsUrl, label: "Change when it comes" },
+      { href: stopUrl, label: "Stop these emails" },
+      { href: `mailto:${SUPPORT}`, label: SUPPORT },
+    ],
+  });
   return { subject, preview, text, html, empty, summary: { people: people.length, followUps: followUps.length, posts: posts.waiting } };
 }
 
