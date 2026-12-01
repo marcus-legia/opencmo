@@ -1,7 +1,11 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
 
 import { safeNext } from "@/lib/auth/next";
 import { FIRST_TOUCH_COOKIE, decodeFirstTouch } from "@/lib/ops/first-touch";
+import { emailSender } from "@/lib/notify/email";
+import { sendWelcome } from "@/lib/notify/welcome";
+import { SITE_URL } from "@/lib/site";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerClient } from "@/lib/supabase/server";
 
 /**
@@ -35,7 +39,7 @@ export async function GET(request: NextRequest) {
   }
 
   const supabase = await createServerClient();
-  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
   if (error) {
     return redirectTo("/login?error=expired");
@@ -47,6 +51,20 @@ export async function GET(request: NextRequest) {
   if (touch) {
     const { error: touchError } = await supabase.rpc("profile_set_first_touch", { p_touch: touch });
     if (touchError) console.error("[auth] first touch not kept", touchError.code);
+  }
+
+  // The welcome email, once, for a new account (`email_log_claim` decides). It runs after the redirect is sent, so the
+  // sign-in never waits on it, and nothing it throws reaches the founder.
+  const user = data.user;
+  const sender = emailSender();
+  if (user && sender) {
+    after(async () => {
+      try {
+        await sendWelcome(createAdminClient(), sender, { id: user.id, email: user.email }, { appUrl: SITE_URL });
+      } catch (err) {
+        console.warn("[auth] welcome email not sent", err instanceof Error ? err.message : err);
+      }
+    });
   }
 
   // `next` is untrusted user input; `safeNext` keeps it on this site (security fixes plan, fix 3).

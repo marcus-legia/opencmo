@@ -57,7 +57,7 @@ export function quote(text: string): string {
  * One item of a list (a person, a follow-up): a small meta line, the title as a link, and an optional quote. Items
  * are separated by a hairline.
  */
-export function item(opts: { meta: string; title: string; href: string; quote?: string | null; badge?: string | null; first?: boolean }): string {
+export function item(opts: { meta: string; title: string; href: string; quote?: string | null; note?: string | null; badge?: string | null; first?: boolean }): string {
   const badge = opts.badge
     ? ` <span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:${EMAIL.brand};color:#ffffff;font-size:10px;line-height:16px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;vertical-align:1px">${esc(opts.badge)}</span>`
     : "";
@@ -65,6 +65,7 @@ export function item(opts: { meta: string; title: string; href: string; quote?: 
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:${opts.first ? "0" : "14px"} 0 14px;${opts.first ? "" : `border-top:1px solid ${EMAIL.line};`}">` +
     `<p style="margin:0 0 4px;font-size:12px;line-height:18px;color:${EMAIL.muted}">${esc(opts.meta)}${badge}</p>` +
     `<p style="margin:0;font-size:15px;line-height:22px;font-weight:600"><a href="${esc(opts.href)}" style="color:${EMAIL.ink};text-decoration:none">${esc(opts.title)}</a></p>` +
+    (opts.note ? `<p style="margin:4px 0 0;font-size:14px;line-height:21px;color:${EMAIL.muted}">${esc(opts.note)}</p>` : "") +
     (opts.quote ? quote(opts.quote) : "") +
     `</td></tr></table>`
   );

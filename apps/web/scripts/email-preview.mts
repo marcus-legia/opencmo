@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { buildDigest, digestScheduleLabel } from "../lib/cmo/digest";
 import { buildWeekly } from "../lib/cmo/weekly-report";
 import { trialReminder } from "../lib/notify/trial-reminder";
+import { welcomeEmail } from "../lib/notify/welcome";
 
 const out = process.argv[2] ?? "email-preview";
 mkdirSync(out, { recursive: true });
@@ -54,7 +55,9 @@ const weekly = buildWeekly({
 
 const trial = trialReminder({ endsAt: new Date("2026-12-04T09:00:00Z"), priceCents: 14700, interval: "quarter", appUrl });
 
-for (const [name, mail] of [["digest", digest], ["weekly", weekly], ["trial", trial]] as const) {
+const welcome = welcomeEmail({ appUrl });
+
+for (const [name, mail] of [["welcome", welcome], ["digest", digest], ["weekly", weekly], ["trial", trial]] as const) {
   writeFileSync(join(out, `${name}.html`), mail.html);
   console.log(`${name}: ${mail.subject} → ${join(out, `${name}.html`)}`);
 }

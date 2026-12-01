@@ -9173,7 +9173,7 @@ declare
   v_ids uuid[];
   v_id uuid;
 begin
-  if p_kind not in ('digest', 'weekly', 'push', 'expiring') then
+  if p_kind not in ('digest', 'weekly', 'push', 'expiring', 'welcome') then
     raise exception 'Unknown email kind.' using errcode = '22023';
   end if;
   -- The expiring-card email is gone (wave 2): an old caller gets nothing to send, not an error.
@@ -9184,6 +9184,21 @@ begin
     raise exception 'An email summary is a small object.' using errcode = '22023';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('email_log:' || p_user::text, 0));
+  if p_kind = 'welcome' then
+    -- A new account only; `email_log_one_welcome` makes it once.
+    if not exists (select 1 from public.profiles p where p.id = p_user and p.created_at > now() - interval '1 day') then
+      return;
+    end if;
+    insert into public.email_log (user_id, kind, day, approval_ids, subject, summary)
+    values (p_user, 'welcome', v_day, '{}', left(nullif(btrim(coalesce(p_subject, '')), ''), 200), p_summary)
+    on conflict do nothing
+    returning id into v_id;
+    if v_id is null then
+      return;
+    end if;
+    return query select v_id, '{}'::uuid[];
+    return;
+  end if;
   if p_kind in ('digest', 'weekly') and (
     exists (select 1 from public.notify_settings n where n.user_id = p_user and not n.email_digest)
     or exists (select 1 from public.profiles p where p.id = p_user and p.digest_days = 'off')
@@ -9229,7 +9244,8 @@ begin
     update public.email_log set status = 'sent', provider_id = left(p_provider_id, 100), sent_at = now() where id = p_log;
   else
     update public.email_log set status = 'failed', error = left(p_error, 500) where id = p_log;
-    delete from public.email_log where id = p_log and kind = 'digest';
+    -- A failed digest frees its day; a failed welcome lets the next sign-in try again.
+    delete from public.email_log where id = p_log and kind in ('digest', 'welcome');
   end if;
 end;
 $$;
@@ -20201,9 +20217,9 @@ CREATE TABLE public.email_log (
     sent_at timestamp with time zone,
     subject text,
     summary jsonb,
-    CONSTRAINT email_log_approval_ids_check CHECK (((cardinality(approval_ids) <= 50) AND ((cardinality(approval_ids) >= 1) OR (kind = ANY (ARRAY['digest'::text, 'weekly'::text]))))),
+    CONSTRAINT email_log_approval_ids_check CHECK (((cardinality(approval_ids) <= 50) AND ((cardinality(approval_ids) >= 1) OR (kind = ANY (ARRAY['digest'::text, 'weekly'::text, 'welcome'::text]))))),
     CONSTRAINT email_log_error_check CHECK ((char_length(error) <= 500)),
-    CONSTRAINT email_log_kind_check CHECK ((kind = ANY (ARRAY['digest'::text, 'weekly'::text, 'push'::text, 'expiring'::text]))),
+    CONSTRAINT email_log_kind_check CHECK ((kind = ANY (ARRAY['digest'::text, 'weekly'::text, 'push'::text, 'expiring'::text, 'welcome'::text]))),
     CONSTRAINT email_log_provider_id_check CHECK ((char_length(provider_id) <= 100)),
     CONSTRAINT email_log_status_check CHECK ((status = ANY (ARRAY['claimed'::text, 'sent'::text, 'failed'::text, 'skipped'::text]))),
     CONSTRAINT email_log_subject_check CHECK ((char_length(subject) <= 200)),
@@ -22405,6 +22421,13 @@ CREATE UNIQUE INDEX email_log_one_digest ON public.email_log USING btree (user_i
 --
 
 CREATE UNIQUE INDEX email_log_one_weekly ON public.email_log USING btree (user_id, day) WHERE (kind = 'weekly'::text);
+
+
+--
+-- Name: email_log_one_welcome; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX email_log_one_welcome ON public.email_log USING btree (user_id) WHERE (kind = 'welcome'::text);
 
 
 --
