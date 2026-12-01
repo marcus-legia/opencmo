@@ -23,6 +23,25 @@ const seen: [string, string][] = [
   ["The question isn't the model. It's the eval.", "binary_contrast"],
   ["Here's why we approve every draft by hand.", "headline"],
 ];
+// 2026-12-01: the Opus post beside Inkling's (Jacob Posel, 2026-11-30) and the replies of accounts blocked on X for AI
+// replies (blockedforaireply.com).
+seen.push(
+  ["You don't need a bigger model. You need a better one.", "binary_contrast"],
+  ["It's not about the model. It's about the data.", "binary_contrast"],
+  ["The model doesn't matter. The eval does.", "binary_contrast"],
+  ["Not a scheduler. Not a bot. A drafting tool you approve.", "negative_list"],
+  ["No credit card. No setup. Just paste your URL.", "negative_list"],
+  ["Read that again.", "metadiscourse"],
+  ["Shipping is the easy part.", "aphorism"],
+  ["the fact that they look like normal glasses is the whole game.", "aphorism"],
+  ["Distribution matters more than the code.", "aphorism"],
+  ["The code was never the problem.", "aphorism"],
+  ["Building is cheap now, so finding the first 100 users is the real job.", "aphorism"],
+  ["Great work on the launch, let's connect.", "connect"],
+  ["Result: it beat Opus 5.5 on sounding human.", "colon_reveal"],
+  ["A 3.4B Inkling-2-Mini LoRA\nTrained for $0 on Tinker\n619 real human tweets from 64 accounts\nGraded by a detector", "fragment_stack"],
+  ["Most founders post daily.\n\nNothing happens.\n\nThen month three arrives.\n\nA reply turns into a call.\n\nThat is how it goes.", "line_spam"],
+);
 for (const [text, pattern] of seen) assert.ok((slopPatterns(text) as string[]).includes(pattern), `${pattern}: ${text}`);
 
 // Plain posts pass.
@@ -31,6 +50,21 @@ for (const clean of [
   "Day 3 is when the first reminder goes out. Most invoices get paid by day 7.",
   "What should a solo founder post on a Monday?",
   "We moved the app to Next.js and Node.js.",
+  // Lines the 2026-11-12 patterns refused by mistake, and near misses of the new ones (2026-12-01).
+  "Day 3: we sent the second reminder and two paid.",
+  "Update: we shipped the trial today.",
+  "Our churn is not great, that's the honest number.",
+  "Not just yet, but soon.",
+  "This is what our onboarding looks like now.",
+  "You don't need a credit card. Sign up in a minute.",
+  "It's not ready yet. We ship Friday.",
+  "No. We tried that in May and churn went up.",
+  "Not every lead replies. Most of ours came in month three.",
+  "The key was the third email, sent on day 7.",
+  "Happy to jump on a quick call if you want to talk it through.",
+  "Pricing:\n- $69 a month\n- $147 for 3 months\n- cancel anytime",
+  "Shipped the trial today.\nThree days, 100 credits.",
+  "We spent October posting every day and got two replies.\n\nIn November we switched to replying in threads where people already asked about late invoices, and seven of those turned into calls.\n\nThe posts still matter, because they are what people check before they answer a DM.\n\nNext month we try the same with Hacker News threads, where the questions are more technical.",
 ]) assert.deepEqual(slopPatterns(clean), [], clean);
 
 // The fix the writer reads names the pattern and what to do instead.

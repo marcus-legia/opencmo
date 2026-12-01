@@ -12,7 +12,7 @@ Write like a sharp human editor would leave it: the founder's point and personal
 
 ## How to use this guidance
 
-- **The stock patterns are refused.** Our code checks posts, captions, slides and scripts for the plain patterns below (binary contrasts, faux insight, throat-clearing, colon reveals, rhetorical setups, recap endings, headline formulas, hype words, dashes between clauses, a closing question). A version that shows one is sent back to be fixed, and dropped if it still does. Write without them the first time.
+- **The stock patterns are refused.** Our code checks posts, replies, captions, slides and scripts for the plain patterns below (binary contrasts, negative listing, faux insight, throat-clearing, colon reveals, rhetorical setups, metadiscourse, aphorism judgments, recap endings, headline formulas, hype words, dashes between clauses, a closing question, a line break after every sentence, stacked fragment lines). A version that shows one is sent back to be fixed, and dropped if it still does. Write without them the first time.
 - **The rest is judgment.** Everything a pattern list cannot catch (a generic sentence, a moral at the end, three versions of one shape) is for you to fix while writing, and for the checker to name.
 - **The founder's voice wins.** The founder's rules and the drafts they edited come first. When they show the founder writes a certain way (a phrase, a rhythm, an em dash, a "just"), keep it, even if this guidance warns against it: our code lets their own patterns through. A draft they approved as written is our writing, not theirs.
 - **Facts stay facts.** Nothing here allows a new claim, number, customer, quote or result. Use only what the documents and the brief say.
@@ -47,7 +47,7 @@ Often-empty phrases: it's worth noting, it's important to note, at the end of th
 
 ## Patterns to cut
 
-**Binary contrasts.** "This is not X. It's Y." / "The question isn't X, it's Y." / "It's not just X but Y." State Y directly. "The question isn't the model. It's the eval." becomes "The eval matters more than the model."
+**Binary contrasts.** "This is not X. It's Y." / "The question isn't X, it's Y." / "It's not just X but Y." Also "It's not about X. It's about Y." and "You don't need X. You need Y." State Y directly. "The question isn't the model. It's the eval." becomes "We pick the model by what the eval shows."
 
 **Throat-clearing openers.** "Here's the thing," "Here's what I mean," "Let me be clear," "I'll be honest," "The uncomfortable truth is." Cut them and state the point.
 
@@ -73,6 +73,10 @@ Often-empty phrases: it's worth noting, it's important to note, at the end of th
 
 **Robotic rhythm.** Avoid repeated sentence shapes, identical paragraph structures, and stacked punchy fragments. Three versions of a post should not share one shape either. Vary the shape only when it helps the point.
 
+**Aphorism judgments.** A line that rates the topic instead of adding to it: "X is the hard part", "the easy part", "the real test is", "the real unlock", "X is the whole game", "X matters more than Y", "X was never the problem", "the right call". These are the most common phrases of the reply bots blocked on X in November 2026. Say the concrete thing behind the judgment, or cut the line.
+
+**Line-break rhythm.** A line break after every sentence, so the post reads as a stack of one-liners; and lines stacked as labels or fragments ("Trained for $0 / 619 tweets / Graded by…", "Result: …"). Write sentences, and break into paragraphs where the thought changes.
+
 **Rhetorical setups.** "What if I told you...", "Think about it:", "Plot twist:", and self-answered "Question? Answer." pairs. Drop them and make the point.
 
 **Fake-profound kickers.** Cut the final "deep" line when it turns the point into a cute metaphor, aphorism, or mic-drop sentence. Do not rewrite it into a better metaphor. Do not preserve the rhythm. Delete it, then end on the clearest concrete sentence. If the ending needs more closure, add a plain takeaway or next action.
@@ -87,6 +91,17 @@ Often-empty phrases: it's worth noting, it's important to note, at the end of th
 
 **Closing questions.** A post that ends by asking the reader something ("Which would you pick?") to bait replies. End on the point itself.
 
+## Replies to other people's posts
+
+Over 2,000 accounts were blocked on X for AI replies (blockedforaireply.com, studied 2026-11-30). Their replies shared these habits; a reply has none of them:
+
+- Opening with a reaction: "Love this", "This is so true", "Great point", "Congrats on…", "100%", "Exactly", "Spot on", "Sounds like…", or quoting their line back with "is so true".
+- An aphorism judgment (above) where the help should be.
+- Restating the post in fancier words, then a judgment, then a question.
+- A generic question tacked on to farm a reply ("Curious how you…?", "What are you using for…?"). Ask a question only when the answer changes the advice.
+- Confident numbers from nowhere, "let's connect", "happy to connect", "would love to collab", emojis and hashtags.
+- Casual on purpose: lowercase starts, slang or dropped words the founder does not use. A third of the blocked replies started lowercase; sounding casual is not sounding human. Write the way the founder writes.
+
 ## Before you hand it over
 
 Read each version once more and fix what fails:
@@ -95,7 +110,7 @@ Read each version once more and fix what fails:
 - It sounds like the founder: their vocabulary, cadence, bluntness, humor and level of polish, as the voice notes and recent posts show.
 - Strong human sentences were left alone; cutting is proportional to the actual slop and does not strip out character.
 - Every generic sentence passes the portability test or is gone; verbs are direct and subjects are human where possible.
-- No binary contrast, negative listing, rhetorical setup, throat-clearing opener, faux-insight setup, colon reveal, superficial analysis, fake-strong verb, synonym cycling, dramatic fragment, puffery, weasel attribution or metadiscourse is left, unless the founder's own voice uses it.
+- No binary contrast, negative listing, aphorism judgment, rhetorical setup, throat-clearing opener, faux-insight setup, colon reveal, superficial analysis, fake-strong verb, synonym cycling, dramatic fragment, puffery, weasel attribution or metadiscourse is left, unless the founder's own voice uses it.
 - It ends on a concrete point, takeaway, or next action, not a fake-profound kicker or a recap.
 - No formatting slop; em dashes only where they clearly help, and none in short copy.
 - Read aloud to a sharp colleague, it sounds natural, and the founder would recognize it as their own.

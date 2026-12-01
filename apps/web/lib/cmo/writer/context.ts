@@ -22,11 +22,11 @@ export function profileBlock(profile: WriterProfile): string {
     `platform: ${profile.id} (${profile.label})`,
     `kind: ${profile.kind}`,
     profile.kind === "youtube" ? `title limit: ${profile.title ?? 100} characters; description limit: ${profile.limit} characters` : `limit: ${profile.limit} characters`,
-    profile.visibleBeforeMore ? `visible before "more": about ${profile.visibleBeforeMore} characters; the hook must land before the cut` : "visible before \"more\": all of it",
+    profile.visibleBeforeMore ? `visible before "more": about ${profile.visibleBeforeMore} characters; the first line must end before the cut` : "visible before \"more\": all of it",
     `tone: ${profile.tone}`,
     `hashtags: ${profile.hashtags ? `at most ${profile.hashtags}` : "none"}`,
     `links: ${profile.links ? "allowed" : "none"}`,
-    ...(words ? [`length: ${words[0]} to ${words[1]} words, in short paragraphs`] : []),
+    ...(words ? [`length: ${words[0]} to ${words[1]} words`] : []),
   ];
   return `<platform>\n${lines.join("\n")}\n</platform>`;
 }

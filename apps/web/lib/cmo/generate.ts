@@ -107,6 +107,22 @@ function clampAll(drafts: OnboardingDrafts): OnboardingDrafts {
  * change it. It names X News openly (owner, 2026-11-30); the writer still never says where a story came from.
  */
 export function firstContentPlan(postPlan: { topics?: string[]; rhythm?: string }): string {
+  return contentPlanWith(postPlan, HOOK);
+}
+
+/**
+ * The first line as the plan asks for it (2026-12-01): the plainest true thing. "A sharp claim" pulled the writer
+ * toward the growth-account openers the no-ai-slop guide refuses, so it is gone; the line keeps the owner's label.
+ */
+const HOOK = "Hook: the first line says the plainest true thing: a concrete number from the story or thread, or a cost the reader recognizes. The post delivers what the first line says. No stock formulas, no hype words, no clickbait.";
+const HOOK_2026_11_30 = "Hook: the first line is a specific, sharp claim, a concrete number from the story or thread, or a cost the reader recognizes. The post delivers what the first line promises. No stock formulas, no hype words, no clickbait.";
+
+/** The first content plan as onboarding wrote it from 2026-11-30 to 2026-12-01, so re-onboarding still knows it was never edited. */
+export function firstContentPlan20261130(postPlan: { topics?: string[]; rhythm?: string }): string {
+  return contentPlanWith(postPlan, HOOK_2026_11_30);
+}
+
+function contentPlanWith(postPlan: { topics?: string[]; rhythm?: string }, hook: string): string {
   const topics = (postPlan.topics ?? []).map((t) => t.trim()).filter(Boolean);
   const rhythm = postPlan.rhythm?.trim();
   return [
@@ -123,7 +139,7 @@ export function firstContentPlan(postPlan: { topics?: string[]; rhythm?: string 
     "",
     "Voice: plain, direct, written by a founder for founders. State a view and back it with a fact from the story or the thread. It is fine to disagree with a story or with a common approach.",
     "",
-    "Hook: the first line is a specific, sharp claim, a concrete number from the story or thread, or a cost the reader recognizes. The post delivers what the first line promises. No stock formulas, no hype words, no clickbait.",
+    hook,
     "",
     "Never: how-to steps or step-by-step lessons, pitching the product in a community that bans self-promotion, saying anything is automated, invented numbers or customers.",
   ].join("\n");

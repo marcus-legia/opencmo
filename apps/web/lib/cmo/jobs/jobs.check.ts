@@ -552,6 +552,10 @@ async function main() {
   // 2026-11-30: the reply-bot habits of accounts blocked for AI replies are refused and rewritten.
   assert.deepEqual(replyProblems("Love this. Put the due date on the invoice.", true, []), ["opens with a reaction instead of the help"]);
   assert.equal(replyProblems("Shipping is the easy part; distribution is the hard part.", true, []).length, 1, "the aphorism");
+  // 2026-12-01: replies go through the posts' no-ai-slop gate too, except that a soft invitation may be a question.
+  assert.equal(replyProblems("Put the due date on the invoice. Let's connect.", true, []).length, 1, "a networking close");
+  assert.equal(replyProblems("Put the due date on the invoice. It's not about the tool. It's about the habit.", true, []).length, 1, "a contrast");
+  assert.deepEqual(replyProblems("Put the due date and the late fee on the invoice. Want to talk it through on a quick call?", true, []), [], "an invitation may be a question");
   assert.deepEqual(replyProblems("Put the due date and the late fee on the invoice itself. Happy to jump on a quick call if you want to talk it through.", true, []), [], "a giver reply with a soft invitation passes");
   assert.deepEqual(replyProblems("I made Paylane for exactly this.", false, ["Paylane"]), ["names the product in a help-only reply"]);
   assert.deepEqual(replyProblems("Paylanes of reminders help.", false, ["Paylane"]), [], "part of another word is not the product");

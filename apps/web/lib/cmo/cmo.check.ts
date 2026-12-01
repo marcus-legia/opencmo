@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 
 import { clampDocument, DOCUMENT_KINDS, OnboardingSchema, wasCut } from "./documents";
-import { draftDocuments, firstContentPlan, legacyFirstContentPlan } from "./generate";
+import { draftDocuments, firstContentPlan, firstContentPlan20261130, legacyFirstContentPlan } from "./generate";
 import { keepFounderContentPlan } from "./onboard";
 import { postProfile } from "./platforms";
 import { extractPage, normalizeSite, privateAddress, readSite, SiteError } from "./site";
@@ -81,6 +81,9 @@ async function main(): Promise<void> {
   assert.equal(keepFounderContentPlan(drafts, untouched).post_plan.content_plan, firstPlan, "an untouched first plan follows the new topics");
   const legacy = { ...untouched, content_plan: legacyFirstContentPlan({ topics: ["Old topic"], rhythm: "" }) };
   assert.equal(keepFounderContentPlan(drafts, legacy).post_plan.content_plan, firstPlan, "an untouched plan of the old template gets the new one");
+  const sharp = { ...untouched, content_plan: firstContentPlan20261130({ topics: ["Old topic"], rhythm: "" }) };
+  assert.equal(keepFounderContentPlan(drafts, sharp).post_plan.content_plan, firstPlan, "an untouched plan of the 2026-11-30 template gets the new one");
+  assert.ok(!/sharp claim/.test(firstPlan), "the first line asks for the plainest true thing, not a sharp claim");
   assert.equal(keepFounderContentPlan(drafts, null).post_plan.content_plan, firstPlan);
   // As saved: a long rhythm is cut, and the saved first plan still reads as untouched (it is built after the cut).
   assert.equal(keepFounderContentPlan(drafts, drafts.post_plan).post_plan.content_plan, firstPlan, "the saved first plan is the onboarding's");
