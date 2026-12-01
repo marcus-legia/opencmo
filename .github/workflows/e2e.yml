@@ -1,13 +1,14 @@
 name: E2E
 
 # The browser end-to-end suite (apps/web/e2e) on a local Supabase stack, the e2e Python worker and fake models: no
-# secret and no paid call, so forks run it too. Each PR runs the smoke set (the CMO loop and sign-in,
+# secret and no paid call, so forks run it too. Each PR and push to main runs the smoke set (the CMO loop and sign-in,
 # on the v2 app); the clock and a manual run take the whole suite on both apps, editor included.
 on:
   pull_request:
+  push:
+    branches: [main]
   schedule:
-    # Mondays; by hand before a risky merge.
-    - cron: "17 2 * * 1"
+    - cron: "17 2 * * *"
   workflow_dispatch:
     inputs:
       update_snapshots:
@@ -32,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # PR: smoke only. Clock and manual run: the whole suite once per app. `v1` is the default build (the
+        # PR and push: smoke only. Clock and manual run: the whole suite once per app. `v1` is the default build (the
         # v2-only specs skip themselves there); `v2` runs the v2 specs on the v2 build.
         # A manual run with `update_snapshots`: only the visual baselines.
         suite: ${{ inputs.update_snapshots && fromJSON('["visual-update"]') || (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && fromJSON('["full-v1","full-v2"]') || fromJSON('["smoke"]') }}

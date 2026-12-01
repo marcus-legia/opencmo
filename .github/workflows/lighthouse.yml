@@ -2,8 +2,10 @@ name: Lighthouse
 
 # Performance, accessibility, best practices and SEO of the public pages, on a production build of this commit with a
 # local Supabase (the Vercel preview is behind SSO and reads the production database). No secret, no paid call.
-# By hand only, to save minutes (2026-12-01): its scores are warnings. Run it after changing a public page.
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
