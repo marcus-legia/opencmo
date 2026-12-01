@@ -485,3 +485,30 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
   .lv-story, .lv-pain-cards, .lv-promise-frame { grid-template-columns: minmax(0, 1fr); }
   .lv-pain-cards li:nth-child(even) { transform: rotate(.6deg); }
 }
+
+/*
+ * Rounded corners (owner, 2026-12-01: "rounded, to look nicer"). Four steps: big frames, cards, panels inside a frame,
+ * and small tags. A product panel cut off by its frame rounds only the corner that shows.
+ */
+.landing, .site { --r-xl: 28px; --r-lg: 20px; --r-md: 14px; --r-sm: 8px; }
+.lv-chips .lv-social { border-radius: var(--r-sm) !important; }
+
+.lv-frame, .lv-hero-frame, .lv-promise-frame { border-radius: var(--r-xl); }
+.lv-hero-frame, .lv-promise-frame { overflow: hidden; }
+.lv-story-frame, .lv-pain-cards li { border-radius: var(--r-lg); }
+.lv-promise-icon { border-radius: var(--r-md); }
+.lv-pricing-grid { border-radius: var(--r-xl); overflow: hidden; }
+.lv-offer-zone, .lv-menu { border-radius: var(--r-lg); }
+.lv-menu { border-top-left-radius: 0; border-top-right-radius: 0; }
+.lv-menu-tile, .lv-menu-item { border-radius: var(--r-md); }
+
+.lv-mock { border-top-left-radius: var(--r-lg); }
+.lv-mock-find li:first-child { border-radius: var(--r-sm); margin: 0 -12px; padding: 13px 12px; }
+.lv-app { border-radius: var(--r-lg) var(--r-lg) 0 0; overflow: hidden; }
+.lv-app-list li.is-on { box-shadow: none; }
+.lv-app-detail blockquote, .lv-mock-score-card blockquote { border-left: 0; border-radius: var(--r-md); }
+.lv-app-idea, .lv-mock-post > div { border-radius: var(--r-md); }
+
+.lv-frame-chip, .lv-app-tab, .lv-app-why span, .lv-mock-state, .lv-mock-warn, .lv-mock-actions span, .lv-mock-approve { border-radius: 999px; }
+.lv-mock-score-card dd, .lv-mock-score-card dd i { border-radius: 999px; }
+.lv-included-icon, .lv-faq-item button span, .lv-nav-dot { border-radius: 50%; }
