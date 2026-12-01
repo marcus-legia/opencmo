@@ -15,7 +15,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = join(__dirname, "..", "..", "..");
@@ -73,6 +73,20 @@ function checkInstallCommand(): void {
   );
 }
 
+/**
+ * The build is skipped when nothing the web ships changed. The script reads the git history; with `.git` in
+ * `.vercelignore` Vercel deletes it after cloning, and every push builds again without an error.
+ */
+function checkIgnoreCommand(rules: string[]): void {
+  const config = JSON.parse(readFileSync(join(ROOT, "apps/web/vercel.json"), "utf8"));
+  assert.equal(config.ignoreCommand, "bash scripts/vercel-ignore.sh");
+  assert.ok(existsSync(join(ROOT, "apps/web/scripts/vercel-ignore.sh")), "apps/web/scripts/vercel-ignore.sh is missing.");
+  assert.ok(
+    !rules.some((rule) => /^(\*\*\/|\/)?\.git\/?$/.test(rule)),
+    ".vercelignore must not list .git: scripts/vercel-ignore.sh needs it.",
+  );
+}
+
 function main(): void {
   checkInstallCommand();
 
@@ -80,6 +94,8 @@ function main(): void {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith("#") && !line.startsWith("!"));
+
+  checkIgnoreCommand(rules);
 
   const patterns = unanchoredNames(rules);
   const tracked = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" })

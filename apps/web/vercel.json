@@ -1,4 +1,5 @@
 {
   "installCommand": "cd ../.. && npm ci",
+  "ignoreCommand": "bash scripts/vercel-ignore.sh",
   "regions": ["pdx1"]
 }

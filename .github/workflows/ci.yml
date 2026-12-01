@@ -12,7 +12,8 @@ permissions:
   contents: read
 
 # Every job runs on every pull request and every push to main: a full run catches what a path filter would miss.
-# The repo is private since 2026-10-16, so these minutes count against the plan's quota. The editor's three jobs
+# The repo is public, so standard runners (`ubuntu-24.04`) are free (checked 2026-12-01: 0 billable ms). If it goes
+# private, these minutes count against the plan's quota; larger runners are paid either way. The editor's three jobs
 # (motion, browsers, parity) run only by hand while the editor is off in production (owner, 2026-11-23).
 concurrency:
   group: ci-${{ github.ref }}

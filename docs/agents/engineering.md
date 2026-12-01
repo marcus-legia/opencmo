@@ -66,6 +66,9 @@ render or export, extract a frame from the full-size file (not `*.preview.mp4`) 
 - A failure with a clean message (a job or run that ends `failed`) never reaches Sentry: owners read them at
   `/app/settings/failures`. A production deploy is checked by `.github/workflows/post-deploy.yml`, which does nothing
   until the repository variable `PRODUCTION_URL` is set.
+- Vercel skips a build when nothing the web ships changed since the branch's last successful deploy
+  (`apps/web/scripts/vercel-ignore.sh`; the skip list is there). If the web starts reading a folder on that list,
+  remove it from the list in the same PR, or its changes wait for the next build.
 - pgTAP `320_advisor_guard` fails a migration whose policy calls `auth.uid()` (or `current_setting()`) per row instead
   of `(select auth.uid())`, whose function has no `search_path`, or whose trigger function users can call.
 

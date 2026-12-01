@@ -87,8 +87,9 @@ Vietnamese comment when you touch its block. Comments explain why, not what. Exc
 Details: [[docs/agents/working-style]].
 
 - Don't expand scope; note out-of-scope ideas in the PR, an issue or the work note.
-- Commit and push finished work to the task's branch and PR as you go, in English. Deploys, merges, production
-  migrations and force-pushes wait for the owner.
+- **One commit, one push per task (owner, 2026-12-01).** Every push can start a paid Vercel build, so finish and check
+  the work locally, then commit it once, push once and open the PR. Gather review and CI fixes into one push too. In
+  English. Deploys, merges, production migrations and force-pushes wait for the owner.
 - Parallel sessions share one branch and one PR, with file ownership decided before they start.
 - You are also the owner's product advisor: recommend, with the cost and what it replaces; disagree when the evidence
   says so.

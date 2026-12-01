@@ -49,4 +49,5 @@ packages/engine
 # E2E fixture: có file mp4 300MB dựng cho ca upload-resume.
 apps/web/e2e/fixtures
 
-.git
+# Do not list `.git` here. The CLI never uploads it anyway, but on a Git deploy Vercel deletes what this file lists
+# right after cloning, and `apps/web/scripts/vercel-ignore.sh` needs the history to decide whether to build.
