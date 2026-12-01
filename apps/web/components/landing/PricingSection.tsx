@@ -2,17 +2,17 @@
 
 import { useState } from "react";
 
-import { BRAND, dollars, INCLUDED, savePercent, USUAL_WAY, type Prices } from "./data";
+import { billedLine, BRAND, dollars, INCLUDED, saveDollars, termName, USUAL_WAY, type Prices } from "./data";
 import { LineIcon, LogoMark } from "./Glyphs";
 
 /**
- * One price, billed annually by default. The usual way (time and tools, estimates footnoted below) sits next to the
+ * One price, the prepaid plan (3 months) by default. The usual way (time and tools, estimates footnoted below) sits next to the
  * offer. Deliberately NOT animated: this part has to read at a glance. On phones the offer comes first.
  */
 export function PricingSection({ prices, action }: { prices: Prices; action: string }) {
   const [annual, setAnnual] = useState(true);
   const price = annual ? prices.annual : prices.monthly;
-  const save = savePercent(prices);
+  const save = `$${dollars(saveDollars(prices.term, prices.monthly, prices.annualBilled))}`;
 
   return (
     <section id="pricing" aria-labelledby="pricing-title" className="lv-panel-section is-pricing">
@@ -26,7 +26,7 @@ export function PricingSection({ prices, action }: { prices: Prices; action: str
           <div role="radiogroup" aria-label="Billing" className="lv-segment is-billing">
             <button type="button" role="radio" aria-checked={!annual} className={annual ? "" : "is-on"} onClick={() => setAnnual(false)}>Monthly</button>
             <button type="button" role="radio" aria-checked={annual} className={`is-annual ${annual ? "is-on" : ""}`} onClick={() => setAnnual(true)}>
-              Annual<span className="lv-save">Save {save}%</span>
+              {termName(prices.term)}<span className="lv-save">Save {save}</span>
             </button>
           </div>
         </div>
@@ -51,7 +51,7 @@ export function PricingSection({ prices, action }: { prices: Prices; action: str
                 <strong>${dollars(price)}</strong>
                 <span>/ month</span>
               </p>
-              <span>{annual ? `Billed $${prices.annualBilled} once a year` : `Billed monthly · switch to annual to save ${save}%`}</span>
+              <span>{annual ? billedLine(prices.term, prices.annualBilled) : `Billed monthly · ${termName(prices.term).toLowerCase()} saves ${save}`}</span>
             </div>
             <ul className="lv-included">
               {INCLUDED.map((f) => (

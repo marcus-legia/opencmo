@@ -21,7 +21,7 @@ export type Plan = {
   /** Giá quy ra mỗi tháng — số in to trên landing và billing. */
   price: number;
   /** Chu kỳ thu tiền. Gói năm thu `price * 12` một lần (`billedPrice`). */
-  interval: "month" | "year";
+  interval: "month" | "quarter" | "year";
   billedPrice: number;
   credits: number;
   previewsPerDay: number;
@@ -105,18 +105,24 @@ export const PLANS: Plan[] = [
 // không phải nhớ chúng nằm ở đâu.
 export { CREDITS_PER_MINUTE, JOB_HOLD_CREDITS } from "./credits";
 
-/** A plan with the catalogue's price and monthly credits. `monthlyCents` is the struck-through list price of an annual plan. */
-export function withCatalogPrice(plan: Plan, priceCents: number, credits: number, monthlyCents?: number): Plan {
+/**
+ * A plan with the catalogue's price, interval and monthly credits. The `creator` row is the prepaid plan: 3 months from
+ * 2026-12-01, a year before. `monthlyCents` is its struck-through list price.
+ */
+export function withCatalogPrice(plan: Plan, priceCents: number, credits: number, monthlyCents?: number, interval: Plan["interval"] = plan.interval): Plan {
   const billed = priceCents / 100;
-  const year = plan.interval === "year";
+  const months = interval === "year" ? 12 : interval === "quarter" ? 3 : 1;
+  const prepaid = months > 1;
   return {
     ...plan,
-    price: year ? Math.round(priceCents / 12) / 100 : billed,
+    name: interval === "quarter" ? "3 months" : plan.name,
+    interval,
+    price: prepaid ? Math.round(priceCents / months) / 100 : billed,
     billedPrice: billed,
     credits,
-    listPrice: year && monthlyCents ? monthlyCents / 100 : plan.listPrice,
-    features: year
-      ? [`Everything in Monthly, billed $${billed} once a year`]
+    listPrice: prepaid && monthlyCents ? monthlyCents / 100 : plan.listPrice,
+    features: prepaid
+      ? [`Everything in Monthly, billed $${billed} ${interval === "quarter" ? "every 3 months" : "once a year"}`]
       : plan.features.map((feature) =>
           feature === ALLOWANCE_LINE && credits > 0 ? `${ALLOWANCE_LINE}, one allowance you can see in Billing, no per-click prices` : feature,
         ),

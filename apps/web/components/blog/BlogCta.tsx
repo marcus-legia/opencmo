@@ -1,3 +1,4 @@
+import { dollars } from "@/components/landing/data";
 import { offerPrices } from "@/lib/billing-catalog";
 import { absoluteUrl } from "@/lib/site";
 
@@ -31,7 +32,11 @@ export async function BlogCta({ variant = "end" }: { variant?: "inline" | "end" 
         <input id={`${id}-site`} name="site" type="text" inputMode="url" autoComplete="url" required placeholder="yourcompany.com" />
         <button type="submit">See who&apos;s asking</button>
       </form>
-      {prices ? <p className="blog-cta-fine">${prices.annual} a month, billed annually · cancel anytime</p> : null}
+      {prices ? (
+        <p className="blog-cta-fine">
+          ${dollars(prices.annual)} a month, billed {prices.term === "quarter" ? "every 3 months" : "annually"} · cancel anytime
+        </p>
+      ) : null}
     </aside>
   );
 }

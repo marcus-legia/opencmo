@@ -58,7 +58,7 @@ function landingLd(faq: { q: string; a: string }[], plans: SellablePlan[]) {
         price: plan.billedPrice,
         priceCurrency: "USD",
         category: "subscription",
-        priceSpecification: { "@type": "UnitPriceSpecification", price: plan.billedPrice, priceCurrency: "USD", unitCode: plan.interval === "year" ? "ANN" : "MON" },
+        priceSpecification: { "@type": "UnitPriceSpecification", price: plan.billedPrice, priceCurrency: "USD", unitCode: plan.interval === "year" ? "ANN" : "MON", billingDuration: plan.interval === "quarter" ? 3 : 1 },
       })),
     },
     {

@@ -5,12 +5,12 @@ import { creemPost } from "@/lib/creem";
 
 export const dynamic = "force-dynamic";
 
-const body = z.object({ product: z.literal("annual") });
+const body = z.object({ product: z.enum(["quarterly", "annual"]) });
 
 type Target = { subscription_id: string; product_id: string };
 
 /**
- * Switches a paid founder's monthly plan to the annual one (owner, 2026-11-19). `billing_switch_target` checks that the
+ * Switches a paid founder's monthly plan to the prepaid one on sale (owner, 2026-11-19; 3 months from 2026-12-01). `billing_switch_target` checks that the
  * caller has a live monthly subscription and that the annual product is on sale; Creem then charges the prorated
  * difference at once. Nothing changes on our side here: the webhook does it (`subscription.update` moves the plan,
  * `subscription.paid` grants the month's credits and anchors the year), as for any payment.
