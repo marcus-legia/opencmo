@@ -6,7 +6,8 @@ import { BillingButton } from "@/components/billing/BillingButton";
 import { billedLine, dollars, INCLUDED, saveDollars, termName, type PrepaidTerm } from "@/components/landing/data";
 import { LineIcon, LogoMark } from "@/components/landing/Glyphs";
 
-export type OfferPlan = { slug: string; price: number; billedPrice: number; interval?: "month" | PrepaidTerm };
+/** `interval` is required: the card's wording (3 months or a year, the saving) comes from it, never from a guess. */
+export type OfferPlan = { slug: string; price: number; billedPrice: number; interval: "month" | PrepaidTerm };
 
 /**
  * The plan as the landing page's pricing shows it (owner, 2026-11-23: "the paywall should catch the eye like the
@@ -41,8 +42,7 @@ export function OfferCard({
   const chosen = options.find((plan) => plan.slug === picked) ?? annual ?? monthly;
   if (!chosen) return null;
   const isAnnual = chosen === annual;
-  const term: PrepaidTerm = annual?.interval === "year" ? "year" : "quarter";
-  // In dollars per billing period (owner, 2026-12-01: "Save $60"): 3 × $69 − $147.
+  const term: PrepaidTerm = annual?.interval === "year" ? "year" : "quarter";  // In dollars per billing period (owner, 2026-12-01: "Save $60"): 3 × $69 − $147.
   const save = monthly && annual && monthly.price > 0 ? saveDollars(term, monthly.price, annual.billedPrice) : 0;
 
   return (

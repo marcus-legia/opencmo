@@ -212,8 +212,19 @@ export function BillingV2({
             </h2>
             <div className="uip-plans">
               {/* A paid plan that cannot be bought right now is hidden: no "coming soon" (product rule). */}
-              {shown.map((plan) => {
-                const isCurrent = plan.id === planId;
+              {shown.map((row) => {
+                const isCurrent = row.id === planId;
+                // A founder on a plan no longer sold (the year, after 2026-12-01) shares its id with the row on sale: the
+                // card names their own plan and prints no price, since the row's price is not what they pay.
+                const own = isCurrent && row.id !== "free" && ownInterval != null && row.interval !== ownInterval;
+                const plan: SellablePlan = own
+                  ? {
+                      ...row,
+                      name: ownInterval === "year" ? "Annual" : ownInterval === "quarter" ? "3 months" : "Monthly",
+                      slug: undefined,
+                      features: [`Everything in Monthly, billed ${ownInterval === "year" ? "once a year" : ownInterval === "quarter" ? "every 3 months" : "monthly"}`],
+                    }
+                  : row;
                 // The current plan carries the mark (it was a grey line while Annual was highlighted, 28/11); "Recommended"
                 // is for someone still choosing.
                 const featured = !paid && plan.highlight && !isCurrent;

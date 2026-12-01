@@ -2886,7 +2886,7 @@ CREATE TABLE public.billing_catalog (
 -- Name: billing_catalog_put_annual(text, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.billing_catalog_put_annual(p_product_id text, p_price_cents integer DEFAULT 69000) RETURNS public.billing_catalog
+CREATE FUNCTION public.billing_catalog_put_annual(p_product_id text, p_price_cents integer) RETURNS public.billing_catalog
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
@@ -2906,24 +2906,28 @@ begin
       raise exception 'That product is already listed as something else. A price change needs a new Creem product.'
         using errcode = '22023';
     end if;
-    update public.billing_catalog set on_sale = true where creem_product_id = p_product_id returning * into v_row;
-    return v_row;
+  else
+    select c.credits into v_credits from public.billing_catalog c
+    where c.kind = 'plan' and c."interval" = 'month' and c.on_sale
+    order by c.sort limit 1;
+    if v_credits is null then
+      raise exception 'List the monthly plan first: the annual plan grants the same credits each month.' using errcode = '55000';
+    end if;
   end if;
 
-  select c.credits into v_credits from public.billing_catalog c
-  where c.kind = 'plan' and c."interval" = 'month' and c.on_sale
-  order by c.sort limit 1;
-  if v_credits is null then
-    raise exception 'List the monthly plan first: the annual plan grants the same credits each month.' using errcode = '55000';
-  end if;
-
+  -- One prepaid plan on sale: every other year row and every 3-month row stop being sold.
   update public.billing_catalog
-  set on_sale = false, slug = left('annual-' || creem_product_id, 100)
-  where kind = 'plan' and "interval" = 'year' and slug = 'annual';
+  set on_sale = false, slug = case when slug = 'annual' then left('annual-' || creem_product_id, 100) else slug end
+  where kind = 'plan' and "interval" = 'year' and creem_product_id <> p_product_id and (on_sale or slug = 'annual');
+  update public.billing_catalog set on_sale = false where kind = 'plan' and "interval" = 'quarter' and on_sale;
 
-  insert into public.billing_catalog (creem_product_id, slug, kind, plan_id, credits, price_cents, "interval", on_sale, sort)
-  values (p_product_id, 'annual', 'plan', 'creator', v_credits, p_price_cents, 'year', true, 20)
-  returning * into v_row;
+  if v_row.creem_product_id is not null then
+    update public.billing_catalog set on_sale = true, slug = 'annual' where creem_product_id = p_product_id returning * into v_row;
+  else
+    insert into public.billing_catalog (creem_product_id, slug, kind, plan_id, credits, price_cents, "interval", on_sale, sort)
+    values (p_product_id, 'annual', 'plan', 'creator', v_credits, p_price_cents, 'year', true, 20)
+    returning * into v_row;
+  end if;
   return v_row;
 end;
 $_$;
@@ -2933,7 +2937,7 @@ $_$;
 -- Name: billing_catalog_put_quarterly(text, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.billing_catalog_put_quarterly(p_product_id text, p_price_cents integer DEFAULT 14700) RETURNS public.billing_catalog
+CREATE FUNCTION public.billing_catalog_put_quarterly(p_product_id text, p_price_cents integer) RETURNS public.billing_catalog
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
@@ -2953,26 +2957,28 @@ begin
       raise exception 'That product is already listed as something else. A price change needs a new Creem product.'
         using errcode = '22023';
     end if;
-    update public.billing_catalog set on_sale = true where creem_product_id = p_product_id returning * into v_row;
-    update public.billing_catalog set on_sale = false where kind = 'plan' and "interval" = 'year' and on_sale;
-    return v_row;
+  else
+    select c.credits into v_credits from public.billing_catalog c
+    where c.kind = 'plan' and c."interval" = 'month' and c.on_sale
+    order by c.sort limit 1;
+    if v_credits is null then
+      raise exception 'List the monthly plan first: the 3-month plan grants the same credits each month.' using errcode = '55000';
+    end if;
   end if;
 
-  select c.credits into v_credits from public.billing_catalog c
-  where c.kind = 'plan' and c."interval" = 'month' and c.on_sale
-  order by c.sort limit 1;
-  if v_credits is null then
-    raise exception 'List the monthly plan first: the 3-month plan grants the same credits each month.' using errcode = '55000';
-  end if;
-
+  -- One prepaid plan on sale: every other 3-month row and every year row stop being sold.
   update public.billing_catalog
-  set on_sale = false, slug = left('quarterly-' || creem_product_id, 100)
-  where kind = 'plan' and "interval" = 'quarter' and slug = 'quarterly';
+  set on_sale = false, slug = case when slug = 'quarterly' then left('quarterly-' || creem_product_id, 100) else slug end
+  where kind = 'plan' and "interval" = 'quarter' and creem_product_id <> p_product_id and (on_sale or slug = 'quarterly');
   update public.billing_catalog set on_sale = false where kind = 'plan' and "interval" = 'year' and on_sale;
 
-  insert into public.billing_catalog (creem_product_id, slug, kind, plan_id, credits, price_cents, "interval", on_sale, sort)
-  values (p_product_id, 'quarterly', 'plan', 'creator', v_credits, p_price_cents, 'quarter', true, 5)
-  returning * into v_row;
+  if v_row.creem_product_id is not null then
+    update public.billing_catalog set on_sale = true, slug = 'quarterly' where creem_product_id = p_product_id returning * into v_row;
+  else
+    insert into public.billing_catalog (creem_product_id, slug, kind, plan_id, credits, price_cents, "interval", on_sale, sort)
+    values (p_product_id, 'quarterly', 'plan', 'creator', v_credits, p_price_cents, 'quarter', true, 5)
+    returning * into v_row;
+  end if;
   return v_row;
 end;
 $_$;
@@ -12402,7 +12408,7 @@ declare
  v_tran public.creem_transactions%rowtype;
  v_tran_id text; v_order_id text; v_amount bigint; v_currency text;
  v_sub_id text; v_status text; v_priority integer; v_plan text; v_interval text;
- v_granted integer := 0; v_clawed integer := 0;
+ v_granted integer := 0; v_clawed integer := 0; v_grant integer; v_prev_granted integer;
  v_refund bigint; v_target integer; v_balance integer; v_key text;
 begin
  if coalesce(p_event_id,'')='' or p_event_at is null or jsonb_typeof(p_object) is distinct from 'object' then
@@ -12558,15 +12564,36 @@ begin
    on conflict(transaction_id) do nothing;
    -- A free trial's start may arrive as a $0 payment (20270211010000): it grants the trial credits (the subscription
    -- trigger), never the plan's. The first real payment grants them.
+   -- A switch from Monthly to a prepaid plan (review of #313): the month the monthly payment covered already has its
+   -- credits, so the prorated charge only tops it up to the new plan's, never grants a second month. Read from the
+   -- payment the subscription last granted, not from the stored product: `subscription.update` may land first.
+   v_grant := v_catalog.credits;
+   if exists(select 1 from public.creem_subscriptions where subscription_id=v_sub_id and current_transaction_id=v_tran_id) then
+    -- This payment already granted (or topped up) its month: a second event for it changes nothing.
+    v_grant := 0;
+   elsif v_catalog."interval" <> 'month' then
+    select greatest(t.granted_credits - t.clawed_credits, 0) into v_prev_granted
+    from public.creem_subscriptions s
+    join public.creem_transactions t on t.transaction_id = s.current_transaction_id
+    join public.billing_catalog c on c.creem_product_id = t.product_id
+    where s.subscription_id = v_sub_id and t.transaction_id <> v_tran_id and t.product_id <> v_product
+      and c."interval" = 'month' and t.paid_at > p_event_at - interval '1 month';
+    v_grant := greatest(v_catalog.credits - coalesce(v_prev_granted, 0), 0);
+   end if;
    v_rows := 0;
    if v_status <> 'trialing' or v_amount > 0 then
-    insert into public.credit_ledger(user_id,delta,reason,external_id)
-    values(v_user,v_catalog.credits,'Plan payment','creem:tran:'||v_tran_id)
-    on conflict(external_id) where external_id is not null do nothing;
-    get diagnostics v_rows=row_count;
+    if v_grant > 0 then
+     insert into public.credit_ledger(user_id,delta,reason,external_id)
+     values(v_user,v_grant,'Plan payment','creem:tran:'||v_tran_id)
+     on conflict(external_id) where external_id is not null do nothing;
+     get diagnostics v_rows=row_count;
+    elsif not exists(select 1 from public.creem_subscriptions where subscription_id=v_sub_id and current_transaction_id=v_tran_id) then
+     -- Nothing to top up: the payment still starts the prepaid months.
+     v_rows := 1;
+    end if;
    end if;
    if v_rows=1 then
-    v_granted := v_catalog.credits;
+    v_granted := v_grant;
     update public.creem_transactions set granted_credits=granted_credits+v_granted where transaction_id=v_tran_id;
     update public.creem_subscriptions set current_transaction_id=v_tran_id,grant_anchor=p_event_at,grants_in_period=1 where subscription_id=v_sub_id;
    end if;
