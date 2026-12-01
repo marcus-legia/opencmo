@@ -5,7 +5,7 @@ import type { NextConfig } from "next";
 import { CATEGORY_REDIRECTS } from "./content/blog/categories";
 import blogRedirects from "./content/blog/redirects.json";
 import { assertSentryDsn } from "./lib/ops/sentry-dsn";
-import { blogBase, blogHost } from "./lib/site";
+import { LEGACY_BLOG_HOST } from "./lib/site";
 
 /**
  * Security headers.
@@ -45,7 +45,7 @@ function securityHeaders(): { key: string; value: string }[] {
   const csp = [
     "default-src 'self'",
     "base-uri 'self'",
-    // The blog's own host (`blog.ferreto.io`) sends its sign-up form to the site's `/login`: another origin.
+    // The blog's old host (`blog.ferreto.io`, 2026-11-20 → 12-01) sent its sign-up form to the site's `/login`.
     `form-action 'self' ${(process.env.NEXT_PUBLIC_SITE_URL || "https://ferreto.io").replace(/\/$/, "")}`,
     "frame-ancestors 'none'",
     "object-src 'none'",
@@ -119,66 +119,30 @@ const config: NextConfig = {
    * Post slugs never change; a renamed slug goes into `content/blog/redirects.json` (old → new). A 308 keeps the
    * ranking and outside links.
    *
-   * The blog moved to its own host (`blog.ferreto.io`, owner 2026-11-20; `lib/site.ts` `blogBase`): every old
-   * `ferreto.io/blog/...` address goes there with a 308, and a `/blog/...` address on the blog host (a link inside a
-   * post) drops the prefix. Off production the blog stays a path and only the slug redirects apply. Env is read here,
-   * not in the module body, for the reason given at `securityHeaders`.
+   * The blog is back at `ferreto.io/blog` (owner, 2026-12-01; `lib/site.ts` `blogBase`). Its old host
+   * (`blog.ferreto.io`) sends every address to the same page under `/blog` with a 308: `/` to the index, `/<slug>` to
+   * the post, and `/blog/...` (a link inside a post, written as a root path) without doubling the prefix. Its
+   * `robots.txt` and `sitemap.xml` go to the site's own. The site URL is read here, not in the module body, for the
+   * reason given at `securityHeaders`.
    */
   async redirects() {
     const site = (process.env.NEXT_PUBLIC_SITE_URL || "https://ferreto.io").replace(/\/$/, "");
-    const blog = blogBase(site, process.env.NEXT_PUBLIC_BLOG_URL, process.env.VERCEL_ENV);
-    const host = blogHost(blog);
-    // Moved blog addresses, relative to the blog's root.
     const moved = [
       ...Object.entries(blogRedirects as Record<string, string>).map(([from, to]) => [`/${from}`, `/${to}`]),
       ...Object.entries(CATEGORY_REDIRECTS).map(([from, to]) => [`/category/${from}`, `/category/${to}`]),
     ];
-    const siteHost = new URL(site).host;
-    // On a preview (or any other host) the blog stays a path, so a moved slug stays on that host too.
-    const legacy = [
-      ...(host ? moved.map(([from, to]) => ({ source: `/blog${from}`, has: [{ type: "host" as const, value: siteHost }], destination: `${blog}${to}`, permanent: true })) : []),
-      ...moved.map(([from, to]) => ({ source: `/blog${from}`, destination: `/blog${to}`, permanent: true })),
+    const slugs = moved.map(([from, to]) => ({ source: `/blog${from}`, destination: `/blog${to}`, permanent: true }));
+    const has = [{ type: "host" as const, value: LEGACY_BLOG_HOST }];
+    const legacyHost = [
+      { source: "/robots.txt", has, destination: `${site}/robots.txt`, permanent: true },
+      { source: "/sitemap.xml", has, destination: `${site}/sitemap.xml`, permanent: true },
+      { source: "/blog/:path*", has, destination: `${site}/blog/:path*`, permanent: true },
+      { source: "/", has, destination: `${site}/blog`, permanent: true },
+      { source: "/:path*", has, destination: `${site}/blog/:path*`, permanent: true },
     ];
-    const onBlogHost = host
-      ? [
-          ...moved.map(([from, to]) => ({ source: from, has: [{ type: "host" as const, value: host }], destination: to, permanent: true })),
-          { source: "/blog", has: [{ type: "host" as const, value: host }], destination: "/", permanent: true },
-          { source: "/blog/:path*", has: [{ type: "host" as const, value: host }], destination: "/:path*", permanent: true },
-        ]
-      : [];
-    // Only the site's own host: a preview deployment keeps serving `/blog` so it can be checked before a merge.
-    const toBlogHost = host
-      ? [
-          { source: "/blog", has: [{ type: "host" as const, value: siteHost }], destination: blog, permanent: true },
-          { source: "/blog/:path*", has: [{ type: "host" as const, value: siteHost }], destination: `${blog}/:path*`, permanent: true },
-        ]
-      : [];
     // Pages deleted in wave 4b (photo posts, the script prompter): an old link lands on the app, not a 404.
     const deleted = ["/app/photos", "/app/script/:path*"].map((source) => ({ source, destination: "/app", permanent: false }));
-    return [...legacy, ...onBlogHost, ...toBlogHost, ...deleted];
-  },
-  /**
-   * On the blog host, every page address maps onto the `app/blog` routes: `/` is the index, `/write-x-thread` a post,
-   * `/robots.txt` and `/sitemap.xml` the blog's own. Files with an extension (icons, images) and `/_next/`, `/fonts/`
-   * stay at the root, where they are served from.
-   */
-  async rewrites() {
-    const site = (process.env.NEXT_PUBLIC_SITE_URL || "https://ferreto.io").replace(/\/$/, "");
-    const host = blogHost(blogBase(site, process.env.NEXT_PUBLIC_BLOG_URL, process.env.VERCEL_ENV));
-    if (!host) return [];
-    const has = [{ type: "host" as const, value: host }];
-    return {
-      beforeFiles: [
-        { source: "/", has, destination: "/blog" },
-        { source: "/robots.txt", has, destination: "/blog/robots.txt" },
-        { source: "/sitemap.xml", has, destination: "/blog/sitemap.xml" },
-        { source: "/rss.xml", has, destination: "/blog/rss.xml" },
-        // Not `/blog` itself: rewrites chain, and `/` → `/blog` would become `/blog/blog`.
-        { source: "/:path((?!_next/|fonts/|api/|blog(?:/|$))[^.]+)", has, destination: "/blog/:path" },
-      ],
-      afterFiles: [],
-      fallback: [],
-    };
+    return [...legacyHost, ...slugs, ...deleted];
   },
 };
 

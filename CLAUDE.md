@@ -29,8 +29,8 @@ problem, scores each thread with quotes from it as evidence, and drafts a reply,
 sends from their own account. **Post** (a week of posts for X, LinkedIn and Threads, approved once) comes with it;
 **Video** (the editor for videos the founder records) is secondary.
 
-- Domains: `ferreto.io` (app at `/app`); the blog at `blog.ferreto.io` from PR #246 (`lib/site.ts` `blogUrl`, never a hard-coded
-  `/blog`); `ferreto.app` redirects (308) to `ferreto.io`; `opencmo.io` is no longer served (removed 2026-11-22). Package, SQL and env
+- Domains: one domain, **no subdomains** (owner, 2026-12-01): `ferreto.io`, app at `/app`, blog at `/blog` (`lib/site.ts` `blogUrl`,
+  never a hard-coded `/blog`; `blog.ferreto.io` only 308s there), SEO pages as paths; `ferreto.app` redirects (308) to `ferreto.io`; `opencmo.io` is no longer served (removed 2026-11-22). Package, SQL and env
   names (`@opencmo/*`, `OPENCMO_*`) keep the old name; everything a user reads says Ferreto.
 - One system: Next.js + Supabase + a Modal worker. No second runtime. Motion is one renderer (Remotion,
   `clip-motion`); the editor is one runtime (`clip-render`). No three.js or Lottie.

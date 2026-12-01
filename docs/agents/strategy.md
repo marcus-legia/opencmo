@@ -36,7 +36,7 @@ work is in `opencmo-internal/docs/cmo/2026-11-20-viec-truoc-launch.md`. Launch: 
 - **Layout:** top tabs Feed · Sales · Post · Analytics · Editor ↗ (design: https://claude.ai/artifact/H7VT5UZAqnxDbVSrqEBFHZ).
   Every Sales scan saves what people said to the Library; Post writes only from it, citing a summary of each source
   conversation. Research shows competitors; finding new ones happens when the founder asks in Research's chat.
-- **Domains:** the app at `ferreto.io/app`; a tool that opens on its own gets a subdomain: the blog at
-  `blog.ferreto.io` (`lib/site.ts` `blogUrl`); the editor moves to `editor.ferreto.io` (today `/app/studio`, opened
-  in a new tab). Moving one needs the Supabase session cookie on `.ferreto.io` and the subdomain in Supabase's
-  redirect URLs. `opencmo.io` is no longer served (removed 2026-11-22).
+- **Domains:** one domain, no subdomains (owner, 2026-12-01): everything is a path of `ferreto.io`, so every page builds
+  the same domain's ranking and one session cookie covers it all. The app at `/app`; the blog at `/blog` (`lib/site.ts`
+  `blogUrl`; `blog.ferreto.io` only 308s there); SEO pages are paths too; the editor stays at `/app/studio` (opened in a
+  new tab). `opencmo.io` is no longer served (removed 2026-11-22).

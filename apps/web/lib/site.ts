@@ -9,26 +9,22 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://ferreto.io
 export const SITE_NAME = "Ferreto";
 
 /**
- * Where the blog lives. On production it is its own host, `blog.ferreto.io` (owner, 2026-11-20); the pages are the
- * same `app/blog` routes, and `next.config.ts` maps the host onto them and sends old `ferreto.io/blog/...` links there
- * with a 308. Anywhere else it stays a path: `<site>/blog` locally, in e2e and CI, and plain `/blog` on a Vercel
- * preview, whose own address is not the site's, so a reviewer clicking through stays on the preview.
- * `NEXT_PUBLIC_BLOG_URL` overrides all of these.
+ * Where the blog lives: a path of the site, `ferreto.io/blog` (owner, 2026-12-01, back from `blog.ferreto.io`, so the
+ * posts build the main domain's ranking instead of a subdomain's). Locally, in e2e and CI it is `<site>/blog`; on a
+ * Vercel preview it is plain `/blog`, whose own address is not the site's, so a reviewer clicking through stays on the
+ * preview.
  */
-export function blogBase(siteUrl: string, override?: string, vercelEnv?: string): string {
-  if (override) return override.replace(/\/$/, "");
-  if (vercelEnv === "preview") return "/blog";
-  return siteUrl === "https://ferreto.io" ? "https://blog.ferreto.io" : `${siteUrl}/blog`;
+export function blogBase(siteUrl: string, vercelEnv?: string): string {
+  return vercelEnv === "preview" ? "/blog" : `${siteUrl}/blog`;
 }
 
-export const BLOG_URL = blogBase(SITE_URL, process.env.NEXT_PUBLIC_BLOG_URL, process.env.NEXT_PUBLIC_VERCEL_ENV);
+export const BLOG_URL = blogBase(SITE_URL, process.env.NEXT_PUBLIC_VERCEL_ENV);
 
-/** The blog's own host when it has one (`blog.ferreto.io`), else null: the blog is a path of the site. */
-export function blogHost(base: string): string | null {
-  if (base.startsWith("/")) return null;
-  const url = new URL(base);
-  return url.pathname === "/" || url.pathname === "" ? url.host : null;
-}
+/**
+ * The blog's own host from 2026-11-20 to 2026-12-01. It stays attached to the project so its addresses keep working:
+ * every one 308s to the same page under `/blog` (`next.config.ts` `redirects`).
+ */
+export const LEGACY_BLOG_HOST = "blog.ferreto.io";
 
 /** An absolute blog address: `blogUrl("/write-x-thread")`, `blogUrl()` for the index. */
 export function blogUrl(path = "/"): string {
