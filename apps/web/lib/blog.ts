@@ -118,8 +118,7 @@ function enhance(html: string): string {
     .replace(/<table/g, '<div class="blog-table"><table')
     .replace(/<\/table>/g, "</table></div>")
     .replace(/<img(?![^>]*\sloading=)/g, '<img loading="lazy" decoding="async"')
-    // Posts link with root paths (`/blog/<slug>`, `/` for the home page). The blog may live on its own host, where `/`
-    // is the blog itself, so each becomes the absolute address it means.
+    // Posts link with root paths (`/blog/<slug>`, `/` for the home page); each becomes the absolute address it means.
     .replace(/href="(\/(?!\/)[^"]*)"/g, (_all, href: string) => `href="${siteHref(href)}"`);
 }
 

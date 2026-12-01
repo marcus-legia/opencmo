@@ -2,7 +2,7 @@
 
 This is the contract for anyone writing a post, including the scheduled Claude run. Each post is
 **one file**, `content/blog/<slug>.html`. The blog is static: a post goes live when it lands on
-`main` and Vercel deploys. On production the blog is served at `blog.ferreto.io` (`lib/site.ts`
+`main` and Vercel deploys. The blog is served at `ferreto.io/blog` (`lib/site.ts`
 `blogBase`); links inside a post stay root paths (`/blog/<slug>`, `/` for the home page) and are
 turned into absolute addresses when the page is built.
 

@@ -5,7 +5,7 @@
  * How it travels, with no tracking script and no third party:
  *   1. `components/FirstTouch.tsx` runs on the landing, the blog, the legal pages and /login. When the address has a
  *      `ref`/`utm_*` or the visit came from another site, and no first touch is kept yet, it writes `ferreto_ft`, a
- *      first-party cookie on the site's own domain (so `blog.ferreto.io` and `ferreto.io` share it), for 30 days.
+ *      first-party cookie on the site's own domain (so any subdomain shares it), for 30 days.
  *   2. `LoginForm` passes the cookie's value along as `ft` on the OAuth callback URL, like `site`.
  *   3. `/auth/callback` reads `ft` (or the cookie), parses it again here and calls `profile_set_first_touch`, which
  *      keeps it on the profile only for an account made in the last day and only once.
