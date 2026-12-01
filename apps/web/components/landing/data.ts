@@ -23,7 +23,7 @@ export const POST_CHANNELS: SocialKey[] = ["x", "linkedin", "threads"];
 
 export type Beat = { num: string; title: string; body: string; logos?: SocialKey[] };
 
-/** The story I–IV under the hero, darkened word by word as the reader scrolls (ScrollEssay). `*…*` marks a beat's keyword, drawn in blue. */
+/** The story I–IV under the hero, as four numbered frames (`StoryFrames`). `*…*` marks a beat's keyword, drawn in blue. */
 export const BEATS: Beat[] = [
   { num: "I.", title: "You built it, then *waited a hundred years.*", body: "You posted on X every day for a month and got views but no signups." },
   { num: "II.", title: "Someone is *asking for it today.*", body: "A founder on Reddit wants a tool like yours. Someone on Hacker News is comparing alternatives. By the time you find the thread by hand, it is two days old." },
@@ -61,12 +61,6 @@ export const STEPS = [
   { icon: STEP_ICON.reach, title: "Reach", body: "It gives you the idea for a reply that helps first, using what it knows about your product, and tells you when a community allows no self-promotion. You write it in your own words and send it yourself. When someone is ready, it drafts a DM or an email." },
   { icon: STEP_ICON.followUp, title: "Follow up", body: "Once you reply, it rereads the thread to see if they answered, and you mark who signed up or became a customer. If they go quiet for four days, it drafts one short follow-up." },
   { icon: STEP_ICON.post, title: "Post", body: "It plans a week of posts for X, LinkedIn and Threads. You approve the week once." },
-];
-
-/** The scroll-darkened walkthrough that replaced the demo videos: Sales, then Post. The editor is off for now (`lib/editor-flag.ts`). */
-export const SHOWCASE: Beat[] = [
-  { num: "Sales", title: "The people who *need what you built.*", body: "Sales searches Reddit, Hacker News, Threads and Facebook groups and brings back the people who need what you built, with the quote and an idea for your reply.", logos: SALES_SOURCES },
-  { num: "Post", title: "Posts about *what people asked.*", body: "The questions Sales found become the week's posts for X, LinkedIn and Threads, each citing the conversations behind it. You approve the week once.", logos: POST_CHANNELS },
 ];
 
 /** What the product never does: assist, never act (CLAUDE.md "Product rules"). */

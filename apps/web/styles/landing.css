@@ -155,7 +155,7 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 @media (max-width: 719px) { .lv-nav-menus { display: none; } .lv-nav-actions { margin-left: auto; } .lv-nav-actions .lv-btn-ghost { display: none; } }
 
 /* hero: everything centred */
-.lv-hero { min-height: min(100svh, 980px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(28px, 4vh, 40px); padding: 120px var(--gutter) 80px; text-align: center; }
+.lv-hero { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(28px, 4vh, 40px); padding: 120px var(--gutter) 0; text-align: center; }
 .lv-hero .lv-eyebrow { justify-content: center; }
 .lv-hero-note { margin-top: -16px; font: 400 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink2); }
 .lv-hero-title { font: 500 clamp(48px, 10.5vw, 168px)/.86 var(--sans); letter-spacing: -.055em; color: var(--ink); }
@@ -163,22 +163,8 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 .lv-dot { display: inline-block; width: .22em; aspect-ratio: 1; margin-left: .06em; border-radius: 50%; background: var(--brand); }
 .lv-hero .lv-pill-form { width: min(560px, 100%); text-align: left; }
 
-/* scroll-darkened statement */
-.lv-essay { max-width: 1000px; margin: 0 auto; padding: clamp(100px, 16vh, 180px) var(--gutter); display: flex; flex-direction: column; gap: clamp(36px, 6vh, 64px); }
-.lv-essay-line { font: 500 clamp(30px, 3.6vw, 52px)/1.12 var(--sans); letter-spacing: -.035em; color: var(--ink); text-wrap: pretty; }
-.lv-essay-body { color: var(--ink2); }
-.lv-essay-num { display: block; margin-bottom: 14px; font: 400 13px var(--mono); letter-spacing: .12em; color: var(--brand); }
-/* Words light up as the reader scrolls: `--lit` (0 → 1) is the only thing GSAP moves, the colour comes from the theme's
-   tokens here, so it stays right when the theme changes mid-read. The title lights to --ink, the body to --ink2. */
-.lv-essay-line { --to: var(--ink); }
-.lv-essay-body { --to: var(--ink2); }
-.lv-essay .lv-w.is-key { --to: var(--blue); color: var(--blue); }
 /* The second accent (blue): a keyword in a headline. */
 .lv-key { color: var(--blue); }
-/* A browser without color-mix() keeps the words in full ink: nothing else would ever darken them. */
-@supports (color: color-mix(in srgb, red 50%, blue)) {
-  .lv-essay[data-armed] .lv-w { --lit: 0; color: color-mix(in srgb, var(--to) calc(var(--lit) * 100%), var(--ghost)); }
-}
 
 /* shared */
 .lv-chips { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -188,28 +174,87 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 .lv-hero-title.is-long { font-size: clamp(42px, 7.4vw, 116px); }
 .lv-hero-sub { max-width: 660px; font: 400 clamp(16px, 1.4vw, 19px)/1.6 var(--sans); color: var(--ink2); text-wrap: pretty; }
 
-/* scroll essays: platform logos under a beat */
-.lv-essay-beat { display: flex; flex-direction: column; gap: 20px; }
-.lv-essay > .lv-eyebrow { margin-bottom: -12px; }
-
 /* fit + promises: heading on the left, a ruled list on the right */
 .lv-fit { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: clamp(32px, 5vw, 80px); align-items: start; }
-.lv-pains { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-.lv-pains li { position: relative; padding: 18px 0 18px 28px; border-bottom: 1px solid var(--line); font: 500 clamp(18px, 1.6vw, 22px)/1.35 var(--sans); letter-spacing: -.02em; color: var(--ink); }
-.lv-pains li::before { content: ""; position: absolute; left: 0; top: calc(18px + .5em); width: 8px; height: 8px; background: var(--brand); }
-.lv-pains.is-promises li { font-size: clamp(17px, 1.4vw, 20px); }
 .lv-fit-line { font: 400 16px/1.6 var(--sans); color: var(--ink2); }
 .lv-fit-line b { font-weight: 600; color: var(--ink); }
 .lv-fit-line:not(.is-poor) b { color: var(--blue); }
 .lv-fit-line.is-poor b { color: var(--brand); }
 
-/* steps: five cards on one ruled strip */
-.lv-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
-.lv-step { display: flex; flex-direction: column; gap: 12px; padding: clamp(22px, 2.4vw, 30px); background: var(--paper); }
-.lv-step-icon { width: 44px; height: 44px; display: grid; place-items: center; background: var(--paper2); border: 1px solid var(--line); }
-.lv-step-num { font: 400 12px var(--mono); letter-spacing: .12em; color: var(--brand); }
-.lv-step h3 { font: 600 22px/1.1 var(--sans); letter-spacing: -.03em; color: var(--ink); }
-.lv-step p { font: 400 15px/1.55 var(--sans); color: var(--ink2); }
+/*
+ * How it works as bento frames (2026-12-01, after Postiz): a coloured frame per step, its text on top and a piece of
+ * the product drawn in HTML that bleeds off the bottom-right edge. Square corners, as everywhere on the page.
+ */
+.lv-bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.lv-frame { --pad: clamp(22px, 2.4vw, 32px); grid-column: span 2; position: relative; display: flex; flex-direction: column; gap: 24px; min-height: 440px; padding: var(--pad) 0 0 var(--pad); overflow: hidden; }
+.lv-frame.is-wide { grid-column: span 4; }
+.lv-frame-text { display: flex; flex-direction: column; gap: 12px; padding-right: var(--pad); max-width: 560px; }
+.lv-frame-chip { align-self: flex-start; padding: 5px 10px; font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.lv-frame-text h3 { font: 600 clamp(22px, 2vw, 28px)/1.08 var(--sans); letter-spacing: -.035em; text-wrap: balance; }
+.lv-frame-text p { font: 400 15px/1.55 var(--sans); text-wrap: pretty; }
+.lv-frame-art { margin-top: auto; display: flex; justify-content: flex-end; }
+
+.lv-frame.is-brand { background: var(--brand); color: #fff; }
+.lv-frame.is-brand .lv-frame-text p { color: rgb(255 255 255 / .86); }
+.lv-frame.is-brand .lv-frame-chip { background: #fff; color: var(--brand-deep); }
+/* A fixed blue: the dark theme lightens --blue for text, which would wash out white type on a whole frame. */
+.lv-frame.is-blue { background: #2557d6; color: #fff; }
+.lv-frame.is-blue .lv-frame-text p { color: rgb(255 255 255 / .86); }
+.lv-frame.is-blue .lv-frame-chip { background: #fff; color: #2557d6; }
+.lv-frame.is-char { background: var(--char); color: var(--char-ink); }
+.lv-frame.is-char .lv-frame-text p { color: color-mix(in srgb, var(--char-ink) 72%, transparent); }
+.lv-frame.is-char .lv-frame-chip { background: var(--brand); color: #fff; }
+.lv-frame.is-paper { background: var(--paper2); border: 1px solid var(--line); color: var(--ink); }
+.lv-frame.is-paper .lv-frame-text p { color: var(--ink2); }
+.lv-frame.is-paper .lv-frame-chip { background: var(--ink); color: var(--paper); }
+
+/* The product pieces: a paper panel, cut off by the frame's bottom-right corner. */
+.lv-mock { width: calc(100% - 28px); padding: 18px 20px 24px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-right: 0; border-bottom: 0; box-shadow: -14px -14px 40px rgb(0 0 0 / .14); font-family: var(--sans); }
+.lv-frame.is-paper .lv-mock { box-shadow: -10px -10px 30px rgb(43 39 35 / .07); }
+.lv-mock small { display: block; font: 400 12px var(--mono); color: var(--ink2); }
+.lv-mock-bar { display: flex; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid var(--line); font: 400 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink2); }
+.lv-mock-find ul { display: flex; flex-direction: column; }
+.lv-mock-find li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.lv-mock-find li:first-child { background: color-mix(in srgb, var(--brand) 7%, transparent); margin: 0 -20px; padding: 13px 20px; }
+.lv-mock-find b { display: block; overflow: hidden; font: 500 15px/1.3 var(--sans); white-space: nowrap; text-overflow: ellipsis; letter-spacing: -.01em; }
+.lv-mock-score { display: grid; place-items: center; width: 40px; height: 40px; border: 2px solid var(--brand); border-radius: 50%; font: 600 14px var(--mono); color: var(--brand); }
+.lv-mock-big { display: flex; align-items: baseline; gap: 8px; }
+.lv-mock-big b { font: 600 64px/1 var(--sans); letter-spacing: -.05em; color: var(--brand); }
+.lv-mock-big span { font: 400 14px var(--mono); color: var(--ink2); }
+.lv-mock-score-card blockquote { margin: 14px 0 16px; padding: 10px 12px; border-left: 3px solid var(--brand); background: color-mix(in srgb, #ffd84d 34%, var(--paper)); font: italic 400 15px/1.45 Georgia, serif; }
+.lv-mock-score-card dl { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.lv-mock-score-card dl div { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 10px; }
+.lv-mock-score-card dt { font: 400 12px var(--mono); color: var(--ink2); }
+.lv-mock-score-card dd { margin: 0; height: 6px; background: var(--paper3); }
+.lv-mock-score-card dd i { display: block; height: 100%; background: var(--brand); }
+.lv-mock-label { font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--brand); }
+.lv-mock-reach p { margin: 10px 0 14px; font: 400 15px/1.5 var(--sans); color: var(--ink); }
+.lv-mock-warn { display: inline-block; padding: 6px 10px; background: color-mix(in srgb, var(--brand) 12%, var(--paper)); color: var(--brand-deep); font: 500 12px var(--sans); }
+.lv-mock-actions { display: flex; gap: 8px; margin-top: 14px; }
+.lv-mock-actions span { padding: 7px 12px; border: 1px solid var(--line2); font: 500 13px var(--sans); color: var(--ink2); }
+.lv-mock-follow { display: flex; flex-direction: column; }
+.lv-mock-follow > div { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 12px; row-gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.lv-mock-avatar { grid-row: span 2; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--paper3); font: 600 14px var(--sans); color: var(--ink2); }
+.lv-mock-follow b { font: 500 14px var(--sans); }
+.lv-mock-state { justify-self: start; padding: 3px 8px; font: 500 12px var(--sans); }
+.lv-mock-state.is-good { background: color-mix(in srgb, #2f9e5b 14%, var(--paper)); color: #23824a; }
+.lv-mock-state.is-blue { background: var(--blue-soft); color: var(--blue); }
+.lv-mock-state.is-wait { background: var(--paper3); color: var(--ink2); }
+.lv-mock-post { display: flex; flex-direction: column; gap: 10px; }
+.lv-mock-post > div { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; padding: 12px; border: 1px solid var(--line); background: var(--paper2); }
+.lv-mock-post p { font: 400 14px/1.45 var(--sans); color: var(--ink); }
+.lv-mock-approve { align-self: flex-start; margin-top: 4px; padding: 9px 16px; background: var(--brand); color: #fff; font: 600 14px var(--sans); }
+
+@media (max-width: 1080px) {
+  .lv-frame, .lv-frame.is-wide { grid-column: span 3; }
+  .lv-frame.is-wide { grid-column: span 6; }
+}
+@media (max-width: 720px) {
+  .lv-bento { grid-template-columns: minmax(0, 1fr); }
+  .lv-frame, .lv-frame.is-wide { grid-column: auto; min-height: 0; }
+  .lv-mock { width: calc(100% - 16px); }
+  .lv-mock-find b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
+}
 
 .lv-usual li span.is-text { grid-row: auto; font-size: 14px; text-align: right; }
 
@@ -375,3 +420,95 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 .site .blog-cta-form button:hover { background: var(--brand-deep); }
 .site .blog-cta-inline-link { background: var(--brand); color: #fff; }
 .site .blog-cta h2 { color: var(--char-ink); }
+
+/*
+ * Frames beyond How it works (2026-12-01, after Postiz): the product under the hero, the story as four numbered frames,
+ * the pains as posts and the promises in one dark frame.
+ */
+.lv-hero-sources { justify-content: center; margin-top: -8px; }
+.lv-hero-frame { width: min(1180px, 100%); margin-top: clamp(24px, 4vh, 48px); padding: clamp(14px, 2.4vw, 32px) clamp(14px, 2.4vw, 32px) 0; background: var(--brand); text-align: left; }
+.lv-app { background: var(--paper); color: var(--ink); border: 1px solid color-mix(in srgb, #000 12%, var(--brand)); border-bottom: 0; box-shadow: 0 -10px 40px rgb(0 0 0 / .16); }
+.lv-app-bar { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.lv-app-dots { display: flex; gap: 6px; }
+.lv-app-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--line2); }
+.lv-app-tab { padding: 4px 10px; background: var(--ink); color: var(--paper); font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.lv-app-meta { margin-left: auto; font: 400 12px var(--mono); color: var(--ink2); }
+.lv-app-body { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); min-height: 360px; }
+.lv-app-list { border-right: 1px solid var(--line); }
+.lv-app-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.lv-app-list li.is-on { background: color-mix(in srgb, var(--brand) 8%, transparent); box-shadow: inset 3px 0 0 var(--brand); }
+.lv-app-list small, .lv-app-detail small { display: block; font: 400 12px var(--mono); color: var(--ink2); }
+.lv-app-list b { display: block; overflow: hidden; font: 500 14.5px/1.3 var(--sans); white-space: nowrap; text-overflow: ellipsis; }
+.lv-app-detail { display: flex; flex-direction: column; gap: 14px; padding: 22px 26px 26px; }
+.lv-app-detail h3 { font: 600 22px/1.2 var(--sans); letter-spacing: -.03em; }
+.lv-app-detail blockquote { margin: 0; padding: 10px 14px; border-left: 3px solid var(--brand); background: color-mix(in srgb, #ffd84d 30%, var(--paper)); font: italic 400 16px/1.45 Georgia, serif; }
+.lv-app-why { display: flex; flex-wrap: wrap; gap: 6px; }
+.lv-app-why span { padding: 4px 9px; background: var(--paper3); font: 500 12px var(--sans); color: var(--ink2); }
+.lv-app-why span:first-child { background: var(--brand); color: #fff; }
+.lv-app-idea { padding: 14px 16px; border: 1px dashed var(--line2); }
+.lv-app-idea p { margin-top: 6px; font: 400 15px/1.5 var(--sans); }
+.lv-mock-actions span.is-primary { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+
+.lv-story { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.lv-story-frame { display: flex; flex-direction: column; gap: 14px; padding: clamp(22px, 2.2vw, 30px); background: var(--paper2); border: 1px solid var(--line); }
+.lv-story-frame:nth-child(3) { background: var(--char); border-color: var(--char); color: var(--char-ink); }
+.lv-story-frame:nth-child(3) p { color: color-mix(in srgb, var(--char-ink) 72%, transparent); }
+.lv-story-frame:nth-child(3) .lv-key { color: #ff8a5c; }
+.lv-story-num { font: 500 13px var(--mono); letter-spacing: .12em; color: var(--brand); }
+.lv-story-frame h3 { font: 600 clamp(22px, 1.9vw, 27px)/1.12 var(--sans); letter-spacing: -.035em; text-wrap: balance; }
+.lv-story-frame p { font: 400 15px/1.55 var(--sans); color: var(--ink2); text-wrap: pretty; }
+.lv-story-frame .lv-chips { margin-top: auto; }
+
+.lv-pain-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.lv-pain-cards li { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 20px; background: var(--paper2); border: 1px solid var(--line); box-shadow: 0 8px 24px rgb(43 39 35 / .06); }
+.lv-pain-cards li:nth-child(odd) { transform: rotate(-.6deg); }
+.lv-pain-cards li:nth-child(even) { transform: rotate(.6deg) translateY(10px); }
+.lv-pain-head { display: flex; align-items: center; gap: 10px; color: var(--brand); }
+.lv-pain-head small { flex: 1; font: 400 12px var(--mono); color: var(--ink2); }
+.lv-pain-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: var(--paper); font: 600 10px var(--sans); }
+.lv-pain-cards p { font: 500 clamp(17px, 1.4vw, 19px)/1.35 var(--sans); letter-spacing: -.02em; color: var(--ink); }
+
+.lv-promise-frame { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; padding: 0; background: color-mix(in srgb, var(--char-ink) 14%, var(--char)); border: 1px solid var(--char); }
+.lv-promise-frame li { display: flex; flex-direction: column; gap: 14px; padding: clamp(22px, 2.4vw, 30px); background: var(--char); color: var(--char-ink); }
+.lv-promise-icon { display: grid; place-items: center; width: 40px; height: 40px; background: var(--brand); color: #fff; }
+.lv-promise-frame p { font: 500 clamp(16px, 1.3vw, 18px)/1.45 var(--sans); letter-spacing: -.01em; }
+
+@media (max-width: 1080px) {
+  .lv-story { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .lv-app-body { grid-template-columns: minmax(0, 1fr); }
+  .lv-app-list { border-right: 0; }
+  .lv-app-list li:nth-child(n+3) { display: none; }
+  .lv-app-meta { display: none; }
+  .lv-app-detail { padding: 18px; }
+  .lv-story, .lv-pain-cards, .lv-promise-frame { grid-template-columns: minmax(0, 1fr); }
+  .lv-pain-cards li:nth-child(even) { transform: rotate(.6deg); }
+}
+
+/*
+ * Rounded corners (owner, 2026-12-01: "rounded, to look nicer"). Four steps: big frames, cards, panels inside a frame,
+ * and small tags. A product panel cut off by its frame rounds only the corner that shows.
+ */
+.landing, .site { --r-xl: 28px; --r-lg: 20px; --r-md: 14px; --r-sm: 8px; }
+.lv-chips .lv-social { border-radius: var(--r-sm) !important; }
+
+.lv-frame, .lv-hero-frame, .lv-promise-frame { border-radius: var(--r-xl); }
+.lv-hero-frame, .lv-promise-frame { overflow: hidden; }
+.lv-story-frame, .lv-pain-cards li { border-radius: var(--r-lg); }
+.lv-promise-icon { border-radius: var(--r-md); }
+.lv-pricing-grid { border-radius: var(--r-xl); overflow: hidden; }
+.lv-offer-zone, .lv-menu { border-radius: var(--r-lg); }
+.lv-menu { border-top-left-radius: 0; border-top-right-radius: 0; }
+.lv-menu-tile, .lv-menu-item { border-radius: var(--r-md); }
+
+.lv-mock { border-top-left-radius: var(--r-lg); }
+.lv-mock-find li:first-child { border-radius: var(--r-sm); margin: 0 -12px; padding: 13px 12px; }
+.lv-app { border-radius: var(--r-lg) var(--r-lg) 0 0; overflow: hidden; }
+.lv-app-list li.is-on { box-shadow: none; }
+.lv-app-detail blockquote, .lv-mock-score-card blockquote { border-left: 0; border-radius: var(--r-md); }
+.lv-app-idea, .lv-mock-post > div { border-radius: var(--r-md); }
+
+.lv-frame-chip, .lv-app-tab, .lv-app-why span, .lv-mock-state, .lv-mock-warn, .lv-mock-actions span, .lv-mock-approve { border-radius: 999px; }
+.lv-mock-score-card dd, .lv-mock-score-card dd i { border-radius: 999px; }
+.lv-included-icon, .lv-faq-item button span, .lv-nav-dot { border-radius: 50%; }
