@@ -1,12 +1,12 @@
 name: DAST
 
 # OWASP ZAP baseline scan (passive: it spiders and reads responses, it sends no attack payloads) of a production build
-# of this commit with a local Supabase, every night and by hand (web hardening round 3, item 3). It never touches
+# of this commit with a local Supabase, every Monday and by hand (web hardening round 3, item 3). It never touches
 # production: the target is 127.0.0.1. Setup copied from lighthouse.yml on purpose (no shared action this round).
 # Rules: .zap/rules.tsv (all WARN for the first week, so the run stays green while the findings are triaged).
 on:
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "17 3 * * 1"
   workflow_dispatch:
 
 permissions:

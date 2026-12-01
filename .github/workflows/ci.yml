@@ -1,8 +1,6 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
   # Run by hand (Actions → CI → Run workflow) to include the editor's jobs below.
   workflow_dispatch:
@@ -11,7 +9,8 @@ on:
 permissions:
   contents: read
 
-# Every job runs on every pull request and every push to main: a full run catches what a path filter would miss.
+# Every job runs on every pull request: a full run catches what a path filter would miss. Not again on main after the
+# merge: the owner plans to make the repo private, where minutes are paid (2026-12-01).
 # The repo is public, so standard runners (`ubuntu-24.04`) are free (checked 2026-12-01: 0 billable ms). If it goes
 # private, these minutes count against the plan's quota; larger runners are paid either way. The editor's three jobs
 # (motion, browsers, parity) run only by hand while the editor is off in production (owner, 2026-11-23).
@@ -84,7 +83,7 @@ jobs:
       # The Modal image runs this bundle: a module it cannot resolve fails here, not at deploy.
       - run: npm run build:mcp-server
       # Built as the v2 app, the one founders get (like lighthouse.yml and dast.yml), so the JS budget below measures
-      # the screens that ship; the v1 build is still built and tested by the nightly e2e (`full-v1`).
+      # the screens that ship; the v1 build is still built and tested by the weekly e2e (`full-v1`).
       - run: npm run build
         env:
           NEXT_PUBLIC_OPENCMO_UI: v2
