@@ -17,7 +17,7 @@ import { ApiError } from "@/lib/api/errors";
 import { firstRow, rpcOrThrow, type SupabaseClient } from "@/lib/api/handler";
 
 import { DOCUMENT_KINDS, type OnboardingDrafts } from "./documents";
-import { draftDocuments, firstContentPlan, GenerateError, legacyFirstContentPlan } from "./generate";
+import { draftDocuments, firstContentPlan, firstContentPlan20261130, GenerateError, legacyFirstContentPlan } from "./generate";
 import { kickCmoQueue, kickFirstWeek, startCmoRun, type StartedRun } from "./jobs/start";
 import { readSite, SiteError } from "./site";
 
@@ -95,7 +95,7 @@ export function keepFounderContentPlan(drafts: OnboardingDrafts, current: Record
   if (!plan) return drafts;
   const topics = Array.isArray(current?.topics) ? current.topics.filter((t): t is string => typeof t === "string") : [];
   const rhythm = typeof current?.rhythm === "string" ? current.rhythm : "";
-  if (plan === firstContentPlan({ topics, rhythm }).trim() || plan === legacyFirstContentPlan({ topics, rhythm }).trim()) return drafts;
+  if ([firstContentPlan, firstContentPlan20261130, legacyFirstContentPlan].some((write) => plan === write({ topics, rhythm }).trim())) return drafts;
   return { ...drafts, post_plan: { ...drafts.post_plan, content_plan: plan } };
 }
 

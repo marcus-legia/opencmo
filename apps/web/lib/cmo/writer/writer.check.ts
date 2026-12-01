@@ -61,7 +61,8 @@ for (const agent of ["x_writer", "checker", "sales", "cmo"] as const) assert.ok(
 assert.ok(REVIEW_SYSTEM.includes('<skill name="no-ai-slop">') && /reads like AI wrote it/.test(REVIEW_SYSTEM), "the checker fails a draft that reads as AI");
 const body = CMO_SKILLS["no-ai-slop"].body;
 const words = body.split(/\s+/).filter(Boolean).length;
-assert.ok(words >= 1400 && words <= 2000, `about 1,700 words (got ${words})`);
+// 2026-12-01: + aphorism judgments, line-break rhythm and the reply-bot habits (about 360 words).
+assert.ok(words >= 1400 && words <= 2300, `about 2,000 words (got ${words})`);
 for (const left of ["What changed", "Two jobs", "What to ask for", "ask them to paste"]) assert.ok(!body.includes(left), `its chat parts stay out: ${left}`);
 const postSkill = CMO_SKILLS["post"].body;
 // The old x-writing taught fill-in hook formulas and a closing question; the post skill teaches neither.
@@ -117,7 +118,7 @@ assert.ok(checkYoutube({ title: "Late invoices #saas", description: "d", hashtag
 assert.match(profileBlock(threads), /platform: threads \(Threads\)[\s\S]*limit: 500 characters[\s\S]*hashtags: none[\s\S]*links: none/);
 assert.match(profileBlock(youtube), /title limit: 100 characters; description limit: 5000 characters/);
 // Owner, 2026-11-24: LinkedIn posts aim for 100 to 200 words; X and Threads keep their character limits only.
-assert.match(profileBlock(profileOf("linkedin")!), /length: 100 to 200 words, in short paragraphs/);
+assert.match(profileBlock(profileOf("linkedin")!), /length: 100 to 200 words$/m);
 assert.doesNotMatch(profileBlock(profileOf("x")!), /length:/);
 assert.doesNotMatch(profileBlock(threads), /length:/);
 const voice = voiceBlock([

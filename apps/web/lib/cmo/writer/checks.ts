@@ -42,13 +42,13 @@ export function checkPostFor(text: string, profile: WriterProfile, rules: CheckR
 
 /**
  * Advice for the fix round, never a reason to drop a version: on a platform that cuts a post at "more" (LinkedIn),
- * the first line should end before the cut so the hook is read.
+ * the first line should end before the cut so it is read.
  */
 export function moreAdvice(text: string, profile: WriterProfile): string[] {
   const cut = profile.visibleBeforeMore;
   const first = text.trim().split("\n")[0] ?? "";
   if (!cut || chars(first) <= cut) return [];
-  return [`The first line is ${chars(first)} characters; ${profile.label} shows about ${cut} before "more", so the hook should land sooner.`];
+  return [`The first line is ${chars(first)} characters; ${profile.label} shows about ${cut} before "more", so the first line should end sooner.`];
 }
 
 /** The published caption (text and hashtags together) must fit the profile's limit. */
