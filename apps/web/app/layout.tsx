@@ -14,7 +14,15 @@ import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, blogUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  icons: { icon: "/icon.svg" },
+  // Declaring `icons` drops the file-convention ones, so the apple icon is named here too. The .ico is for the crawlers
+  // and tools that ask for `/favicon.ico` without reading the page.
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
+      { url: "/icon.svg", type: "image/svg+xml", sizes: "any" },
+    ],
+    apple: { url: "/apple-icon.png", sizes: "180x180" },
+  },
   title: { default: "Ferreto: find the people asking for what you built", template: "%s · Ferreto" },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
