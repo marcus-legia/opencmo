@@ -65,10 +65,11 @@ insert into public.deliverables (id, user_id, order_id, kind, ref_kind, ref_id, 
   ('e2343000-0000-4000-8000-00000000000a', 'e2340000-0000-4000-8000-00000000000a', 'e2341000-0000-4000-8000-00000000000a', 'post', 'content_item', 'e2342000-0000-4000-8000-0000000000aa', 'ready');
 insert into public.schedule_slots (user_id, deliverable_id, platform, mode, publish_at, window_ends_at, status)
 select 'e2340000-0000-4000-8000-00000000000a', 'e2343000-0000-4000-8000-00000000000a', 'x', 'intent', at + interval '1 hour', at + interval '75 minutes', 'waiting' from picked;
--- With five X times (20270207010000) the next pick may be another hour of the same day: what must hold is the gap.
+-- With ten X times the next pick may be another hour of the same day: what must hold is X's gap, 90 minutes since
+-- #307 (`schedule_gap`). It said three hours before, and passed only when the clock put the next time further away.
 select ok((select abs(extract(epoch from public.schedule_pick_time('e2340000-0000-4000-8000-00000000000a', 'x', null) - (at + interval '1 hour')))
-             >= 3 * 3600 from picked),
-  'the gap still holds: three hours from the post already there');
+             >= extract(epoch from public.schedule_gap('x')) from picked),
+  'the gap still holds: X''s gap from the post already there');
 
 -- Review fix 8: views per hour since posting, not lifetime views. Threads (TikTok until wave 4b) counts the
 -- same way. Two old posts at 08:00 local with more views in all, two recent ones at 20:00 with
