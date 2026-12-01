@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { BRAND, faqs, SHOWCASE } from "@/components/landing/data";
+import { BRAND, faqs } from "@/components/landing/data";
 import { FirstTouch } from "@/components/FirstTouch";
 import { DeletedNotice } from "@/components/landing/DeletedNotice";
 import { FaqSection } from "@/components/landing/FaqSection";
@@ -9,7 +9,6 @@ import { LandingFooter } from "@/components/landing/LandingFooter";
 import { LandingMotion } from "@/components/landing/LandingMotion";
 import { LandingNav } from "@/components/landing/LandingNav";
 import { PricingSection } from "@/components/landing/PricingSection";
-import { ScrollEssay } from "@/components/landing/ScrollEssay";
 import { FitSection, PromiseSection, StepsSection } from "@/components/landing/Sections";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { offerPrices, plansOnSale, type SellablePlan } from "@/lib/billing-catalog";
@@ -90,7 +89,6 @@ export default async function LandingPage() {
         <Hero action={action} />
         <FitSection />
         <StepsSection />
-        <ScrollEssay beats={SHOWCASE} label="See it work" id="demo" eyebrow="See it work" />
         <PromiseSection />
         {/* No catalogue row, no price (cmo-review-2 S2.7): the section waits for the catalogue rather than guess. */}
         {prices ? (

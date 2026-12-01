@@ -1,5 +1,5 @@
-import { BRAND, FIT, PAINS, PROMISES, STEPS } from "./data";
-import { LineIcon } from "./Glyphs";
+import { BentoSteps } from "./Bento";
+import { BRAND, FIT, PAINS, PROMISES } from "./data";
 
 /** Who it is for, said plainly, including who should not sign up: a poor fit costs a refund and a churned account. */
 export function FitSection() {
@@ -27,7 +27,7 @@ export function FitSection() {
   );
 }
 
-/** The five jobs from a thread to a conversation. The id stays `departments`: MarketingNav links to it. */
+/** The five jobs from a thread to a conversation, as bento frames. The id stays `departments`: MarketingNav links to it. */
 export function StepsSection() {
   return (
     <section id="departments" aria-labelledby="steps-title" className="lv-panel-section">
@@ -39,16 +39,7 @@ export function StepsSection() {
             <span className="lv-mask"><span data-h="1" className="lv-accent">to a conversation.</span></span>
           </h2>
         </div>
-        <ol className="lv-steps">
-          {STEPS.map((s, i) => (
-            <li key={s.title} data-rise="1" className="lv-step">
-              <span className="lv-step-icon"><LineIcon d={s.icon} size={22} width={1.8} /></span>
-              <span className="lv-step-num">{String(i + 1).padStart(2, "0")}</span>
-              <h3>{s.title}</h3>
-              <p>{s.body}</p>
-            </li>
-          ))}
-        </ol>
+        <BentoSteps />
       </div>
     </section>
   );

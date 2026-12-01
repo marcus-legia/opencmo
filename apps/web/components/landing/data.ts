@@ -63,12 +63,6 @@ export const STEPS = [
   { icon: STEP_ICON.post, title: "Post", body: "It plans a week of posts for X, LinkedIn and Threads. You approve the week once." },
 ];
 
-/** The scroll-darkened walkthrough that replaced the demo videos: Sales, then Post. The editor is off for now (`lib/editor-flag.ts`). */
-export const SHOWCASE: Beat[] = [
-  { num: "Sales", title: "The people who *need what you built.*", body: "Sales searches Reddit, Hacker News, Threads and Facebook groups and brings back the people who need what you built, with the quote and an idea for your reply.", logos: SALES_SOURCES },
-  { num: "Post", title: "Posts about *what people asked.*", body: "The questions Sales found become the week's posts for X, LinkedIn and Threads, each citing the conversations behind it. You approve the week once.", logos: POST_CHANNELS },
-];
-
 /** What the product never does: assist, never act (CLAUDE.md "Product rules"). */
 export const PROMISES = [
   `${BRAND} suggests replies and drafts posts. You write, edit and post from your own accounts.`,
