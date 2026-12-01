@@ -1,5 +1,6 @@
 import { BentoSteps } from "./Bento";
-import { BRAND, FIT, PAINS, PROMISES } from "./data";
+import { BRAND } from "./data";
+import { PainCards, PromiseFrame } from "./Frames";
 
 /** Who it is for, said plainly, including who should not sign up: a poor fit costs a refund and a churned account. */
 export function FitSection() {
@@ -14,13 +15,7 @@ export function FitSection() {
           </h2>
         </div>
         <div className="lv-stack-26">
-          <ul className="lv-pains">
-            {PAINS.map((p) => (
-              <li key={p} data-rise="1">{p}</li>
-            ))}
-          </ul>
-          <p data-rise="1" className="lv-fit-line"><b>Built for</b> {FIT.good}</p>
-          <p data-rise="1" className="lv-fit-line is-poor"><b>Probably a poor fit if</b> {FIT.poor}</p>
+          <PainCards />
         </div>
       </div>
     </section>
@@ -57,11 +52,7 @@ export function PromiseSection() {
             <span className="lv-mask"><span data-h="1" className="lv-accent">goes out from you.</span></span>
           </h2>
         </div>
-        <ul className="lv-pains is-promises">
-          {PROMISES.map((p) => (
-            <li key={p} data-rise="1">{p}</li>
-          ))}
-        </ul>
+        <PromiseFrame />
       </div>
     </section>
   );

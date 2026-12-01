@@ -155,7 +155,7 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 @media (max-width: 719px) { .lv-nav-menus { display: none; } .lv-nav-actions { margin-left: auto; } .lv-nav-actions .lv-btn-ghost { display: none; } }
 
 /* hero: everything centred */
-.lv-hero { min-height: min(100svh, 980px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(28px, 4vh, 40px); padding: 120px var(--gutter) 80px; text-align: center; }
+.lv-hero { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(28px, 4vh, 40px); padding: 120px var(--gutter) 0; text-align: center; }
 .lv-hero .lv-eyebrow { justify-content: center; }
 .lv-hero-note { margin-top: -16px; font: 400 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink2); }
 .lv-hero-title { font: 500 clamp(48px, 10.5vw, 168px)/.86 var(--sans); letter-spacing: -.055em; color: var(--ink); }
@@ -163,22 +163,8 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 .lv-dot { display: inline-block; width: .22em; aspect-ratio: 1; margin-left: .06em; border-radius: 50%; background: var(--brand); }
 .lv-hero .lv-pill-form { width: min(560px, 100%); text-align: left; }
 
-/* scroll-darkened statement */
-.lv-essay { max-width: 1000px; margin: 0 auto; padding: clamp(100px, 16vh, 180px) var(--gutter); display: flex; flex-direction: column; gap: clamp(36px, 6vh, 64px); }
-.lv-essay-line { font: 500 clamp(30px, 3.6vw, 52px)/1.12 var(--sans); letter-spacing: -.035em; color: var(--ink); text-wrap: pretty; }
-.lv-essay-body { color: var(--ink2); }
-.lv-essay-num { display: block; margin-bottom: 14px; font: 400 13px var(--mono); letter-spacing: .12em; color: var(--brand); }
-/* Words light up as the reader scrolls: `--lit` (0 → 1) is the only thing GSAP moves, the colour comes from the theme's
-   tokens here, so it stays right when the theme changes mid-read. The title lights to --ink, the body to --ink2. */
-.lv-essay-line { --to: var(--ink); }
-.lv-essay-body { --to: var(--ink2); }
-.lv-essay .lv-w.is-key { --to: var(--blue); color: var(--blue); }
 /* The second accent (blue): a keyword in a headline. */
 .lv-key { color: var(--blue); }
-/* A browser without color-mix() keeps the words in full ink: nothing else would ever darken them. */
-@supports (color: color-mix(in srgb, red 50%, blue)) {
-  .lv-essay[data-armed] .lv-w { --lit: 0; color: color-mix(in srgb, var(--to) calc(var(--lit) * 100%), var(--ghost)); }
-}
 
 /* shared */
 .lv-chips { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -188,16 +174,8 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 .lv-hero-title.is-long { font-size: clamp(42px, 7.4vw, 116px); }
 .lv-hero-sub { max-width: 660px; font: 400 clamp(16px, 1.4vw, 19px)/1.6 var(--sans); color: var(--ink2); text-wrap: pretty; }
 
-/* scroll essays: platform logos under a beat */
-.lv-essay-beat { display: flex; flex-direction: column; gap: 20px; }
-.lv-essay > .lv-eyebrow { margin-bottom: -12px; }
-
 /* fit + promises: heading on the left, a ruled list on the right */
 .lv-fit { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: clamp(32px, 5vw, 80px); align-items: start; }
-.lv-pains { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-.lv-pains li { position: relative; padding: 18px 0 18px 28px; border-bottom: 1px solid var(--line); font: 500 clamp(18px, 1.6vw, 22px)/1.35 var(--sans); letter-spacing: -.02em; color: var(--ink); }
-.lv-pains li::before { content: ""; position: absolute; left: 0; top: calc(18px + .5em); width: 8px; height: 8px; background: var(--brand); }
-.lv-pains.is-promises li { font-size: clamp(17px, 1.4vw, 20px); }
 .lv-fit-line { font: 400 16px/1.6 var(--sans); color: var(--ink2); }
 .lv-fit-line b { font-weight: 600; color: var(--ink); }
 .lv-fit-line:not(.is-poor) b { color: var(--blue); }
@@ -442,3 +420,68 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 .site .blog-cta-form button:hover { background: var(--brand-deep); }
 .site .blog-cta-inline-link { background: var(--brand); color: #fff; }
 .site .blog-cta h2 { color: var(--char-ink); }
+
+/*
+ * Frames beyond How it works (2026-12-01, after Postiz): the product under the hero, the story as four numbered frames,
+ * the pains as posts and the promises in one dark frame.
+ */
+.lv-hero-sources { justify-content: center; margin-top: -8px; }
+.lv-hero-frame { width: min(1180px, 100%); margin-top: clamp(24px, 4vh, 48px); padding: clamp(14px, 2.4vw, 32px) clamp(14px, 2.4vw, 32px) 0; background: var(--brand); text-align: left; }
+.lv-app { background: var(--paper); color: var(--ink); border: 1px solid color-mix(in srgb, #000 12%, var(--brand)); border-bottom: 0; box-shadow: 0 -10px 40px rgb(0 0 0 / .16); }
+.lv-app-bar { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.lv-app-dots { display: flex; gap: 6px; }
+.lv-app-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--line2); }
+.lv-app-tab { padding: 4px 10px; background: var(--ink); color: var(--paper); font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.lv-app-meta { margin-left: auto; font: 400 12px var(--mono); color: var(--ink2); }
+.lv-app-body { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); min-height: 360px; }
+.lv-app-list { border-right: 1px solid var(--line); }
+.lv-app-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.lv-app-list li.is-on { background: color-mix(in srgb, var(--brand) 8%, transparent); box-shadow: inset 3px 0 0 var(--brand); }
+.lv-app-list small, .lv-app-detail small { display: block; font: 400 12px var(--mono); color: var(--ink2); }
+.lv-app-list b { display: block; overflow: hidden; font: 500 14.5px/1.3 var(--sans); white-space: nowrap; text-overflow: ellipsis; }
+.lv-app-detail { display: flex; flex-direction: column; gap: 14px; padding: 22px 26px 26px; }
+.lv-app-detail h3 { font: 600 22px/1.2 var(--sans); letter-spacing: -.03em; }
+.lv-app-detail blockquote { margin: 0; padding: 10px 14px; border-left: 3px solid var(--brand); background: color-mix(in srgb, #ffd84d 30%, var(--paper)); font: italic 400 16px/1.45 Georgia, serif; }
+.lv-app-why { display: flex; flex-wrap: wrap; gap: 6px; }
+.lv-app-why span { padding: 4px 9px; background: var(--paper3); font: 500 12px var(--sans); color: var(--ink2); }
+.lv-app-why span:first-child { background: var(--brand); color: #fff; }
+.lv-app-idea { padding: 14px 16px; border: 1px dashed var(--line2); }
+.lv-app-idea p { margin-top: 6px; font: 400 15px/1.5 var(--sans); }
+.lv-mock-actions span.is-primary { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+
+.lv-story { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.lv-story-frame { display: flex; flex-direction: column; gap: 14px; padding: clamp(22px, 2.2vw, 30px); background: var(--paper2); border: 1px solid var(--line); }
+.lv-story-frame:nth-child(3) { background: var(--char); border-color: var(--char); color: var(--char-ink); }
+.lv-story-frame:nth-child(3) p { color: color-mix(in srgb, var(--char-ink) 72%, transparent); }
+.lv-story-frame:nth-child(3) .lv-key { color: #ff8a5c; }
+.lv-story-num { font: 500 13px var(--mono); letter-spacing: .12em; color: var(--brand); }
+.lv-story-frame h3 { font: 600 clamp(22px, 1.9vw, 27px)/1.12 var(--sans); letter-spacing: -.035em; text-wrap: balance; }
+.lv-story-frame p { font: 400 15px/1.55 var(--sans); color: var(--ink2); text-wrap: pretty; }
+.lv-story-frame .lv-chips { margin-top: auto; }
+
+.lv-pain-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.lv-pain-cards li { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 20px; background: var(--paper2); border: 1px solid var(--line); box-shadow: 0 8px 24px rgb(43 39 35 / .06); }
+.lv-pain-cards li:nth-child(odd) { transform: rotate(-.6deg); }
+.lv-pain-cards li:nth-child(even) { transform: rotate(.6deg) translateY(10px); }
+.lv-pain-head { display: flex; align-items: center; gap: 10px; color: var(--brand); }
+.lv-pain-head small { flex: 1; font: 400 12px var(--mono); color: var(--ink2); }
+.lv-pain-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: var(--paper); font: 600 10px var(--sans); }
+.lv-pain-cards p { font: 500 clamp(17px, 1.4vw, 19px)/1.35 var(--sans); letter-spacing: -.02em; color: var(--ink); }
+
+.lv-promise-frame { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; padding: 0; background: color-mix(in srgb, var(--char-ink) 14%, var(--char)); border: 1px solid var(--char); }
+.lv-promise-frame li { display: flex; flex-direction: column; gap: 14px; padding: clamp(22px, 2.4vw, 30px); background: var(--char); color: var(--char-ink); }
+.lv-promise-icon { display: grid; place-items: center; width: 40px; height: 40px; background: var(--brand); color: #fff; }
+.lv-promise-frame p { font: 500 clamp(16px, 1.3vw, 18px)/1.45 var(--sans); letter-spacing: -.01em; }
+
+@media (max-width: 1080px) {
+  .lv-story { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .lv-app-body { grid-template-columns: minmax(0, 1fr); }
+  .lv-app-list { border-right: 0; }
+  .lv-app-list li:nth-child(n+3) { display: none; }
+  .lv-app-meta { display: none; }
+  .lv-app-detail { padding: 18px; }
+  .lv-story, .lv-pain-cards, .lv-promise-frame { grid-template-columns: minmax(0, 1fr); }
+  .lv-pain-cards li:nth-child(even) { transform: rotate(.6deg); }
+}

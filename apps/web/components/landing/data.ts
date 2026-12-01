@@ -23,7 +23,7 @@ export const POST_CHANNELS: SocialKey[] = ["x", "linkedin", "threads"];
 
 export type Beat = { num: string; title: string; body: string; logos?: SocialKey[] };
 
-/** The story I–IV under the hero, darkened word by word as the reader scrolls (ScrollEssay). `*…*` marks a beat's keyword, drawn in blue. */
+/** The story I–IV under the hero, as four numbered frames (`StoryFrames`). `*…*` marks a beat's keyword, drawn in blue. */
 export const BEATS: Beat[] = [
   { num: "I.", title: "You built it, then *waited a hundred years.*", body: "You posted on X every day for a month and got views but no signups." },
   { num: "II.", title: "Someone is *asking for it today.*", body: "A founder on Reddit wants a tool like yours. Someone on Hacker News is comparing alternatives. By the time you find the thread by hand, it is two days old." },

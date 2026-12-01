@@ -4,6 +4,7 @@ import { BRAND, faqs } from "@/components/landing/data";
 import { FirstTouch } from "@/components/FirstTouch";
 import { DeletedNotice } from "@/components/landing/DeletedNotice";
 import { FaqSection } from "@/components/landing/FaqSection";
+import { StoryFrames } from "@/components/landing/Frames";
 import { Hero } from "@/components/landing/Hero";
 import { LandingFooter } from "@/components/landing/LandingFooter";
 import { LandingMotion } from "@/components/landing/LandingMotion";
@@ -87,6 +88,7 @@ export default async function LandingPage() {
       <LandingNav user={!!user} />
       <main>
         <Hero action={action} />
+        <StoryFrames />
         <FitSection />
         <StepsSection />
         <PromiseSection />

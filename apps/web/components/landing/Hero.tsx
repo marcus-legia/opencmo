@@ -2,14 +2,14 @@
 
 import { useEffect, useRef } from "react";
 
-import { BEATS, BRAND } from "./data";
+import { BRAND } from "./data";
+import { HeroFrame, HeroSources } from "./Frames";
 import { gsap, prefersReducedMotion } from "./motion";
-import { ScrollEssay } from "./ScrollEssay";
 
 /**
- * Centred hero (eyebrow, headline, one line on what it does, website form), then the story I–IV as one large
- * statement whose words darken as the reader scrolls. The H1 and the form are in the HTML from the start (SEO, and
- * starting needs no JavaScript).
+ * Centred hero (eyebrow, headline, one line on what it does, website form, the four platforms), then the product in a
+ * frame, as Postiz opens (2026-12-01). The H1 and the form are in the HTML from the start (SEO, and starting needs no
+ * JavaScript).
  */
 export function Hero({ action }: { action: string }) {
   const heroRef = useRef<HTMLElement>(null);
@@ -44,9 +44,9 @@ export function Hero({ action }: { action: string }) {
           <button type="submit" className="lv-btn-terra">See who&apos;s asking</button>
         </form>
         <p data-intro="1" className="lv-hero-note">3-day free trial. Cancel anytime.</p>
+        <HeroSources />
+        <HeroFrame />
       </section>
-
-      <ScrollEssay beats={BEATS} label="How it works" />
     </>
   );
 }
