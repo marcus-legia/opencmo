@@ -100,6 +100,8 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 .lv-fineprint { font: 400 12.5px/1.6 var(--sans); color: var(--mute); }
 
 .lv-container { max-width: 1240px; margin: 0 auto; }
+/* The list reset above wins on specificity, so a <ul>/<ol> that is itself the container needs its margins back. */
+:is(.landing, .site) :is(ul, ol).lv-container { margin-inline: auto; }
 .lv-stack-16, .lv-stack-18, .lv-stack-26, .lv-stack-36, .lv-stack-40 { display: flex; flex-direction: column; }
 .lv-stack-16 { gap: 16px; } .lv-stack-18 { gap: 18px; max-width: 700px; } .lv-stack-26 { gap: 26px; } .lv-stack-36 { gap: 36px; } .lv-stack-40 { gap: 40px; }
 
@@ -128,6 +130,11 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 .lv-segment button.is-on { background: var(--ink); color: var(--paper); }
 .lv-segment.is-billing .is-annual { display: flex; align-items: center; gap: 8px; padding-right: 8px; }
 .lv-save { padding: 3px 8px; border-radius: 999px; background: var(--blue); color: var(--paper); font: 500 10.5px var(--mono); letter-spacing: .04em; }
+/* Month to month is the quiet option (owner, 2026-12-02): smaller and muted, so the prepaid pill carries the eye. */
+.lv-segment.is-billing button:not(.is-annual) { padding: 6px 11px; font-size: 10.5px; letter-spacing: .06em; color: var(--mute); }
+.lv-segment.is-billing .is-annual { padding: 10px 9px 10px 18px; font-size: 13px; }
+.lv-segment.is-billing .is-annual.is-on { background: var(--brand); color: #fff; }
+.lv-segment.is-billing .is-annual.is-on .lv-save { background: #fff; color: var(--brand-deep); }
 
 /* nav */
 .lv-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 40; display: flex; align-items: center; gap: clamp(16px, 3vw, 48px); height: 68px; padding: 0 var(--gutter); background: transparent; border-bottom: 1px solid transparent; transition: background .4s, border-color .4s; }
@@ -287,6 +294,7 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 .lv-offer-price strong { font: 500 clamp(84px, 10vw, 136px)/.85 var(--sans); letter-spacing: -.06em; color: #fff; }
 .lv-offer-price p span { font: 400 15px var(--sans); color: rgb(255 255 255 / .85); }
 .lv-offer-price > span { font: 400 13.5px var(--sans); color: rgb(255 255 255 / .85); }
+.lv-offer-price > span.is-key { font: 500 clamp(16px, 1.4vw, 19px)/1.35 var(--sans); color: #fff; }
 .lv-included { padding-top: 20px !important; display: flex; flex-direction: column; gap: 13px; border-top: 1px solid rgb(255 255 255 / .35); }
 .lv-included li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; }
 .lv-included-icon { width: 28px; height: 28px; background: #fff; color: var(--brand); display: grid; place-items: center; }
@@ -473,22 +481,57 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 .lv-story-frame p { font: 400 15px/1.55 var(--sans); color: var(--ink2); text-wrap: pretty; }
 .lv-story-frame .lv-chips { margin-top: auto; }
 
-.lv-pain-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.lv-pain-cards li { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 20px; background: var(--paper2); border: 1px solid var(--line); box-shadow: 0 8px 24px rgb(43 39 35 / .06); }
-.lv-pain-cards li:nth-child(odd) { transform: rotate(-.6deg); }
-.lv-pain-cards li:nth-child(even) { transform: rotate(.6deg) translateY(10px); }
-.lv-pain-head { display: flex; align-items: center; gap: 10px; color: var(--brand); }
-.lv-pain-head small { flex: 1; font: 400 12px var(--mono); color: var(--ink2); }
-.lv-pain-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: var(--paper); font: 600 10px var(--sans); }
-.lv-pain-cards p { font: 500 clamp(17px, 1.4vw, 19px)/1.35 var(--sans); letter-spacing: -.02em; color: var(--ink); }
+/*
+ * "Let me guesssss" and "You're the boss" as bento (owner, 2026-12-02: "bento card lớn", visuals instead of lines).
+ * Both reuse the frame vocabulary above, so only the grid and the few drawn pieces live here.
+ */
+.lv-pain-bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lv-pain-bento .lv-frame { grid-column: auto; min-height: 380px; }
+.lv-pain-bento .lv-frame-text h3 { font: 600 clamp(20px, 1.7vw, 26px)/1.15 var(--sans); letter-spacing: -.03em; text-wrap: balance; }
+.lv-pain-bento .lv-mock-score-card dl div { grid-template-columns: 62px minmax(0, 1fr) auto; }
+.lv-pain-bento .lv-mock-score-card dl span { font: 500 12px var(--mono); color: var(--ink2); }
+.lv-pain-bento .lv-mock-big { margin-bottom: 14px; }
 
-.lv-promise-frame { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; padding: 0; background: color-mix(in srgb, var(--char-ink) 14%, var(--char)); border: 1px solid var(--char); }
-.lv-promise-frame li { display: flex; flex-direction: column; gap: 14px; padding: clamp(22px, 2.4vw, 30px); background: var(--char); color: var(--char-ink); }
-.lv-promise-icon { display: grid; place-items: center; width: 40px; height: 40px; background: var(--brand); color: #fff; }
-.lv-promise-frame p { font: 500 clamp(16px, 1.3vw, 18px)/1.45 var(--sans); letter-spacing: -.01em; }
+/* The week, split between the chores and the product. */
+.lv-hours-bar { display: flex; gap: 3px; height: 14px; margin: 14px 0; }
+.lv-hours-bar i { display: block; height: 100%; }
+.lv-hours-bar i.is-grind { background: var(--brand); }
+.lv-hours-bar i.is-ship { background: var(--paper3); border: 1px solid var(--line); }
+.lv-hours-key { display: flex; flex-direction: column; gap: 8px; }
+.lv-hours-key span { display: flex; align-items: center; gap: 9px; font: 400 13.5px var(--sans); color: var(--ink2); }
+.lv-hours-key b { width: 10px; height: 10px; flex: none; background: var(--brand); }
+.lv-hours-key span + span b { background: var(--paper3); border: 1px solid var(--line); }
+
+/* "You're the boss": the hours card wide and dark, the queue beside it, the pipeline across the bottom. */
+.lv-boss-bento .lv-frame.is-full { grid-column: span 6; min-height: 320px; }
+.lv-boss-bento .lv-mock-follow .is-mine { background: color-mix(in srgb, var(--brand) 8%, transparent); margin: 0 -20px; padding: 12px 20px; }
+.lv-boss-bento .lv-mock-post > .lv-mock-actions { display: flex; padding: 0; border: 0; background: transparent; }
+.lv-pipe { display: flex; flex-wrap: wrap; gap: 10px; }
+.lv-pipe > span { display: flex; flex-direction: column; gap: 4px; min-width: 104px; padding: 12px 14px; background: var(--paper2); border: 1px solid var(--line); }
+.lv-pipe > span.is-wait { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 7%, var(--paper2)); }
+.lv-pipe b { font: 600 26px/1 var(--sans); letter-spacing: -.03em; color: var(--ink); }
+.lv-pipe > span.is-wait b { color: var(--brand); }
+.lv-pipe small { font: 400 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink2); }
+
+/*
+ * The video editor's own section: two columns, the clip on the right. It is off in production, so the panel carries a
+ * "Coming soon" tag and the clip is one the editor cut in October.
+ */
+.lv-editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(24px, 4vw, 56px); align-items: start; }
+.lv-soon { align-self: flex-start; padding: 6px 11px; background: var(--brand); color: #fff; font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.lv-clip { display: flex; flex-direction: column; gap: 14px; padding: 20px; background: var(--paper2); border: 1px solid var(--line); }
+.lv-clip-video { width: 100%; height: auto; aspect-ratio: 16 / 9; display: block; background: var(--char); border: 1px solid var(--line); }
+.lv-clip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.lv-clip-row span { padding: 6px 10px; border: 1px solid var(--line2); font: 500 12px var(--sans); color: var(--ink2); }
+.lv-clip-note { font: 400 12.5px var(--mono); color: var(--mute); }
+
 
 @media (max-width: 1080px) {
   .lv-story { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 860px) {
+  .lv-editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .lv-pain-bento { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
   .lv-app-body { grid-template-columns: minmax(0, 1fr); }
@@ -496,8 +539,8 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
   .lv-app-list li:nth-child(n+3) { display: none; }
   .lv-app-meta { display: none; }
   .lv-app-detail { padding: 18px; }
-  .lv-story, .lv-pain-cards, .lv-promise-frame { grid-template-columns: minmax(0, 1fr); }
-  .lv-pain-cards li:nth-child(even) { transform: rotate(.6deg); }
+  .lv-story { grid-template-columns: minmax(0, 1fr); }
+  .lv-boss-bento .lv-frame.is-full { grid-column: auto; }
 }
 
 /*
@@ -507,10 +550,10 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 .landing, .site { --r-xl: 28px; --r-lg: 20px; --r-md: 14px; --r-sm: 8px; }
 .lv-chips .lv-social { border-radius: var(--r-sm) !important; }
 
-.lv-frame, .lv-hero-frame, .lv-promise-frame { border-radius: var(--r-xl); }
-.lv-hero-frame, .lv-promise-frame { overflow: hidden; }
-.lv-story-frame, .lv-pain-cards li { border-radius: var(--r-lg); }
-.lv-promise-icon { border-radius: var(--r-md); }
+.lv-frame, .lv-hero-frame { border-radius: var(--r-xl); }
+.lv-hero-frame { overflow: hidden; }
+.lv-story-frame, .lv-clip, .lv-pipe > span { border-radius: var(--r-lg); }
+.lv-soon, .lv-clip-row span, .lv-clip-video { border-radius: var(--r-sm); }
 .lv-pricing-grid { border-radius: var(--r-xl); overflow: hidden; }
 .lv-offer-zone, .lv-menu { border-radius: var(--r-lg); }
 .lv-menu { border-top-left-radius: 0; border-top-right-radius: 0; }

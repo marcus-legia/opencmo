@@ -32,7 +32,7 @@ export function blogUrl(path = "/"): string {
 }
 
 export const SITE_DESCRIPTION =
-  "Ferreto finds the people already asking for what you built on Reddit, Hacker News, Threads and Facebook groups, with their own words as proof and an idea for a reply you write and post yourself. A week of posts comes with it.";
+  "Ferreto is the all-in-one sales and marketing platform for B2B SaaS founders: it finds people describing the problem you solve across social networks and communities, hands you the way in by reply, DM or email, and plans a week of posts for X, LinkedIn and Threads. You approve and send.";
 
 /** Email hỗ trợ — phải TRÙNG email khai với bên thanh toán (Creem đối chiếu khi duyệt). */
 export const SUPPORT_EMAIL = "support@ferreto.io";

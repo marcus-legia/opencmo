@@ -17,8 +17,8 @@ export async function BlogCta({ variant = "end" }: { variant?: "inline" | "end" 
       <aside className="blog-cta-inline" aria-labelledby={`${id}-title`}>
         <p className="blog-cta-inline-kicker">From Ferreto</p>
         <div>
-          <p id={`${id}-title`} className="blog-cta-inline-title">Want to see who is asking for your product?</p>
-          <p>Ferreto reads your website and finds people on Reddit, Hacker News, Threads and Facebook groups who describe the problem you solve, with a reply drafted for you to post yourself.</p>
+          <p id={`${id}-title`} className="blog-cta-inline-title">Want sales and marketing to run without you?</p>
+          <p>Ferreto reads your website, finds people describing the problem you solve across social networks and communities, hands you the way in by reply, DM or email, and plans your week of posts. You approve and send.</p>
           <a href={absoluteUrl("/login")} className="blog-cta-inline-link">Start with your website <span aria-hidden="true">→</span></a>
         </div>
       </aside>
@@ -26,13 +26,13 @@ export async function BlogCta({ variant = "end" }: { variant?: "inline" | "end" 
   }
   return (
     <aside className="blog-cta" aria-labelledby={`${id}-title`}>
-      <p className="blog-cta-kicker">Ferreto · for founders who sell software</p>
-      <h2 id={`${id}-title`}>Find the people already asking for what you built.</h2>
-      <p>Each one comes with the words they wrote and a reply drafted from your business plan. You post it from your own account. Try it free for 3 days.</p>
+      <p className="blog-cta-kicker">Ferreto · for B2B SaaS founders</p>
+      <h2 id={`${id}-title`}>Automate half of your sales and marketing.</h2>
+      <p>Ferreto finds the people with the problem you solve, hands you the way in, and plans your week of posts. Each one comes with the words they wrote, and you send it from your own account. Try it free for 3 days.</p>
       <form action={absoluteUrl("/login")} className="blog-cta-form">
         <label htmlFor={`${id}-site`} className="sr-only">Your website</label>
         <input id={`${id}-site`} name="site" type="text" inputMode="url" autoComplete="url" required placeholder="yourcompany.com" />
-        <button type="submit">See who&apos;s asking</button>
+        <button type="submit">Start with your website</button>
       </form>
       {prices ? (
         <p className="blog-cta-fine">

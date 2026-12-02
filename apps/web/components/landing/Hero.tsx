@@ -10,6 +10,9 @@ import { gsap, prefersReducedMotion } from "./motion";
  * Centred hero (eyebrow, headline, one line on what it does, website form, the four platforms), then the product in a
  * frame, as Postiz opens (2026-12-01). The H1 and the form are in the HTML from the start (SEO, and starting needs no
  * JavaScript).
+ *
+ * The eyebrow carries the keyword with the most searches for this page, "all-in-one sales and marketing platform for
+ * B2B SaaS" (DataForSEO, 2026-12-02); the H1 is the brand promise and is the owner's own line, kept word for word.
  */
 export function Hero({ action }: { action: string }) {
   const heroRef = useRef<HTMLElement>(null);
@@ -26,24 +29,25 @@ export function Hero({ action }: { action: string }) {
   return (
     <>
       <section id="top" ref={heroRef} className="lv-hero">
-        <p data-intro="1" className="lv-eyebrow">For founders who sell software to businesses</p>
+        <p data-intro="1" className="lv-eyebrow">All-in-one sales and marketing platform for B2B SaaS</p>
         <h1 className="lv-hero-title is-long">
-          <span className="lv-mask"><span data-intro-line="1">Find the people</span></span>
-          <span className="lv-mask"><span data-intro-line="1"><span className="lv-key">already asking</span> for</span></span>
-          <span className="lv-mask"><span data-intro-line="1">what you built<span aria-hidden="true" className="lv-dot" /></span></span>
+          <span className="lv-mask"><span data-intro-line="1">Automate 50% of</span></span>
+          <span className="lv-mask"><span data-intro-line="1" className="lv-key">sales and marketing</span></span>
+          <span className="lv-mask"><span data-intro-line="1">for B2B SaaS<span aria-hidden="true" className="lv-dot" /></span></span>
         </h1>
         <p data-intro="1" className="lv-hero-sub">
-          {BRAND} reads your website, then searches Reddit, Hacker News, Threads and Facebook groups for people describing
-          the problem you solve. Each one comes with the quote that shows why, and an idea for your reply based on your
-          business plan. You write it in your own words and post it from your own account.
+          {BRAND} does the slow half of the work, and you approve the rest. It finds people describing the problem you
+          solve across social networks and communities, finds how to reach them by reply, DM or email, and plans a week
+          of posts for X, LinkedIn and Threads. You reach more of the right customers in fewer hours, and check
+          everything as a boss. It&rsquo;s time to be a businessman, not just a developer.
         </p>
         {/* `site` travels through login (LoginForm → auth/callback) into the app. */}
         <form data-intro="1" action={action} className="lv-pill-form">
           <label htmlFor="hero-site" className="sr-only">Your website</label>
           <input id="hero-site" name="site" type="text" inputMode="url" autoComplete="url" required placeholder="yourcompany.com" />
-          <button type="submit" className="lv-btn-terra">See who&apos;s asking</button>
+          <button type="submit" className="lv-btn-terra">Start with your website</button>
         </form>
-        <p data-intro="1" className="lv-hero-note">3-day free trial. Cancel anytime.</p>
+        <p data-intro="1" className="lv-hero-note">Drop your site. {BRAND} reads it and sets everything up in a few minutes.</p>
         <HeroSources />
         <HeroFrame />
       </section>

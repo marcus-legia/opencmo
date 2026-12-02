@@ -2,9 +2,11 @@
  * Nội dung landing. Không có "use client": trang server đọc cùng mảng này để dựng
  * JSON-LD FAQPage, nên chữ trong schema và chữ trên trang không bao giờ lệch nhau.
  *
- * Copy follows the 2026-11-17 positioning (owner): one audience (founders selling software to businesses), Sales
- * leads, Post comes with it; the video editor is off in production for now and not on the page. Every claim here must be true of the product today (CLAUDE.md
- * "Don't ship coming soon"); Sales reads exactly the platforms in `lib/cmo/social/conversations.ts` SALES_PLATFORMS.
+ * Copy follows the 2026-12-02 positioning (owner, research note 13): an all-in-one sales and marketing platform for
+ * B2B SaaS founders. Sales, Post and Video are one workflow and are named as equals; Reddit is one source among
+ * several and never leads a list. Every claim about today's product must be true (CLAUDE.md "Don't ship coming soon");
+ * Sales reads exactly the platforms in `lib/cmo/social/conversations.ts` SALES_PLATFORMS. The video editor is off in
+ * production, so it lives in its own "Coming soon" section and stays off Pricing.
  */
 import { blogUrl } from "@/lib/site";
 
@@ -23,8 +25,11 @@ export const TOKEN = {
   url: "https://www.orynth.dev/projects/ferreto",
 } as const;
 
-/** Where Sales searches: the four platforms of `SALES_PLATFORMS`, as landing logos (Hacker News is `ycombinator`). */
-export const SALES_SOURCES: SocialKey[] = ["reddit", "ycombinator", "threads", "facebook"];
+/**
+ * Where Sales searches: the four platforms of `SALES_PLATFORMS`, as landing logos (Hacker News is `ycombinator`).
+ * Reddit comes last on purpose (owner, 2026-12-02): every tool sells "Reddit leads", and the page is not about Reddit.
+ */
+export const SALES_SOURCES: SocialKey[] = ["ycombinator", "threads", "facebook", "reddit"];
 /** Where Post publishes the weekly plan. */
 export const POST_CHANNELS: SocialKey[] = ["x", "linkedin", "threads"];
 
@@ -32,50 +37,78 @@ export type Beat = { num: string; title: string; body: string; logos?: SocialKey
 
 /** The story I–IV under the hero, as four numbered frames (`StoryFrames`). `*…*` marks a beat's keyword, drawn in blue. */
 export const BEATS: Beat[] = [
-  { num: "I.", title: "You built it, then *waited a hundred years.*", body: "You posted on X every day for a month and got views but no signups." },
-  { num: "II.", title: "Someone is *asking for it today.*", body: "A founder on Reddit wants a tool like yours. Someone on Hacker News is comparing alternatives. By the time you find the thread by hand, it is two days old." },
+  {
+    num: "I.",
+    title: "I know you built something cool and kept it quiet. Now it's *time to sell it and promote it.*",
+    body: "Selling means finding buyers, writing to them, following up and posting every day. Each one is a job, and Ferreto handles half of it.",
+  },
+  {
+    num: "II.",
+    title: "Real talk: *the usual playbook is crowded.*",
+    body: "Every founder drops the same launch post in the same subreddits, and buyers scroll right past. The people who'd actually pay are hanging out somewhere else, talking about their problem, not your product.",
+  },
   {
     num: "III.",
-    title: `${BRAND} *finds them first.*`,
-    body: "It reads your website, learns what you sell and who buys it, and checks Reddit, Hacker News, Threads and Facebook groups through the week. Each person comes with the quote that shows they need it.",
+    title: `${BRAND} finds them, then *finds a way in.*`,
+    body: "Give it your website. It figures out what you sell, then listens across social networks and communities for people with that exact problem. For each one you get the quote that proves it, plus the best way in: a reply, a DM, or their email.",
     logos: SALES_SOURCES,
   },
   {
     num: "IV.",
-    title: "You reach out *as yourself.*",
-    body: "It suggests what to say in a reply that helps first, checked against the community's rules, and drafts a DM or an email when someone is ready for one. You write the reply in your own words and send everything from your account. Then it plans your posts for the week on X, LinkedIn and Threads.",
+    title: "Marketing runs on *the same week.*",
+    body: `While you talk to buyers, ${BRAND} plans your posts for X, LinkedIn and Threads. You check it and approve it.`,
     logos: POST_CHANNELS,
   },
 ];
 
-/** "If this sounds like your week": the four strongest pains from the 2026-11 founder research. */
+/** "Let me guesssss": the four strongest pains, in the owner's own words (note 13 §3). */
 export const PAINS = [
-  "You scroll Reddit for an hour looking for someone who needs your product.",
-  "Your posts get views and no signups.",
-  "You'd rather ship a feature than write a LinkedIn post.",
-  "A subreddit removed your post for mentioning your own product.",
+  "You know who your buyers are (or maybe you don't), but not where they're talking right now.",
+  "You found a good lead and could not find their email.",
+  "Your posts get views (or no views) and no signups.",
+  "Sales and marketing eat the hours you meant for the product.",
 ];
 
 export const FIT = {
-  good: "founders who sell to developers, marketers, agencies, freelancers and online stores.",
-  poor: "you sell a consumer app, or your customers never write about their problems online.",
+  good: "founders who sell software to businesses: developers, marketers, agencies, freelancers and online stores.",
+  poor: "you sell a consumer app, or your buyers never connect to the internet.",
 };
 
-/** From a thread to a conversation. Each step is a job the product runs today. */
+/**
+ * The workflow, step by step. Each one is a job the product runs today, except Video, which is off in production and
+ * shown only in `EditorSection` under a "Coming soon" label. The names carry the keywords people search for
+ * (DataForSEO, 2026-12-02): social listening, email finder, social media scheduler, AI video editor.
+ */
 export const STEPS = [
-  { icon: STEP_ICON.find, title: "Find", body: "Through the week, or whenever you ask, it searches Reddit, Hacker News, Threads and Facebook groups for people describing the problem you solve." },
-  { icon: STEP_ICON.score, title: "Score", body: "Each thread gets a score out of 100, with the quote that earned it: the pain, the fit with what you sell, how fresh it is." },
-  { icon: STEP_ICON.reach, title: "Reach", body: "It gives you the idea for a reply that helps first, using what it knows about your product, and tells you when a community allows no self-promotion. You write it in your own words and send it yourself. When someone is ready, it drafts a DM or an email." },
-  { icon: STEP_ICON.followUp, title: "Follow up", body: "Once you reply, it rereads the thread to see if they answered, and you mark who signed up or became a customer. If they go quiet for four days, it drafts one short follow-up." },
-  { icon: STEP_ICON.post, title: "Post", body: "It plans a week of posts for X, LinkedIn and Threads. You approve the week once." },
+  { icon: STEP_ICON.find, title: "Find (social listening)", body: `${BRAND} listens where your buyers hang out and catches the people describing the problem you solve.` },
+  { icon: STEP_ICON.score, title: "Score", body: "Every person gets a score out of 100, with the quote that earned it: how bad the pain is, how well it fits what you sell, how fresh it is. No guessing." },
+  { icon: STEP_ICON.reach, title: "Reach (email finder)", body: "It picks the best way in. A reply when helping fits, a DM when they asked for one, their email when it can find it. You get the idea or the draft. You hit send." },
+  { icon: STEP_ICON.followUp, title: "Follow up", body: "It checks back on every conversation and drafts the follow-up when someone goes quiet. Nobody falls through the cracks." },
+  { icon: STEP_ICON.post, title: "Post (social media scheduler)", body: "A week of posts for X, LinkedIn and Threads, planned from your product and your week. Check it once, approve it like a boss, done." },
+  { icon: STEP_ICON.video, title: "Video (AI video editor)", body: "Coming soon. An editor for the videos you shoot yourself." },
 ];
 
-/** What the product never does: assist, never act (CLAUDE.md "Product rules"). */
-export const PROMISES = [
-  `${BRAND} suggests replies and drafts posts. You write, edit and post from your own accounts.`,
-  "It never likes, follows, comments or replies on its own, and never uses extra accounts.",
-  "It tells you when a subreddit bans self-promotion, so you help instead of pitch.",
-  "We don't promise a number of customers. You see every conversation it found and what came of it.",
+/**
+ * "You're the boss": what the founder gets back, as bento frames (`BossBento`). The hours are an example of a
+ * founder's week, not a measured average — the page says so under the cards, and the number stays matched to the
+ * hours drawn in the pains ("Let me guesssss") above it.
+ */
+export const BOSS = [
+  {
+    chip: "Every day",
+    title: "Four hours of grunt work, done before you open the laptop",
+    body: `Reading threads, scoring people, hunting an email, drafting the replies and the week of posts. That is the part that eats your day, and ${BRAND} has it finished by the time you sit down. What is left is the part only you can do: pick who is worth it, say it in your words, hit send.`,
+  },
+  {
+    chip: "Your call",
+    title: "Nothing leaves without your yes",
+    body: "Every reply, DM, email and post waits in one queue with your name on it. Approve it, change it, or throw it out.",
+  },
+  {
+    chip: "The week, at a glance",
+    title: "You see the whole thing and decide what moves",
+    body: "Who was found, who answered, who signed up, and what is sitting there waiting on you. One list, no digging through tabs to remember where a conversation stopped.",
+  },
 ];
 
 /**
@@ -107,31 +140,31 @@ export function saveDollars(term: PrepaidTerm, monthly: number, billed: number):
   return Math.max(0, Math.round((monthly * (term === "quarter" ? 3 : 12) - billed) * 100) / 100);
 }
 
-/** The usual way, by hand. Estimates, footnoted under the pricing grid. */
+/** What the founder juggles today. Estimates, footnoted under the pricing grid. */
 export const USUAL_WAY = [
-  { who: "Scrolling Reddit and Hacker News by hand", cost: "1 to 3 hours a day" },
-  { who: "A keyword alert or social listening tool", cost: "free to $150 a month" },
-  { who: "A scheduler for X, LinkedIn and Threads", cost: "$6 to $35 a month" },
+  { who: "Digging through forums and social networks by hand", cost: "1 to 3 hours a day" },
+  { who: "A social listening tool", cost: "free to $150 a month" },
+  { who: "An email finder", cost: "$30 to $100 a month" },
+  { who: "A social media scheduler", cost: "$6 to $35 a month" },
   { who: "Writing a week of posts", cost: "an afternoon every week" },
 ];
 
 export const INCLUDED = [
-  { icon: STEP_ICON.find, title: "Searches on four platforms", body: "Reddit, Hacker News, Threads and Facebook groups" },
-  { icon: STEP_ICON.score, title: "Scored threads", body: "Each with the quote that shows why" },
-  { icon: STEP_ICON.reach, title: "Reply ideas, DMs and emails", body: "An idea for each reply you write yourself, and drafted DMs and emails, from your business plan and each community's rules" },
-  { icon: STEP_ICON.post, title: "A week of posts", body: "For X, LinkedIn and Threads, approved in one go" },
-  { icon: LUCIDE.wand, title: "A fair-use allowance", body: "One monthly allowance, shown as a bar in the app, no per-click prices" },
+  { icon: STEP_ICON.find, title: "Social listening", body: "People found and scored, with the quote that shows why" },
+  { icon: STEP_ICON.reach, title: "Email finder and outreach", body: `Reply ideas, DMs, follow-ups, and emails when ${BRAND} finds the address` },
+  { icon: STEP_ICON.post, title: "Social media scheduler", body: "A week of posts for X, LinkedIn and Threads, approved in one go" },
+  { icon: LUCIDE.wand, title: "Monthly credits for the AI work", body: "One monthly allowance, shown as a bar in the app, no per-click prices" },
 ];
 
 export function faqs(p: Prices | null): { q: string; a: string }[] {
   const price = p ? ` $${dollars(p.annual)} a month billed ${p.term === "quarter" ? "every 3 months" : "annually"}, or $${dollars(p.monthly)} month to month.` : "";
   return [
-    { q: `What does ${BRAND} do?`, a: `${BRAND} reads your website, then searches Reddit, Hacker News, Threads and Facebook groups for people describing the problem you solve. Each one comes with the quote that shows why, and an idea for your reply based on your business plan, which you write in your own words; when someone is ready for more, a drafted DM or email too. You send it from your own account. It also plans a week of posts for X, LinkedIn and Threads from what those people asked.` },
+    { q: `What is ${BRAND}?`, a: "An all-in-one sales and marketing platform for B2B SaaS founders. It does the boring half: finds people with the problem you solve, shows how to reach each one by reply, DM or email, and plans a week of posts for X, LinkedIn and Threads. You approve and send, like a boss." },
+    { q: "Is it a social listening tool?", a: "That's one part of it. It listens on Hacker News, Threads, Facebook groups and Reddit today, with more networks coming. The difference: it doesn't stop at a list of mentions, it shows you how to reach each person." },
+    { q: "Is it an email finder?", a: "It finds an email when the person shared one: in their post, or on the site they linked. It never sends the email for you. You get the address and a draft." },
+    { q: `What does "automate 50%" mean?`, a: "The searching, reading, scoring, drafting and scheduling. The other half is yours: picking who to talk to, writing in your own words and hitting send." },
     { q: `Does ${BRAND} post anything without me?`, a: "Not unless you ask it to. Every reply and post waits for you to approve, edit or skip it. If you turn on autopilot for X, Threads or LinkedIn, a single post you leave untouched goes out at the time its card shows. Replies always wait for you." },
-    { q: "Which platforms does Sales search?", a: "Reddit, Hacker News, Threads and Facebook groups. It suggests what to say; you write the reply and post it yourself." },
-    { q: "Will it like, follow or DM people for me?", a: `No. There are no automated likes, follows, DMs or replies. ${BRAND} suggests what to say in a reply, and drafts a DM or an email when someone is ready for one; you write it, and you decide what to send and where.` },
-    { q: "Is there a free trial?", a: `Yes, 3 days. Give it your website and it shows you the first people asking for what you built, each with the words they wrote, and drafts your first posts. To open all of it, start the trial: you add a card, pay $0 today, and are charged when the 3 days end unless you cancel first. We email you a day before. You post each reply yourself; nothing is posted for you.${price}` },
-    { q: "What does the plan include?", a: `The searches, the reply ideas and the weekly posts, under a fair-use allowance. A bar in the app shows how much of this month's allowance you used. If it runs out, new searches pause until it resets; your drafts and posts keep working.${price}` },
+    { q: "Is there a free trial?", a: `Yes, 3 days. Give it your website and it shows you the first people asking for what you built, each with the words they wrote, and drafts your first posts. To open all of it, start the trial: you add a card, pay $0 today, and are charged when the 3 days end unless you cancel first. We email you a day before. You send each reply yourself; nothing is posted for you.${price}` },
     { q: "Can I cancel?", a: "Yes, anytime, from Settings in the app. If it was not right for you, ask for a full refund within 7 days of your first charge." },
   ];
 }

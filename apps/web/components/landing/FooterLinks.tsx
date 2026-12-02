@@ -24,7 +24,7 @@ export function FooterLinks({ onLanding = false }: { onLanding?: boolean }) {
           <div className="lv-foot-top">
             <div className="lv-foot-brand">
               <span><LogoMark size={30} /><span>{BRAND}</span></span>
-              <p>Finds the people already asking for what you built. You reply as yourself.</p>
+              <p>Automates half of your sales and marketing. You approve everything and send it as a boss.</p>
               <TokenAddress />
             </div>
             <p className="lv-foot-support">

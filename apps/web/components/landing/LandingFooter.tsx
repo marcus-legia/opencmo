@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
+import { BRAND } from "./data";
 import { FooterLinks } from "./FooterLinks";
 import { gsap, prefersReducedMotion } from "./motion";
 
@@ -26,7 +27,8 @@ export function LandingFooter({ action }: { action: string }) {
     <footer ref={footRef} className="lv-footer">
       <div id="start" ref={ctaRef} className="lv-final">
         <span className="lv-mono-eyebrow">Your customers are already talking</span>
-        <h2>Find them while the thread is fresh.</h2>
+        <h2>Hand the boring half to {BRAND}</h2>
+        <p>Drop your website. {BRAND} sets up your sales and marketing, and you call the shots on what goes out.</p>
         <form action={action} className="lv-pill-form is-final">
           <label htmlFor="end-site" className="sr-only">Your website</label>
           <input id="end-site" name="site" type="text" inputMode="url" autoComplete="url" required placeholder="yourcompany.com" />
