@@ -70,7 +70,7 @@ export function FooterLinks({ onLanding = false }: { onLanding?: boolean }) {
   );
 }
 
-/** The token's contract address with a copy button; the symbol links to its Orynth page. */
+/** The token's contract address with a copy button. The named link to Orynth is in the Founder column. */
 function TokenAddress() {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -84,9 +84,8 @@ function TokenAddress() {
   };
   return (
     <p className="lv-foot-token">
-      <a href={TOKEN.url} target="_blank" rel="noopener">{TOKEN.symbol} on Orynth</a>
       <span className="lv-foot-token-ca">
-        <span className="lv-mono-eyebrow">CA</span>
+        <span className="lv-mono-eyebrow">{TOKEN.symbol} CA</span>
         <code>{TOKEN.ca}</code>
         <button type="button" onClick={copy} aria-label="Copy contract address">{copied ? "Copied" : "Copy"}</button>
       </span>

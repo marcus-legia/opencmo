@@ -4,6 +4,7 @@ import { BRAND, faqs } from "@/components/landing/data";
 import { FirstTouch } from "@/components/FirstTouch";
 import { DeletedNotice } from "@/components/landing/DeletedNotice";
 import { FaqSection } from "@/components/landing/FaqSection";
+import { HelloSection } from "@/components/landing/Hello";
 import { StoryFrames } from "@/components/landing/Frames";
 import { Hero } from "@/components/landing/Hero";
 import { LandingFooter } from "@/components/landing/LandingFooter";
@@ -94,6 +95,7 @@ export default async function LandingPage() {
         <StepsSection />
         <EditorSection />
         <BossSection />
+        <HelloSection />
         {/* No catalogue row, no price (cmo-review-2 S2.7): the section waits for the catalogue rather than guess. */}
         {prices ? (
           <PricingSection prices={prices} action={action} />
@@ -108,7 +110,7 @@ export default async function LandingPage() {
         )}
         <FaqSection items={faq} />
       </main>
-      <LandingFooter action={action} />
+      <LandingFooter />
     </div>
   );
 }

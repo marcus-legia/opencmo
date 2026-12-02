@@ -8,6 +8,8 @@
  * Sales reads exactly the platforms in `lib/cmo/social/conversations.ts` SALES_PLATFORMS. The video editor is off in
  * production, so it lives in its own "Coming soon" section and stays off Pricing.
  */
+import { AUTHORS } from "@/content/blog/authors";
+import { CATEGORIES } from "@/content/blog/categories";
 import { blogUrl } from "@/lib/site";
 
 import { LUCIDE, STEP_ICON, type SocialKey } from "./icons";
@@ -183,7 +185,39 @@ export type FootLink = { t: string; href: string; social?: SocialKey };
 
 const fl = (t: string, href: string, social?: SocialKey): FootLink => ({ t, href, social });
 
+/**
+ * The footer's columns. Product repeats the page for someone who read to the bottom; Blog is the only site-wide link
+ * to each category, so every category page is one hop from the home page for a crawler; Founder is the person and the
+ * token. Legal (four links Creem requires while logged out) and the support email live outside these columns.
+ *
+ * Only pages that exist. An About, Changelog or Status link to a page we have not built costs trust and crawl budget.
+ * When the keyword pages of research note 13 are built (`/email-finder`, `/social-listening`), they get a Features
+ * column of their own.
+ */
 export const FOOTER_COLUMNS: { title: string; links: FootLink[] }[] = [
-  { title: "Product", links: [fl("How it works", "#departments"), fl("Pricing", "#pricing"), fl("FAQ", "#faq")] },
-  { title: "Resources", links: [fl("Blog", blogUrl())] },
+  {
+    title: "Product",
+    links: [
+      fl("How it works", "#departments"),
+      fl("AI video editor", "#editor"),
+      fl("Pricing", "#pricing"),
+      fl("FAQ", "#faq"),
+      fl("Log in", "/login"),
+    ],
+  },
+  {
+    title: "Blog",
+    links: [
+      fl("All posts", blogUrl()),
+      ...CATEGORIES.map((category) => fl(category.name, blogUrl(`/category/${category.slug}`))),
+      fl("RSS", blogUrl("/rss.xml")),
+    ],
+  },
+  {
+    title: "Founder",
+    links: [
+      fl(`${AUTHORS.marcus.name} on X`, AUTHORS.marcus.url, "x"),
+      fl(`${TOKEN.symbol} on Orynth`, TOKEN.url),
+    ],
+  },
 ];

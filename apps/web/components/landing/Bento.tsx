@@ -16,7 +16,7 @@ type Tone = "brand" | "char" | "paper" | "blue";
 function Frame({ step, tone, wide, children }: { step: number; tone: Tone; wide?: boolean; children: ReactNode }) {
   const s = STEPS[step]!;
   return (
-    <li data-rise="1" className={`lv-frame is-${tone}${wide ? " is-wide" : ""}`}>
+    <li className={`lv-frame is-${tone}${wide ? " is-wide" : ""}`}>
       <div className="lv-frame-text">
         <span className="lv-frame-chip">{String(step + 1).padStart(2, "0")} · {s.title}</span>
         <h3>{FRAME_TITLES[step]}</h3>

@@ -1,62 +1,27 @@
 "use client";
 
 import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import Lenis from "lenis";
 
 /**
- * GSAP + ScrollTrigger + Lenis cho landing. Chỉ landing import file này, nên ~70KB
- * gzip của ba thư viện không lọt vào bundle của /app.
+ * GSAP for the landing's load animations, and the helper the nav and footer links scroll with.
  *
- * Lenis là một bản duy nhất cho cả trang: nav, footer và hero cùng cuộn bằng nó
- * (`scrollToId`), và ScrollTrigger phải nghe đúng bản đó, nếu không các section
- * ghim sẽ lệch nửa nhịp so với thanh cuộn.
+ * No smooth-scroll library and no scroll-driven reveals (owner, 2026-12-02: the sections "giật giật" on the way down).
+ * The browser's own scrolling is what the page uses now, so a section is simply there when it comes into view.
  */
-gsap.registerPlugin(ScrollTrigger);
-
-export { gsap, ScrollTrigger };
-
-let lenis: Lenis | null = null;
-let users = 0;
-const tick = (t: number) => lenis?.raf(t * 1000);
+export { gsap };
 
 export function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** Bật cuộn mượt; trả hàm tắt. Đếm người dùng để StrictMode mount hai lần không tạo hai bản. */
-export function startSmoothScroll(): () => void {
-  users += 1;
-  if (!lenis && !prefersReducedMotion()) {
-    lenis = new Lenis({ lerp: 0.085 });
-    lenis.on("scroll", ScrollTrigger.update);
-    gsap.ticker.add(tick);
-    gsap.ticker.lagSmoothing(0);
-  }
-  return () => {
-    users -= 1;
-    if (users > 0 || !lenis) return;
-    gsap.ticker.remove(tick);
-    lenis.destroy();
-    lenis = null;
-  };
-}
-
 export function scrollToId(id: string): void {
   const target = id === "top" ? 0 : document.getElementById(id);
   if (target === null) return;
-  if (lenis) {
-    // Lenis measures the page on a 250 ms debounce: right after a resize or a late layout change its scroll limit is
-    // stale, and scrollTo clamps to it (a footer link to #pricing then did not move at all). Measure now.
-    lenis.resize();
-    lenis.scrollTo(target, { duration: 1.6 });
-    return;
-  }
   const top = target === 0 ? 0 : target.getBoundingClientRect().top + window.scrollY;
   window.scrollTo({ top, behavior: prefersReducedMotion() ? "auto" : "smooth" });
 }
 
-/** Click vào link `#id`: cuộn bằng Lenis thay vì nhảy, và vẫn giữ href cho máy đọc. */
+/** A click on a `#id` link scrolls instead of jumping, and the href stays for screen readers. */
 export function onAnchorClick(id: string) {
   return (e: { preventDefault(): void }) => {
     e.preventDefault();

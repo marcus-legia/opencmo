@@ -90,7 +90,7 @@ export function StoryFrames({ beats = BEATS }: { beats?: Beat[] }) {
     <section aria-label="Why it exists" className="lv-panel-section lv-story-section">
       <ol className="lv-container lv-story">
         {beats.map((b) => (
-          <li key={b.num} data-rise="1" className="lv-story-frame">
+          <li key={b.num} className="lv-story-frame">
             <span className="lv-story-num">{b.num}</span>
             <h3>{keyed(b.title)}</h3>
             <p>{b.body}</p>
@@ -205,6 +205,8 @@ function HoursArt() {
 
 const PAIN_CHIPS = ["This week · where?", "This week · a good lead", "This week · posts", "This week · hours"];
 const PAIN_ARTS = [WhereArt, NoEmailArt, NoSignupsArt, HoursArt];
+/** One blue card per bento, as in "How it works": the hours, because the next section answers them. */
+const PAIN_TONES = ["is-paper", "is-paper", "is-paper", "is-blue"];
 
 /** "Let me guesssss": each pain as a bento card with the week that caused it drawn beside it. */
 export function PainBento() {
@@ -214,7 +216,7 @@ export function PainBento() {
         {PAINS.map((p, i) => {
           const Art = PAIN_ARTS[i]!;
           return (
-            <li key={p} data-rise="1" className="lv-frame is-paper">
+            <li key={p} className={`lv-frame ${PAIN_TONES[i]}`}>
               <div className="lv-frame-text">
                 <span className="lv-frame-chip">{PAIN_CHIPS[i]}</span>
                 <h3>{p}</h3>
@@ -225,8 +227,8 @@ export function PainBento() {
         })}
       </ol>
       <div className="lv-stack-18">
-        <p data-rise="1" className="lv-fit-line"><b>Built for</b> {FIT.good}</p>
-        <p data-rise="1" className="lv-fit-line is-poor"><b>Probably a poor fit if</b> {FIT.poor}</p>
+        <p className="lv-fit-line"><b>Built for</b> {FIT.good}</p>
+        <p className="lv-fit-line is-poor"><b>Probably a poor fit if</b> {FIT.poor}</p>
       </div>
     </>
   );
@@ -310,8 +312,8 @@ function PipelineArt() {
 }
 
 const BOSS_ARTS = [HandoffArt, ApproveArt, PipelineArt];
-/** The hours card leads, wide and dark; the queue sits beside it; the pipeline runs under both. */
-const BOSS_SHAPE = ["is-char is-wide", "is-paper", "is-paper is-full"];
+/** The hours card leads, wide and dark; the queue sits beside it; the pipeline runs blue under both. */
+const BOSS_SHAPE = ["is-char is-wide", "is-paper", "is-blue is-full"];
 
 /** "You're the boss": what the founder gets back, as bento cards. */
 export function BossBento() {
@@ -320,7 +322,7 @@ export function BossBento() {
       {BOSS.map((card, i) => {
         const Art = BOSS_ARTS[i]!;
         return (
-          <li key={card.chip} data-rise="1" className={`lv-frame ${BOSS_SHAPE[i]}`}>
+          <li key={card.chip} className={`lv-frame ${BOSS_SHAPE[i]}`}>
             <div className="lv-frame-text">
               <span className="lv-frame-chip">{card.chip}</span>
               <h3>{card.title}</h3>

@@ -120,10 +120,6 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 .lv-pill-form input::placeholder { color: var(--mute); }
 .lv-pill-form.is-dark { max-width: none; padding-left: 18px; }
 .lv-pill-form.is-dark button { padding: 13px 20px; }
-.lv-pill-form.is-final { margin-top: 8px; width: min(580px, 100%); max-width: none; padding: 7px 7px 7px 22px; border-color: var(--paper2); }
-.lv-pill-form.is-final input { font-size: 16px; }
-.lv-pill-form.is-final button { padding: 14px 24px; border-color: var(--ink); background: var(--ink); color: var(--paper); }
-.lv-pill-form.is-final button:hover { background: var(--brand-deep); border-color: var(--brand-deep); }
 
 .lv-segment { display: flex; gap: 2px; padding: 4px; border-radius: 999px; border: 1px solid var(--line2); background: var(--paper2); }
 .lv-segment button { padding: 8px 16px; border: 0; border-radius: 999px; background: transparent; color: var(--ink2); font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
@@ -317,10 +313,6 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 
 /* footer: brand block with the last form, then links on paper and the wordmark */
 .lv-footer { position: relative; overflow: hidden; isolation: isolate; background: var(--paper); }
-.lv-final { min-height: clamp(380px, 64vh, 720px); display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 24px; padding: clamp(80px, 12vw, 160px) max(var(--gutter), calc((100% - 1240px) / 2)) clamp(48px, 6vw, 90px); background: var(--brand); color: #fff; scroll-margin-top: 68px; }
-.lv-final .lv-mono-eyebrow { color: rgb(255 255 255 / .85); }
-.lv-final .lv-mono-eyebrow::before { background: #fff; }
-.lv-final h2 { max-width: 1000px; font: 500 clamp(44px, 7vw, 112px)/.9 var(--sans); letter-spacing: -.055em; color: #fff; text-wrap: balance; }
 .lv-glass { padding: 0 var(--gutter); }
 .lv-glass-inner { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; padding: clamp(48px, 6vw, 90px) 0 clamp(26px, 3vw, 40px); }
 .lv-foot-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 32px; align-items: start; }
@@ -544,6 +536,23 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 }
 
 /*
+ * "Hello world": the founder's own paragraph under the last call to action, on a blue block (owner, 2026-12-02). The
+ * blue is the fixed one, as on a blue frame: the dark theme lightens `--blue` for text, which would wash out white
+ * type on a whole block.
+ */
+.lv-hello { padding: clamp(64px, 9vw, 120px) var(--gutter); background: #2557d6; color: #fff; scroll-margin-top: 68px; }
+.lv-hello-inner { display: flex; flex-direction: column; align-items: flex-start; gap: 22px; max-width: 1240px; margin: 0 auto; }
+.lv-hello .lv-mono-eyebrow { color: rgb(255 255 255 / .85); }
+.lv-hello .lv-mono-eyebrow::before { background: #fff; }
+.lv-hello h2 { font: 500 clamp(40px, 6vw, 88px)/.92 var(--sans); letter-spacing: -.055em; color: #fff; }
+.lv-hello p { max-width: 760px; font: 400 clamp(16px, 1.3vw, 19px)/1.6 var(--sans); color: rgb(255 255 255 / .88); text-wrap: pretty; }
+.lv-hello .lv-hello-card { display: inline-flex; align-items: center; gap: 14px; padding: 10px 18px 10px 10px; background: rgb(255 255 255 / .12); border: 1px solid rgb(255 255 255 / .3); color: #fff; transition: background .2s var(--ease); }
+.lv-hello .lv-hello-card:hover { background: rgb(255 255 255 / .2); }
+.lv-hello .lv-hello-card img { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; }
+.lv-hello-who b { display: block; font: 600 16px var(--sans); }
+.lv-hello-who small { display: block; font: 400 12.5px var(--mono); color: rgb(255 255 255 / .8); }
+
+/*
  * Rounded corners (owner, 2026-12-01: "rounded, to look nicer"). Four steps: big frames, cards, panels inside a frame,
  * and small tags. A product panel cut off by its frame rounds only the corner that shows.
  */
@@ -553,6 +562,7 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 .lv-frame, .lv-hero-frame { border-radius: var(--r-xl); }
 .lv-hero-frame { overflow: hidden; }
 .lv-story-frame, .lv-clip, .lv-pipe > span { border-radius: var(--r-lg); }
+.lv-hello-card { border-radius: 999px; }
 .lv-soon, .lv-clip-row span, .lv-clip-video { border-radius: var(--r-sm); }
 .lv-pricing-grid { border-radius: var(--r-xl); overflow: hidden; }
 .lv-offer-zone, .lv-menu { border-radius: var(--r-lg); }
