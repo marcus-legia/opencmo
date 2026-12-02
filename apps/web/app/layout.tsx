@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     ],
     apple: { url: "/apple-icon.png", sizes: "180x180" },
   },
-  title: { default: "Ferreto: find the people asking for what you built", template: "%s · Ferreto" },
+  title: { default: "Ferreto: All-in-One Sales and Marketing Platform for B2B SaaS", template: "%s · Ferreto" },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
   openGraph: { type: "website", siteName: SITE_NAME, locale: "en_US", url: "/" },

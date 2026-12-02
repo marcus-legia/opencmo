@@ -54,6 +54,7 @@ function BlockView({ block }: { block: Block }) {
     case "callout": return <Callout block={block} />;
     case "compare": return <Compare block={block} />;
     case "scene": return <SceneBlock block={block} />;
+    case "board": return <Board block={block} />;
   }
 }
 
@@ -208,5 +209,117 @@ function Compare({ block }: { block: BlockOf<"compare"> }) {
         ))}
       </div>
     </figure>
+  );
+}
+
+type Panel = BlockOf<"board">["panels"][number];
+
+/** A report in one figure: small panels that each carry their own source, one column on a phone. */
+function Board({ block }: { block: BlockOf<"board"> }) {
+  return (
+    <figure className="bk bk-board">
+      <figcaption className="bk-board-head">
+        <strong>{block.title}</strong>
+        {block.subtitle && <span>{block.subtitle}</span>}
+      </figcaption>
+      <div className="bk-board-grid">
+        {block.panels.map((panel) => (
+          <section key={panel.title} className={`is-${panel.kind}`}>
+            <p className="bk-board-title">{panel.title}</p>
+            <PanelBody panel={panel} />
+            <PanelNotes panel={panel} />
+          </section>
+        ))}
+      </div>
+    </figure>
+  );
+}
+
+function PanelNotes({ panel }: { panel: Panel }) {
+  const method = "method" in panel ? panel.method : undefined;
+  const source = "source" in panel ? panel.source : undefined;
+  if (!panel.note && !method && !source) return null;
+  return (
+    <div className="bk-board-notes">
+      {panel.note && <p>{panel.note}</p>}
+      {method && <p>{method}</p>}
+      {source && <p>Source: <a href={source.url} rel="noopener nofollow" target="_blank">{source.label}</a></p>}
+    </div>
+  );
+}
+
+function PanelBody({ panel }: { panel: Panel }) {
+  switch (panel.kind) {
+    case "stats":
+      return (
+        <dl className="bk-board-stats">
+          {panel.items.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
+        </dl>
+      );
+    case "bars": {
+      const max = Math.max(...panel.data.map((d) => d.value)) || 1;
+      return (
+        <ol className="bk-bars">
+          {panel.data.map((d, i) => (
+            <li key={d.label}>
+              <span className="bk-bar-label">{d.label}</span>
+              <span className="bk-bar-track">
+                <span className="bk-bar-fill" style={{ "--bk-w": `${(d.value / max) * 100}%`, "--bk-i": i } as CSSProperties} />
+              </span>
+              <span className="bk-bar-value">{fmt(d.value)}</span>
+            </li>
+          ))}
+        </ol>
+      );
+    }
+    case "split":
+      return <Split panel={panel} />;
+    case "reports":
+      return (
+        <ul className="bk-board-reports">
+          {panel.items.map((item) => (
+            <li key={item.label}>
+              <span>{item.label}</span>
+              <strong>{item.result}</strong>
+              <a href={item.source.url} rel="noopener nofollow" target="_blank">{item.source.label}</a>
+            </li>
+          ))}
+        </ul>
+      );
+    case "steps":
+      return (
+        <ol className="bk-board-steps">
+          {panel.items.map((item) => <li key={item.title}><div><strong>{item.title}</strong>{item.text && <span>{item.text}</span>}</div></li>)}
+        </ol>
+      );
+  }
+}
+
+function Split({ panel }: { panel: Extract<Panel, { kind: "split" }> }) {
+  const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+  const max = Math.max(...panel.rows.map((row) => sum(row.values))) || 1;
+  const totals = panel.series.map((_, i) => sum(panel.rows.map((row) => row.values[i])));
+  return (
+    <>
+      <ul className="bk-split-legend">
+        {panel.series.map((name, i) => <li key={name} className={`is-s${i}`}><strong>{totals[i]}</strong> {name}</li>)}
+      </ul>
+      <div className="bk-split" aria-hidden="true">
+        {panel.rows.map((row) => (
+          <div key={row.label}>
+            <span className="bk-split-label">{row.label}<span>{sum(row.values)}</span></span>
+            <span className="bk-split-bar" style={{ width: `${(sum(row.values) / max) * 100}%` }}>
+              {row.values.map((value, i) => value > 0 && (
+                <span key={panel.series[i]} className={`is-s${i}`} style={{ flexGrow: value }} title={`${panel.series[i]}: ${value}`}>{value}</span>
+              ))}
+            </span>
+          </div>
+        ))}
+      </div>
+      <table className="bk-sr">
+        <thead><tr><th>Group</th>{panel.series.map((name) => <th key={name}>{name}</th>)}</tr></thead>
+        <tbody>{panel.rows.map((row) => <tr key={row.label}><th>{row.label}</th>{row.values.map((v, i) => <td key={panel.series[i]}>{v}</td>)}</tr>)}</tbody>
+      </table>
+    </>
   );
 }

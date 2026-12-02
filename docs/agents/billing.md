@@ -18,6 +18,8 @@ Owner decisions of 2026-11-04 and after. Creem's own docs are in `docs/creem-llm
 - **Every image or video generation prompt goes through the Creem Moderation API**, and only through it (no check of
   our own on prompts, D8). This is a Creem requirement for AI generation products: without it the account can be
   suspended.
+- **Creem approved the live store** (owner, 2026-12-02). An approved store can still be put in review or suspended if
+  it sells, or looks like it sells, something on the lists below, so keep checking new features and site copy against them.
 - **Creem's account review decides what we may sell** (`docs/creem-llm.txt`, "Account Reviews" and "AI Wrapper
   Compliance"; read 2026-11-16). A **Rejected** store is final, with no re-review; only "Changes requested" can be
   fixed and resubmitted. So check a feature or a landing claim against these lists before building or writing it:

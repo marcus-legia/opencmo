@@ -113,11 +113,28 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
           <h1>{post.title}</h1>
           <p className="blog-article-dek">{post.description}</p>
           <div className="blog-byline">
-            <span className="blog-byline-avatar" aria-hidden="true">{author.name.charAt(0)}</span>
-            <span>
-              <strong>{author.name}</strong>
-              <span>{author.role}</span>
-            </span>
+            {"x" in author ? (
+              <a className="blog-xcard" href={author.url} rel="author noopener" target="_blank" aria-label={`${author.name} (@${author.x}) on X`}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- a 36px local file; next/image adds nothing here */}
+                <img className="blog-byline-avatar" src={author.avatar} alt="" width={36} height={36} />
+                <span className="blog-xcard-id">
+                  <strong>{author.name}</strong>
+                  <span>@{author.x} · {author.role}</span>
+                </span>
+                <span className="blog-xcard-follow" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231 5.45-6.231Zm-1.161 17.52h1.833L7.084 4.126H5.117l11.966 15.644Z" /></svg>
+                  Follow
+                </span>
+              </a>
+            ) : (
+              <>
+                <span className="blog-byline-avatar" aria-hidden="true">{author.name.charAt(0)}</span>
+                <span>
+                  <strong>{author.name}</strong>
+                  <span>{author.role}</span>
+                </span>
+              </>
+            )}
             <span className="blog-byline-meta">
               <time dateTime={post.date}>{formatDate(post.date)}</time>
               {post.updated !== post.date && (

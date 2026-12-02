@@ -2,10 +2,10 @@
 
 import { useEffect, useRef } from "react";
 
-import { gsap, prefersReducedMotion, ScrollTrigger, startSmoothScroll } from "./motion";
+import { gsap, prefersReducedMotion } from "./motion";
 import { startPixelField } from "./pixel-field";
 
-/** Pixel-field background + smooth scroll + the shared scroll reveals (`data-h`, `data-rise`). */
+/** The pixel-field background. Scrolling is the browser's own: no smooth-scroll library, no scroll reveals. */
 export function LandingMotion() {
   const fieldRef = useRef<HTMLCanvasElement>(null);
 
@@ -13,19 +13,9 @@ export function LandingMotion() {
     const canvas = fieldRef.current!;
     const reduced = prefersReducedMotion();
     const stopField = startPixelField(canvas, reduced);
-    const stopScroll = startSmoothScroll();
-    const root = canvas.parentElement!;
-    const ctx = gsap.context(() => {
-      if (reduced) return;
-      gsap.from(canvas, { opacity: 0, duration: 1.2, ease: "expo.out", delay: 0.2 });
-      gsap.utils.toArray<HTMLElement>("[data-h]").forEach((el) => gsap.from(el, { yPercent: 105, duration: 1.4, ease: "expo.out", scrollTrigger: { trigger: el.parentElement, start: "top 88%" } }));
-      ScrollTrigger.batch("[data-rise]", { start: "top 90%", onEnter: (els) => gsap.from(els, { y: 32, opacity: 0, duration: 1.1, ease: "expo.out", stagger: 0.06, overwrite: true }) });
-    }, root);
-    const refresh = setTimeout(() => ScrollTrigger.refresh(), 600);
+    const intro = reduced ? null : gsap.from(canvas, { opacity: 0, duration: 1.2, ease: "expo.out", delay: 0.2 });
     return () => {
-      clearTimeout(refresh);
-      ctx.revert();
-      stopScroll();
+      intro?.kill();
       stopField();
     };
   }, []);

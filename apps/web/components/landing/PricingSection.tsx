@@ -8,11 +8,16 @@ import { LineIcon, LogoMark } from "./Glyphs";
 /**
  * One price, the prepaid plan (3 months) by default. The usual way (time and tools, estimates footnoted below) sits next to the
  * offer. Deliberately NOT animated: this part has to read at a glance. On phones the offer comes first.
+ *
+ * Month to month is the quiet option (owner, 2026-12-02): the prepaid plan is the offer, so its pill is the loud one
+ * and the line under the price is the app's own paywall line (`components/billing/OfferCard.tsx`). What the card is
+ * actually charged still has to be stated, so `billedLine` moves into the fine print next to the form.
  */
 export function PricingSection({ prices, action }: { prices: Prices; action: string }) {
   const [annual, setAnnual] = useState(true);
   const price = annual ? prices.annual : prices.monthly;
   const save = `$${dollars(saveDollars(prices.term, prices.monthly, prices.annualBilled))}`;
+  const billed = billedLine(prices.term, prices.annualBilled);
 
   return (
     <section id="pricing" aria-labelledby="pricing-title" className="lv-panel-section is-pricing">
@@ -20,8 +25,8 @@ export function PricingSection({ prices, action }: { prices: Prices; action: str
         <div className="lv-pricing-head">
           <div className="lv-stack-16">
             <p className="lv-eyebrow">Pricing</p>
-            <h2 id="pricing-title" className="lv-h2 is-lg">One plan. <span className="lv-accent">Everything included.</span></h2>
-            <p className="lv-lede is-wide">The searches, the reply ideas, the drafted DMs and emails and the weekly posts, for one price.</p>
+            <h2 id="pricing-title" className="lv-h2 is-lg">One plan. <span className="lv-accent">The whole thing.</span></h2>
+            <p className="lv-lede is-wide">Social listening, the email finder and outreach, the weekly posts and the credits for the AI work, for one price.</p>
           </div>
           <div role="radiogroup" aria-label="Billing" className="lv-segment is-billing">
             <button type="button" role="radio" aria-checked={!annual} className={annual ? "" : "is-on"} onClick={() => setAnnual(false)}>Monthly</button>
@@ -33,7 +38,7 @@ export function PricingSection({ prices, action }: { prices: Prices; action: str
 
         <div className="lv-pricing-grid">
           <article aria-label="The usual way" className="lv-usual">
-            <div className="lv-usual-head"><h3>The usual way, by hand</h3></div>
+            <div className="lv-usual-head"><h3>What you&apos;re juggling today</h3></div>
             <ul>
               {USUAL_WAY.map((r) => (
                 <li key={r.who}><b>{r.who}</b><span className="is-text">{r.cost}</span></li>
@@ -51,7 +56,13 @@ export function PricingSection({ prices, action }: { prices: Prices; action: str
                 <strong>${dollars(price)}</strong>
                 <span>/ month</span>
               </p>
-              <span>{annual ? billedLine(prices.term, prices.annualBilled) : `Billed monthly · ${termName(prices.term).toLowerCase()} saves ${save}`}</span>
+              {annual && prices.term === "quarter" ? (
+                <span className="is-key">Customers come in the 3rd month, NOT the first.</span>
+              ) : annual ? (
+                <span>{billed}</span>
+              ) : (
+                <span>{`Billed monthly · ${termName(prices.term).toLowerCase()} saves ${save}`}</span>
+              )}
             </div>
             <ul className="lv-included">
               {INCLUDED.map((f) => (
@@ -62,17 +73,21 @@ export function PricingSection({ prices, action }: { prices: Prices; action: str
               ))}
             </ul>
             <div className="lv-offer-zone">
-              <span>See who is asking for your product</span>
+              <span>Hand the boring half to {BRAND}</span>
               <form action={action} className="lv-pill-form is-dark">
                 <label htmlFor="price-site" className="sr-only">Your website</label>
                 <input id="price-site" name="site" type="text" inputMode="url" autoComplete="url" required placeholder="yourcompany.com" />
-                <button type="submit" className="lv-btn-terra">See who&apos;s asking</button>
+                <button type="submit" className="lv-btn-terra">Start with your website</button>
               </form>
-              <small>Start with a 3-day free trial: $0 today, and you are charged only if you keep it past day 3. Cancel anytime.</small>
+              <small>
+                {annual ? `${billed}. ` : `Billed $${dollars(prices.monthly)} a month. `}
+                3-day free trial: you add a card, pay $0 today, and are charged when the 3 days end unless you cancel
+                first. Cancel anytime. Not for you? Full refund within 7 days of your first payment.
+              </small>
             </div>
           </article>
         </div>
-        <p className="lv-fineprint">The usual-way figures are typical 2026 time and tool costs for one founder doing this by hand. They are estimates, not quotes.</p>
+        <p className="lv-fineprint">The figures on the left are typical 2026 time and tool costs for one founder doing this by hand. They are estimates, not quotes.</p>
       </div>
     </section>
   );

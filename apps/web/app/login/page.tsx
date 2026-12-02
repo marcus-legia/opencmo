@@ -22,7 +22,7 @@ const ERRORS: Record<string, string> = {
  * Sign in with Google: no password, no magic link (changed 2026-10-09).
  *
  * Why: one press and you are in; no forgot-password form, no mail to go and find. Drawn in the landing's design
- * (`.site` tokens, 2026-11-21) so the step after "See who's asking" looks like the same product, in light and dark.
+ * (`.site` tokens, 2026-11-21) so the step after "Start with your website" looks like the same product, in light and dark.
  * No sample card beside the form: a made-up thread on the way in would be an invented example (product rules); the
  * side panel says what the scan does instead.
  */
@@ -48,7 +48,7 @@ export default async function LoginPage({
         <section className="lg-form" aria-labelledby="login-title">
           <p className="lv-eyebrow">{host ? "Your free scan" : "Sign in"}</p>
           <h1 id="login-title" className="lg-title">
-            Sign in to see who is <span className="lv-key">already asking</span> for{" "}
+            Sign in to set up <span className="lv-key">sales and marketing</span> for{" "}
             {host ? <span className="lg-host">{host}</span> : "what you built"}
           </h1>
           {host ? (
@@ -57,8 +57,8 @@ export default async function LoginPage({
             </p>
           ) : null}
           <p className="lg-lede">
-            {SITE_NAME} reads your website, then searches Reddit, Hacker News, Threads and Facebook groups for people
-            describing the problem you solve, in their own words.
+            {SITE_NAME} reads your website, then listens across social networks and communities for people describing
+            the problem you solve, in their own words, and plans your week of posts.
           </p>
 
           {params.error ? (

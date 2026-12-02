@@ -11,11 +11,11 @@ test("landing, đăng nhập và các màn workspace giữ bố cục và điề
     await expect(page.locator("#hero-site")).toBeVisible();
     // Hero: eyebrow, H1, ô website. Landing không có ô link video
     // (docs/cmo/tham-khao.md §6: "content downloader" là mục cấm của bên thanh toán).
-    // Landing 17/11 bỏ video demo (thay bằng chữ chạy theo scroll), nên main không còn video nào.
+    // Landing không có ô link video; section Editor (02/12) có đúng MỘT clip do editor cắt.
     await expect(page.locator(".lv-hero .lv-eyebrow")).toBeVisible();
     await expect(page.locator(".lv-hero .lv-pill-form button")).toBeVisible();
     await expect(page.locator("main input[type=url]")).toHaveCount(0);
-    await expect(page.locator("main video")).toHaveCount(0);
+    await expect(page.locator("main video")).toHaveCount(1);
     // Bốn trang pháp lý phải tới được từ footer khi chưa đăng nhập.
     for (const name of ["Terms", "Privacy", "Acceptable Use", "Refunds"]) {
       await expect(page.getByRole("contentinfo").getByRole("link", { name, exact: true })).toBeVisible();
@@ -33,7 +33,7 @@ test("landing, đăng nhập và các màn workspace giữ bố cục và điề
   }
   await page.goto("/");
   await page.locator("#hero-site").fill("example.com");
-  await page.locator(".lv-hero").getByRole("button", { name: "See who's asking" }).click();
+  await page.locator(".lv-hero").getByRole("button", { name: "Start with your website" }).click();
   await expect(page).toHaveURL(/\/login\?site=/);
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("login-mobile.png"), fullPage: true });

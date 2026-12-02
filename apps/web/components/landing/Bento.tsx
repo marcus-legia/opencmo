@@ -16,7 +16,7 @@ type Tone = "brand" | "char" | "paper" | "blue";
 function Frame({ step, tone, wide, children }: { step: number; tone: Tone; wide?: boolean; children: ReactNode }) {
   const s = STEPS[step]!;
   return (
-    <li data-rise="1" className={`lv-frame is-${tone}${wide ? " is-wide" : ""}`}>
+    <li className={`lv-frame is-${tone}${wide ? " is-wide" : ""}`}>
       <div className="lv-frame-text">
         <span className="lv-frame-chip">{String(step + 1).padStart(2, "0")} · {s.title}</span>
         <h3>{FRAME_TITLES[step]}</h3>
@@ -31,16 +31,17 @@ function Frame({ step, tone, wide, children }: { step: number; tone: Tone; wide?
 const FRAME_TITLES = [
   "People describing the problem you solve",
   "A score, with the quote that earned it",
-  "An idea for a reply that helps first",
+  "The best way in: a reply, a DM or their email",
   "Who answered, and who went quiet",
   "A week of posts, approved once",
 ];
 
+/** Hacker News leads and Reddit comes last: the product reads four sources and the page is not about Reddit. */
 const THREADS: { k: SocialKey; where: string; title: string; score: number }[] = [
-  { k: "reddit", where: "r/SaaS · 2h", title: "Built the app. Where are the first 100 users?", score: 91 },
-  { k: "ycombinator", where: "Hacker News · 5h", title: "Ask HN: How did you find your first B2B customers?", score: 84 },
-  { k: "threads", where: "Threads · 1d", title: "My posts get views and nobody signs up", score: 72 },
-  { k: "facebook", where: "SaaS Founders group · 1d", title: "Anyone found leads in communities, not ads?", score: 68 },
+  { k: "ycombinator", where: "Hacker News · 2h", title: "Ask HN: How did you find your first B2B customers?", score: 91 },
+  { k: "threads", where: "Threads · 5h", title: "My posts get views and nobody signs up", score: 84 },
+  { k: "facebook", where: "SaaS Founders group · 1d", title: "Anyone found leads in communities, not ads?", score: 72 },
+  { k: "reddit", where: "r/SaaS · 1d", title: "Built the app. Where are the first 100 users?", score: 68 },
 ];
 
 function FindArt() {
@@ -48,7 +49,7 @@ function FindArt() {
     <div className="lv-mock lv-mock-find">
       <div className="lv-mock-bar">
         <span>This week</span>
-        <span>4 platforms</span>
+        <span>4 sources</span>
       </div>
       <ul>
         {THREADS.map((t) => (
@@ -91,7 +92,7 @@ function ReachArt() {
     <div className="lv-mock lv-mock-reach">
       <span className="lv-mock-label">Idea for your reply</span>
       <p>Answer the question first. Say where your first users came from and what you would try again, and mention your tool only if they ask.</p>
-      <span className="lv-mock-warn">r/startups allows no self-promotion</span>
+      <span className="lv-mock-warn">Email found on their site</span>
       <div className="lv-mock-actions">
         <span>DM draft</span>
         <span>Email draft</span>
@@ -123,7 +124,7 @@ function PostArt() {
   const posts: { k: SocialKey; text: string }[] = [
     { k: "x", text: "We asked 40 founders where their first users came from." },
     { k: "linkedin", text: "Three questions founders asked this week, and what worked." },
-    { k: "threads", text: "What people in r/SaaS tried when posts got views and no signups." },
+    { k: "threads", text: "What founders tried when their posts got views and no signups." },
   ];
   return (
     <div className="lv-mock lv-mock-post">

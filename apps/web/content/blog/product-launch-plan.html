@@ -1,89 +1,134 @@
 <!--meta
 {
-  "title": "Product Launch Plan for Solo Founders: Before, During, After",
-  "description": "A product launch plan a solo founder can run alone: warm up people who care, make launch day simple, and keep launching after the first spike fades.",
+  "title": "Product Launch Plan for Solo Founders: What the Data Shows",
+  "description": "A product launch plan for solo founders, with real data: where to launch, what to do in the four weeks before, and which results to count afterwards.",
   "category": "playbooks",
   "date": "2026-11-01",
-  "updated": "2026-11-20",
-  "author": "opencmo",
-  "answer": "A solo founder's product launch plan has three parts. Before launch, spend a few weeks sharing the problem and building a small list of people who asked to hear about it. On launch day, tell that list first, then post in the places your buyers already gather. After launch, reply to everyone, fix what they find, and launch again with each meaningful update.",
+  "updated": "2026-12-01",
+  "author": "marcus",
+  "answer": "A solo founder's product launch plan should cover four weeks before launch, launch day and the updates that follow. Talk to buyers first and join slow launch queues early. On launch day, tell the people you already know, then answer every question. Track replies, sign-ups and customers from each place, and launch again when you ship something useful.",
   "faq": [
-    { "q": "How far ahead should I plan a launch?", "a": "Start sharing the problem about four weeks before launch. That gives you time to build a small list, collect questions and fix your page. A longer runway helps, but four weeks is enough to make launch day warm instead of cold." },
-    { "q": "Do I need an audience before I launch?", "a": "You need a small group of the right people, not a large following. Twenty people who have the problem and asked to hear about your launch are worth more than thousands of followers who don't." },
-    { "q": "Should I launch on a launch platform or on my own channels?", "a": "Do both, in that order of importance: your own list first, then the platforms and communities where your buyers spend time. A platform gives you a day of attention; your own list stays with you." },
-    { "q": "What if my launch gets little attention?", "a": "That is common and fixable. Ask the people who did sign up what made them try it, sharpen the page with their words, and plan the next launch around your next real improvement." }
+    {
+      "q": "How far ahead should I plan a product launch?",
+      "a": "Four weeks is a practical starting point for talking to buyers, testing the product and preparing your page. Check launch board queues first, because some can take months."
+    },
+    {
+      "q": "Should I launch on Product Hunt?",
+      "a": "Consider it if your buyers use Product Hunt and you already have people to tell. It has the highest estimated search traffic of the boards ZPlatform compared, but that doesn't predict visits to your listing."
+    },
+    {
+      "q": "How many places should I launch on?",
+      "a": "Choose only as many as you can tailor a post for and answer comments on. In our first pass, 9 of 63 suggested places were a good fit for Ferreto, and your number may differ."
+    },
+    {
+      "q": "What should I measure after a launch?",
+      "a": "Track replies, sign-ups and paying customers from each place using separate links. Record views too, but don't treat them as customers."
+    }
   ],
-  "keywords": ["product launch plan", "how to launch a product", "launch plan for solo founders", "product launch checklist"],
+  "keywords": [
+    "product launch plan",
+    "how to launch a product",
+    "launch plan for solo founders",
+    "product launch checklist",
+    "where to launch a startup"
+  ],
   "draft": false
 }
 -->
-<p>Many founders picture a launch as one big day: you post the link, the attention arrives, and the product takes off. Then the day comes, a few friends react, and by evening the post has scrolled away. The disappointment is so common that some founders stop launching altogether.</p>
+<p>A launch can bring you thousands of views and no customers. Even getting a first payment is hard: in a September 2026 study of 10,150 products on TrustMRR, <a href="https://techstartups.com/2026/09/28/what-percentage-of-indie-hacker-products-make-100k-in-arr/">26.1% had never recorded a payment</a>. Founders choose to list their products there, so the sample doesn't represent every startup. It also doesn't show how each product launched.</p>
 
-<p>The problem is usually not the product. It is treating the launch as a single moment instead of a short plan with a before, a during and an after. This playbook gives you that plan, sized for one person with a day job's worth of time.</p>
+<p>While planning Ferreto's launch, we reviewed 124 Reddit threads by software founders, with 1,140 comments. We also sorted 63 suggested launch places. The plan below draws on that research and other founders' public accounts.</p>
 
-<h2 id="what-is-a-product-launch-plan">What is a product launch plan?</h2>
+<!--block {"type": "board", "title": "The solo founder's launch board", "subtitle": "What we found while planning Ferreto's launch. Sources and limits are shown in each panel.", "panels": [{"kind": "stats", "title": "Getting paid is hard", "items": [{"value": "26.1%", "label": "of 10,150 TrustMRR products had never recorded a payment"}, {"value": "49.1%", "label": "had earned revenue in the previous 30 days"}], "note": "Founders choose to list their products. Snapshot from September 4, 2026. It doesn't measure launch results.", "source": {"label": "Tech Startups, using Mifanr's TrustMRR dataset", "url": "https://techstartups.com/2026/09/28/what-percentage-of-indie-hacker-products-make-100k-in-arr/"}}, {"kind": "split", "title": "How we sorted 63 launch places", "series": ["Good fit", "Later or low priority", "Skip"], "rows": [{"label": "Launch platforms", "values": [5, 6, 3]}, {"label": "SaaS directories", "values": [2, 5, 7]}, {"label": "Communities", "values": [2, 5, 8]}, {"label": "Software marketplaces", "values": [0, 1, 9]}, {"label": "Startup directories", "values": [0, 2, 3]}, {"label": "AI directories", "values": [0, 4, 1]}], "note": "Our first pass for Ferreto, before checking every price. This doesn't rank the sites.", "method": "List by u/CMSai on r/SaaSMarketing, November 2026. Sorted by Ferreto."}, {"kind": "bars", "title": "Search traffic to launch boards (median visits a month)", "data": [{"label": "Product Hunt", "value": 279160}, {"label": "Peerlist", "value": 80645}, {"label": "BetaList", "value": 20811}, {"label": "Uneed", "value": 5720}, {"label": "Dev Hunt", "value": 2652}, {"label": "MicroLaunch", "value": 1197}], "note": "Ahrefs estimates for each whole site, March to September 2026. Not visits to one listing. Six of the 11 boards compared are shown. We don't recommend all six.", "source": {"label": "ZPlatform", "url": "https://zplatform.ai/guides/best-product-launch-platforms/"}}, {"kind": "reports", "title": "What founders reported from direct contact", "items": [{"label": "About 100 direct messages, plus posts and pages", "result": "3 paying users; source uncertain", "source": {"label": "Reddit thread on a week of marketing", "url": "https://www.reddit.com/r/SaaS/comments/1uhn1sm/spent_a_week_doing_only_marketing_for_my_saas_got/"}}, {"label": "496 people emailed", "result": "35 replies, 1 customer", "source": {"label": "Reddit thread on 496 people", "url": "https://www.reddit.com/r/EmailOutreach/comments/1wap6hk/496_highly_targeted_leads_35_replies_7_positive_1/"}}, {"label": "100 cold emails", "result": "3 replies, 0 customers", "source": {"label": "Reddit thread on 100 emails", "url": "https://www.reddit.com/r/indiehackers/comments/1pzda8m/cold_outreach_is_a_waste_of_time_for_solo_founders/"}}], "note": "Three separate self-reported stories with different products and methods. Don't compare them as success rates."}, {"kind": "steps", "title": "Four weeks to launch", "items": [{"title": "Find", "text": "Find buyers and join slow queues."}, {"title": "Help", "text": "Answer questions and save buyers' words."}, {"title": "Test", "text": "Let a few people try it. Fix where they get stuck."}, {"title": "Prepare", "text": "Finish your page, posts and links."}, {"title": "Launch day"}], "note": "Our suggested plan, not a measured result."}, {"kind": "steps", "title": "Count what each place brings", "items": [{"title": "Replies"}, {"title": "Sign-ups"}, {"title": "Paying customers"}], "note": "After 7 days: choose one place to return to and one to drop. Example link: yoursite.com/?ref=peerlist"}]} -->
 
-<p>A product launch plan is a short schedule of what you share, with whom, and when, from a few weeks before release to a few weeks after. Its goal is simple: when the product goes live, people who already care are waiting for it, and the people who try it tell you what to fix next.</p>
+<h2 id="what-to-include">What should a product launch plan include?</h2>
 
-<p>Most launch advice is written for teams with a budget. A solo founder has a different strength: you can talk to every early user yourself. A good plan leans on that. Instead of trying to reach everyone on one day, you reach the right few people several times.</p>
+<p>A launch plan should name your buyers, the places they talk and the results you'll count. Count replies, sign-ups and paying customers separately. Views can't replace any of them.</p>
 
-<!--block {"type": "compare", "title": "One big day vs. a launch plan", "before": {"label": "Launch as one day", "items": ["Silence until the link goes out", "Posted to strangers first", "All attention lands in a few hours", "Over when the post scrolls away"]}, "after": {"label": "Launch as a plan", "items": ["Weeks of sharing the problem first", "A warm list hears about it first", "Attention arrives in several waves", "Each update becomes a new launch"]}} -->
+<p>One founder on r/SaaS <a href="https://www.reddit.com/r/SaaS/comments/1uhn1sm/spent_a_week_doing_only_marketing_for_my_saas_got/">reported</a> three paying users after a week of marketing. They thought the users came from about 100 direct messages. Their 42,000 Reddit views led to fewer sign-ups than expected. Separate links, such as <code>?ref=peerlist</code>, reduce the guesswork.</p>
 
-<h2 id="when-to-start-planning">When should you start planning a launch?</h2>
+<h2 id="four-weeks-before-launch">What should you do in the four weeks before launch?</h2>
 
-<p>Start about four weeks before you want to launch. That is enough time to share the problem in public, collect a list of people who want to hear about the release, and fix your page based on their questions. It is short enough that you won't lose momentum.</p>
-
-<!--block {"type": "storyboard", "title": "A four-week launch runway", "frames": [{"title": "Week 1", "text": "Share the problem, not the product. Post what you learned from people who have it."}, {"title": "Week 2", "text": "Show work in progress. Invite anyone interested to join a short list for launch day."}, {"title": "Week 3", "text": "Give a few people early access. Fix the biggest confusion they hit."}, {"title": "Week 4", "text": "Finish the page with their words. Write launch posts and the email to your list."}, {"title": "Launch", "text": "Email the list first, then post in the places your buyers gather. Reply to everyone."}]} -->
-
-<p>Two habits make the runway work. First, share the problem more than the product. A post about why freelancers chase late invoices interests the right reader; a post about your new reminder feature only interests people who already know you. Second, give people a way to raise their hand: a short sign-up for launch news, or simply "reply and I'll send you the link". Every hand raised is someone who will see your launch on day one.</p>
-
-<p>Your launch page deserves time in week four. The headline should tell a visitor what the product does and who it is for in one look. Our <a href="/blog/landing-page-headline">landing page headline tips</a> cover how to write and test it quickly.</p>
-
-<h2 id="who-to-tell-first">Who should you tell first?</h2>
-
-<p>Tell the people who asked to hear about it first, then the communities your buyers already use, and strangers last. The order matters because early reactions shape what happens next. A post that gets a few thoughtful comments early tends to travel further than one that sits silent.</p>
+<p>Spend those four weeks talking to buyers, fixing your page and joining launch queues. Four weeks is our suggestion, so adjust as needed.</p>
 
 <ol>
-  <li><strong>Your list.</strong> Everyone who raised their hand during the runway. Send them a personal email or message, with the link and one line on what to try first.</li>
-  <li><strong>Early users.</strong> People who tested it in week three. Ask them to share honest feedback publicly if they found it useful.</li>
-  <li><strong>Your own channels.</strong> Your posts on X, your newsletter, your profile. If you don't have a newsletter yet, our guide to <a href="/blog/start-a-newsletter">starting a newsletter people open</a> is worth reading before your next launch.</li>
-  <li><strong>Communities.</strong> Places where your buyers already talk. Follow each community's rules, add something useful to the conversation, and never post the same message everywhere.</li>
+  <li><strong>Week 1:</strong> Use your <a href="/blog/ideal-customer-profile">ideal customer profile</a> to find people describing the problem. Join the long queues.</li>
+  <li><strong>Week 2:</strong> Answer questions without a link. Follow each community's rules and save the words people use.</li>
+  <li><strong>Week 3:</strong> Let a few interested people try the product. Fix the first place they get stuck.</li>
+  <li><strong>Week 4:</strong> Use their words in your <a href="/blog/landing-page-headline">landing page headline</a>. Prepare your screenshots, descriptions and links.</li>
 </ol>
 
-<!--block {"type": "callout", "tone": "warning", "title": "Don't launch only to strangers", "text": "Posting your link only to people who have never heard of you is the coldest possible launch. Warm up a small list first. Strangers are more likely to try something that people they trust are already talking about."} -->
+<p>Some queues outlast this plan. Uneed has 15 launch slots a day and says the standard wait <a href="https://uneed.hc.ferndesk.com/why-skipping-the-waiting-line-qci8i">might be several months</a>. If your date falls after launch day, use it for your next update.</p>
+
+<h2 id="where-to-launch">Where should you launch your product?</h2>
+
+<p>Start where your buyers talk, then add launch boards that fit. In November, a post on r/SaaSMarketing listed 63 places. We sorted them for Ferreto, which serves founders selling software to businesses: 9 were a good fit, 23 could wait and we skipped 31. All 63 are below, since you may need different ones.</p>
+
+<h3 id="launch-platforms">Launch platforms (14)</h3>
+
+<ul>
+  <li><strong>Good fit:</strong> <a href="https://www.producthunt.com/">Product Hunt</a>, <a href="https://peerlist.io/launchpad">Peerlist</a>, <a href="https://www.uneed.best/">Uneed</a>, <a href="https://microlaunch.net/">MicroLaunch</a>, <a href="https://www.indiehackers.com/">Indie Hackers</a></li>
+  <li><strong>Later or low priority:</strong> <a href="https://news.ycombinator.com/show">Show HN</a>, <a href="https://fazier.com/">Fazier</a>, <a href="https://startupbase.io/">StartupBase</a>, <a href="https://www.launchingnext.com/">Launching Next</a>, <a href="https://tinystartups.com/">Tiny Startups</a>, <a href="https://open-launch.com/">OpenLaunch</a></li>
+  <li><strong>Skip:</strong> <a href="https://devhunt.org/">DevHunt</a>, <a href="https://betalist.com/">BetaList</a>, <a href="https://www.sideprojectors.com/">SideProjectors</a></li>
+</ul>
+
+<h3 id="saas-directories">SaaS directories (14)</h3>
+
+<ul>
+  <li><strong>Good fit:</strong> <a href="https://alternativeto.net/">AlternativeTo</a>, <a href="https://www.saashub.com/">SaaSHub</a></li>
+  <li><strong>Later or low priority:</strong> <a href="https://www.g2.com/">G2</a>, <a href="https://www.capterra.com/">Capterra</a>, <a href="https://www.getapp.com/">GetApp</a>, <a href="https://www.softwareadvice.com/">Software Advice</a>, <a href="https://www.trustradius.com/">TrustRadius</a></li>
+  <li><strong>Skip:</strong> <a href="https://www.saasworthy.com/">SaaSworthy</a>, <a href="https://financesonline.com/">FinancesOnline</a>, <a href="https://www.goodfirms.co/">GoodFirms</a>, <a href="https://www.serchen.com/">Serchen</a>, <a href="https://www.softwaresuggest.com/">SoftwareSuggest</a>, <a href="https://comparecamp.com/">CompareCamp</a>, <a href="https://stackshare.io/">StackShare</a></li>
+</ul>
+
+<h3 id="communities">Communities (15)</h3>
+
+<ul>
+  <li><strong>Good fit:</strong> <a href="https://www.reddit.com/">Reddit</a>, <a href="https://x.com/">X</a></li>
+  <li><strong>Later or low priority:</strong> <a href="https://dev.to/">DEV</a>, <a href="https://hashnode.com/">Hashnode</a>, <a href="https://hackernoon.com/">HackerNoon</a>, <a href="https://www.quora.com/">Quora</a>, <a href="https://microconf.com/">MicroConf</a></li>
+  <li><strong>Skip:</strong> <a href="https://www.linkedin.com/">LinkedIn</a>, <a href="https://www.saastr.com/">SaaStr</a>, <a href="https://www.revgenius.com/">RevGenius</a>, <a href="https://www.joinpavilion.com/">Pavilion</a>, <a href="https://www.lennysnewsletter.com/">Lenny's Newsletter</a>, <a href="https://www.startupgrind.com/">Startup Grind</a>, <a href="https://www.startupschool.org/">YC Startup School</a>, GrowthHackers (site error on December 1)</li>
+</ul>
+
+<h3 id="software-marketplaces">Software marketplaces (10)</h3>
+
+<ul>
+  <li><strong>Later or low priority:</strong> <a href="https://chromewebstore.google.com/">Chrome Web Store</a></li>
+  <li><strong>Skip:</strong> <a href="https://ecosystem.hubspot.com/marketplace">HubSpot</a>, <a href="https://apps.shopify.com/">Shopify</a>, <a href="https://wordpress.org/plugins/">WordPress</a>, <a href="https://appexchange.salesforce.com/">Salesforce</a>, <a href="https://slack.com/marketplace">Slack</a>, <a href="https://zapier.com/apps">Zapier</a>, <a href="https://marketplace.microsoft.com/">Microsoft</a>, <a href="https://aws.amazon.com/marketplace">AWS</a>, <a href="https://appsumo.com/">AppSumo</a></li>
+</ul>
+
+<h3 id="startup-directories">Startup directories (5)</h3>
+
+<ul>
+  <li><strong>Later or low priority:</strong> <a href="https://www.crunchbase.com/">Crunchbase</a>, <a href="https://wellfound.com/">Wellfound</a></li>
+  <li><strong>Skip:</strong> <a href="https://www.f6s.com/">F6S</a>, <a href="https://dealroom.co/">Dealroom</a>, <a href="https://www.startupblink.com/">StartupBlink</a></li>
+</ul>
+
+<h3 id="ai-directories">AI directories (5)</h3>
+
+<ul>
+  <li><strong>Later or low priority:</strong> <a href="https://theresanaiforthat.com/">There's An AI For That</a>, <a href="https://www.futurepedia.io/">Futurepedia</a>, <a href="https://www.toolify.ai/">Toolify</a>, <a href="https://www.aixploria.com/en/">AIxploria</a></li>
+  <li><strong>Skip:</strong> <a href="https://huggingface.co/">Hugging Face</a></li>
+</ul>
+
+<h3 id="how-to-use-this-list">How to use this list</h3>
+
+<p>We skipped places that needed an integration we don't have, reached the wrong people, mainly charged for visibility or didn't suit our pricing. We sorted by fit before checking every price.</p>
+
+<p>Search traffic also varies widely. ZPlatform's <a href="https://zplatform.ai/guides/best-product-launch-platforms/">Ahrefs estimates</a> give Product Hunt a median of 279,160 organic visits a month, Peerlist 80,645 and Uneed 5,720. Those figures cover each whole site from March to September 2026. They don't predict visits to your listing.</p>
+
+<p>Read the terms too. Fazier's free plan <a href="https://aiidelist.com/product-launch-sites/fazier">requires a badge or backlink</a> on your site. Not every listing gives you a followed backlink. On SaaSHub, <a href="https://saascity.io/directories/saashub">SaaSCity found one</a> on 29 of 30 verified listings and none of 13 unverified ones.</p>
 
 <h2 id="what-to-do-on-launch-day">What should you do on launch day?</h2>
 
-<p>On launch day, send your messages early, then spend the rest of the day replying. The replies are the launch. Each thoughtful answer to a question shows future users how you treat customers, and each comment you answer keeps the conversation visible a little longer.</p>
+<p>Message the people who asked for updates first, then post publicly and spend the day replying. Fix broken sign-ups before you post anywhere else. Don't buy votes or trade them.</p>
 
-<table>
-  <thead>
-    <tr><th>When</th><th>What to do</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Morning</td><td>Email your list. Publish your launch post on your main channel.</td></tr>
-    <tr><td>First hours</td><td>Reply to every comment and email. Fix any broken link or sign-up issue at once.</td></tr>
-    <tr><td>Midday</td><td>Share in one or two communities, adapted to each one.</td></tr>
-    <tr><td>Evening</td><td>Write down every question and complaint. These become your next posts and fixes.</td></tr>
-  </tbody>
-</table>
-
-<p>Expect attention to come in waves, not one spike. The first wave comes from your list. Later waves come from people your early users told, and from posts you write about what happened. That is why it pays to keep going after day one.</p>
-
-<!--block {"type": "chart", "kind": "line", "title": "Example: sign-ups in the week after a small launch", "unit": "sign-ups", "illustrative": true, "highlight": 0, "data": [{"label": "Day 1", "value": 42}, {"label": "Day 2", "value": 18}, {"label": "Day 3", "value": 11}, {"label": "Day 4", "value": 24}, {"label": "Day 5", "value": 9}, {"label": "Day 6", "value": 7}, {"label": "Day 7", "value": 15}]} -->
-
-<p>In an example like this one, day one is the biggest, but it isn't the whole story. The bump on day four might come from a follow-up post about what users asked, and the one on day seven from an early user sharing their own result. Plan for those second and third waves on purpose.</p>
+<p>Expect sales pitches as well. One founder on r/ProductHunters <a href="https://www.reddit.com/r/ProductHunters/comments/1wmi3iy/launched_on_ph_today_received_more_marketing/">got more marketing emails than upvotes</a>. Keep those emails out of your customer count.</p>
 
 <h2 id="what-to-do-after-launch">What should you do after the launch?</h2>
 
-<p>After the launch, turn what you learned into the next round: fix what users found, write about it, and launch again when you have a meaningful update. A solo founder rarely wins with one launch. They win by launching often, each time to a slightly larger and warmer group.</p>
+<p>Launch again when you have a useful update, and go back to the places that brought real conversations. After his first Reddit launch went well, Postiz founder Nevo David <a href="https://dev.to/nevodavid/you-can-get-your-financial-freedom-with-open-source-in-2025-41i8">posted product updates there every month</a>. He says the results kept repeating. He later took the audience he had built to Product Hunt, where Postiz finished first for the day, week and month.</p>
 
-<!--block {"type": "scene", "preset": "flywheel", "title": "The launch loop", "labels": ["Share the problem", "Build a small list", "Launch to them first", "Learn from replies", "Ship an update"], "caption": "Every update is a reason to launch again. Each turn starts with more people who already care."} -->
+<p>His start was unusual. Postiz is open source, and he had already helped another open-source project reach 30,000 GitHub stars. He also asked his newsletter and Discord members for votes, which we don't recommend. You can still borrow the monthly updates.</p>
 
-<p>Good reasons to launch again include a feature users asked for, a new kind of customer you can now serve, or a big improvement to something that confused people. Each one gets a smaller version of the same plan: a week of sharing, a message to your list, a day of replies. If you are selling a course instead of software, the same loop applies; our playbook on how to <a href="/blog/presell-online-course">presell an online course</a> shows the first turn.</p>
+<p>After seven days, compare replies, sign-ups and customers by link. Choose one place to return to and one to drop.</p>
 
-<!--block {"type": "callout", "tone": "exercise", "title": "Try this today", "text": "Pick a launch date four weeks from now and write it down. Then write one post about the problem your product solves, with no link, and end it by inviting people to reply if they want to hear when it's ready."} -->
-
-<h2 id="summary">Summary</h2>
-
-<p>A solo founder's launch works best as a short plan, not a single day. Spend about four weeks sharing the problem and building a small list. On launch day, tell that list first, then your own channels and communities, and spend the day replying. Afterwards, fix what people found and launch again with each real update. After launch day, the people who need your product are still asking for it in public; <a href="/">Ferreto</a> finds them on Reddit, Hacker News, Threads and Facebook groups and drafts a reply you post yourself.</p>
+<p>Start today by finding five people who describe the problem you solve, and give one of them a useful answer. <a href="/">Ferreto</a> can find these conversations on Reddit, Hacker News, Threads and Facebook groups. You send every reply yourself.</p>

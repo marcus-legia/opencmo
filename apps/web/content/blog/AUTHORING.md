@@ -85,11 +85,13 @@ they never use Ferreto.
 8. End with a short summary. The page adds the CTA box.
 9. **Length** (prose only; blocks don't count): posts dated 2026-10-21 or later aim for about
    1,000 words (900–1,200). Posts from 2026-10-17 to 2026-10-20: 500–800. Older posts: at least 500.
+   A post with a `board` is 600–900 words whatever its date, because the board carries the evidence.
 
 ## Visual blocks
 
 Posts dated 2026-10-17 or later need **at least 3 blocks of at least 2 kinds**, including at least
-one of `chart`, `stats`, `leaderboard` or `scene`, and must open with a paragraph. A block is one
+one of `chart`, `stats`, `leaderboard` or `scene`, and must open with a paragraph. One `board` can
+replace those three blocks. A block is one
 line of JSON in a comment, placed between paragraphs:
 
 ```html
@@ -108,6 +110,18 @@ the colours, motion and phone layout already done. No HTML inside block text.
 | `callout` | one highlighted idea | `tone: tip\|key\|warning\|exercise`, `title`, `text ≤320` |
 | `compare` | before / after (or wrong / right) | `title?`, `before{label, items[]}`, `after{label, items[]}` (2–5 items each) |
 | `scene` | animated 3D figure (three.js), at most one per post | `preset: funnel\|flywheel\|ladder\|orbit`, `title`, `labels[]` (3–6, ≤28 chars), `caption?` |
+| `board` | a research report of small panels, at most one per post | `title`, `subtitle?`, `panels[]` (4–6, see below) |
+
+Every `board` panel has `kind`, `title` (≤60) and an optional `note` (≤240):
+
+- `stats`: `items[{value, label}]` (1–3)
+- `bars`: `data[{label, value}]` (2–8)
+- `split`: `series` (3 names, strongest group first), `rows[{label, values[3]}]` (2–8)
+- `reports`: `items[{label, result, source}]` (2–4), for separate accounts that must not be charted together
+- `steps`: `items[{title, text?}]` (3–5)
+
+`stats`, `bars` and `split` panels need a `source`. Only for our own analysis, use `method` instead
+and say who counted what and when. A board holds real findings, so it has no `illustrative` option.
 
 Scene presets: `funnel` = stages that narrow (label 1 at the top); `flywheel` = a loop where each
 step feeds the next; `ladder` = steps that climb (a value ladder, a skill path); `orbit` = label 1

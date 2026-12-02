@@ -33,7 +33,7 @@ test("the Google button asks OAuth for the right callback", async ({ page }) => 
 test("login: landing design, no horizontal scroll at 390px, legal links", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/login");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("already asking");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("sales and marketing");
   await expect(page.getByText("3-day free trial. Cancel anytime.")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Legal" }).getByRole("link", { name: "Privacy" })).toHaveAttribute("href", /\/privacy$/);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
