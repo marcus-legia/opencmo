@@ -28,6 +28,8 @@ const ALLOWED_TAGS = new Set([
 const VISUAL_FROM = "2026-10-17";
 /** From this date the owner wants fuller lessons: about 1,000 words of prose (900–1,200). */
 const LONG_FROM = "2026-10-21";
+/** A post built around a report board is shorter: the board already carries the evidence (owner, 2026-12-01). */
+const BOARD_WORDS = [600, 900];
 const ALLOWED_ATTRS = new Set(["id", "href", "src", "alt", "title", "width", "height", "colspan", "rowspan", "loading", "rel", "target"]);
 
 function checkSlug(slug: string): string[] {
@@ -81,13 +83,16 @@ function checkBlocks(post: Post): string[] {
   if (blocks.filter((b) => b.type === "scene").length > 1) errors.push("at most one scene block per post (3D is heavy on phones)");
   if (post.date < VISUAL_FROM) return errors;
   const kinds = new Set(blocks.map((b) => b.type));
-  if (blocks.length < 3 || kinds.size < 2) errors.push(`needs ≥ 3 visual blocks of ≥ 2 kinds, has ${blocks.length} of ${kinds.size}`);
-  if (![...kinds].some((k) => k === "chart" || k === "stats" || k === "leaderboard" || k === "scene")) {
-    errors.push("needs at least one data or 3D block (chart, stats, leaderboard or scene)");
+  const boards = blocks.filter((b) => b.type === "board").length;
+  if (boards > 1) errors.push("at most one board block per post");
+  // A board is a report of 4–6 panels, so it stands in for the separate blocks.
+  if (boards === 0 && (blocks.length < 3 || kinds.size < 2)) errors.push(`needs ≥ 3 visual blocks of ≥ 2 kinds, has ${blocks.length} of ${kinds.size}`);
+  if (![...kinds].some((k) => k === "chart" || k === "stats" || k === "leaderboard" || k === "scene" || k === "board")) {
+    errors.push("needs at least one data or 3D block (chart, stats, leaderboard, scene or board)");
   }
   if (post.segments[0]?.kind === "block") errors.push("open with a paragraph, not a block");
-  const [min, max] = post.date >= LONG_FROM ? [900, 1200] : [500, 800];
-  if (post.words < min || post.words > max) errors.push(`body has ${post.words} words (posts from this date: ${min}–${max})`);
+  const [min, max] = boards > 0 ? BOARD_WORDS : post.date >= LONG_FROM ? [900, 1200] : [500, 800];
+  if (post.words < min || post.words > max) errors.push(`body has ${post.words} words (${boards > 0 ? "posts with a board" : "posts from this date"}: ${min}–${max})`);
   return errors;
 }
 

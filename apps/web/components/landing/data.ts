@@ -16,6 +16,13 @@ import { LUCIDE, STEP_ICON, type SocialKey } from "./icons";
  */
 export const BRAND = "Ferreto";
 
+/** Ferreto's token on Orynth (owner, 2026-12-02). The address was checked against the Orynth project page that day. */
+export const TOKEN = {
+  symbol: "$FRE",
+  ca: "WnHQRhuY1ehzy8n5gZQYio5MoiGKisp1gjdaVTNSory",
+  url: "https://www.orynth.dev/projects/ferreto",
+} as const;
+
 /** Where Sales searches: the four platforms of `SALES_PLATFORMS`, as landing logos (Hacker News is `ycombinator`). */
 export const SALES_SOURCES: SocialKey[] = ["reddit", "ycombinator", "threads", "facebook"];
 /** Where Post publishes the weekly plan. */

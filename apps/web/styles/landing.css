@@ -320,6 +320,13 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 .lv-foot-brand > span { display: flex; align-items: center; gap: 10px; color: var(--ink); }
 .lv-foot-brand > span > span { font: 600 22px var(--sans); letter-spacing: -.04em; }
 .lv-foot-brand p { font: 400 14px/1.6 var(--sans); color: var(--ink2); }
+.lv-foot-token { display: flex; flex-direction: column; gap: 8px; font: 400 13px var(--sans); }
+:is(.landing, .site) .lv-foot-token a { width: fit-content; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+:is(.landing, .site) .lv-foot-token a:hover { color: var(--brand); }
+.lv-foot-token-ca { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lv-foot-token code { font: 400 12px var(--mono); color: var(--ink2); overflow-wrap: anywhere; }
+.lv-foot-token button { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink2); font: 400 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.lv-foot-token button:hover { color: var(--brand); border-color: var(--brand); }
 .lv-foot-support { justify-self: end; display: flex; flex-direction: column; gap: 10px; }
 :is(.landing, .site) .lv-foot-support a { font: 500 18px var(--sans); letter-spacing: -.02em; color: var(--ink); }
 :is(.landing, .site) .lv-foot-support a:hover { color: var(--brand); }
@@ -418,7 +425,14 @@ html:has(:is(.landing, .site)) { background: #f3f3ee; }
 .site .blog-cta-form input { color: #2b2723; }
 .site .blog-cta-form button { background: var(--brand); color: #fff; }
 .site .blog-cta-form button:hover { background: var(--brand-deep); }
-.site .blog-cta-inline-link { background: var(--brand); color: #fff; }
+/* The in-post call to action reads like the site's section labels: mono kicker with the brand square, ink link. */
+.site .blog-cta-inline { border-top-color: var(--ink); border-bottom-color: var(--line); }
+.site .blog-cta-inline-kicker { display: flex; align-items: center; gap: 10px; height: fit-content; white-space: nowrap; font: 400 11px var(--mono); letter-spacing: .12em; color: var(--ink2); }
+.site .blog-cta-inline-kicker::before { content: ""; flex: none; width: 7px; height: 7px; background: var(--brand); }
+.site .blog-cta-inline-title { font-family: var(--sans); font-weight: 500; font-size: 21px; letter-spacing: -.025em; color: var(--ink); }
+.site .blog-cta-inline-title + p { color: var(--ink2); }
+.site .blog-prose .blog-cta-inline-link { color: var(--ink); text-decoration-color: var(--brand); text-decoration-thickness: 2px; }
+.site .blog-prose .blog-cta-inline-link:hover { color: var(--brand); text-decoration-color: var(--brand); }
 .site .blog-cta h2 { color: var(--char-ink); }
 
 /*

@@ -9,6 +9,8 @@
  * Any block that shows numbers must either cite a `source` (an https link the reader
  * can open) or say `"illustrative": true`, which prints "Illustrative example" on it.
  * A made-up number that looks like a finding is the one failure we cannot afford.
+ * A `board` holds real findings only: each number panel cites a source, or for our own
+ * analysis a `method` that says who counted what and when.
  */
 
 import { z } from "zod";
@@ -84,8 +86,43 @@ const SceneBlock = z.object({
   caption: text(160).optional(),
 });
 
+const PanelBase = { title: text(60), note: text(240).optional() };
+const PanelEvidence = { source: Source.optional(), method: text(160).optional() };
+
+const BoardPanel = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("stats"), ...PanelBase, ...PanelEvidence, items: z.array(z.object({ value: text(12), label: text(90) })).min(1).max(3) }),
+  z.object({
+    kind: z.literal("bars"),
+    ...PanelBase,
+    ...PanelEvidence,
+    data: z.array(z.object({ label: text(24), value: z.number().finite().min(0) })).min(2).max(8),
+  }),
+  /** Stacked counts; `series` runs from the best group to the weakest, so the shades are ordered. */
+  z.object({
+    kind: z.literal("split"),
+    ...PanelBase,
+    ...PanelEvidence,
+    series: z.array(text(28)).length(3),
+    rows: z.array(z.object({ label: text(28), values: z.array(z.number().int().min(0)).length(3) })).min(2).max(8),
+  }),
+  /** Separate accounts that must not be charted against each other; each links to its own source. */
+  z.object({
+    kind: z.literal("reports"),
+    ...PanelBase,
+    items: z.array(z.object({ label: text(48), result: text(60), source: Source })).min(2).max(4),
+  }),
+  z.object({ kind: z.literal("steps"), ...PanelBase, items: z.array(z.object({ title: text(28), text: text(100).optional() })).min(3).max(5) }),
+]);
+
+const BoardBlock = z.object({
+  type: z.literal("board"),
+  title: text(80),
+  subtitle: text(160).optional(),
+  panels: z.array(BoardPanel).min(4).max(6),
+});
+
 export const BlockSchema = z
-  .discriminatedUnion("type", [StatsBlock, ChartBlock, LeaderboardBlock, StoryboardBlock, CalloutBlock, CompareBlock, SceneBlock])
+  .discriminatedUnion("type", [StatsBlock, ChartBlock, LeaderboardBlock, StoryboardBlock, CalloutBlock, CompareBlock, SceneBlock, BoardBlock])
   .superRefine((block, ctx) => {
     if (block.type === "stats" || block.type === "chart" || block.type === "leaderboard") {
       if (!block.source && !block.illustrative) {
@@ -94,6 +131,14 @@ export const BlockSchema = z
       if (block.source && block.illustrative) {
         ctx.addIssue({ code: "custom", message: "a block is either sourced or illustrative, not both" });
       }
+    }
+    if (block.type === "board") {
+      block.panels.forEach((panel, i) => {
+        const numeric = panel.kind === "stats" || panel.kind === "bars" || panel.kind === "split";
+        if (numeric && !panel.source && !panel.method) {
+          ctx.addIssue({ code: "custom", message: `panel ${i + 1} shows numbers: add "source": {"label","url"}, or "method" for our own analysis` });
+        }
+      });
     }
     if (block.type === "chart" && block.highlight !== undefined && block.highlight >= block.data.length) {
       ctx.addIssue({ code: "custom", message: `highlight ${block.highlight} is past the last data point` });

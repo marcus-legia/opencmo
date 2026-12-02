@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
+
 import { absoluteUrl, SUPPORT_EMAIL } from "@/lib/site";
 
-import { BRAND, FOOTER_COLUMNS } from "./data";
+import { BRAND, FOOTER_COLUMNS, TOKEN } from "./data";
 import { LogoMark, SocialTile } from "./Glyphs";
 import { onAnchorClick } from "./motion";
 
@@ -23,6 +25,7 @@ export function FooterLinks({ onLanding = false }: { onLanding?: boolean }) {
             <div className="lv-foot-brand">
               <span><LogoMark size={30} /><span>{BRAND}</span></span>
               <p>Finds the people already asking for what you built. You reply as yourself.</p>
+              <TokenAddress />
             </div>
             <p className="lv-foot-support">
               <span className="lv-mono-eyebrow">Questions or billing</span>
@@ -64,5 +67,29 @@ export function FooterLinks({ onLanding = false }: { onLanding?: boolean }) {
       </div>
       <div aria-hidden="true" className="lv-wordmark">{BRAND}</div>
     </>
+  );
+}
+
+/** The token's contract address with a copy button; the symbol links to its Orynth page. */
+function TokenAddress() {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(TOKEN.ca);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Clipboard can be blocked (insecure origin, permissions); the address stays selectable.
+    }
+  };
+  return (
+    <p className="lv-foot-token">
+      <a href={TOKEN.url} target="_blank" rel="noopener">{TOKEN.symbol} on Orynth</a>
+      <span className="lv-foot-token-ca">
+        <span className="lv-mono-eyebrow">CA</span>
+        <code>{TOKEN.ca}</code>
+        <button type="button" onClick={copy} aria-label="Copy contract address">{copied ? "Copied" : "Copy"}</button>
+      </span>
+    </p>
   );
 }

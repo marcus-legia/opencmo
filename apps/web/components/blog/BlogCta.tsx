@@ -13,12 +13,14 @@ export async function BlogCta({ variant = "end" }: { variant?: "inline" | "end" 
   const id = `blog-cta-${variant}`;
   if (variant === "inline") {
     return (
+      // An editorial aside between two rules, not a boxed ad: it should read like a note in the margin.
       <aside className="blog-cta-inline" aria-labelledby={`${id}-title`}>
+        <p className="blog-cta-inline-kicker">From Ferreto</p>
         <div>
           <p id={`${id}-title`} className="blog-cta-inline-title">Want to see who is asking for your product?</p>
           <p>Ferreto reads your website and finds people on Reddit, Hacker News, Threads and Facebook groups who describe the problem you solve, with a reply drafted for you to post yourself.</p>
+          <a href={absoluteUrl("/login")} className="blog-cta-inline-link">Start with your website <span aria-hidden="true">→</span></a>
         </div>
-        <a href={absoluteUrl("/login")} className="blog-cta-inline-link">Start with your website <span aria-hidden="true">→</span></a>
       </aside>
     );
   }
