@@ -17,6 +17,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "qa:logs": "node scripts/pull-prod-logs.mjs",
+    "indexnow": "node scripts/indexnow.mjs",
     "build": "npm run build --workspace @opencmo/web",
     "typecheck": "npm run typecheck --workspace @opencmo/web",
     "db:reset": "supabase db reset",
