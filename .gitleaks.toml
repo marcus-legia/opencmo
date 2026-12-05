@@ -19,6 +19,17 @@ regexes = [
 ]
 
 [[allowlists]]
+description = "The IndexNow key: a token served at the site root on purpose, which is how IndexNow checks we own the domain"
+regexTarget = "secret"
+# This one value, not a path: a real secret in `scripts/indexnow.mjs` or anywhere else must still fail the scan. A
+# `gitleaks:allow` comment cannot do it here, the way this file asks for a one-off, because the scan reads every
+# commit a PR adds and the line would still be bare in the commit that introduced it. Rotating the key means changing
+# this line, `scripts/indexnow.mjs` and the key file together.
+regexes = [
+  '''^1c03bbff9129493b91aea15511620705$''',
+]
+
+[[allowlists]]
 description = "Vendors' public API docs kept for agents; their examples (YOUR_API_KEY, sample ids) are not ours"
 paths = [
   '''^docs/creem-llm\.txt$''',

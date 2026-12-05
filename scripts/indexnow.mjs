@@ -13,6 +13,7 @@
  * The key is public on purpose — `KEY_FILE` is served at the root of the site and is how IndexNow checks that whoever
  * pings owns the domain. It is not a secret and does not belong in the environment.
  */
+// Not a secret: the same value is served at `KEY_FILE`, which is how IndexNow checks we own the site.
 const KEY = "1c03bbff9129493b91aea15511620705";
 const SITE = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || "https://ferreto.io";
 const KEY_FILE = `${SITE}/${KEY}.txt`;
