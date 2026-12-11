@@ -83,7 +83,7 @@ export function useShellAccount(): ShellAccountState {
   return value;
 }
 
-export type AccountSummary = { credits: number; plan: string; cmo_pending: number | null; usage?: PlanUsage };
+export type AccountSummary = { credits: number; plan: string; cmo_pending: number | null; usage?: PlanUsage; post_plan_asks?: boolean };
 
 export function WebShell({
   credits,

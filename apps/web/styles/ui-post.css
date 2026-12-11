@@ -291,3 +291,7 @@
 .k .pl-plan .pl-days .ui-chip { min-width: 46px; justify-content: center; }
 .k .pl-plan .pl-field textarea { margin-top: 4px; resize: vertical; }
 .k .pl-plan .pl-save { gap: var(--sp-3); align-items: center; }
+/* The two questions only the founder can answer: one block, set apart from the plan text under it. */
+.k .pl-plan .pl-yours { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--raised); }
+.k .pl-plan .pl-yours > h3 { margin: 0; color: var(--text); }
+.k .pl-plan .pl-yours > p { margin: 0; }

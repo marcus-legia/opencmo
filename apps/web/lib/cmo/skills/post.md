@@ -16,8 +16,10 @@ One skill for every platform. What makes a post good is the same everywhere: one
 - **Help or tell, don't pitch.** The product appears only when it is the plain answer to the post's problem. Most posts do not name it. A post that only describes the product is an ad; write it only when the calendar item asks for a launch or an update.
 
 ## The first line
-- It says the most interesting true thing straight away, in plain words. No formula, no tease, no promise of a reveal.
-- Good first lines are specific: "We stopped sending drafts to a scheduler and approve each one by hand." Bad ones are formulas: "Here's why…", "The secret to…", "The hidden cost of…", "Most founders get this wrong:".
+- Take its shape from `<hook_library>`, which lists the shapes measured on posts people saved, and the material each shape needs. Pick the shape the material already is.
+- It may name what the post hands over and stop there, which is a promise the post then pays. What it must never do is tease without handing anything over: a first line that promises a list and a post that delivers an opinion is bait, and it works once.
+- Good first lines are specific: "We stopped sending drafts to a scheduler and approve each one by hand." Bad ones are empty formulas, where the words would fit any product: "Here's why…", "The secret to…", "The hidden cost of…", "Most founders get this wrong:".
+- Three versions get three different shapes, and none of them a shape in `<recent_hooks>`. Accounts that get saved repeatedly share no signature shape.
 - On a platform that cuts at "more", the first line lands before the cut.
 
 ## The rest

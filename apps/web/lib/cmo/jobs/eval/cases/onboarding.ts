@@ -124,7 +124,7 @@ function runLook(env: EvalEnv): CaseResult[] {
     post_plan: { topics: [], channels: [], rhythm: "" },
     brand: { voice: "", voice_samples: ["made up"], intro_line: "", avoid: [], look: { logo_url: "https://guess.example/x.png", colors: ["#000001"], font: "Guess", screenshots: [], image_styles: ["Clean screenshots"] } },
   } as OnboardingDrafts;
-  const finished = finishDrafts(drafts, { ...site.snapshot, look }, "Freelance designers who invoice clients monthly");
+  const finished = finishDrafts(drafts, { ...site.snapshot, look }, { sellsTo: "Freelance designers who invoice clients monthly" });
   const again = keepFounderBrand(finished, { voice_samples: ["My own post about late invoices."], intro_line: "I make Duely so freelancers stop chasing.", look: { screenshots: ["brand/u/1.png"] } });
   return [
     result("logo", look.logo_url === "https://duely.example/img/logo.svg", [look.logo_url]),

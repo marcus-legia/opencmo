@@ -28,6 +28,7 @@ const TEXT_LABEL: Record<(typeof TEXT_PLATFORMS)[number], string> = { x: "X", th
 const listOf = (names: string[]) => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const asDays = (v: unknown): Day[] => (Array.isArray(v) ? DAYS.map(([d]) => d).filter((d) => v.includes(d)) : []);
+const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
 /** The plan in one line, from what really runs: only platforms with an account get posts (`connectedOnly`). */
 export function planSummary(plan: PostingPlan, accounts: ScheduleScreen["accounts"], days?: Day[]): string {
@@ -58,6 +59,10 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
   const [loaded, setLoaded] = useState(false);
   const [days, setDays] = useState<Day[]>([]);
   const [contentPlan, setContentPlan] = useState("");
+  // The two questions only the founder can answer (owner, 2026-12-11). They live here, not in onboarding: a founder
+  // can come back to them any time, and the reminder in the shell points at this page.
+  const [knows, setKnows] = useState("");
+  const [number, setNumber] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,6 +75,8 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
         setDoc(row);
         setDays(asDays(row?.body.news_days));
         setContentPlan(typeof row?.body.content_plan === "string" ? row.body.content_plan : "");
+        setKnows(text(row?.body.founder_knows));
+        setNumber(text(row?.body.founder_number));
         setLoaded(true);
       })
       .catch(() => alive && setDocFailed(true));
@@ -80,18 +87,25 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
 
   const savedDays = asDays(doc?.body.news_days);
   const savedPlan = typeof doc?.body.content_plan === "string" ? doc.body.content_plan : "";
-  const changed = loaded && (days.join() !== savedDays.join() || contentPlan.trim() !== savedPlan.trim());
+  const changed =
+    loaded &&
+    (days.join() !== savedDays.join() ||
+      contentPlan.trim() !== savedPlan.trim() ||
+      knows.trim() !== text(doc?.body.founder_knows) ||
+      number.trim() !== text(doc?.body.founder_number));
 
   async function save() {
     setSaving(true);
     setError(null);
     try {
       // The whole document is one version: keep its other fields (topics, rhythm…) as they are.
-      const body = { ...(doc?.body ?? {}), news_days: days, content_plan: contentPlan.trim() };
+      const body = { ...(doc?.body ?? {}), news_days: days, content_plan: contentPlan.trim(), founder_knows: knows.trim(), founder_number: number.trim() };
       const saved = await api<DocumentRow>("/cmo/documents/post_plan", jsonBody({ body }, "PUT"));
       setDoc(saved);
       setDays(asDays(saved.body.news_days));
       setContentPlan(typeof saved.body.content_plan === "string" ? saved.body.content_plan : "");
+      setKnows(text(saved.body.founder_knows));
+      setNumber(text(saved.body.founder_number));
       toast("Plan saved. The next drafts follow it.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not save your plan. Please try again.");
@@ -147,6 +161,40 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
                   ))}
                 </div>
               </div>
+
+              <section aria-labelledby="plan-yours" className="pl-yours" data-testid="plan-yours">
+                <h3 id="plan-yours" className="ui-label">
+                  What only you know
+                </h3>
+                <p className="ui-t-sm ui-muted">
+                  Your website says what you sell. These say what you know, and they are what lets a post teach something instead of describing the
+                  product. Until you answer the second one, no post states a number as yours.
+                </p>
+                <label className="pl-field">
+                  <span className="ui-label">What do your customers usually get wrong?</span>
+                  <textarea
+                    className="ui-input"
+                    rows={3}
+                    maxLength={400}
+                    value={knows}
+                    onChange={(e) => setKnows(e.target.value)}
+                    placeholder="They buy a list of 5,000 names and send the same email to all of them, then blame the copy."
+                    data-testid="plan-knows"
+                  />
+                </label>
+                <label className="pl-field">
+                  <span className="ui-label">Is there a number you have measured yourself?</span>
+                  <textarea
+                    className="ui-input"
+                    rows={2}
+                    maxLength={200}
+                    value={number}
+                    onChange={(e) => setNumber(e.target.value)}
+                    placeholder="About 1 in 12 of our cold emails gets a reply."
+                    data-testid="plan-number"
+                  />
+                </label>
+              </section>
 
               <label className="pl-field">
                 <span className="ui-label">Content plan</span>

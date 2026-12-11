@@ -1,6 +1,7 @@
 import { rpcOrThrow, withApi } from "@/lib/api/handler";
 import { parsePlanUsage, type PlanUsage } from "@/lib/billing/usage";
 import { cmoPending } from "@/lib/cmo/pending";
+import { postPlanAsks } from "@/lib/cmo/plan-asks";
 
 export const dynamic = "force-dynamic";
 
@@ -21,16 +22,19 @@ type AccountSummary = {
   cmo_pending: number | null;
   /** The fair-use bar (wave 2). An unreadable row reads as free: the RPC still refuses a paused scan on its own. */
   usage: PlanUsage;
+  /** Post > Plan still waits on the founder's two answers: the shell shows one reminder a day. */
+  post_plan_asks: boolean;
 };
 
 /**
  * Account summary đọc một snapshot database gồm credit, plan và quota UTC.
  */
 export const GET = withApi({}, async ({ supabase }) => {
-  const [summary, pending, usage] = await Promise.all([
-    rpcOrThrow<Omit<AccountSummary, "cmo_pending" | "usage">>(supabase, "account_summary", {}),
+  const [summary, pending, usage, asks] = await Promise.all([
+    rpcOrThrow<Omit<AccountSummary, "cmo_pending" | "usage" | "post_plan_asks">>(supabase, "account_summary", {}),
     cmoPending(supabase),
     supabase.rpc("plan_usage"),
+    postPlanAsks(supabase),
   ]);
-  return { ...summary, cmo_pending: pending, usage: parsePlanUsage(usage.data) } satisfies AccountSummary;
+  return { ...summary, cmo_pending: pending, usage: parsePlanUsage(usage.data), post_plan_asks: asks } satisfies AccountSummary;
 });

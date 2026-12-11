@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 
 import { clampDocument, DOCUMENT_KINDS, OnboardingSchema, wasCut } from "./documents";
-import { draftDocuments, firstContentPlan, firstContentPlan20261130, legacyFirstContentPlan } from "./generate";
+import { draftDocuments, finishDrafts, firstContentPlan, firstContentPlan20261130, firstContentPlan20261201, legacyFirstContentPlan } from "./generate";
 import { keepFounderContentPlan } from "./onboard";
 import { postProfile } from "./platforms";
 import { extractPage, normalizeSite, privateAddress, readSite, SiteError } from "./site";
@@ -71,7 +71,79 @@ async function main(): Promise<void> {
   for (const part of ["Language: English.", "Weekly mix", "X News posts", "Conversation posts", "Product posts", "Voice:", "Hook:", "Never:"]) {
     assert.ok(firstPlan.includes(part), `the first plan has "${part}"`);
   }
-  assert.ok(firstPlan.includes(`- ${drafts.post_plan.topics[0]}`), firstPlan);
+  // Content pillars (2026-12-09): the onboarding writes pillars, and the plan's week is built from them.
+  assert.ok((drafts.post_plan.pillars ?? []).length > 0, "the fake onboarding writes pillars too");
+  assert.ok(firstPlan.includes(`- ${drafts.post_plan.pillars![0]!.name}`), firstPlan);
+  assert.ok(firstPlan.includes("Pillar posts, most of the week"), "pillars are most of the week");
+  assert.ok(firstPlan.includes("at most one in ten"), "the product is capped at one post in ten");
+  assert.ok(!firstPlan.includes("Write about:"), "the pillars are the list; there is not a second one");
+  // A founder with no pillars keeps the plan they already read, word for word.
+  const noPillars = firstContentPlan({ topics: ["Chasing invoices"], rhythm: "One post a day." });
+  assert.ok(noPillars.includes("Write about:\n- Chasing invoices"), noPillars);
+  assert.ok(!noPillars.includes("Pillar posts"), "no pillars, no pillar slot");
+  assert.ok(noPillars.includes("at most one a week"), "the old product cap is unchanged for them");
+  // The product pillar is named as such, so the founder can see which one may pitch.
+  const marked = firstContentPlan({ pillars: [{ name: "Why invoices go unpaid", promise: "Know which reminder gets paid", proof: "observed" }, { name: "Paylane itself", proof: "reasoned", product: "product" }] });
+  assert.ok(marked.includes("- Why invoices go unpaid — Know which reminder gets paid (observed)"), marked);
+  assert.ok(marked.includes("- Paylane itself (reasoned, the product pillar)"), marked);
+  // Code decides these, never the model: one product pillar at most, six pillars at most, and a pillar with no
+  // evidence is not material (the writer could state nothing from it).
+  {
+    const pillar = (name: string, over: Record<string, unknown> = {}) => ({ name, promise: "p", standing: "", proof: "reasoned" as const, evidence: ["one"], formats: [], ...over });
+    const site = { url: "https://acme.com/", pages: [page] };
+    const finished = finishDrafts(
+      {
+        ...drafts,
+        post_plan: {
+          ...drafts.post_plan,
+          topics: [],
+          pillars: [
+            pillar("First", { product: "product" }),
+            pillar("Second", { product: "product" }),
+            pillar("No evidence", { evidence: [" "] }),
+            ...["Three", "Four", "Five", "Six", "Seven"].map((n) => pillar(n)),
+          ],
+        },
+      },
+      site,
+    );
+    const kept = finished.post_plan.pillars ?? [];
+    assert.deepEqual(kept.map((x) => x.name), ["First", "Second", "Three", "Four", "Five", "Six"], "six at most, and the one with no evidence is dropped");
+    assert.deepEqual(kept.filter((x) => x.product === "product").map((x) => x.name), ["First"], "only the first product pillar keeps the mark");
+    assert.deepEqual(finished.post_plan.topics, kept.map((x) => x.name), "no topics from the model: the pillars' subjects are the topics");
+  }
+
+  // The two questions only the founder can answer (2026-12-11): kept through a re-read of the website, and without a
+  // number no pillar may be measured, whatever the model said.
+  {
+    const site = { url: "https://acme.com/", pages: [page] };
+    const measured = (over: Record<string, unknown>) =>
+      finishDrafts(
+        {
+          ...drafts,
+          post_plan: {
+            ...drafts.post_plan,
+            pillars: [{ name: "Cold email", promise: "p", standing: "", proof: "measured" as const, evidence: ["one"], formats: [] }],
+          },
+        },
+        site,
+        over,
+      );
+    assert.equal(measured({}).post_plan.pillars![0]!.proof, "observed", "nothing measured by the founder, nothing measured in a post");
+    assert.equal(measured({ number: "1 in 12 cold emails gets a reply" }).post_plan.pillars![0]!.proof, "measured");
+    const kept = measured({ knows: "They buy a list of 5,000", number: "1 in 12" }).post_plan;
+    assert.equal(kept.founder_knows, "They buy a list of 5,000", "a re-read of the website never loses the founder's answer");
+    assert.equal(kept.founder_number, "1 in 12");
+    assert.equal(measured({}).post_plan.founder_knows, "", "unanswered stays empty, so the shell keeps asking");
+  }
+
+  // An untouched plan is still recognised once pillars are part of it, or every founder's plan would look edited.
+  const withPillars = { topics: ["T"], rhythm: "", pillars: [{ name: "Why invoices go unpaid", promise: "p", proof: "observed", evidence: ["one"], formats: [], standing: "" }] };
+  assert.equal(
+    keepFounderContentPlan(drafts, { ...withPillars, content_plan: firstContentPlan(withPillars) }).post_plan.content_plan,
+    firstPlan,
+    "an untouched plan written from pillars gets the new one",
+  );
   assert.ok(firstPlan.length <= 6000, "within the content plan limit");
   assert.ok(!/\b\d+ posts? a day\b/i.test(firstPlan), "the count stays on the posting plan");
   // Reading the website again keeps a content plan the founder changed, and rewrites one still as onboarding wrote it.
@@ -83,6 +155,8 @@ async function main(): Promise<void> {
   assert.equal(keepFounderContentPlan(drafts, legacy).post_plan.content_plan, firstPlan, "an untouched plan of the old template gets the new one");
   const sharp = { ...untouched, content_plan: firstContentPlan20261130({ topics: ["Old topic"], rhythm: "" }) };
   assert.equal(keepFounderContentPlan(drafts, sharp).post_plan.content_plan, firstPlan, "an untouched plan of the 2026-11-30 template gets the new one");
+  const noSteps = { ...untouched, content_plan: firstContentPlan20261201({ topics: ["Old topic"], rhythm: "" }) };
+  assert.equal(keepFounderContentPlan(drafts, noSteps).post_plan.content_plan, firstPlan, "an untouched plan of the 2026-12-01 template (steps still banned) gets the new one");
   assert.ok(!/sharp claim/.test(firstPlan), "the first line asks for the plainest true thing, not a sharp claim");
   assert.equal(keepFounderContentPlan(drafts, null).post_plan.content_plan, firstPlan);
   // As saved: a long rhythm is cut, and the saved first plan still reads as untouched (it is built after the cut).

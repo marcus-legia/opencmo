@@ -29,6 +29,7 @@ import { parseRedditSearch, type RedditThread } from "../social/reddit";
 import { memoryStore } from "./memory-store";
 import { isoDay, type Documents, type ItemRow, type MemoryEvent, type PostNews } from "./types";
 import { NEWS_UNREADABLE, NO_NEWS, type NewsCandidate } from "../news/pick";
+import { NO_PILLARS } from "./pillar-sources";
 
 /** A memory store whose Library holds one conversation (wave 3 B3): the week plan writes posts only from it. */
 function withLibrary(m: ReturnType<typeof memoryStore>): ReturnType<typeof memoryStore> {
@@ -362,6 +363,55 @@ async function main() {
     assert.ok(!r5.steps.some((s) => s.tool === "pick_news"));
     assert.equal((r5.output as { refund?: boolean }).refund, true, "no source and no news: nothing to rest on");
     assert.equal(off.items.find((i) => i.id === "off")!.status, "planned", "a no-news post is not skipped as no-news");
+
+    // Content pillars (design 2026-12-09): with no story and no Library conversation, the post is written from the
+    // founder's own pillar instead of being refunded. This is the week that used to produce nothing at all.
+    {
+      const evidence = ["The first reminder is the one people read", "A reminder with the amount in the subject gets opened"];
+      const pillarDocs: Documents = {
+        ...docs,
+        post_plan: {
+          ...(docs.post_plan ?? {}),
+          pillars: [
+            {
+              name: "Why invoices go unpaid",
+              promise: "Know which reminder actually gets paid",
+              standing: "We chase invoices for freelancers every day",
+              proof: "observed",
+              evidence,
+              formats: ["list"],
+            },
+          ],
+        },
+      };
+      const withPillar = memoryStore(pillarDocs);
+      withPillar.items.push(newsItem("pillar-1", { slot: 0, targets: ["x"], news: "required" }, "Why invoices go unpaid"));
+      const asks: string[] = [];
+      const rp = await draftOne(withPillar, "pillar-1", asks);
+      assert.equal(rp.status, "done", `the pillar post is written (${rp.error})`);
+      assert.equal((rp.output as { refund?: boolean }).refund, undefined, "a pillar is ground enough: no refund");
+      const made = withPillar.items.find((i) => i.id === "pillar-1")!;
+      assert.equal(made.status, "in_review", "the founder gets a card");
+      assert.deepEqual((made.body.pillar as { id: string; evidence: string[] }).evidence, evidence,
+        "the card keeps the evidence it used, so the next post takes other lines");
+      assert.ok(asks.some((a) => a.includes("<pillar proof=\"observed\"") && a.includes("The first reminder is the one people read")),
+        "the writer reads the pillar and its evidence");
+      assert.ok(rp.steps.some((st) => st.tool === "pillar"), "the run says which pillar it took");
+
+      // A post the plan keeps off the news, with a pillar: written from the pillar rather than skipped.
+      const quiet = memoryStore(pillarDocs);
+      quiet.items.push(newsItem("pillar-quiet", { slot: 1, targets: ["x"], news: "none" }, "Why invoices go unpaid"));
+      const rq = await draftOne(quiet, "pillar-quiet");
+      assert.equal((rq.output as { refund?: boolean }).refund, undefined, "off the news, on its own pillar");
+      assert.ok(!rq.steps.some((st) => st.tool === "pick_news"), "a post off the news never looks for one");
+
+      // No pillars either: still refunded, and the line names the one thing the founder can fix.
+      const bare = memoryStore(docs);
+      bare.items.push(newsItem("pillar-none", { slot: 1, targets: ["x"], news: "none" }, "Why invoices go unpaid"));
+      const rn = await draftOne(bare, "pillar-none");
+      assert.equal((rn.output as { refund?: boolean }).refund, true, "nothing to rest on at all");
+      assert.equal((rn.output as { reason?: string }).reason, NO_PILLARS);
+    }
 
     // The morning fill's item: its idea is planned from the content plan inside the same run.
     const fill = withLibrary(memoryStore({ ...docs, post_plan: { ...(docs.post_plan ?? {}), content_plan: "Each day: one post on chasing invoices." } }));

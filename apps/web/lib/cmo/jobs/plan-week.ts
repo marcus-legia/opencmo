@@ -25,6 +25,7 @@ import { isoDay, NEWS_MODES, POST_ANGLES, type Documents, type NewsMode, type Pl
 import { escapeForTag } from "../untrusted";
 import type { LibraryTopTheme } from "../library";
 import { libraryBlock, libraryRefs, NO_LIBRARY, sourcesFor, themeSources, type SourceRef } from "./library-sources";
+import { readPillars } from "./pillar-sources";
 
 /** A planned item with the Library conversations a post is written from (wave 3 B3). */
 /** `planned_from`: a post planned with no Library sources from the founder's brief or in the first week; its draft writes it. */
@@ -97,19 +98,22 @@ export function postSlots(posting: PostingPlan): PostSlot[] {
   return Array.from({ length: 7 }, (_, d) => day.map((targets, slot) => ({ day_offset: d, slot, targets }))).flat();
 }
 
-/** The Post plan's topics, in order; a stand-in when it has none. */
-function pillarIdeas(docs: Documents | undefined): { idea: string; pillar: string }[] {
+/**
+ * The Post plan's topics, in order; a stand-in when it has none. Named for topics, not pillars: a content pillar is a
+ * different and richer thing since 2026-12-09 (`PillarSchema` in `documents.ts`), and one word must not mean two.
+ */
+function topicIdeas(docs: Documents | undefined): { idea: string; topic: string }[] {
   const topics = Array.isArray(docs?.post_plan?.topics) ? (docs.post_plan.topics as unknown[]) : [];
-  const ideas = topics.filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => ({ idea: t.trim(), pillar: t.trim() }));
-  return ideas.length ? ideas : [{ idea: "What we are building this week", pillar: "building in public" }];
+  const ideas = topics.filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => ({ idea: t.trim(), topic: t.trim() }));
+  return ideas.length ? ideas : [{ idea: "What we are building this week", topic: "building in public" }];
 }
 
 const clampDay = (offset: number) => Math.min(6, Math.max(0, Math.round(offset)));
 
 /**
  * The model's answer on the week's skeleton. Posts: one per slot of `postSlots`; an idea for a slot not asked for
- * takes an open slot of its day, an idea with nowhere to go is dropped, and an empty slot is filled from the strategy's
- * pillars (as the fake plan does). Each post carries its slot's `targets`; `platform` is the first one's label, so
+ * takes an open slot of its day, an idea with nowhere to go is dropped, and an empty slot is filled from the Post
+ * plan's topics (as the fake plan does). Each post carries its slot's `targets`; `platform` is the first one's label, so
  * readers that know only `platform` keep working.
  *
  * Video is not planned (wave 4b). Reddit: at most one a day. `image` may be missing (older answers): it means false.
@@ -120,14 +124,17 @@ export function toPlanItems(
   opts: { today?: Date; docs?: Documents; library?: LibraryTopTheme[]; fromBrief?: boolean; plannedFrom?: "brief" | "onboarding" } = {},
 ): SourcedPlanItem[] {
   const today = opts.today ?? new Date();
-  const pillars = pillarIdeas(opts.docs);
+  const topics = topicIdeas(opts.docs);
   // Wave 3 B3: with a Library, every post cites conversations. Callers that pass no Library keep the pillars (older
   // checks). Decision 7 (option B, owner 2026-11-27): with an empty Library a post rides the news instead, unless the
   // founder's own brief (or the first week) asked for it; and a content plan that says no news then plans no posts.
   const refs: SourceRef[] | null = opts.library ? libraryRefs(opts.library) : null;
   const themes = (opts.library ?? []).filter((t) => t.entries.length).map((t) => t.name);
   let nextTheme = 0;
-  const mustRide = refs !== null && refs.length === 0 && opts.fromBrief !== true;
+  // With content pillars the founder has their own material, so an empty Library no longer forces every post onto the
+  // news: the slot keeps its idea and the draft falls back to a pillar (news -> Library -> pillar -> skip). Without
+  // pillars this is unchanged, and a week of `required` posts is still what an empty Library means.
+  const mustRide = refs !== null && refs.length === 0 && opts.fromBrief !== true && readPillars(opts.docs).length === 0;
   // "none" keeps a post off the news only where the founder's content plan says so: with no content plan the model's
   // none is its own guess, and a week planned on it never used the day's story (28/11 review).
   const items = opts.docs && !hasContentPlan(opts.docs) ? plan.items.map((i) => (i.news === "none" ? { ...i, news: "hook" as const } : i)) : plan.items;
@@ -136,7 +143,7 @@ export function toPlanItems(
   const postsAllowed = !noNews;
   const newsOf = (item: Answer | undefined): NewsMode => item?.news ?? "hook";
   let filled = 0;
-  const nextPillar = () => pillars[filled++ % pillars.length]!;
+  const nextTopic = () => topics[filled++ % topics.length]!;
   const text = (s: string, max = 300) => s.trim().slice(0, max);
   let images = 0;
   const out: SourcedPlanItem[] = [];
@@ -179,7 +186,7 @@ export function toPlanItems(
       });
       continue;
     }
-    const fill = item ? null : nextPillar();
+    const fill = item ? null : nextTopic();
     out.push({
       department: "post",
       platform,
@@ -187,7 +194,7 @@ export function toPlanItems(
       slot: slot.slot,
       day: isoDay(slot.day_offset, today),
       idea: (item && text(item.idea)) || fill?.idea.slice(0, 300) || `Post for ${platform}`,
-      reason: item ? text(item.reason) : `From your pillar "${fill!.pillar}".`,
+      reason: item ? text(item.reason) : `From your Post plan topic "${fill!.topic}".`,
       ...(item?.image && ++images <= MAX_IMAGES ? { image: true } : {}),
       ...(cited.length ? { sources: cited } : opts.plannedFrom ? { planned_from: opts.plannedFrom } : {}),
       angle: angleOf(item ?? undefined),
@@ -278,9 +285,9 @@ export function withoutContentPlan(docs: Documents): Documents {
   return { ...docs, post_plan: rest };
 }
 
-/** The fake planner: one pillar idea per slot, one Reddit item. */
+/** The fake planner: one topic idea per slot, one Reddit item. */
 export function fakePlan(docs: Documents, posting: PostingPlan, brief?: unknown, library: LibraryTopTheme[] = []): Plan {
-  const base = pillarIdeas(docs);
+  const base = topicIdeas(docs);
   const refs = libraryRefs(library);
   const items: Plan["items"] = postSlots(posting).map((s, i) => {
     const r = refs[i % Math.max(refs.length, 1)];
@@ -290,7 +297,7 @@ export function fakePlan(docs: Documents, posting: PostingPlan, brief?: unknown,
       department: "post" as const,
       platform: postPlatform(s.targets[0]!),
       idea: r ? `How to handle ${r.theme.toLowerCase()} without losing a good client` : base[i % base.length]!.idea,
-      reason: r ? `People raised "${r.theme}" in your Sales conversations.` : `From your pillar "${base[i % base.length]!.pillar}".`,
+      reason: r ? `People raised "${r.theme}" in your Sales conversations.` : `From your Post plan topic "${base[i % base.length]!.topic}".`,
       image: false,
       // One in five ends with a call to try the product, as the prompt asks the model.
       angle: i % 5 === 4 ? ("cta" as const) : ("share" as const),

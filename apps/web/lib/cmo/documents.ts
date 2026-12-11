@@ -58,6 +58,34 @@ export const CompetitorsSchema = z.object({
 export const POST_CHANNELS = ["x", "linkedin", "threads"] as const;
 export type PostChannel = (typeof POST_CHANNELS)[number];
 
+/** How sure a pillar's evidence is, and so how a post may phrase it. */
+export const PILLAR_PROOFS = ["measured", "observed", "reasoned"] as const;
+export type PillarProof = (typeof PILLAR_PROOFS)[number];
+
+/**
+ * A content pillar (design `docs/superpowers/specs/2026-12-09-content-pillars-design.md`): a subject the reader cares
+ * about, plus the material a post is written from. `evidence` is the point: the writer may state those lines as fact,
+ * which is what lets it teach something instead of describing the product. `proof` bounds how: `measured` allows the
+ * numbers in them, `observed` allows "we see", `reasoned` allows the argument but no claim of a result.
+ */
+export const PillarSchema = z.object({
+  name: z.string().describe("The reader's subject, not the product: 'Cold email that does not land in spam'"),
+  promise: z.string().describe("What the reader can do after reading, in one line"),
+  standing: z.string().describe("Why this founder may say it, from the documents; empty when nothing in them says so"),
+  proof: z.enum(PILLAR_PROOFS).describe("measured when the founder gave a number, observed when they have seen it, reasoned otherwise"),
+  evidence: list.describe("Two to six concrete lines a post may state as fact. No product pitch, no invented number"),
+  formats: list.describe("Hook shapes that fit this material (list, one-number, before-after, pointer, contrarian)"),
+  /**
+   * The one pillar about the product itself, marked with the word "product". Not a boolean: the document form has no
+   * boolean field and `clampDocument` drops any key its fields do not declare, so a boolean was silently lost on
+   * every save (found 2026-12-11). Plain text, like `proof`, because that is the shape the model answers well: a
+   * one-value enum array in its place cost a whole onboarding's pillars the same day.
+   */
+  product: z.string().optional().describe('The word "product" for the one pillar about the product itself; empty for every other'),
+  /** URLs the pillar research read for this pillar, so the founder can check a line. Written by code, not the model. */
+  sources: z.array(z.string()).optional().describe("Leave empty: the research fills it"),
+});
+
 export const PostPlanSchema = z.object({
   /**
    * The founder's content plan (owner, 2026-11-27): free text, like a CLAUDE.md for their posts. The week planner and
@@ -68,7 +96,19 @@ export const PostPlanSchema = z.object({
     .string()
     .optional()
     .describe("The founder's content plan in their own words: what to write, the mix each day, topics, what never to write"),
+  /**
+   * The two questions the founder answers in Post > Plan (owner, 2026-12-11). They are the only thing in the Post plan
+   * the website cannot supply: what this founder knows, and a number they measured themselves. Pillar generation reads
+   * them, and without the number no pillar may be `measured`. The model never fills them.
+   */
+  founder_knows: z.string().optional().describe("Leave empty: the founder answers this in the app"),
+  founder_number: z.string().optional().describe("Leave empty: the founder answers this in the app"),
   topics: list.describe("Three to six topics to post about, from what customers say (the Library), in their words"),
+  /**
+   * The content pillars. Optional, so documents written before them still parse; `topics` stays for the same reason
+   * and for a founder who only wants a list of subjects.
+   */
+  pillars: z.array(PillarSchema).optional().describe("Four to six content pillars, each with the evidence a post is written from"),
   channels: z.array(z.enum(POST_CHANNELS)).describe("Where the founder posts: x, linkedin and/or threads"),
   rhythm: z.string().describe("A realistic weekly rhythm for a solo founder"),
 });
@@ -169,6 +209,8 @@ export const DOCUMENTS: Record<DocumentKind, { title: string; summary: string; f
     summary: "What to post about, where, and how often.",
     fields: [
       { key: "content_plan", label: "Content plan", type: "long" },
+      { key: "founder_knows", label: "What your customers usually get wrong", type: "long" },
+      { key: "founder_number", label: "A number you measured yourself", type: "long" },
       // Post › Plan's news days (owner, 2026-11-29): the first post of each day picked opens from that day's X News.
       {
         key: "news_days",
@@ -185,6 +227,23 @@ export const DOCUMENTS: Record<DocumentKind, { title: string; summary: string; f
         ],
       },
       { key: "topics", label: "Topics", type: "list" },
+      // The pillars render with the same group machinery as Competitors, so the founder edits them with no new UI.
+      {
+        key: "pillars",
+        label: "Content pillars",
+        type: "group",
+        max: 8,
+        fields: [
+          { key: "name", label: "Subject", type: "text" },
+          { key: "promise", label: "What the reader gets", type: "text" },
+          { key: "standing", label: "Why you can say it", type: "long" },
+          { key: "proof", label: "How sure (measured, observed, reasoned)", type: "text" },
+          { key: "evidence", label: "Evidence a post may state as fact", type: "list", max: 6 },
+          { key: "formats", label: "Hook shapes that fit", type: "list", max: 6 },
+          { key: "sources", label: "Where the research read it", type: "list", max: 6 },
+          { key: "product", label: 'The product pillar (type "product")', type: "text" },
+        ],
+      },
       {
         key: "channels",
         label: "Channels",
@@ -226,10 +285,16 @@ const LIMITS = { text: 200, long: 1500, list: 12, item: 300 };
 /** A writing sample is longer than a list item: up to 600 characters each (owner, 2026-11-19). */
 const ITEM_LIMITS: Record<string, number> = { voice_samples: 600 };
 /** The content plan is a whole page of the founder's own rules, not a field (owner, 2026-11-27). */
-const TEXT_LIMITS: Record<string, number> = { content_plan: 6000 };
+const TEXT_LIMITS: Record<string, number> = { content_plan: 6000, founder_knows: 400, founder_number: 200 };
 /** Values a list keeps only when they look right: a colour as #rrggbb, a logo on https. */
 const ITEM_RULES: Record<string, (v: string) => boolean> = { colors: (v) => /^#[0-9a-fA-F]{6}$/.test(v) };
-const TEXT_RULES: Record<string, (v: string) => boolean> = { logo_url: (v) => v === "" || /^https:\/\/\S+$/.test(v) };
+const TEXT_RULES: Record<string, (v: string) => boolean> = {
+  logo_url: (v) => v === "" || /^https:\/\/\S+$/.test(v),
+  // A pillar's proof level is one of three words; anything else is dropped and reads as the safest ("reasoned").
+  proof: (v) => v === "" || (PILLAR_PROOFS as readonly string[]).includes(v),
+  // Only the word itself marks the product pillar; anything else is cleared.
+  product: (v) => v === "" || v === "product",
+};
 
 /** Cắt mọi chuỗi và danh sách theo mô tả field — chạy trên cả bản agent lẫn bản người sửa. */
 export function clampDocument(kind: DocumentKind, body: Record<string, unknown>): Record<string, unknown> {

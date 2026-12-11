@@ -26,8 +26,14 @@ import { readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { loadEnvConfig } from "@next/env";
+
 import { summarize, type EvalReport } from "@/lib/eval/compare";
 import { gitInfo, printComparison, writeReport } from "@/lib/eval/report";
+
+// `next dev` loads the app's env files; a bare tsx run does not, so --provider anthropic used to
+// report that the writing model is not set up even when the key was on disk.
+loadEnvConfig(process.cwd(), true);
 
 type Provider = "fake" | "anthropic";
 
