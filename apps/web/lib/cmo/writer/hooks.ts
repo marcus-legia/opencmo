@@ -1,3 +1,5 @@
+import { MEASURED_SHAPES, measuredShapesText } from "./formulas";
+
 /**
  * The hook library: the shapes a post's first line takes, measured rather than guessed, plus the formulas
  * that are refused.
@@ -26,22 +28,8 @@
  */
 
 /** One hook per shape, quoted from the sample. Illustrations only: the copy guard below refuses reuse. */
-export const HOOK_ILLUSTRATIONS: readonly string[] = [
-  "Places to get your first 100 users:",
-  "7 skills that kill AI slop:",
-  "The biggest mistake in sales isn't your pitch.",
-  "go to your competitor's website. add /llms.txt to the end of the URL",
-  "Granola, a $1.5B company, increased monthly new users from AI search by 4,600% in JUST 7 months.",
-  "You can save ~250ms on every Claude Code bash call by putting your Python hooks in one C binary.",
-  "We just open-sourced our entire marketing playbook.",
-  "I read this landing page once a week.",
-  "your AI agent can now read & search X for $0.",
-  "yeah we can handle AEO ourselves",
-  "i'm begging you: stop applying on job boards. cold email founders instead.",
-  "I rebuilt our website with AI and almost lost our million-dollar business.",
-  "After interviewing for Research Scientist roles at DeepMind, Isomorphic, Meta and Cohere, I wrote this up.",
-  "Google Antigravity System Prompt",
-];
+/** One real line per measured shape. `borrowedHook` refuses a draft that rewords any of them. */
+export const HOOK_ILLUSTRATIONS: readonly string[] = MEASURED_SHAPES.map((shape) => shape.like);
 
 /**
  * The library as the writer reads it. Each shape names the material it needs, because the material is what
@@ -60,53 +48,7 @@ Each illustration is one real person's line. 98% of the four-word sequences in t
 one author, so a line reworded from an illustration is that author's line with the words moved. Take the
 shape, never the wording.
 
-1. NAMED DELIVERABLE. Name the thing the post hands over, then stop.
-   Needs: a deliverable the post contains in full. Fails when the post delivers an opinion instead.
-   Like: "Places to get your first 100 users:"
-2. COUNTED SET WITH A PAYOFF. A count, the items, and what they do for the reader.
-   Needs: a real count of real items and one concrete outcome. Note: this shape sits BELOW the baseline in the
-   sample. The famous examples are outliers. Use it when the material is a set, never to dress up a flat post.
-   Like: "7 skills that kill AI slop:"
-3. BELIEF CORRECTION. The practice people follow, then that it is the wrong one.
-   Needs: the practice stated accurately and the replacement in the post. Fails when it judges the people
-   instead of the practice; that is an aphorism and the code refuses it.
-   Like: "The biggest mistake in sales isn't your pitch."
-4. ONE INSTRUCTION. Something the reader can carry out in under a minute, imperative, no preamble.
-   Needs: an action that is genuinely one step and genuinely useful.
-   Like: "go to your competitor's website. add /llms.txt to the end of the URL"
-5. SOMEONE ELSE'S NUMBER. A specific figure belonging to a described third party.
-   Needs: the figure, its owner, and a source. Must attribute: "one team", "a founder". Never "we".
-   Like: "Granola, a $1.5B company, increased new users from AI search by 4,600% in 7 months."
-6. OWN MEASURED RESULT. A number this project measured itself.
-   Needs: the number in the documents and the method in the post. Opening with "I did X" buys nothing on its
-   own; the number has to be the surprise.
-   Like: "You can save ~250ms on every Claude Code bash call by putting your Python hooks in one C binary."
-7. RELEASED IT. The project opened something up or shipped something.
-   Needs: the thing to exist and be reachable. Fails when there is nothing behind it.
-   Like: "We just open-sourced our entire marketing playbook."
-8. POINTER TO A FOUND ARTIFACT. Vouch for something outside the post, with judgment that is specific.
-   Needs: the artifact reachable and the post saying what to look at in it. Fails when the judgment is a hype
-   word. "This is gold" is refused; "I read it once a week" is not.
-   Like: "I read this landing page once a week."
-9. TOOL CAPABILITY NEWS. A tool the reader uses can now do something it could not.
-   Needs: the capability real and new, and the post showing it work. Fails as a launch note dressed as news.
-   Like: "your AI agent can now read & search X for $0."
-10. REPORTED OBJECTION. Open on the sentence a customer or a stranger actually said, in quotes, and answer it.
-   Needs: the real sentence. Shortest shape in the sample, a median of 37 characters.
-   Like: "yeah we can handle AEO ourselves"
-11. WASTE WARNING. Name what the reader is spending on something that does not need it.
-   Needs: the cost real and the cheaper path in the post.
-   Like: "i'm begging you: stop applying on job boards. cold email founders instead."
-12. ADMITTED FAILURE. What this project got wrong, and what it cost.
-   Needs: a real failure the founder will say out loud.
-   Like: "I rebuilt our website with AI and almost lost our million-dollar business."
-13. CREDENTIALED EXPERIENCE. What the writer went through that earns the rest of the post.
-   Needs: the experience verifiable and specific. Longest shape in the sample, a median of 142 characters.
-   Like: "After interviewing for Research Scientist roles at DeepMind, Isomorphic, Meta and Cohere, I wrote this up."
-14. INSIDER ACCESS. Something normally not shown, now shown.
-   Needs: it to actually not be public, and to be the founder's to share.
-   Like: "Google Antigravity System Prompt"
-
+${measuredShapesText()}
 VARIETY. This is the one rule here with evidence behind it rather than a correlation. Read <recent_hooks>:
 those are this founder's last first lines. Do not reuse the shape of any of them, and vary the length too.
 Authors who are saved repeatedly share no signature shape; the median one in the sample ends a hook on a

@@ -16,7 +16,142 @@
  * shape in that sample, and `hookIssues` refuses it. The question formulas are kept as the statement they imply.
  */
 
-export type FormulaNeed = "number" | "story" | "belief" | "promise" | "name";
+export type FormulaNeed = "number" | "story" | "belief" | "promise" | "name" | "action" | "quote";
+
+/**
+ * The fourteen shapes measured on 1,369 saved posts, as formulas: what each one is, what the post must already have
+ * to use it, and the one real line that shows it. These are the source of truth for `HOOK_LIBRARY` and for
+ * `HOOK_ILLUSTRATIONS`, so a shape is described in exactly one place (owner, 2026-12-12: the measured shapes should
+ * be formulas too).
+ *
+ * `like` is one real person's line. 98% of the four-word sequences in the sample belong to exactly one author, so
+ * `borrowedHook` refuses a line reworded from any of them: they are here to show the shape, never the wording.
+ */
+export type MeasuredShape = {
+  /** Short name, used in the library and in what the writer reports back. */
+  name: string;
+  /** What the opening does. */
+  pattern: string;
+  /** The one thing the post must already have. */
+  needs: FormulaNeed;
+  /** What this shape looks like when it is used on material that cannot carry it. */
+  fails?: string;
+  /** What the sample says about this shape beyond the shape itself. */
+  note?: string;
+  /** One real line. */
+  like: string;
+};
+
+export const MEASURED_SHAPES: readonly MeasuredShape[] = [
+  {
+    name: "NAMED DELIVERABLE",
+    pattern: "Name the thing the post hands over, then stop.",
+    needs: "promise",
+    fails: "Fails when the post delivers an opinion instead.",
+    like: "Places to get your first 100 users:",
+  },
+  {
+    name: "COUNTED SET WITH A PAYOFF",
+    pattern: "A count, the items, and what they do for the reader.",
+    needs: "number",
+    note: "This shape sits BELOW the baseline in the sample. The famous examples are outliers. Use it when the material is a set, never to dress up a flat post.",
+    like: "7 skills that kill AI slop:",
+  },
+  {
+    name: "BELIEF CORRECTION",
+    pattern: "The practice people follow, then that it is the wrong one.",
+    needs: "belief",
+    fails: "Fails when it judges the people instead of the practice; that is an aphorism and the code refuses it.",
+    like: "The biggest mistake in sales isn't your pitch.",
+  },
+  {
+    name: "ONE INSTRUCTION",
+    pattern: "Something the reader can carry out in under a minute, imperative, no preamble.",
+    needs: "action",
+    fails: "Fails when the action is not genuinely one step, or not genuinely useful.",
+    like: "go to your competitor's website. add /llms.txt to the end of the URL",
+  },
+  {
+    name: "SOMEONE ELSE'S NUMBER",
+    pattern: "A specific figure belonging to a described third party.",
+    needs: "number",
+    note: "Must attribute: \"one team\", \"a founder\". Never \"we\".",
+    like: "Granola, a $1.5B company, increased new users from AI search by 4,600% in 7 months.",
+  },
+  {
+    name: "OWN MEASURED RESULT",
+    pattern: "A number this project measured itself.",
+    needs: "number",
+    note: "Opening with \"I did X\" buys nothing on its own; the number has to be the surprise.",
+    like: "You can save ~250ms on every Claude Code bash call by putting your Python hooks in one C binary.",
+  },
+  {
+    name: "RELEASED IT",
+    pattern: "The project opened something up or shipped something.",
+    needs: "story",
+    fails: "Fails when there is nothing behind it.",
+    like: "We just open-sourced our entire marketing playbook.",
+  },
+  {
+    name: "POINTER TO A FOUND ARTIFACT",
+    pattern: "Vouch for something outside the post, with judgment that is specific.",
+    needs: "name",
+    fails: "Fails when the judgment is a hype word. \"This is gold\" is refused; \"I read it once a week\" is not.",
+    like: "I read this landing page once a week.",
+  },
+  {
+    name: "TOOL CAPABILITY NEWS",
+    pattern: "A tool the reader uses can now do something it could not.",
+    needs: "name",
+    fails: "Fails as a launch note dressed as news.",
+    like: "your AI agent can now read & search X for $0.",
+  },
+  {
+    name: "REPORTED OBJECTION",
+    pattern: "Open on the sentence a customer or a stranger actually said, in quotes, and answer it.",
+    needs: "quote",
+    note: "Shortest shape in the sample, a median of 37 characters.",
+    like: "yeah we can handle AEO ourselves",
+  },
+  {
+    name: "WASTE WARNING",
+    pattern: "Name what the reader is spending on something that does not need it.",
+    needs: "belief",
+    fails: "Fails when the cost is not real, or the cheaper path is not in the post.",
+    like: "i'm begging you: stop applying on job boards. cold email founders instead.",
+  },
+  {
+    name: "ADMITTED FAILURE",
+    pattern: "What this project got wrong, and what it cost.",
+    needs: "story",
+    fails: "Fails when it is not a failure the founder will say out loud.",
+    like: "I rebuilt our website with AI and almost lost our million-dollar business.",
+  },
+  {
+    name: "CREDENTIALED EXPERIENCE",
+    pattern: "What the writer went through that earns the rest of the post.",
+    needs: "story",
+    note: "Longest shape in the sample, a median of 142 characters.",
+    like: "After interviewing for Research Scientist roles at DeepMind, Isomorphic, Meta and Cohere, I wrote this up.",
+  },
+  {
+    name: "INSIDER ACCESS",
+    pattern: "Something normally not shown, now shown.",
+    needs: "name",
+    fails: "Fails when it is in fact public, or not the founder's to share.",
+    like: "Google Antigravity System Prompt",
+  },
+] as const;
+
+/** The measured shapes as the library lists them: number, name, what it needs, what it looks like. */
+export function measuredShapesText(): string {
+  return MEASURED_SHAPES.map((shape, i) => {
+    const lines = [`${i + 1}. ${shape.name}. ${shape.pattern}`, `   Needs: ${NEEDS[shape.needs]}.${shape.fails ? ` ${shape.fails}` : ""}`];
+    if (shape.note) lines.push(`   Note: ${shape.note}`);
+    lines.push(`   Like: "${shape.like}"`);
+    return lines.join("\n");
+  }).join("\n");
+}
 
 export type HookFormula = {
   /** What the opening does, in a line the writer can follow. */
@@ -84,12 +219,14 @@ export const HOOK_FORMULAS: readonly HookFormula[] = [
 ] as const;
 
 /** What each kind of material means, said once so the formulas can stay short. */
-const NEEDS: Record<FormulaNeed, string> = {
+export const NEEDS: Record<FormulaNeed, string> = {
   number: "a real count, rate, price or span of time that the post's material already gives",
   story: "something that happened, with a person, a time or an outcome in it",
   belief: "a belief these readers really hold, named plainly before it is argued with",
   promise: "a thing the reader can do or have after reading, stated exactly",
   name: "a named thing: a product, a company, a file, a method with a name",
+  action: "one step the reader can carry out in under a minute, and that is worth carrying out",
+  quote: "a sentence someone really said or wrote, used word for word",
 };
 
 export const HOOK_FORMULAS_BLOCK = `<hook_formulas>

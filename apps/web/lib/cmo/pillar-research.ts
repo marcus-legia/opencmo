@@ -101,7 +101,9 @@ export function mergeResearch(drafts: OnboardingDrafts, found: z.infer<typeof Re
   // Every line the founder already has, across pillars: a researched line that only rewords one of them is not new.
   const said = (drafts.post_plan.pillars ?? []).flatMap((p) => (p.evidence ?? []).map((line) => line ?? ""));
   const pillars = (drafts.post_plan.pillars ?? []).map((pillar) => {
-    const mine = found.filter((f) => f.pillar?.trim() === pillar.name?.trim() && urls.has(f.url?.trim()));
+    const mine = found
+      .map((f) => ({ ...f, url: (f.url ?? "").trim() }))
+      .filter((f) => f.pillar?.trim() === pillar.name?.trim() && urls.has(f.url));
     const evidence = [...(pillar.evidence ?? [])];
     const sources = [...(pillar.sources ?? [])];
     let added = 0;

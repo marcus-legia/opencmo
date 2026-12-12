@@ -532,17 +532,21 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
         label: "choose_hook",
         failure: "We could not write the first lines.",
       });
-      // Never the same opening twice in one card: three versions must still read as three takes.
+      // Never the same opening, or the same shape, twice in one card: three versions must read as three takes.
       const taken = new Set<string>();
+      const takenShapes = new Set<string>();
       const chosen = versions.map((text, i) => {
         const lines = answer.hooks.find((h) => h.index === i)?.lines ?? [];
-        const best = bestHook(text, lines, profile, rules, taken);
-        if (best) taken.add(best.toLowerCase());
+        const best = bestHook(text, lines, profile, rules, taken, takenShapes);
+        if (best) {
+          taken.add(best.line.toLowerCase());
+          takenShapes.add(best.formula);
+        }
         return best;
       });
       return {
         ...draft,
-        versions: draft.versions.map((v, i) => (chosen[i] ? { ...v, text: withHook(v.text.trim(), chosen[i]!) } : v)),
+        versions: draft.versions.map((v, i) => (chosen[i] ? { ...v, text: withHook(v.text.trim(), chosen[i]!.line) } : v)),
         swapped: chosen.filter(Boolean).length,
       };
     },

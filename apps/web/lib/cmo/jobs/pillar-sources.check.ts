@@ -30,7 +30,10 @@ assert.equal(readPillars(docs("not an array")).length, 0);
 assert.equal(readPillars(docs([{ name: "No evidence", evidence: [] }])).length, 0, "a pillar with no evidence is not material");
 assert.equal(readPillars(docs([{ evidence: ["something"] }])).length, 0, "a pillar with no name cannot be cited");
 assert.equal(readPillars(docs([null, 7, "x", cold])).length, 1, "junk rows are left out, not half-read");
-assert.equal(readPillars(docs([cold, { ...cold, evidence: ["other"] }])).length, 1, "two pillars with one name are one pillar");
+// Two pillars that slug to one id both survive, under their own ids: a name in another script slugs to "pillar",
+// and dropping the duplicate would cost a founder writing in their own language four of their five pillars.
+assert.deepEqual(readPillars(docs([cold, { ...cold, evidence: ["other"] }])).map((p) => p.id), [pillarId(cold.name), `${pillarId(cold.name)}-2`]);
+assert.deepEqual(readPillars(docs([{ name: "「買い手の言葉」", evidence: ["one"] }, { name: "価格の話", evidence: ["two"] }])).map((p) => p.id), ["pillar", "pillar-2"]);
 assert.equal(readPillars(docs([{ ...cold, proof: "vibes" }]))[0]!.proof, "reasoned", "an unknown proof level falls to the safest");
 assert.equal(readPillars(docs([{ ...cold, product: "yes" }]))[0]!.product, false, "a stray value does not mark the product pillar");
 assert.equal(readPillars(docs([{ ...cold, product: "product" }]))[0]!.product, true);

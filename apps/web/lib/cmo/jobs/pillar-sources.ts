@@ -63,8 +63,11 @@ export function readPillars(docs: Documents | undefined): Pillar[] {
     const evidence = lines(body.evidence, 6, 300);
     if (!name || !evidence.length) continue;
     const proof = PILLAR_PROOFS.includes(body.proof as PillarProof) ? (body.proof as PillarProof) : "reasoned";
-    const id = pillarId(name);
-    if (out.some((p) => p.id === id)) continue;
+    // A name with no a-z in it (another script, or only punctuation) slugs to "pillar", and so does the next one:
+    // dropping the duplicate would leave a founder writing in their own language with one pillar out of five.
+    const base = pillarId(name);
+    let id = base;
+    for (let n = 2; out.some((p) => p.id === id); n += 1) id = `${base}-${n}`;
     out.push({
       id,
       name,
