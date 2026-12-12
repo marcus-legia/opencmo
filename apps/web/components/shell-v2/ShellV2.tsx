@@ -55,7 +55,7 @@ type Props = {
 const CLASSIC: ReadonlySet<string> = new Set(["video"]);
 
 /** The Post > Plan reminder: its text, and the day it was last shown. */
-export const PLAN_ASKS_TOAST = "Ferreto writes better once it knows what you know. Two questions.";
+export const PLAN_ASKS_TOAST = "Ferreto wrote your content plan from your website. Does it look right?";
 const PLAN_ASKS_KEY = "ferreto.plan-asks-shown";
 
 /**
@@ -280,7 +280,7 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
   const jobAction = useMemo(
     () =>
       message === PLAN_ASKS_TOAST
-        ? { label: "Set it up", onClick: () => router.push("/app/plan") }
+        ? { label: "Take a look", onClick: () => router.push("/app/plan") }
         : !message && jobToast
           ? { label: "Open", onClick: () => router.push(studioItemHref(jobToast.projectId)) }
           : undefined,

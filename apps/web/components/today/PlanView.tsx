@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
@@ -30,6 +31,20 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const asDays = (v: unknown): Day[] => (Array.isArray(v) ? DAYS.map(([d]) => d).filter((d) => v.includes(d)) : []);
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
+/** One pillar as this page edits it. Every other field of the stored pillar is left alone on save. */
+type Pillar = { name: string; promise: string; evidence: string[] };
+
+/** The pillars of a Post plan document, defensively: a founder can edit this body by hand. */
+function readPillars(value: unknown): Pillar[] {
+  return (Array.isArray(value) ? value : []).flatMap((row) => {
+    if (!row || typeof row !== "object") return [];
+    const pillar = row as Record<string, unknown>;
+    const name = text(pillar.name);
+    if (!name) return [];
+    return [{ name, promise: text(pillar.promise), evidence: (Array.isArray(pillar.evidence) ? pillar.evidence : []).map(text).filter(Boolean) }];
+  });
+}
+
 /** The plan in one line, from what really runs: only platforms with an account get posts (`connectedOnly`). */
 export function planSummary(plan: PostingPlan, accounts: ScheduleScreen["accounts"], days?: Day[]): string {
   const on = TEXT_PLATFORMS.filter((id) => accounts.some((a) => a.platform === id && a.status === "connected"));
@@ -55,14 +70,16 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
   const live = state.status === "ready" && state.live.postingPlan;
 
   const [doc, setDoc] = useState<DocumentRow | null>(null);
+  // What Ferreto read from the website, shown beside the plan so the founder can see what it was written from.
+  const [read, setRead] = useState<{ oneLiner: string; audience: string; icp: string }>({ oneLiner: "", audience: "", icp: "" });
   const [docFailed, setDocFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [days, setDays] = useState<Day[]>([]);
   const [contentPlan, setContentPlan] = useState("");
   // The two questions only the founder can answer (owner, 2026-12-11). They live here, not in onboarding: a founder
   // can come back to them any time, and the reminder in the shell points at this page.
-  const [knows, setKnows] = useState("");
-  const [number, setNumber] = useState("");
+  // The pillars as the founder is editing them: the subject, what the reader gets, and the lines a post may state.
+  const [pillars, setPillars] = useState<Pillar[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -75,8 +92,12 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
         setDoc(row);
         setDays(asDays(row?.body.news_days));
         setContentPlan(typeof row?.body.content_plan === "string" ? row.body.content_plan : "");
-        setKnows(text(row?.body.founder_knows));
-        setNumber(text(row?.body.founder_number));
+        setPillars(readPillars(row?.body.pillars));
+        setRead({
+          oneLiner: text(s.documents.product?.body.one_liner),
+          audience: text(s.documents.product?.body.audience),
+          icp: text(s.documents.strategy?.body.icp),
+        });
         setLoaded(true);
       })
       .catch(() => alive && setDocFailed(true));
@@ -87,12 +108,12 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
 
   const savedDays = asDays(doc?.body.news_days);
   const savedPlan = typeof doc?.body.content_plan === "string" ? doc.body.content_plan : "";
+  const savedPillars = readPillars(doc?.body.pillars);
   const changed =
     loaded &&
-    (days.join() !== savedDays.join() ||
-      contentPlan.trim() !== savedPlan.trim() ||
-      knows.trim() !== text(doc?.body.founder_knows) ||
-      number.trim() !== text(doc?.body.founder_number));
+    (days.join() !== savedDays.join() || contentPlan.trim() !== savedPlan.trim() || JSON.stringify(pillars) !== JSON.stringify(savedPillars));
+  // Ferreto wrote this plan from the website and nobody has said whether it is right yet.
+  const unreviewed = loaded && pillars.length > 0 && doc?.created_by !== "user";
 
   async function save() {
     setSaving(true);
@@ -104,14 +125,20 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
       const latest = await api<CmoState>("/cmo/documents")
         .then((s) => s.documents.post_plan?.body ?? doc?.body ?? {})
         .catch(() => doc?.body ?? {});
-      const body = { ...latest, news_days: days, content_plan: contentPlan.trim(), founder_knows: knows.trim(), founder_number: number.trim() };
+      // The pillars keep every field the founder does not edit here (proof, formats, sources, the product mark).
+      const edited = (Array.isArray(latest.pillars) ? latest.pillars : []) as Record<string, unknown>[];
+      const body = {
+        ...latest,
+        news_days: days,
+        content_plan: contentPlan.trim(),
+        pillars: pillars.map((pillar, i) => ({ ...(edited[i] ?? {}), name: pillar.name, promise: pillar.promise, evidence: pillar.evidence })),
+      };
       const saved = await api<DocumentRow>("/cmo/documents/post_plan", jsonBody({ body }, "PUT"));
       setDoc(saved);
       setDays(asDays(saved.body.news_days));
       setContentPlan(typeof saved.body.content_plan === "string" ? saved.body.content_plan : "");
-      setKnows(text(saved.body.founder_knows));
-      setNumber(text(saved.body.founder_number));
-      toast("Plan saved. The next drafts follow it.");
+      setPillars(readPillars(saved.body.pillars));
+      toast(unreviewed ? "Thanks. Your posts follow this plan." : "Plan saved. The next drafts follow it.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not save your plan. Please try again.");
     } finally {
@@ -169,36 +196,65 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
 
               <section aria-labelledby="plan-yours" className="pl-yours" data-testid="plan-yours">
                 <h3 id="plan-yours" className="ui-label">
-                  What only you know
+                  What Ferreto read from your site
                 </h3>
+                {read.oneLiner || read.audience || read.icp ? (
+                  <ul className="pl-read">
+                    {read.oneLiner ? <li>{read.oneLiner}</li> : null}
+                    {read.audience ? <li>Who buys it: {read.audience}</li> : null}
+                    {read.icp ? <li>Who to write for: {read.icp}</li> : null}
+                  </ul>
+                ) : (
+                  <p className="ui-t-sm ui-muted">Nothing read from your site yet.</p>
+                )}
                 <p className="ui-t-sm ui-muted">
-                  Your website says what you sell. These say what you know, and they are what lets a post teach something instead of describing the
-                  product. Until you answer the second one, no post states a number as yours.
+                  Change any of this on your <Link href="/app/business">Business</Link> page.
                 </p>
-                <label className="pl-field">
-                  <span className="ui-label">What do your customers usually get wrong?</span>
-                  <textarea
-                    className="ui-input"
-                    rows={3}
-                    maxLength={400}
-                    value={knows}
-                    onChange={(e) => setKnows(e.target.value)}
-                    placeholder="They buy a list of 5,000 names and send the same email to all of them, then blame the copy."
-                    data-testid="plan-knows"
-                  />
-                </label>
-                <label className="pl-field">
-                  <span className="ui-label">Is there a number you have measured yourself?</span>
-                  <textarea
-                    className="ui-input"
-                    rows={2}
-                    maxLength={200}
-                    value={number}
-                    onChange={(e) => setNumber(e.target.value)}
-                    placeholder="About 1 in 12 of our cold emails gets a reply."
-                    data-testid="plan-number"
-                  />
-                </label>
+
+                <h3 className="ui-label">What it would write about</h3>
+                <p className="ui-t-sm ui-muted">
+                  Each post takes one of these lines and teaches it. Correct anything that is wrong, and add what only you know: a post can state
+                  these as fact.
+                </p>
+                {pillars.length ? (
+                  pillars.map((pillar, i) => (
+                    <div key={i} className="pl-pillar" data-testid="plan-pillar">
+                      <label className="pl-field">
+                        <span className="ui-label">Subject</span>
+                        <input
+                          className="ui-input"
+                          type="text"
+                          maxLength={200}
+                          value={pillar.name}
+                          onChange={(e) => setPillars((was) => was.map((p, at) => (at === i ? { ...p, name: e.target.value } : p)))}
+                        />
+                      </label>
+                      <label className="pl-field">
+                        <span className="ui-label">What the reader gets</span>
+                        <input
+                          className="ui-input"
+                          type="text"
+                          maxLength={200}
+                          value={pillar.promise}
+                          onChange={(e) => setPillars((was) => was.map((p, at) => (at === i ? { ...p, promise: e.target.value } : p)))}
+                        />
+                      </label>
+                      <label className="pl-field">
+                        <span className="ui-label">What a post may say, one per line</span>
+                        <textarea
+                          className="ui-input"
+                          rows={Math.min(6, Math.max(2, pillar.evidence.length + 1))}
+                          value={pillar.evidence.join("\n")}
+                          onChange={(e) =>
+                            setPillars((was) => was.map((p, at) => (at === i ? { ...p, evidence: e.target.value.split("\n") } : p)))
+                          }
+                        />
+                      </label>
+                    </div>
+                  ))
+                ) : (
+                  <p className="ui-t-sm ui-muted">No subjects yet. Read your website on the Business page and Ferreto writes them.</p>
+                )}
               </section>
 
               <label className="pl-field">
@@ -220,10 +276,17 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
                 </p>
               ) : null}
               <div className="ui-row pl-save">
-                <button type="button" className="ui-btn ui-btn--primary" disabled={!changed || saving} onClick={() => void save()} data-testid="plan-save">
-                  {saving ? "Saving…" : "Save"}
+                <button
+                  type="button"
+                  className="ui-btn ui-btn--primary"
+                  disabled={(!changed && !unreviewed) || saving}
+                  onClick={() => void save()}
+                  data-testid="plan-save"
+                >
+                  {saving ? "Saving…" : unreviewed && !changed ? "Looks right" : "Save"}
                 </button>
                 {changed ? <span className="ui-t-sm ui-muted">Not saved yet</span> : null}
+                {unreviewed && !changed ? <span className="ui-t-sm ui-muted">Ferreto wrote this from your site. Nobody has checked it yet.</span> : null}
               </div>
             </>
           )}

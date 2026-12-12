@@ -30,10 +30,9 @@ Rules:
 - Strategy, where they ask: the communities where these customers write their problem down: subreddits (as r/name), Hacker News, Facebook groups, Threads. Name only places you are confident exist and fit these customers; fewer is better than a guess.
 - Strategy, this week: one plain line for the first week, about finding the people who ask (shaped like "Find <the ideal customers> asking how to <the problem the website names>", filled in from this website).
 - Post plan, pillars: four to six content pillars. A pillar is a subject the READER cares about, not the product: what they are trying to do, or what they get wrong, in their own words. Give each one a promise (what the reader can do after reading it) and standing (what on this website gives this founder the right to say it; leave empty when the website gives nothing).
-- Pillar evidence is the material every post will be written from, and a post's first line is only as specific as the line it was built from. Every line must hold something a reader can picture: a number, a named thing or company, a moment ("the first email of the week"), something to go and do, or a named belief people get wrong. A general truth ("buyers care about their problem", "trust matters in B2B") is not evidence: it is the sentence every reader scrolls past. Two to six short, concrete lines a post may state as fact. Take them only from what the website says or clearly implies. Never a number the website does not give. Set proof to measured only when the website states a result it measured, observed when it describes something the founder sees in their own work, and reasoned otherwise. For most websites reasoned is the honest answer; prefer it over a guess.
+- Pillar evidence is the material every post will be written from, and a post's first line is only as specific as the line it was built from. Every line must hold something a reader can picture: a number, a named thing or company, a moment ("the first email of the week"), something to go and do, or a named belief people get wrong. A general truth ("buyers care about their problem", "trust matters in B2B") is not evidence: it is the sentence every reader scrolls past. Two to six short, concrete lines a post may state as fact. Take them only from what the website says or clearly implies. Never a number the website does not give. Never set proof to measured: you are reading a website, not the founder's own numbers, so observed is the most a pillar can be here and reasoned is usually the honest answer. Only the founder, editing their Post plan themselves, may mark a pillar measured.
 - At most one pillar may set product to the word "product", and only if the product itself is worth a pillar; every other pillar leaves product empty.
-- The founder's own answers, when given, outrank the website. <founder_answer question="What do your customers usually get wrong?"> is this founder's own knowledge: make it the standing of the pillars it fits, and write evidence lines from it. <founder_answer question="A number you measured yourself?"> lets one pillar set proof to measured and state that number in its evidence. With no number answered, no pillar may be measured, whatever the website claims.
-- Leave founder_knows and founder_number empty: they are the founder's to write, not yours. Every other pillar must be useful to a reader who never buys anything: no feature, no pitch, no product name in its evidence.
+- Every other pillar must be useful to a reader who never buys anything: no feature, no pitch, no product name in its evidence.
 - Post plan, topics: the pillars' subjects, in the same order, so a founder who only wants a list of subjects has one.
 - Post plan: channels are X, LinkedIn and Threads unless the website says otherwise; a rhythm a solo founder keeps.
 - Brand: leave the writing samples and screenshots empty (the founder adds their own); the logo, colours and font come from <look> (the website's own markup), so leave them empty; write two short image styles that fit the brand, and one intro line in the first person ("I make X for Y") from the website.
@@ -243,9 +242,7 @@ export function finishDrafts(drafts: OnboardingDrafts, site: SiteSnapshot, opts:
   const look = site.look;
   const answer = opts.sellsTo ? cleanUntrusted(opts.sellsTo).trim().slice(0, 160) : "";
   const icp = drafts.strategy.icp?.trim() ?? "";
-  const knows = (opts.knows ?? "").trim();
-  const number = (opts.number ?? "").trim();
-  const pillars = finishPillars(drafts.post_plan.pillars, Boolean(number));
+  const pillars = finishPillars(drafts.post_plan.pillars);
   const topics = (drafts.post_plan.topics ?? []).map((t) => t.trim()).filter(Boolean);
   return {
     ...drafts,
@@ -254,9 +251,6 @@ export function finishDrafts(drafts: OnboardingDrafts, site: SiteSnapshot, opts:
       ...drafts.post_plan,
       channels: drafts.post_plan.channels?.length ? drafts.post_plan.channels : [...POST_CHANNELS],
       ...(pillars.length ? { pillars } : {}),
-      // The answers are the founder's own text: the model never writes them, and re-reading the website never loses them.
-      founder_knows: knows,
-      founder_number: number,
       // A founder who opens the Post plan sees the subjects even if the model answered with pillars only.
       topics: topics.length ? topics : pillars.map((p) => p.name),
     },
@@ -278,7 +272,7 @@ export function finishDrafts(drafts: OnboardingDrafts, site: SiteSnapshot, opts:
  * What code decides about the pillars, never the model: at most six, at most one of them the product pillar, and a
  * pillar with no evidence dropped (it is not material, and `readPillars` would refuse it later anyway).
  */
-function finishPillars(pillars: OnboardingDrafts["post_plan"]["pillars"], measuredAllowed: boolean): NonNullable<OnboardingDrafts["post_plan"]["pillars"]> {
+function finishPillars(pillars: OnboardingDrafts["post_plan"]["pillars"]): NonNullable<OnboardingDrafts["post_plan"]["pillars"]> {
   let product = false;
   const out: NonNullable<OnboardingDrafts["post_plan"]["pillars"]> = [];
   // Every line kept so far, across pillars. The generator writes the same thought into two pillars often enough
@@ -295,8 +289,10 @@ function finishPillars(pillars: OnboardingDrafts["post_plan"]["pillars"], measur
     if (!evidence.length) continue;
     const mine = pillar.product === "product" && !product;
     if (mine) product = true;
-    // Nothing the founder measured, nothing measured in a post: the writer may argue it, never claim a result.
-    const proof = pillar.proof === "measured" && !measuredAllowed ? "observed" : pillar.proof;
+    // Nothing the agent writes is measured: it read a website, not the founder's own numbers. Only the founder,
+    // editing their own Post plan, may mark a pillar measured, and that edit is the permission (owner, 2026-12-13:
+    // asking two questions up front "chưa mindful lắm" — correcting what we show is the easier and truer signal).
+    const proof = pillar.proof === "measured" ? "observed" : pillar.proof;
     out.push({ ...pillar, evidence, proof, product: mine ? "product" : "" });
     if (out.length >= 6) break;
   }
@@ -313,7 +309,7 @@ function lookForPrompt(site: SiteSnapshot): string {
  * What the founder told us themselves, and the website cannot say: who they sell to (asked while the site is read),
  * what their customers get wrong, and a number they measured (both asked in Post > Plan, any time).
  */
-export type FounderAnswers = { sellsTo?: string | null; knows?: string | null; number?: string | null };
+export type FounderAnswers = { sellsTo?: string | null };
 
 const answerBlock = (question: string, value: string | null | undefined, max: number): string => {
   const text = value ? escapeForTag(cleanUntrusted(value).trim().slice(0, max)) : "";
@@ -322,9 +318,7 @@ const answerBlock = (question: string, value: string | null | undefined, max: nu
 
 export async function draftDocuments(site: SiteSnapshot, opts: FounderAnswers = {}): Promise<OnboardingDrafts> {
   if (fakeAllowed()) return clampAll(finishDrafts(fakeDrafts(site), site, opts));
-  const answer = answerBlock("Who do you sell to?", opts.sellsTo, 160)
-    + answerBlock("What do your customers usually get wrong?", opts.knows, 400)
-    + answerBlock("A number you measured yourself?", opts.number, 200);
+  const answer = answerBlock("Who do you sell to?", opts.sellsTo, 160);
   try {
     const drafts = await structured({
       agent: "onboarding",

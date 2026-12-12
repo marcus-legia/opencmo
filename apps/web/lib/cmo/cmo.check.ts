@@ -131,28 +131,26 @@ async function main(): Promise<void> {
     assert.deepEqual(finished.post_plan.topics, kept.map((x) => x.name), "no topics from the model: the pillars' subjects are the topics");
   }
 
-  // The two questions only the founder can answer (2026-12-11): kept through a re-read of the website, and without a
-  // number no pillar may be measured, whatever the model said.
+  // Only the founder's own edit may say measured (2026-12-13). Whatever the model answers, what onboarding writes
+  // is observed at most: it read a website, not the founder's numbers.
   {
     const site = { url: "https://acme.com/", pages: [page] };
-    const measured = (over: Record<string, unknown>) =>
-      finishDrafts(
-        {
-          ...drafts,
-          post_plan: {
-            ...drafts.post_plan,
-            pillars: [{ name: "Cold email", promise: "p", standing: "", proof: "measured" as const, evidence: ["one"], formats: [] }],
-          },
+    const written = finishDrafts(
+      {
+        ...drafts,
+        post_plan: {
+          ...drafts.post_plan,
+          pillars: [{ name: "Cold email", promise: "p", standing: "", proof: "measured" as const, evidence: ["one"], formats: [] }],
         },
-        site,
-        over,
-      );
-    assert.equal(measured({}).post_plan.pillars![0]!.proof, "observed", "nothing measured by the founder, nothing measured in a post");
-    assert.equal(measured({ number: "1 in 12 cold emails gets a reply" }).post_plan.pillars![0]!.proof, "measured");
-    const kept = measured({ knows: "They buy a list of 5,000", number: "1 in 12" }).post_plan;
-    assert.equal(kept.founder_knows, "They buy a list of 5,000", "a re-read of the website never loses the founder's answer");
-    assert.equal(kept.founder_number, "1 in 12");
-    assert.equal(measured({}).post_plan.founder_knows, "", "unanswered stays empty, so the shell keeps asking");
+      },
+      site,
+    ).post_plan.pillars!;
+    assert.equal(written[0]!.proof, "observed", "the agent never writes a measured pillar");
+    // The founder's own document keeps what they put there: `clampDocument` is what their edit goes through.
+    const mine = clampDocument("post_plan", {
+      pillars: [{ name: "Cold email", promise: "p", standing: "", proof: "measured", evidence: ["1 in 12 replies"], formats: [] }],
+    }) as { pillars: { proof: string }[] };
+    assert.equal(mine.pillars[0]!.proof, "measured", "a founder who marks a pillar measured keeps it");
   }
 
   // An untouched plan is still recognised once pillars are part of it, or every founder's plan would look edited.

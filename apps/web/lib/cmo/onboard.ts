@@ -40,14 +40,7 @@ export async function runOnboarding(supabase: SupabaseClient, userId: string, si
     await steps.set(DOCUMENT_KINDS[0], "running");
     // Wave 3 B4: "who do you sell to?", asked while the site was read, reaches the documents when it is in by now.
     const [brand, postPlan] = await Promise.all([currentDocument(supabase, userId, "brand"), currentDocument(supabase, userId, "post_plan")]);
-    // The two answers the founder gives in Post > Plan are theirs and the website cannot replace them: they go into
-    // the pillar prompt, and `finishDrafts` writes them back unchanged.
-    const answers = {
-      sellsTo: await sellsTo(supabase, userId),
-      knows: typeof postPlan?.founder_knows === "string" ? postPlan.founder_knows : null,
-      number: typeof postPlan?.founder_number === "string" ? postPlan.founder_number : null,
-    };
-    const drafts = keepFounderContentPlan(keepFounderBrand(await draftDocuments(snapshot, answers), brand), postPlan);
+    const drafts = keepFounderContentPlan(keepFounderBrand(await draftDocuments(snapshot, { sellsTo: await sellsTo(supabase, userId) }), brand), postPlan);
     for (const [index, kind] of DOCUMENT_KINDS.entries()) {
       await rpcOrThrow(supabase, "save_marketing_document", { p_kind: kind, p_body: drafts[kind], p_run: run.id });
       await steps.set(kind, "done");

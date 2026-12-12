@@ -96,13 +96,6 @@ export const PostPlanSchema = z.object({
     .string()
     .optional()
     .describe("The founder's content plan in their own words: what to write, the mix each day, topics, what never to write"),
-  /**
-   * The two questions the founder answers in Post > Plan (owner, 2026-12-11). They are the only thing in the Post plan
-   * the website cannot supply: what this founder knows, and a number they measured themselves. Pillar generation reads
-   * them, and without the number no pillar may be `measured`. The model never fills them.
-   */
-  founder_knows: z.string().optional().describe("Leave empty: the founder answers this in the app"),
-  founder_number: z.string().optional().describe("Leave empty: the founder answers this in the app"),
   topics: list.describe("Three to six topics to post about, from what customers say (the Library), in their words"),
   /**
    * The content pillars. Optional, so documents written before them still parse; `topics` stays for the same reason
@@ -209,8 +202,6 @@ export const DOCUMENTS: Record<DocumentKind, { title: string; summary: string; f
     summary: "What to post about, where, and how often.",
     fields: [
       { key: "content_plan", label: "Content plan", type: "long" },
-      { key: "founder_knows", label: "What your customers usually get wrong", type: "long" },
-      { key: "founder_number", label: "A number you measured yourself", type: "long" },
       // Post › Plan's news days (owner, 2026-11-29): the first post of each day picked opens from that day's X News.
       {
         key: "news_days",
@@ -285,7 +276,7 @@ const LIMITS = { text: 200, long: 1500, list: 12, item: 300 };
 /** A writing sample is longer than a list item: up to 600 characters each (owner, 2026-11-19). */
 const ITEM_LIMITS: Record<string, number> = { voice_samples: 600 };
 /** The content plan is a whole page of the founder's own rules, not a field (owner, 2026-11-27). */
-const TEXT_LIMITS: Record<string, number> = { content_plan: 6000, founder_knows: 400, founder_number: 200 };
+const TEXT_LIMITS: Record<string, number> = { content_plan: 6000 };
 /** Values a list keeps only when they look right: a colour as #rrggbb, a logo on https. */
 const ITEM_RULES: Record<string, (v: string) => boolean> = { colors: (v) => /^#[0-9a-fA-F]{6}$/.test(v) };
 const TEXT_RULES: Record<string, (v: string) => boolean> = {
