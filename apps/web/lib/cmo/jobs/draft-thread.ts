@@ -14,6 +14,7 @@ import { skillText } from "../skills";
 import type { CheckRules } from "./check-post";
 import type { PlatformProfile } from "../platforms";
 import { checkPostFor } from "../writer/checks";
+import { borrowedHook, HOOK_LIBRARY, hookIssues, vagueHook } from "../writer/hooks";
 import { profileBlock } from "../writer/context";
 import { THREAD_MAX_POSTS, THREAD_MIN_POSTS, ThreadDraftSchema, type ThreadBody, type ThreadDraft } from "../writer/types";
 import { checkRules, documentsBlock } from "./context";
@@ -26,11 +27,14 @@ export const THREAD_SYSTEM = `You write X threads for a solo founder, in their v
 
 ${skillText("post")}
 
+${HOOK_LIBRARY}
+
 ${skillText("no-ai-slop")}
 
 A thread:
 - ${THREAD_MIN_POSTS} to ${THREAD_MAX_POSTS} posts, each within the <platform> block's limit, each worth reading on its own.
 - The first post says the most interesting true thing plainly, and what the thread walks through. No tease, no formula.
+- Its first line takes a shape from <hook_library>, chosen from the material this thread actually has, and never a shape already in <recent_hooks>. Take the shape, never the words: a line reworded from one of the examples is reuse.
 - Then one step, idea or example per post, in order, keeping the promise. No filler posts.
 - No recap or "in summary" post at the end. The last post lands the final step, and may say what to do next.
 - No links and no hashtags. No "1/", "🧵" or numbering: X shows the thread in order.
@@ -66,10 +70,24 @@ export function threadIssues(posts: readonly string[], xProfile: PlatformProfile
     for (const issue of checkPostFor(post, profile, i === posts.length - 1 ? rules : inside)) issues.push(`Post ${i + 1}: ${issue}`);
     if (NUMBERED.test(post)) issues.push(`Post ${i + 1} starts with a number or a thread emoji; X shows the order.`);
   });
+  // The copy guard is a hard gate here as it is for a single post: a first line reworded from one real person's line
+  // must not reach a card, whatever else passed.
+  const borrowed = borrowedHook((posts[0] ?? "").split("\n").find((line) => line.trim()) ?? "");
+  if (borrowed) issues.push(`Post 1's first line is one real person's line reworded ("${borrowed.slice(0, 60)}"); say it in the founder's own words.`);
   const last = posts.at(-1) ?? "";
   if (posts.length > 1 && RECAP.test(last)) issues.push("The last post is a recap; end on the last step instead.");
   if (new Set(posts.map((p) => p.trim().toLowerCase())).size !== posts.length) issues.push("Two posts are the same.");
   return issues;
+}
+
+/**
+ * What the hook library says about the thread's first post. Advice, not a gate: it goes into the fix round the way
+ * `hookIssues` does for a single post, so a banned formula is rewritten rather than costing the founder the run.
+ */
+export function threadHookAdvice(posts: readonly string[]): string[] {
+  const first = posts[0] ?? "";
+  const vague = vagueHook(first.split("\n").find((line) => line.trim()) ?? "");
+  return [...hookIssues(first), ...(vague ? [vague] : [])].map((issue) => `Post 1: ${issue}`);
 }
 
 /** CI stand-in: a plain thread from the idea alone, no stock pattern, link or hashtag. */
@@ -77,7 +95,8 @@ export function fakeThread(idea: string, product: string): ThreadDraft {
   const base = idea.replace(/\.$/, "") || "What we learned building this week";
   return {
     posts: [
-      `${base}. Here is what changed for us, step by step.`,
+      // The stand-in's first post carries a moment, so it passes the hook advice the real writer is held to.
+      `${base}. Here is what changed for us this week, step by step.`,
       "First, we wrote down the one thing that kept going wrong.",
       "Then we tried the smallest fix we could ship the same day.",
       "We watched what people did with it, not what they said about it.",
@@ -118,7 +137,8 @@ export async function writeThread(ctx: JobContext, input: ThreadInput): Promise<
   );
 
   const problems = await ctx.step("check_post", "Checking every post", async () => {
-    const found = threadIssues(draft.posts.map((p) => p.trim()), profile, rules);
+    const trimmed = draft.posts.map((p) => p.trim());
+    const found = [...threadIssues(trimmed, profile, rules), ...threadHookAdvice(trimmed)];
     if (fakeAllowed()) return found;
     const review = await structured({
       agent: "checker",

@@ -21,6 +21,7 @@ import { z } from "zod";
 
 import type { OnboardingDrafts } from "./documents";
 import { fakeAllowed, LlmError, structured } from "./jobs/llm";
+import { tooAlike } from "./jobs/pillar-sources";
 import { HnBudget, HnReadError, searchHn, type HnThread } from "./social/hn";
 import { cleanUntrusted, escapeAttribute, escapeForTag } from "./untrusted";
 
@@ -91,14 +92,14 @@ const pillarsBlock = (drafts: OnboardingDrafts): string =>
     .map((p) => `- ${escapeForTag(p.name)}: ${escapeForTag(p.promise ?? "")}\n  already known: ${(p.evidence ?? []).map((e) => escapeForTag(e)).join(" | ") || "(nothing)"}`)
     .join("\n")}\n</pillars>`;
 
-const same = (a: string, b: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() === b.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-
 /**
  * The answer merged into the pillars. Pure, and the only place a researched line gets in: a line whose URL was not
  * read is dropped, a line that repeats what the pillar already says is dropped, and `proof` never moves.
  */
 export function mergeResearch(drafts: OnboardingDrafts, found: z.infer<typeof ResearchSchema>["found"], read: readonly string[]): OnboardingDrafts {
   const urls = new Set(read);
+  // Every line the founder already has, across pillars: a researched line that only rewords one of them is not new.
+  const said = (drafts.post_plan.pillars ?? []).flatMap((p) => (p.evidence ?? []).map((line) => line ?? ""));
   const pillars = (drafts.post_plan.pillars ?? []).map((pillar) => {
     const mine = found.filter((f) => f.pillar?.trim() === pillar.name?.trim() && urls.has(f.url?.trim()));
     const evidence = [...(pillar.evidence ?? [])];
@@ -107,8 +108,9 @@ export function mergeResearch(drafts: OnboardingDrafts, found: z.infer<typeof Re
     for (const line of mine) {
       const text = cleanUntrusted(line.line ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
       if (!text || added >= MAX_ADDED || evidence.length >= MAX_EVIDENCE) continue;
-      if (evidence.some((old) => same(old, text))) continue;
+      if (said.some((old) => tooAlike(old, text))) continue;
       evidence.push(text);
+      said.push(text);
       if (!sources.includes(line.url)) sources.push(line.url);
       added += 1;
     }

@@ -98,8 +98,13 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
     setSaving(true);
     setError(null);
     try {
-      // The whole document is one version: keep its other fields (topics, rhythm…) as they are.
-      const body = { ...(doc?.body ?? {}), news_days: days, content_plan: contentPlan.trim(), founder_knows: knows.trim(), founder_number: number.trim() };
+      // The whole document is one version, so a save writes every field back. Read it again first: onboarding and the
+      // pillar research rewrite this document while the page is open, and on 2026-12-12 a save from a page loaded
+      // before them put the old pillars back. Only the four fields this page owns are ours to set.
+      const latest = await api<CmoState>("/cmo/documents")
+        .then((s) => s.documents.post_plan?.body ?? doc?.body ?? {})
+        .catch(() => doc?.body ?? {});
+      const body = { ...latest, news_days: days, content_plan: contentPlan.trim(), founder_knows: knows.trim(), founder_number: number.trim() };
       const saved = await api<DocumentRow>("/cmo/documents/post_plan", jsonBody({ body }, "PUT"));
       setDoc(saved);
       setDays(asDays(saved.body.news_days));

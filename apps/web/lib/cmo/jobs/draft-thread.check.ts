@@ -14,7 +14,8 @@ import { postBody } from "@/lib/departments/publish/zernio";
 
 import { profileOf } from "../platforms";
 import { checkRules } from "./context";
-import { fakeThread, threadIssues } from "./draft-thread";
+import { fakeThread, threadHookAdvice, threadIssues, THREAD_SYSTEM } from "./draft-thread";
+import { HOOK_ILLUSTRATIONS } from "../writer/hooks";
 import { memoryStore } from "./memory-store";
 import { seedLibrary } from "./eval/library";
 import { adapterInput, type FiredSlot } from "./publish-post";
@@ -38,6 +39,16 @@ async function main() {
   assert.match(threadIssues(["1/ Here is how we did it.", ...good.slice(1)], x, rules).join(" "), /Post 1 starts with a number/);
   assert.match(threadIssues([...good.slice(0, 5), "x".repeat(281)], x, rules).join(" "), /Post 6: .*281/);
   assert.match(threadIssues([good[0]!, good[0]!, ...good.slice(2)], x, rules).join(" "), /Two posts are the same/);
+
+  // The hook library reaches the thread too (2026-12-12): the copy guard is a gate, the banned formulas are advice
+  // the fix round acts on, and the library itself is in the prompt so the writer can pick a shape at all.
+  assert.match(THREAD_SYSTEM, /<hook_library>/, "the thread writer reads the hook library");
+  assert.match(THREAD_SYSTEM, /<recent_hooks>/, "and is told not to reuse a shape it just used");
+  assert.match(threadIssues([HOOK_ILLUSTRATIONS[0]!, ...good.slice(1)], x, rules).join(" "), /one real person's line reworded/);
+  assert.deepEqual(threadIssues(good, x, rules), [], "an ordinary first line is not a borrowed one");
+  assert.deepEqual(threadHookAdvice(good), [], "the fake thread's hook is fine");
+  assert.match(threadHookAdvice(["What if you never chased an invoice again?", ...good.slice(1)])[0] ?? "", /^Post 1: /);
+  assert.equal(threadHookAdvice([]).length, 0, "an empty thread has no hook to judge");
   assert.match(threadIssues([...good.slice(0, 5), "A revolutionary way to get paid."], x, rules).join(" "), /revolutionary/);
 
   // post_draft with thread: true writes one thread card; not on another platform.

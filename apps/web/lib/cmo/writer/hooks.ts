@@ -212,6 +212,79 @@ const HOOK_BANS: readonly [RegExp, string][] = [
 ];
 
 /** One line per banned formula the first line shows, each with the fix; empty when it passes. */
+/**
+ * A first line with nothing a reader can picture (owner, 2026-12-12: "đọc chỉ muốn lướt qua").
+ *
+ * Every one of the fourteen measured hooks carries at least one specific: a number, a name, a quote, something to go
+ * and do, a moment, or a short denial of the obvious answer. Four drafts written from website-shaped evidence carried
+ * none of those — "B2B buyers pay founders they trust", "A launch post reaches people who are skimming" — and every
+ * ban in `hookIssues` passed them, because the bans only refuse bad shapes and nothing asked for a good one.
+ *
+ * Advice, never a gate: a general line can still be the right one, and the fix round is the place to argue about it.
+ * Measured on this file's own illustrations (all fourteen pass) and on those four drafts (five of eight flagged).
+ */
+export function vagueHook(line: string): string | null {
+  const text = line.trim();
+  if (!text) return null;
+  if (hookSpecificity(text) > 0) return null;
+  return "The first line has nothing to picture: no number, no name, no quote, nothing to go and do, no moment. Open on the most specific thing this post has.";
+}
+
+/**
+ * How much a first line gives a reader to hold on to, strongest first: 3 a number or a quote, 2 a name or a file,
+ * 1 a moment, something to go and do, or a short denial, 0 nothing. Used to choose between candidate hooks.
+ */
+export function hookSpecificity(line: string): 0 | 1 | 2 | 3 {
+  const text = line.trim();
+  if (!text) return 0;
+  // A number, but not the digit inside a word like "B2B" or "G2".
+  if (/(?<![A-Za-z])\d/.test(text)) return 3;
+  // Something quoted: a phrase the reader can hear.
+  if (/["“”].+?["“”]/.test(text)) return 3;
+  // A file, path or domain: "llms.txt", "/pricing", "example.io".
+  if (/\/[A-Za-z]|\b[a-z0-9-]+\.(?:txt|json|com|io|ai|dev|app|js|ts|py|md|sh)\b/.test(text)) return 2;
+  if (namedIn(text)) return 2;
+  // A moment: something that happened at a time, or happens on a rhythm.
+  if (/\b(?:just|today|yesterday|tomorrow|tonight|this morning|(?:every|once a|this|last|next) (?:day|week|month|year|morning|night))\b/i.test(text)) return 1;
+  if (actionIn(text)) return 1;
+  // "The biggest mistake in sales isn't your pitch": a denial works while it stays short enough to leave a gap.
+  const words = text.split(/\s+/).filter(Boolean).length;
+  // "isn't", "is not" and "never": a denial of the obvious answer. A bare "not" does not count, or every line that
+  // ends "…, not your product" would read as a hook.
+  if (words <= 9 && /\b(?:is|are|was|were|does|do|did|has|have|will|would|can)\s*n[o’']?t\b|\bnever\b|\bnobody\b|\bno one\b/i.test(text)) return 1;
+  return 0;
+}
+
+const sentencesOf = (text: string) => text.split(/(?<=[.!?:])\s+/).filter(Boolean);
+const tokensOf = (sentence: string) =>
+  sentence.split(/\s+/).map((t) => t.replace(/^[^\p{L}\p{N}/]+|[^\p{L}\p{N}]+$/gu, "")).filter(Boolean);
+
+/** A name: a capitalised or all-caps word that is not the word a sentence happens to start with. */
+function namedIn(text: string): boolean {
+  for (const sentence of sentencesOf(text)) {
+    for (const token of tokensOf(sentence).slice(1)) {
+      if (token === "I") continue;
+      if (/^[A-Z][a-z]{2,}$/.test(token) || /^[A-Z]{2,}$/.test(token)) return true;
+    }
+  }
+  return false;
+}
+
+/** Something to go and do, at the start of any sentence in the line. */
+function actionIn(text: string): boolean {
+  for (const sentence of sentencesOf(text)) {
+    const first = tokensOf(sentence)[0];
+    if (first && ACTIONS.has(first.toLowerCase())) return true;
+  }
+  return false;
+}
+
+/** Verbs that open a line by handing the reader something to do. */
+const ACTIONS = new Set([
+  "go", "add", "stop", "open", "write", "send", "read", "try", "use", "copy", "delete", "check", "ask", "put", "take",
+  "keep", "pick", "start", "build", "make", "look", "search", "reply", "drop", "cut", "run", "post", "call", "find",
+]);
+
 export function hookIssues(text: string): string[] {
   const hook = (text.split("\n").find((line) => line.trim()) ?? "").trim();
   if (!hook) return [];

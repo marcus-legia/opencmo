@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 
-import { borrowedHook, HOOK_ILLUSTRATIONS, HOOK_LIBRARY, hookIssues, POST_SHAPES } from "./hooks";
+import { borrowedHook, HOOK_ILLUSTRATIONS, HOOK_LIBRARY, hookIssues, POST_SHAPES, vagueHook } from "./hooks";
 
 // The library reaches the model as one fixed block, so it has to be self-describing.
 assert.match(HOOK_LIBRARY, /^<hook_library>/);
@@ -72,5 +72,29 @@ assert.equal(hookIssues("Deload week:").length, 0);
 // The guard reads the first non-empty line, not the whole post.
 assert.equal(hookIssues("A plain first line.\n\nbookmark this").length, 0, "only the first line is a hook");
 assert.equal(hookIssues("\n\nthis is f*cking insane\n\nbody").length, 1, "leading blank lines are skipped");
+
+// A first line with nothing to picture (owner, 2026-12-12). Every measured hook carries a specific, so none is
+// flagged; the drafts that read as "scroll past" are. Advice, so a false flag only costs a fix round.
+for (const line of HOOK_ILLUSTRATIONS) assert.equal(vagueHook(line), null, `a measured hook is never vague: ${line}`);
+for (const dull of [
+  "Buyers who would pay you are often talking about their problem, not your product.",
+  "A launch post reaches people who are skimming for a reason to scroll on.",
+  "Writing a week of posts by hand takes about an afternoon.",
+  "B2B buyers pay founders they trust.",
+]) {
+  assert.match(vagueHook(dull) ?? "", /nothing to picture/, `a general truth is flagged: ${dull}`);
+}
+// What counts as a specific, one kind at a time.
+assert.equal(vagueHook("We replied to 40 threads last month."), null, "a number");
+assert.equal(vagueHook("Their pricing page does what Stripe does."), null, "a name");
+// Known blind spot: a name the line happens to start with reads like any capitalised first word, so it is flagged.
+// It costs one note in the fix round and nothing else, which is cheaper than guessing at a list of common openers.
+assert.ok(vagueHook("Stripe does this on their pricing page."), "a name in first position is not seen");
+assert.equal(vagueHook("Go and read your own onboarding email."), null, "something to go and do");
+assert.equal(vagueHook("We shipped it just before the weekend."), null, "a moment");
+assert.equal(vagueHook("The hard part is not the writing."), null, "a short denial leaves a gap");
+assert.equal(vagueHook('They wrote "I keep losing leads" in the thread.'), null, "a quote");
+assert.ok(vagueHook("The hard part of all of this is not the writing but the deciding."), "a denial that explains itself leaves no gap");
+assert.equal(vagueHook(""), null, "an empty line is the draft's problem, not the hook check's");
 
 console.log("hooks.check: ok");

@@ -47,8 +47,25 @@ export function checkPostFor(text: string, profile: WriterProfile, rules: CheckR
 export function moreAdvice(text: string, profile: WriterProfile): string[] {
   const cut = profile.visibleBeforeMore;
   const first = text.trim().split("\n")[0] ?? "";
-  if (!cut || chars(first) <= cut) return [];
-  return [`The first line is ${chars(first)} characters; ${profile.label} shows about ${cut} before "more", so the first line should end sooner.`];
+  const hedge = hedgeIssue(text);
+  const long = cut && chars(first) > cut
+    ? [`The first line is ${chars(first)} characters; ${profile.label} shows about ${cut} before "more", so the first line should end sooner.`]
+    : [];
+  return [...long, ...(hedge ? [hedge] : [])];
+}
+
+/**
+ * The proof hedge (2026-12-12): "This is my reasoning, not a measured result.", "I haven't measured this." A pillar's
+ * proof level decides what a post may CLAIM; three drafts turned it into a closing disclaimer instead, which tells
+ * the reader to discount everything above it. Refused outright: the fix is to drop the sentence, not to soften it.
+ */
+const HEDGE =
+  /\b(?:this is (?:just )?(?:my|our) (?:reasoning|thinking|view|opinion)[^.?!]*\bnot\b|(?:i|we) (?:have ?n[o’']t|did ?n[o’']t|haven't) measured|not (?:a )?measured (?:result|number)|no (?:hard )?(?:data|numbers) (?:on|behind) this|reasoning on (?:my|our) part)/i;
+
+export function hedgeIssue(text: string): string | null {
+  const found = HEDGE.exec(text);
+  if (!found) return null;
+  return `It tells the reader how sure you are ("${found[0].slice(0, 48)}"). Say the thing or drop it; a line about your own confidence makes the rest worth less.`;
 }
 
 /** The published caption (text and hashtags together) must fit the profile's limit. */

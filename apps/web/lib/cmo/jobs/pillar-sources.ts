@@ -14,6 +14,7 @@
  */
 
 import { PILLAR_PROOFS, type PillarProof } from "../documents";
+import { vagueHook } from "../writer/hooks";
 import { escapeForTag } from "../untrusted";
 import type { Documents, ItemRow } from "./types";
 
@@ -92,6 +93,28 @@ export function storedPillar(body: Record<string, unknown> | null | undefined): 
 const words = (s: string) => new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 3));
 
 /**
+ * Two evidence lines that say the same thing in different words. Vocabulary overlap, not an exact match, because the
+ * pillar generator writes paraphrases across pillars: "Buyers who would pay are often talking about their problem,
+ * not about your product" and "Buyers talk about their problem, not your product" came back in one document
+ * (2026-12-12), and two posts from them would be the same post.
+ *
+ * Measured against the shorter line, so a long line does not hide a short one inside it. 0.7 catches the paraphrase
+ * above (0.86) and leaves two real lines on one subject alone ("A reply fits when you can help in public" against
+ * "A DM fits when the person asked for one" is 0.5). Below four long words there is nothing to measure, so those
+ * lines must match word for word: "Six is worth saying" and "Seven is worth saying" share both their long words.
+ */
+export function tooAlike(a: string, b: string): boolean {
+  const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const mine = words(a);
+  const theirs = words(b);
+  const smaller = Math.min(mine.size, theirs.size);
+  // Too few long words to judge by vocabulary: two short lines sharing their only two words are not the same line.
+  if (smaller < 4) return plain(a) === plain(b);
+  const shared = [...mine].filter((w) => theirs.has(w)).length;
+  return shared / smaller >= 0.7;
+}
+
+/**
  * The pillar this post is written from: the one whose subject shares most words with the idea, and among equals the
  * one the founder's recent posts used longest ago. `recent` is newest first.
  */
@@ -123,7 +146,11 @@ export function freshEvidence(pillar: Pillar, recent: readonly ItemRow[] = []): 
     }),
   );
   const unused = pillar.evidence.filter((line) => !used.has(line));
-  return (unused.length ? unused : pillar.evidence).slice(0, EVIDENCE_PER_POST);
+  // The most concrete line first. A hook can only be as specific as the material it is built from: the four drafts
+  // of 2026-12-12 that read as "scroll past" were all written from lines with no number, name or moment in them.
+  // Stable within each group, so the pillar's own order still decides between two equally concrete lines.
+  const byDetail = (lines: string[]) => [...lines.filter((l) => !vagueHook(l)), ...lines.filter((l) => vagueHook(l))];
+  return byDetail(unused.length ? unused : pillar.evidence).slice(0, EVIDENCE_PER_POST);
 }
 
 /** How the writer may phrase this pillar's evidence, from its proof level. */
@@ -133,6 +160,10 @@ const PROOF_RULE: Record<PillarProof, string> = {
   reasoned: "These are the founder's reasoning, not a result they measured: argue them, and claim no outcome or number.",
 };
 
+/** Said once, under the evidence: the proof level decides the claim and must never become a line in the post. */
+const NO_HEDGE =
+  "This is how to phrase the claim, not something to tell the reader. Never write a line about how sure you are (\"this is my reasoning\", \"I haven't measured this\"): it tells them to discount everything above it.";
+
 /** The pillar a post is written from, for the writer. */
 export function pillarBlock(pillar: Pillar, evidence: string[]): string {
   const parts = [
@@ -140,9 +171,9 @@ export function pillarBlock(pillar: Pillar, evidence: string[]): string {
     `Subject: ${escapeForTag(pillar.name)}`,
     pillar.promise ? `What the reader gets: ${escapeForTag(pillar.promise)}` : "",
     pillar.standing ? `Why the founder can say it: ${escapeForTag(pillar.standing)}` : "",
-    "Evidence for this post:",
+    "Evidence for this post, most specific first:",
     ...evidence.map((line) => `- ${escapeForTag(line)}`),
-    `How you may state it: ${PROOF_RULE[pillar.proof]}`,
+    `How you may state it: ${PROOF_RULE[pillar.proof]} ${NO_HEDGE}`,
     pillar.formats.length ? `Hook shapes that fit: ${escapeForTag(pillar.formats.join(", "))}` : "",
     "</pillar>",
   ];

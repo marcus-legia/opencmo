@@ -44,6 +44,13 @@ assert.deepEqual(got([{ pillar: "Cold email that lands", line: "Invented", url: 
 assert.deepEqual(got([{ pillar: "Another pillar", line: "Real but misfiled", url }]).evidence, ["known one"], "a line for a pillar that does not exist is dropped");
 assert.deepEqual(got([{ pillar: "Cold email that lands", line: "  KNOWN   one  ", url }]).evidence, ["known one"], "a line that repeats what the pillar says is not new evidence");
 
+// A researched line that only rewords what another pillar already says is not new evidence either.
+{
+  const two = drafts({ post_plan: { topics: [], channels: [], rhythm: "", pillars: [pillar("Cold email that lands"), pillar("Another subject", { evidence: ["Buyers talk about their problem, not your product"] })] } });
+  const merged = mergeResearch(two, [{ pillar: "Cold email that lands", line: "Buyers who would pay are often talking about their problem, not about your product", url }], [url]);
+  assert.deepEqual(merged.post_plan.pillars![0]!.evidence, ["known one"], "another pillar already said it");
+}
+
 // Caps: three lines per run, six per pillar, and the URLs are kept once each for the founder to check.
 const five = Array.from({ length: 5 }, (_, i) => ({ pillar: "Cold email that lands", line: `Line ${i}`, url }));
 assert.equal(got(five).evidence.length, 4, "one known line plus three added");

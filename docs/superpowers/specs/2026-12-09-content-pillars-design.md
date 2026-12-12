@@ -189,11 +189,67 @@ does.
 
 ## Salesy guards
 
+Built 2026-12-12, after reading four real drafts. Two of the three guards below were already in; the first was not,
+and a draft proved why it had to be: the prompt said not to name the product and a version opened "I make Ferreto
+because sales and marketing kept eating the hours…". A rule only a prompt holds is not held.
+
+
 - `angle: "cta"` is allowed only on the product pillar. `draft-post.ts:371` already suppresses it under
   `rules.noProduct`; the same gate widens to "not the product pillar", and the 1-in-5 share (`plan-week.ts:45`) falls to
   roughly 1 in 10.
-- A post on a non-product pillar may not name the product at all. Code check, next to `checkPostFor`.
+- A post on a non-product pillar may not name the product at all. **Done**: the draft sets `noProduct` on the rules
+  when its pillar is not the product pillar, so `checkPostFor` refuses the version by the product names the documents
+  give — the same gate a brief saying "no pitch" has always used.
+- Evidence that only rewords another pillar's line is dropped when the pillars are written and when the research
+  merges into them (`tooAlike`, vocabulary overlap). **Done**: one onboarding really did put "Buyers who would pay are
+  often talking about their problem, not about your product" in one pillar and "Buyers talk about their problem, not
+  your product" in another, and two posts from them were two versions of one post.
 - The generic theme fill (`plan-week.ts:174`) is deleted: with pillars there is always real material to plan from.
+
+## What reading real drafts found
+
+Three bugs that no unit test would have shown, all from reading four drafts and the document behind them on
+2026-12-12:
+
+1. A draft opened "I make Ferreto because…" on a pillar that is not the product pillar. The prompt forbade it. A rule
+   only a prompt holds is not held: the check now refuses the version (Salesy guards, above).
+2. Two drafts used pillar evidence with **no pillar recorded against them**. The pillars live in the Post plan, so
+   `documentsBlock` handed the writer every evidence line whatever pillar it had been given — outside the proof cap,
+   and with nothing written down, so the next post could say the same thing. `withoutOwnBlocks` keeps them out:
+   evidence reaches the writer only through the pillar it was picked with.
+3. Saving Post > Plan put the **old pillars back**. The page loaded the document, the research rewrote it, and the
+   save wrote the whole stale body back. The page now re-reads the document and sets only the four fields it owns.
+
+## The first line (2026-12-12)
+
+The owner read four drafts and said the hooks made him want to scroll past. He was right, and the cause was three
+things at once:
+
+1. **Evidence is the ceiling.** A hook can only be as specific as the line it is built from, and evidence written
+   from a website is paraphrased marketing copy. The one good hook in the batch came from the research run — a real
+   Hacker News thread. Fixed by demanding something a reader can picture in every evidence line, and by handing the
+   writer the most concrete line first.
+2. **Three separate rules asked for "plain".** The pillar rule, the content plan's hook line and the no-ai-slop
+   guidance together turned "plain" into "generic". The first two now ask for the most specific thing the post has.
+3. **The hook library only banned.** `hookIssues` refuses a question, a save-beg, shouting; nothing asked for a good
+   line, so a bland one passed everything. `vagueHook` is the positive signal: a first line must carry a number, a
+   name, a quote, something to go and do, a moment, or a short denial. Measured on this repo's own fourteen hooks
+   (all pass) and on the four bad drafts (five of eight flagged). Advice, not a gate.
+
+Then the owner asked for a 50-formula article to be folded in, and for the hook to be written after the post.
+`writer/formulas.ts` holds the fifty, rewritten in our own words with our own examples (the article's are written for
+financial advisers, and a writer handed examples copies them), each carrying the material it needs so a formula is a
+request, not a blank. `jobs/choose-hook.ts` writes four candidate openings once the post is finished and lets **code**
+pick: most specific wins, shortest breaks a tie, and a candidate is dropped if it is banned, borrowed, over twenty
+words, repeats the line below it, or fails the post's own checks once swapped in. Nothing beats the line already
+there, nothing changes. Where the article and this repo's measurements disagree — it likes question openings, the
+1,369-post sample puts them last — the measurement wins.
+
+Reading those drafts also turned up the **proof hedge**: all three versions ended "This is my reasoning, not a
+measured result." The proof level is meant to shape the claim, and the model wrote it out as a disclaimer instead.
+`hedgeIssue` refuses it outright.
+
+Measured across the two batches: nothing-to-picture went from 4/5 to 1/5, average specificity from 0.2 to 1.8 of 3.
 
 ## Order of work
 
@@ -214,7 +270,19 @@ does.
    came back with **no pillars at all** — the model answers a plain string field, and balks at that one. Keep pillar
    fields boring.
 3. The two questions in Post > Plan and the reminder toast in `ShellV2`. No migration.
-4. Repurpose as pillar -> anchor -> posts; hook library into the thread and repurpose paths.
+4. **Done, 2026-12-12.** The week is planned from the pillars — `pillarIdeas` gives one idea per evidence line,
+   pillar by pillar, so two slots in a row are two different subjects, and a conversation post takes every third
+   filled slot while Sales is still finding people (the mix the content plan describes). Drafts in review now count
+   as used evidence, so two posts written in one week cannot teach the same line. The hook library reaches the other
+   two output paths: the thread writer gets it with the copy guard as a gate and the banned formulas as advice its
+   fix round acts on, and the rewrite gets it with the copy guard only, because a rewrite has no fix round and a
+   failed check costs the founder their credit.
+
+   Two things deliberately left out. The **anchor piece** is the non-goal this design already names: a pillar's posts
+   do not need a long piece to exist, and writing one is its own feature. **Reserving the exact evidence line per
+   slot** would need a migration: `cmo_plan_week` builds an item's body from a fixed set of keys, so a `pillar` key
+   on a planned item means changing that RPC, a pgTAP test and a schema dump. Naming the pillar inside the idea costs
+   nothing and gets the same result, because `pickPillar` matches on it and `freshEvidence` does the rest.
 5. Salesy guards and the eval fixtures: the six `w2` fixtures each get pillars, and one fixture gets none, to hold the
    skip path honest.
 

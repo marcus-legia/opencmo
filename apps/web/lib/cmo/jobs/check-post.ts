@@ -19,7 +19,9 @@ export const X_LIMIT = 280;
 /** `names`: the founder's own product name(s), which may look like a domain ("Cal.com") and are not links. */
 /**
  * `allowSlop`: the no-ai-slop patterns the founder's own writing uses, which pass the gate for them (`lib/cmo/slop.ts`).
- * `noProduct`: the brief says not to pitch the product, so a version that names it (`names`) is refused.
+ * `noProduct`: this post may not pitch the product, so a version that names it (`names`) is refused. Set by a brief
+ * that asks for no pitch, and by a post written from a pillar that is not the product pillar (2026-12-12): the
+ * pillar's own prompt rule said so and a draft still named the product, so the gate holds it.
  */
 export type CheckRules = { avoid: string[]; known: Set<string>; names?: string[]; allowSlop?: ReadonlySet<string>; noProduct?: boolean };
 
@@ -94,7 +96,7 @@ export function checkPost(text: string, rules: CheckRules, profile: { limit: num
   issues.push(...slopIssues(t, rules.allowSlop));
   if (rules.noProduct) {
     const named = (rules.names ?? []).find((name) => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(t));
-    if (named) issues.push(`It names ${named}, and the brief asks for no product pitch. Help the reader without the product.`);
+    if (named) issues.push(`It names ${named}, and this post is not a product post: no product pitch. Help the reader without the product.`);
   }
   return issues;
 }

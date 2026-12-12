@@ -17,7 +17,7 @@ import { ApiError } from "@/lib/api/errors";
 import { firstRow, rpcOrThrow, type SupabaseClient } from "@/lib/api/handler";
 
 import { clampDocument, DOCUMENT_KINDS, type OnboardingDrafts } from "./documents";
-import { draftDocuments, firstContentPlan, firstContentPlan20261130, firstContentPlan20261201, GenerateError, legacyFirstContentPlan, type PlanFields } from "./generate";
+import { draftDocuments, firstContentPlan, firstContentPlan20261130, firstContentPlan20261201, firstContentPlan20261208, GenerateError, legacyFirstContentPlan, type PlanFields } from "./generate";
 import { kickCmoQueue, kickFirstWeek, startCmoRun, type StartedRun } from "./jobs/start";
 import { researchPillars } from "./pillar-research";
 import { readSite, SiteError } from "./site";
@@ -120,7 +120,7 @@ export function keepFounderContentPlan(drafts: OnboardingDrafts, current: Record
   // The pillars too since 2026-12-09: the first plan is written from them, so a rebuild without them would not match
   // the saved text and every founder's plan would look edited.
   const pillars = Array.isArray(current?.pillars) ? (current.pillars as PlanFields["pillars"]) : undefined;
-  if ([firstContentPlan, firstContentPlan20261201, firstContentPlan20261130, legacyFirstContentPlan].some((write) => plan === write({ topics, rhythm, pillars }).trim())) return drafts;
+  if ([firstContentPlan, firstContentPlan20261208, firstContentPlan20261201, firstContentPlan20261130, legacyFirstContentPlan].some((write) => plan === write({ topics, rhythm, pillars }).trim())) return drafts;
   return { ...drafts, post_plan: { ...drafts.post_plan, content_plan: plan } };
 }
 

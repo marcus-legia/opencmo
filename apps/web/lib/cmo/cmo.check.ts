@@ -89,7 +89,8 @@ async function main(): Promise<void> {
   // Code decides these, never the model: one product pillar at most, six pillars at most, and a pillar with no
   // evidence is not material (the writer could state nothing from it).
   {
-    const pillar = (name: string, over: Record<string, unknown> = {}) => ({ name, promise: "p", standing: "", proof: "reasoned" as const, evidence: ["one"], formats: [], ...over });
+    // Each pillar's evidence has to differ: since 2026-12-12 a line another pillar already said is dropped.
+    const pillar = (name: string, over: Record<string, unknown> = {}) => ({ name, promise: "p", standing: "", proof: "reasoned" as const, evidence: [`${name} is worth saying on its own`], formats: [], ...over });
     const site = { url: "https://acme.com/", pages: [page] };
     const finished = finishDrafts(
       {
@@ -110,6 +111,23 @@ async function main(): Promise<void> {
     const kept = finished.post_plan.pillars ?? [];
     assert.deepEqual(kept.map((x) => x.name), ["First", "Second", "Three", "Four", "Five", "Six"], "six at most, and the one with no evidence is dropped");
     assert.deepEqual(kept.filter((x) => x.product === "product").map((x) => x.name), ["First"], "only the first product pillar keeps the mark");
+    // One thought written into two pillars: the first keeps it, and a pillar left with nothing is dropped.
+    const twice = finishDrafts(
+      {
+        ...drafts,
+        post_plan: {
+          ...drafts.post_plan,
+          pillars: [
+            pillar("Where buyers talk", { evidence: ["Buyers who would pay are often talking about their problem, not about your product"] }),
+            pillar("Launch posts", { evidence: ["Buyers talk about their problem, not your product", "Every founder posts the same launch post"] }),
+            pillar("Nothing left", { evidence: ["buyers TALK about their problem, not your product!"] }),
+          ],
+        },
+      },
+      site,
+    ).post_plan.pillars!;
+    assert.deepEqual(twice.map((x) => x.name), ["Where buyers talk", "Launch posts"], "a pillar whose only line was already said is dropped");
+    assert.deepEqual(twice[1]!.evidence, ["Every founder posts the same launch post"], "the second pillar keeps only what is new");
     assert.deepEqual(finished.post_plan.topics, kept.map((x) => x.name), "no topics from the model: the pillars' subjects are the topics");
   }
 
