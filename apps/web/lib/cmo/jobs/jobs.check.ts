@@ -431,6 +431,21 @@ async function main() {
         "the writer reads the pillar and its evidence");
       assert.ok(rp.steps.some((st) => st.tool === "pillar"), "the run says which pillar it took");
 
+      // A Library no longer takes a newsless post away from the pillars (owner, 2026-12-13). On production every such
+      // post was written from the one theme a six-day-old scan had left, under a first line taken from the pillar the
+      // item was planned from — a hook and a body about different things. The order for a founder with pillars is
+      // news -> pillar -> Library.
+      {
+        const both = withLibrary(memoryStore(pillarDocs));
+        both.items.push(newsItem("pillar-lib", { slot: 0, targets: ["x"], news: "required" }, "Why invoices go unpaid"));
+        const rb = await draftOne(both, "pillar-lib");
+        assert.equal(rb.status, "done", `the post is written (${rb.error})`);
+        assert.ok(rb.steps.some((st) => st.tool === "pillar"), "the pillar is the ground, not the closest Library theme");
+        const card = both.items.find((i) => i.id === "pillar-lib")!;
+        assert.ok(!((card.body.sources as unknown[] | undefined)?.length), "no conversation is cited");
+        assert.ok(card.body.pillar, "the card records the pillar it used");
+      }
+
       // An idea that names the product turns the gate off: it is an instruction, and refusing every version would
       // cost the founder the post (2026-12-13).
       {
