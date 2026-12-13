@@ -187,6 +187,9 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
   const wanted = typeof run.input.item_id === "string" ? run.input.item_id : undefined;
   // The platform the founder asked for (Post page's Kind, or the chat): X, Threads or LinkedIn. X when absent.
   const askedFor = asked && typeof run.input.platform === "string" && ["x", "threads", "linkedin"].includes(run.input.platform) ? run.input.platform : undefined;
+  // The pillar the founder named in the chat ("write one from <pillar>", owner 2026-12-13). A brief is otherwise given
+  // no pillar, since its facts are the founder's own; naming one says they want the pillar's evidence as well.
+  const askedPillar = typeof run.input.pillar === "string" ? run.input.pillar.trim().slice(0, 200) : "";
   const due = await ctx.step(
     "next_due_item",
     "Finding today's post",
@@ -366,8 +369,9 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
   if (newsless() && !pillars.length) sources = closestSources();
   // The pillar this post is written from when it has no story and no conversation: the founder's own material, so a
   // post is still written. A founder's own brief is not given one: its facts are theirs, and a pillar's would compete.
+  // Unless they named the pillar themselves in the chat, which asks for exactly that.
   let pillar: { pillar: Pillar; evidence: string[] } | null = null;
-  if (!news && !sources.length && !fromFounder) {
+  if (!news && !sources.length && (!fromFounder || askedPillar)) {
     pillar = await ctx.step(
       "pillar",
       "Taking today's post from your content pillars",
@@ -377,7 +381,9 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
         const waiting = await store
           .items(run.user_id, { statuses: ["drafting", "in_review"], department: "post", limit: 30 })
           .catch((error) => (console.warn(`[cmo] post_draft ${run.id}: drafts in flight not read`, error), [] as ItemRow[]));
-        return pickPillar(idea, pillars, [...waiting, ...recent]);
+        // The name they typed is matched instead of the brief: `pickPillar` reads the pillar out of the words it is
+        // given, and a brief about the pillar's subject rarely spells its name.
+        return pickPillar(askedPillar || idea, pillars, [...waiting, ...recent]);
       },
       (p) => (p ? `Pillar: ${p.pillar.name}` : pillars.length ? "No pillar fits this post" : "Your Post plan has no content pillars yet"),
     );
