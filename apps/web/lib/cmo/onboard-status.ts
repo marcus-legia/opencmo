@@ -41,12 +41,13 @@ const LABELS: Record<string, string> = {
   competitors: "Writing your Competitors",
   post_plan: "Writing your Post plan",
   brand: "Writing your Brand",
+  research: "Reading what people say about your subjects",
   scan: "Finding people who describe the problem",
   plan: "Planning your week",
   draft: "Drafting today's posts",
 };
 
-const ORDER = ["site", "product", "strategy", "competitors", "post_plan", "brand", "scan", "plan", "draft"] as const;
+const ORDER = ["site", "product", "strategy", "competitors", "post_plan", "brand", "research", "scan", "plan", "draft"] as const;
 
 const runStep = (state: RunState | null): SetupStep["state"] => (state === "done" ? "done" : state === "failed" ? "failed" : state === "running" || state === "queued" ? "running" : "waiting");
 

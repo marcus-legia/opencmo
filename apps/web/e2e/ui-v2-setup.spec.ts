@@ -78,7 +78,8 @@ for (const width of [1280, 390]) {
     expect(done!.setup_done_at).not.toBeNull();
     // The run wrote its real steps, in order (the fake model is quicker than the 2 s poll, so the list is read back).
     const { data: run } = await admin().from("cmo_runs").select("steps").eq("user_id", user.id).eq("kind", "onboard").single();
-    expect(run!.steps).toEqual(["site", "product", "strategy", "competitors", "post_plan", "brand"].map((id) => ({ id, status: "done" })));
+    // `research` reads what people say about the founder's subjects after the documents are saved (2026-12-12).
+    expect(run!.steps).toEqual(["site", "product", "strategy", "competitors", "post_plan", "brand", "research"].map((id) => ({ id, status: "done" })));
     // The answers reached the Post plan the planner reads.
     const { data: plan } = await admin().from("marketing_documents_latest").select("body").eq("user_id", user.id).eq("kind", "post_plan").single();
     expect((plan!.body as { channels?: string[] }).channels).toEqual(["x", "linkedin"]);

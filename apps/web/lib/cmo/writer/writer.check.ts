@@ -13,6 +13,7 @@ import { briefRequest } from "@/lib/departments/studio/video";
 
 import { AGENT_SPECS, CAPTION_WRITERS, POST_WRITERS } from "../agents/registry";
 import { checkPost } from "../jobs/check-post";
+import { hedgeIssue } from "./checks";
 import { REVIEW_SYSTEM } from "../jobs/draft-post";
 import { postProfile } from "../platforms";
 import { memoryStore } from "../jobs/memory-store";
@@ -242,7 +243,8 @@ async function postChecks() {
     const calls: Parameters<JobContext["think"]>[0][] = [];
     const think: JobContext["think"] = async (call) => {
       calls.push(call);
-      return call.schema.parse(answer);
+      // `choose_hook` asks for first lines, not drafts. No candidates: every version keeps the line it has.
+      return call.schema.parse(call.label === "choose_hook" ? { hooks: [] } : answer);
     };
     return { calls, think };
   };
@@ -252,8 +254,11 @@ async function postChecks() {
   mem.enqueue("post_draft", { item_id: "x1" });
   const two = asking();
   await drainCmoQueue(mem.store, { think: two.think });
-  const [onThreads, onX] = two.calls;
+  // Each run now asks twice: the post, then its first line (`choose_hook`, 2026-12-12). The writer is the same agent.
+  const [onThreads, onX] = two.calls.filter((c) => c.label === "draft_post");
   assert.ok(onThreads && onX, "both runs asked the model");
+  assert.deepEqual(two.calls.filter((c) => c.label === "choose_hook").map((c) => c.agent), ["threads_writer", "x_writer"],
+    "the first line is written by the same writer as the post");
   assert.deepEqual([onThreads.agent, onX.agent], ["threads_writer", "x_writer"]);
   assert.equal(onThreads.system, onX.system, "one cached prefix for every post profile");
   assert.deepEqual([profileFromPrompt(onThreads.prompt), profileFromPrompt(onX.prompt)], ["threads", "x"]);
@@ -359,3 +364,11 @@ writerChecks().then(postChecks).then(studioChecks).then(
     process.exitCode = 1;
   },
 );
+
+// The proof hedge (2026-12-12): a closing line about how sure the founder is tells the reader to discount the post.
+assert.match(hedgeIssue("We reply in the thread first.\n\nThis is my reasoning, not a measured result.") ?? "", /how sure you are/);
+assert.match(hedgeIssue("I haven't measured this. It is how I would look.") ?? "", /how sure you are/);
+assert.match(hedgeIssue("That is reasoning on my part, not a result I can put a number on.") ?? "", /how sure you are/);
+assert.equal(hedgeIssue("We think the list matters more than the copy."), null, "an opinion stated as an opinion is fine");
+assert.equal(hedgeIssue("We measured it over three months."), null);
+console.log("writer.check: the proof hedge too");

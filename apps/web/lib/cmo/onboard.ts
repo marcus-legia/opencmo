@@ -16,9 +16,10 @@ import "server-only";
 import { ApiError } from "@/lib/api/errors";
 import { firstRow, rpcOrThrow, type SupabaseClient } from "@/lib/api/handler";
 
-import { DOCUMENT_KINDS, type OnboardingDrafts } from "./documents";
-import { draftDocuments, firstContentPlan, firstContentPlan20261130, GenerateError, legacyFirstContentPlan } from "./generate";
+import { clampDocument, DOCUMENT_KINDS, type OnboardingDrafts } from "./documents";
+import { draftDocuments, firstContentPlan, firstContentPlan20261130, firstContentPlan20261201, firstContentPlan20261208, GenerateError, legacyFirstContentPlan, type PlanFields } from "./generate";
 import { kickCmoQueue, kickFirstWeek, startCmoRun, type StartedRun } from "./jobs/start";
+import { researchPillars } from "./pillar-research";
 import { readSite, SiteError } from "./site";
 
 type RunRow = { id: string };
@@ -46,6 +47,20 @@ export async function runOnboarding(supabase: SupabaseClient, userId: string, si
       const next = DOCUMENT_KINDS[index + 1];
       if (next) await steps.set(next, "running");
     }
+    // Pillar research (design 2026-12-09): the website says what the founder sells, not what their buyers keep
+    // getting wrong, so the pillars' evidence comes from what people write about those subjects. It runs after the
+    // documents are saved — the founder reads them while it works — and saves the Post plan again with what it found.
+    // Best effort: `researchPillars` returns the drafts untouched when it finds nothing, and this never fails the run.
+    await steps.set("research", "running");
+    const researched = await researchPillars(drafts).catch((error) => (console.warn("[cmo] pillar research skipped", error), drafts));
+    if (researched.post_plan !== drafts.post_plan) {
+      // Through the clamp like every other document: the research writes into a body a founder will edit, and the
+      // field caps (and the 64 KB document limit) are the clamp's job, not the merge's.
+      const body = clampDocument("post_plan", researched.post_plan as unknown as Record<string, unknown>);
+      const saved = await supabase.rpc("save_marketing_document", { p_kind: "post_plan", p_body: body, p_run: run.id });
+      if (saved.error) console.warn("[cmo] researched pillars not saved", saved.error.message);
+    }
+    await steps.set("research", "done");
     // Answers given while the run worked (CMO review 3, 3.2) reach the documents before the first plan reads them.
     await supabase.rpc("cmo_onboarding_answers", { p_answers: {} }).then(({ error }) => {
       if (error) console.warn("[cmo] onboarding answers not applied", error.message);
@@ -95,7 +110,10 @@ export function keepFounderContentPlan(drafts: OnboardingDrafts, current: Record
   if (!plan) return drafts;
   const topics = Array.isArray(current?.topics) ? current.topics.filter((t): t is string => typeof t === "string") : [];
   const rhythm = typeof current?.rhythm === "string" ? current.rhythm : "";
-  if ([firstContentPlan, firstContentPlan20261130, legacyFirstContentPlan].some((write) => plan === write({ topics, rhythm }).trim())) return drafts;
+  // The pillars too since 2026-12-09: the first plan is written from them, so a rebuild without them would not match
+  // the saved text and every founder's plan would look edited.
+  const pillars = Array.isArray(current?.pillars) ? (current.pillars as PlanFields["pillars"]) : undefined;
+  if ([firstContentPlan, firstContentPlan20261208, firstContentPlan20261201, firstContentPlan20261130, legacyFirstContentPlan].some((write) => plan === write({ topics, rhythm, pillars }).trim())) return drafts;
   return { ...drafts, post_plan: { ...drafts.post_plan, content_plan: plan } };
 }
 
@@ -140,8 +158,8 @@ async function startFirstDraft(supabase: SupabaseClient): Promise<boolean> {
   }
 }
 
-/** The step ids Setup words (`lib/cmo/onboard-status.ts`): the website, then each document as it is saved. */
-export type OnboardStepId = "site" | (typeof DOCUMENT_KINDS)[number];
+/** The step ids Setup words (`lib/cmo/onboard-status.ts`): the website, each document as it is saved, then the pillar research. */
+export type OnboardStepId = "site" | (typeof DOCUMENT_KINDS)[number] | "research";
 type StepState = "running" | "done" | "failed";
 
 /**

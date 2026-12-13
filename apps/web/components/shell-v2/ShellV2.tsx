@@ -40,6 +40,8 @@ type Props = {
   userId?: string | null;
   pending?: number | null;
   usage?: PlanUsage;
+  /** Post > Plan still waits on the founder's two answers: the shell reminds them once a day. */
+  planAsks?: boolean;
   /** False when no CMO chat model is configured: the chat says so itself. */
   chatLive: boolean;
   /** Production: hide every screen whose data is not live. */
@@ -51,6 +53,10 @@ type Props = {
 
 /** Segments that keep today's shell. `video` only redirects to the editor. */
 const CLASSIC: ReadonlySet<string> = new Set(["video"]);
+
+/** The Post > Plan reminder: its text, and the day it was last shown. */
+export const PLAN_ASKS_TOAST = "Ferreto wrote your content plan from your website. Does it look right?";
+const PLAN_ASKS_KEY = "ferreto.plan-asks-shown";
 
 /**
  * `view`: one of the four views of the working screen (owner, 2026-11-12). They share one frame: the Context column on
@@ -108,25 +114,29 @@ export function ShellV2(props: Props) {
   // landing page) needs the hook, or every artboard's dark tokens never apply and "System" ignores a dark Mac.
   useApplyTheme();
   if (segment !== null && CLASSIC.has(segment)) {
-    const { hideSample: _hideSample, chatLive: _chatLive, usage: _usage, editorLive: _editorLive, ...account } = props;
+    const { hideSample: _hideSample, chatLive: _chatLive, usage: _usage, editorLive: _editorLive, planAsks: _planAsks, ...account } = props;
     return <WebShell {...account} />;
   }
   return <TodayFrame {...props} segment={segment} />;
 }
 
-function TodayFrame({ credits, plan, email, userId, pending, usage, chatLive, editorLive, children, segment }: Props & { segment: string | null }) {
+function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, chatLive, editorLive, children, segment }: Props & { segment: string | null }) {
   const router = useRouter();
   const [account, setAccount] = useState({ credits: credits ?? null, plan: plan ?? null, pending: pending ?? null, usage: usage ?? FREE_USAGE });
   // The feed's queue, once it has reported one: it wins over the server count so every number on screen agrees.
   const [queue, setQueue] = useState<{ pending: number; stuck: DepartmentName[] } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [asks, setAsks] = useState(planAsks === true);
   const reading = useRef(false);
 
   const refreshAccount = useCallback(() => {
     if (reading.current) return;
     reading.current = true;
     void api<AccountSummary>("/account")
-      .then((summary) => setAccount((was) => ({ credits: summary.credits, plan: summary.plan, pending: summary.cmo_pending, usage: summary.usage ?? was.usage })))
+      .then((summary) => {
+        setAccount((was) => ({ credits: summary.credits, plan: summary.plan, pending: summary.cmo_pending, usage: summary.usage ?? was.usage }));
+        setAsks(summary.post_plan_asks === true);
+      })
       .catch(() => {
         // A hint in the frame only: keep the old numbers rather than cover the page's own errors.
       })
@@ -251,9 +261,29 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, chatLive, ed
     [queue, account.pending, reportQueue, focusChat, openLogs, workVersion, workChanged, clipAssistantSlot, account.usage],
   );
 
+  // The reminder for Post > Plan's two questions (owner, 2026-12-11). Once a day at most, never on the page it points
+  // at, and never during setup; the day it was last shown lives in localStorage, because a nudge is not worth a table.
+  // Skipping is not an answer: a founder who ignores it sees it again tomorrow, and it stops for good once answered.
+  useEffect(() => {
+    if (!asks || segment === "plan" || segment === "setup") return;
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      if (window.localStorage.getItem(PLAN_ASKS_KEY) === today) return;
+      window.localStorage.setItem(PLAN_ASKS_KEY, today);
+    } catch {
+      // Private mode or storage off: show it this once rather than not at all.
+    }
+    setMessage(PLAN_ASKS_TOAST);
+  }, [asks, segment]);
+
   const toastText = message ?? jobToast?.text ?? null;
   const jobAction = useMemo(
-    () => (!message && jobToast ? { label: "Open", onClick: () => router.push(studioItemHref(jobToast.projectId)) } : undefined),
+    () =>
+      message === PLAN_ASKS_TOAST
+        ? { label: "Take a look", onClick: () => router.push("/app/plan") }
+        : !message && jobToast
+          ? { label: "Open", onClick: () => router.push(studioItemHref(jobToast.projectId)) }
+          : undefined,
     [message, jobToast, router],
   );
 

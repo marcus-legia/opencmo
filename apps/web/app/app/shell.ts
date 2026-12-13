@@ -1,5 +1,6 @@
 import { parsePlanUsage, type PlanUsage } from "@/lib/billing/usage";
 import { cmoPending } from "@/lib/cmo/pending";
+import { postPlanAsks } from "@/lib/cmo/plan-asks";
 import type { createServerClient } from "@/lib/supabase/server";
 import type { SignedInUser } from "@/lib/supabase/user";
 
@@ -17,6 +18,11 @@ export type ShellAccount = {
   usage: PlanUsage;
   /** When the founder finished the setup tour (hard paywall, owner 2026-11-30); null before. */
   setupDoneAt: string | null;
+  /**
+   * Post > Plan still waits on the founder's two answers (2026-12-11). Read here, not only from `/account`: the shell
+   * refreshes that endpoint on focus, so a reminder that waited for it would never reach a founder who just lands.
+   */
+  planAsks: boolean;
 };
 
 /**
@@ -35,11 +41,12 @@ export async function shellAccount(
   supabase: ServerClient,
   user: SignedInUser,
 ): Promise<ShellAccount> {
-  const [{ data: balance }, { data: profile }, pending, { data: usage }] = await Promise.all([
+  const [{ data: balance }, { data: profile }, pending, { data: usage }, planAsks] = await Promise.all([
     supabase.rpc("credit_balance", { p_user_id: user.id }),
     supabase.from("profiles").select("plan, setup_done_at").eq("id", user.id).maybeSingle<{ plan: string; setup_done_at: string | null }>(),
     cmoPending(supabase),
     supabase.rpc("plan_usage"),
+    postPlanAsks(supabase),
   ]);
 
   return {
@@ -50,5 +57,6 @@ export async function shellAccount(
     pending,
     usage: parsePlanUsage(usage),
     setupDoneAt: profile?.setup_done_at ?? null,
+    planAsks,
   };
 }

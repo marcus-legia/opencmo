@@ -26,6 +26,8 @@ import { readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { loadEnvConfig } from "@next/env";
+
 import { summarize, type EvalReport } from "@/lib/eval/compare";
 import { gitInfo, printComparison, writeReport } from "@/lib/eval/report";
 
@@ -76,6 +78,11 @@ async function main() {
   const options = args();
   if (!["fake", "anthropic"].includes(options.provider)) throw new Error(`Unknown provider ${options.provider}; use fake or anthropic.`);
   process.env.OPENCMO_AGENT_FAKE = options.provider === "fake" ? "1" : "";
+  // `next dev` loads the app's env files; a bare tsx run does not, so --provider anthropic reported that the writing
+  // model was not set up even with the key on disk. Only for a real run: loading it for a fake one put the social
+  // keys in the environment too, and the "fake" eval went out to Lurk and ScrapeCreators for real, which made its
+  // results depend on the network and on whose machine it ran (found 2026-12-13, after it failed CI).
+  if (options.provider !== "fake") loadEnvConfig(process.cwd(), true);
 
   const all = await loadCases();
   const known = [...new Set(all.map((c) => c.job))];

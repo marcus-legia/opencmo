@@ -25,6 +25,7 @@ import { isoDay, NEWS_MODES, POST_ANGLES, type Documents, type NewsMode, type Pl
 import { escapeForTag } from "../untrusted";
 import type { LibraryTopTheme } from "../library";
 import { libraryBlock, libraryRefs, NO_LIBRARY, sourcesFor, themeSources, type SourceRef } from "./library-sources";
+import { readPillars } from "./pillar-sources";
 
 /** A planned item with the Library conversations a post is written from (wave 3 B3). */
 /** `planned_from`: a post planned with no Library sources from the founder's brief or in the first week; its draft writes it. */
@@ -97,19 +98,41 @@ export function postSlots(posting: PostingPlan): PostSlot[] {
   return Array.from({ length: 7 }, (_, d) => day.map((targets, slot) => ({ day_offset: d, slot, targets }))).flat();
 }
 
-/** The Post plan's topics, in order; a stand-in when it has none. */
-function pillarIdeas(docs: Documents | undefined): { idea: string; pillar: string }[] {
+/**
+ * The Post plan's topics, in order; a stand-in when it has none. Named for topics, not pillars: a content pillar is a
+ * different and richer thing since 2026-12-09 (`PillarSchema` in `documents.ts`), and one word must not mean two.
+ */
+function topicIdeas(docs: Documents | undefined): { idea: string; topic: string }[] {
   const topics = Array.isArray(docs?.post_plan?.topics) ? (docs.post_plan.topics as unknown[]) : [];
-  const ideas = topics.filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => ({ idea: t.trim(), pillar: t.trim() }));
-  return ideas.length ? ideas : [{ idea: "What we are building this week", pillar: "building in public" }];
+  const ideas = topics.filter((t): t is string => typeof t === "string" && !!t.trim()).map((t) => ({ idea: t.trim(), topic: t.trim() }));
+  return ideas.length ? ideas : [{ idea: "What we are building this week", topic: "building in public" }];
+}
+
+/**
+ * One idea per piece of evidence the founder's pillars hold, pillar by pillar so two slots in a row are two different
+ * subjects (design `2026-12-09-content-pillars-design.md`: a pillar carries a week of posts, one evidence item each).
+ *
+ * The idea names its pillar and the line to teach, because that is all the calendar can carry: `cmo_plan_week` builds
+ * an item's body from a fixed set of keys, so reserving the exact line per slot would need a migration. Naming the
+ * pillar in the idea is enough — `pickPillar` matches on it, and the draft takes a line its other posts have not used.
+ */
+export function pillarIdeas(docs: Documents | undefined): { idea: string; pillar: string }[] {
+  const pillars = readPillars(docs);
+  const out: { idea: string; pillar: string }[] = [];
+  for (let round = 0; out.length < 14; round += 1) {
+    const taking = pillars.filter((p) => p.evidence.length > round);
+    if (!taking.length) break;
+    for (const pillar of taking) out.push({ idea: `${pillar.name}: ${pillar.evidence[round]!}`.slice(0, 300), pillar: pillar.name });
+  }
+  return out;
 }
 
 const clampDay = (offset: number) => Math.min(6, Math.max(0, Math.round(offset)));
 
 /**
  * The model's answer on the week's skeleton. Posts: one per slot of `postSlots`; an idea for a slot not asked for
- * takes an open slot of its day, an idea with nowhere to go is dropped, and an empty slot is filled from the strategy's
- * pillars (as the fake plan does). Each post carries its slot's `targets`; `platform` is the first one's label, so
+ * takes an open slot of its day, an idea with nowhere to go is dropped, and an empty slot is filled from the Post
+ * plan's topics (as the fake plan does). Each post carries its slot's `targets`; `platform` is the first one's label, so
  * readers that know only `platform` keep working.
  *
  * Video is not planned (wave 4b). Reddit: at most one a day. `image` may be missing (older answers): it means false.
@@ -120,14 +143,19 @@ export function toPlanItems(
   opts: { today?: Date; docs?: Documents; library?: LibraryTopTheme[]; fromBrief?: boolean; plannedFrom?: "brief" | "onboarding" } = {},
 ): SourcedPlanItem[] {
   const today = opts.today ?? new Date();
-  const pillars = pillarIdeas(opts.docs);
+  // A founder with pillars plans from them; one with none keeps the Post plan's topics, as before.
+  const fromPillars = pillarIdeas(opts.docs);
+  const topics = fromPillars.length ? fromPillars.map((p) => ({ idea: p.idea, topic: p.pillar })) : topicIdeas(opts.docs);
   // Wave 3 B3: with a Library, every post cites conversations. Callers that pass no Library keep the pillars (older
   // checks). Decision 7 (option B, owner 2026-11-27): with an empty Library a post rides the news instead, unless the
   // founder's own brief (or the first week) asked for it; and a content plan that says no news then plans no posts.
   const refs: SourceRef[] | null = opts.library ? libraryRefs(opts.library) : null;
   const themes = (opts.library ?? []).filter((t) => t.entries.length).map((t) => t.name);
   let nextTheme = 0;
-  const mustRide = refs !== null && refs.length === 0 && opts.fromBrief !== true;
+  // With content pillars the founder has their own material, so an empty Library no longer forces every post onto the
+  // news: the slot keeps its idea and the draft falls back to a pillar (news -> Library -> pillar -> skip). Without
+  // pillars this is unchanged, and a week of `required` posts is still what an empty Library means.
+  const mustRide = refs !== null && refs.length === 0 && opts.fromBrief !== true && readPillars(opts.docs).length === 0;
   // "none" keeps a post off the news only where the founder's content plan says so: with no content plan the model's
   // none is its own guess, and a week planned on it never used the day's story (28/11 review).
   const items = opts.docs && !hasContentPlan(opts.docs) ? plan.items.map((i) => (i.news === "none" ? { ...i, news: "hook" as const } : i)) : plan.items;
@@ -136,7 +164,7 @@ export function toPlanItems(
   const postsAllowed = !noNews;
   const newsOf = (item: Answer | undefined): NewsMode => item?.news ?? "hook";
   let filled = 0;
-  const nextPillar = () => pillars[filled++ % pillars.length]!;
+  const nextTopic = () => topics[filled++ % topics.length]!;
   const text = (s: string, max = 300) => s.trim().slice(0, max);
   let images = 0;
   const out: SourcedPlanItem[] = [];
@@ -147,6 +175,8 @@ export function toPlanItems(
   const angleOf = (item: Answer | undefined): PostAngle => (item?.angle === "cta" && ctas < maxCta(slots.length) ? (ctas++, "cta") : "share");
   const taken = new Map<string, Answer>();
   const loose = new Map<number, Answer[]>();
+  // Slots filled by us rather than by the model's own sourced idea, counted so the two kinds can take turns.
+  let autoSlot = 0;
   for (const item of items) {
     if (item.department !== "post") continue;
     const day = clampDay(item.day_offset);
@@ -161,9 +191,15 @@ export function toPlanItems(
     // No source and the content plan says no news for this post: nothing real to write it from, so the slot stays
     // empty rather than riding the news against the founder's plan (decision 7).
     if (mustRide && item?.news === "none") continue;
+    // A slot with nothing real of its own is filled, and the two kinds take turns the way the content plan describes
+    // them: pillar posts most of the week, a conversation post every third slot while Sales keeps finding people.
+    // With no pillars every such slot is a conversation post, as it was before 2026-12-12.
+    const needsFill = !cited.length && newsOf(item) !== "required";
+    if (needsFill) autoSlot += 1;
+    const conversation = refs !== null && refs.length > 0 && (!fromPillars.length || autoSlot % 3 === 0);
     // A Library week: an idea that cites nothing real, or an empty slot, takes the next theme people raised; one the
     // content plan sends to the news (`required`) keeps its idea and rides the day's story instead.
-    if (refs && refs.length && !cited.length && newsOf(item) !== "required") {
+    if (needsFill && conversation) {
       const theme = themes[nextTheme++ % themes.length]!;
       out.push({
         department: "post",
@@ -179,7 +215,7 @@ export function toPlanItems(
       });
       continue;
     }
-    const fill = item ? null : nextPillar();
+    const fill = item ? null : nextTopic();
     out.push({
       department: "post",
       platform,
@@ -187,7 +223,7 @@ export function toPlanItems(
       slot: slot.slot,
       day: isoDay(slot.day_offset, today),
       idea: (item && text(item.idea)) || fill?.idea.slice(0, 300) || `Post for ${platform}`,
-      reason: item ? text(item.reason) : `From your pillar "${fill!.pillar}".`,
+      reason: item ? text(item.reason) : `From your ${fromPillars.length ? "pillar" : "Post plan topic"} "${fill!.topic}".`,
       ...(item?.image && ++images <= MAX_IMAGES ? { image: true } : {}),
       ...(cited.length ? { sources: cited } : opts.plannedFrom ? { planned_from: opts.plannedFrom } : {}),
       angle: angleOf(item ?? undefined),
@@ -271,16 +307,24 @@ export function contentPlanBlock(docs: Documents): string {
     : "<content_plan>(none yet: plan from the Library and the strategy)</content_plan>";
 }
 
-/** The documents without the content plan, which `contentPlanBlock` gives on its own. */
-export function withoutContentPlan(docs: Documents): Documents {
-  if (!docs.post_plan || !("content_plan" in docs.post_plan)) return docs;
-  const { content_plan: _plan, ...rest } = docs.post_plan;
+/**
+ * The documents without the parts that reach a prompt as their own block: the content plan (`contentPlanBlock`) and
+ * the pillars (`pillarBlock`, and only the pillar a post was given).
+ *
+ * The pillars matter here. Their evidence is material a post may state as fact, but only inside the pillar's proof
+ * level and only when that pillar was picked — and the pick is recorded so the next post takes other lines. Left in
+ * the documents, the writer read the evidence anyway: two drafts of 2026-12-12 opened on pillar one's lines with no
+ * pillar recorded against them, so nothing stopped the next post saying the same thing.
+ */
+export function withoutOwnBlocks(docs: Documents): Documents {
+  if (!docs.post_plan) return docs;
+  const { content_plan: _plan, pillars: _pillars, ...rest } = docs.post_plan;
   return { ...docs, post_plan: rest };
 }
 
-/** The fake planner: one pillar idea per slot, one Reddit item. */
+/** The fake planner: one topic idea per slot, one Reddit item. */
 export function fakePlan(docs: Documents, posting: PostingPlan, brief?: unknown, library: LibraryTopTheme[] = []): Plan {
-  const base = pillarIdeas(docs);
+  const base = topicIdeas(docs);
   const refs = libraryRefs(library);
   const items: Plan["items"] = postSlots(posting).map((s, i) => {
     const r = refs[i % Math.max(refs.length, 1)];
@@ -290,7 +334,7 @@ export function fakePlan(docs: Documents, posting: PostingPlan, brief?: unknown,
       department: "post" as const,
       platform: postPlatform(s.targets[0]!),
       idea: r ? `How to handle ${r.theme.toLowerCase()} without losing a good client` : base[i % base.length]!.idea,
-      reason: r ? `People raised "${r.theme}" in your Sales conversations.` : `From your pillar "${base[i % base.length]!.pillar}".`,
+      reason: r ? `People raised "${r.theme}" in your Sales conversations.` : `From your Post plan topic "${base[i % base.length]!.topic}".`,
       image: false,
       // One in five ends with a call to try the product, as the prompt asks the model.
       angle: i % 5 === 4 ? ("cta" as const) : ("share" as const),
@@ -339,7 +383,7 @@ export async function planWeek(ctx: JobContext): Promise<JobOutput> {
       fake: () => fakePlan(docs, posting, run.input.brief, library),
       agent: "planner",
       system: SYSTEM,
-      prompt: `${documentsBlock(withoutContentPlan(docs))}\n\n${contentPlanBlock(docs)}\n\n${memories}\n\n${goalBlock(goal)}${insightBlock(insight)}\n\n<last_week>\n${lastWeek}\n</last_week>\n\n${libraryBlock(library)}\n\n${skeletonBlock(posting)}\n\n${typeof run.input.brief === "string" && run.input.brief ? `The brief from the chat for this week: "${run.input.brief.slice(0, 300)}"\n\n` : ""}Today is ${isoDay()}. Plan the next seven days.`,
+      prompt: `${documentsBlock(withoutOwnBlocks(docs))}\n\n${contentPlanBlock(docs)}\n\n${memories}\n\n${goalBlock(goal)}${insightBlock(insight)}\n\n<last_week>\n${lastWeek}\n</last_week>\n\n${libraryBlock(library)}\n\n${skeletonBlock(posting)}\n\n${typeof run.input.brief === "string" && run.input.brief ? `The brief from the chat for this week: "${run.input.brief.slice(0, 300)}"\n\n` : ""}Today is ${isoDay()}. Plan the next seven days.`,
       schema: PlanSchema,
       label: "plan_week",
       failure: "We could not plan your week. Try again in a minute.",

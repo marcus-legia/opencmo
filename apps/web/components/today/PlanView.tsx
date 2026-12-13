@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
@@ -28,6 +29,21 @@ const TEXT_LABEL: Record<(typeof TEXT_PLATFORMS)[number], string> = { x: "X", th
 const listOf = (names: string[]) => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const asDays = (v: unknown): Day[] => (Array.isArray(v) ? DAYS.map(([d]) => d).filter((d) => v.includes(d)) : []);
+const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+
+/** One pillar as this page edits it. Every other field of the stored pillar is left alone on save. */
+type Pillar = { name: string; promise: string; evidence: string[] };
+
+/** The pillars of a Post plan document, defensively: a founder can edit this body by hand. */
+function readPillars(value: unknown): Pillar[] {
+  return (Array.isArray(value) ? value : []).flatMap((row) => {
+    if (!row || typeof row !== "object") return [];
+    const pillar = row as Record<string, unknown>;
+    const name = text(pillar.name);
+    if (!name) return [];
+    return [{ name, promise: text(pillar.promise), evidence: (Array.isArray(pillar.evidence) ? pillar.evidence : []).map(text).filter(Boolean) }];
+  });
+}
 
 /** The plan in one line, from what really runs: only platforms with an account get posts (`connectedOnly`). */
 export function planSummary(plan: PostingPlan, accounts: ScheduleScreen["accounts"], days?: Day[]): string {
@@ -54,10 +70,16 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
   const live = state.status === "ready" && state.live.postingPlan;
 
   const [doc, setDoc] = useState<DocumentRow | null>(null);
+  // What Ferreto read from the website, shown beside the plan so the founder can see what it was written from.
+  const [read, setRead] = useState<{ oneLiner: string; audience: string; icp: string }>({ oneLiner: "", audience: "", icp: "" });
   const [docFailed, setDocFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [days, setDays] = useState<Day[]>([]);
   const [contentPlan, setContentPlan] = useState("");
+  // The two questions only the founder can answer (owner, 2026-12-11). They live here, not in onboarding: a founder
+  // can come back to them any time, and the reminder in the shell points at this page.
+  // The pillars as the founder is editing them: the subject, what the reader gets, and the lines a post may state.
+  const [pillars, setPillars] = useState<Pillar[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,6 +92,12 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
         setDoc(row);
         setDays(asDays(row?.body.news_days));
         setContentPlan(typeof row?.body.content_plan === "string" ? row.body.content_plan : "");
+        setPillars(readPillars(row?.body.pillars));
+        setRead({
+          oneLiner: text(s.documents.product?.body.one_liner),
+          audience: text(s.documents.product?.body.audience),
+          icp: text(s.documents.strategy?.body.icp),
+        });
         setLoaded(true);
       })
       .catch(() => alive && setDocFailed(true));
@@ -80,19 +108,37 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
 
   const savedDays = asDays(doc?.body.news_days);
   const savedPlan = typeof doc?.body.content_plan === "string" ? doc.body.content_plan : "";
-  const changed = loaded && (days.join() !== savedDays.join() || contentPlan.trim() !== savedPlan.trim());
+  const savedPillars = readPillars(doc?.body.pillars);
+  const changed =
+    loaded &&
+    (days.join() !== savedDays.join() || contentPlan.trim() !== savedPlan.trim() || JSON.stringify(pillars) !== JSON.stringify(savedPillars));
+  // Ferreto wrote this plan from the website and nobody has said whether it is right yet.
+  const unreviewed = loaded && pillars.length > 0 && doc?.created_by !== "user";
 
   async function save() {
     setSaving(true);
     setError(null);
     try {
-      // The whole document is one version: keep its other fields (topics, rhythm…) as they are.
-      const body = { ...(doc?.body ?? {}), news_days: days, content_plan: contentPlan.trim() };
+      // The whole document is one version, so a save writes every field back. Read it again first: onboarding and the
+      // pillar research rewrite this document while the page is open, and on 2026-12-12 a save from a page loaded
+      // before them put the old pillars back. Only the four fields this page owns are ours to set.
+      const latest = await api<CmoState>("/cmo/documents")
+        .then((s) => s.documents.post_plan?.body ?? doc?.body ?? {})
+        .catch(() => doc?.body ?? {});
+      // The pillars keep every field the founder does not edit here (proof, formats, sources, the product mark).
+      const edited = (Array.isArray(latest.pillars) ? latest.pillars : []) as Record<string, unknown>[];
+      const body = {
+        ...latest,
+        news_days: days,
+        content_plan: contentPlan.trim(),
+        pillars: pillars.map((pillar, i) => ({ ...(edited[i] ?? {}), name: pillar.name, promise: pillar.promise, evidence: pillar.evidence })),
+      };
       const saved = await api<DocumentRow>("/cmo/documents/post_plan", jsonBody({ body }, "PUT"));
       setDoc(saved);
       setDays(asDays(saved.body.news_days));
       setContentPlan(typeof saved.body.content_plan === "string" ? saved.body.content_plan : "");
-      toast("Plan saved. The next drafts follow it.");
+      setPillars(readPillars(saved.body.pillars));
+      toast(unreviewed ? "Thanks. Your posts follow this plan." : "Plan saved. The next drafts follow it.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not save your plan. Please try again.");
     } finally {
@@ -148,6 +194,69 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
                 </div>
               </div>
 
+              <section aria-labelledby="plan-yours" className="pl-yours" data-testid="plan-yours">
+                <h3 id="plan-yours" className="ui-label">
+                  What Ferreto read from your site
+                </h3>
+                {read.oneLiner || read.audience || read.icp ? (
+                  <ul className="pl-read">
+                    {read.oneLiner ? <li>{read.oneLiner}</li> : null}
+                    {read.audience ? <li>Who buys it: {read.audience}</li> : null}
+                    {read.icp ? <li>Who to write for: {read.icp}</li> : null}
+                  </ul>
+                ) : (
+                  <p className="ui-t-sm ui-muted">Nothing read from your site yet.</p>
+                )}
+                <p className="ui-t-sm ui-muted">
+                  Change any of this on your <Link href="/app/business">Business</Link> page.
+                </p>
+
+                <h3 className="ui-label">What it would write about</h3>
+                <p className="ui-t-sm ui-muted">
+                  Each post takes one of these lines and teaches it. Correct anything that is wrong, and add what only you know: a post can state
+                  these as fact.
+                </p>
+                {pillars.length ? (
+                  pillars.map((pillar, i) => (
+                    <div key={i} className="pl-pillar" data-testid="plan-pillar">
+                      <label className="pl-field">
+                        <span className="ui-label">Subject</span>
+                        <input
+                          className="ui-input"
+                          type="text"
+                          maxLength={200}
+                          value={pillar.name}
+                          onChange={(e) => setPillars((was) => was.map((p, at) => (at === i ? { ...p, name: e.target.value } : p)))}
+                        />
+                      </label>
+                      <label className="pl-field">
+                        <span className="ui-label">What the reader gets</span>
+                        <input
+                          className="ui-input"
+                          type="text"
+                          maxLength={200}
+                          value={pillar.promise}
+                          onChange={(e) => setPillars((was) => was.map((p, at) => (at === i ? { ...p, promise: e.target.value } : p)))}
+                        />
+                      </label>
+                      <label className="pl-field">
+                        <span className="ui-label">What a post may say, one per line</span>
+                        <textarea
+                          className="ui-input"
+                          rows={Math.min(6, Math.max(2, pillar.evidence.length + 1))}
+                          value={pillar.evidence.join("\n")}
+                          onChange={(e) =>
+                            setPillars((was) => was.map((p, at) => (at === i ? { ...p, evidence: e.target.value.split("\n") } : p)))
+                          }
+                        />
+                      </label>
+                    </div>
+                  ))
+                ) : (
+                  <p className="ui-t-sm ui-muted">No subjects yet. Read your website on the Business page and Ferreto writes them.</p>
+                )}
+              </section>
+
               <label className="pl-field">
                 <span className="ui-label">Content plan</span>
                 <textarea
@@ -167,10 +276,17 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
                 </p>
               ) : null}
               <div className="ui-row pl-save">
-                <button type="button" className="ui-btn ui-btn--primary" disabled={!changed || saving} onClick={() => void save()} data-testid="plan-save">
-                  {saving ? "Saving…" : "Save"}
+                <button
+                  type="button"
+                  className="ui-btn ui-btn--primary"
+                  disabled={(!changed && !unreviewed) || saving}
+                  onClick={() => void save()}
+                  data-testid="plan-save"
+                >
+                  {saving ? "Saving…" : unreviewed && !changed ? "Looks right" : "Save"}
                 </button>
                 {changed ? <span className="ui-t-sm ui-muted">Not saved yet</span> : null}
+                {unreviewed && !changed ? <span className="ui-t-sm ui-muted">Ferreto wrote this from your site. Nobody has checked it yet.</span> : null}
               </div>
             </>
           )}
