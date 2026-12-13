@@ -18,10 +18,10 @@ const post = "Cold email is mostly a list problem.\n\nWrite to people who said t
 const c = (line: string, formula = "BELIEF CORRECTION"): HookCandidate => ({ formula, line });
 const line = (got: HookCandidate | null) => got?.line ?? null;
 
-// The swap touches the first line and nothing else.
-assert.equal(withHook(post, "About 12 emails get one reply."), "About 12 emails get one reply.\n\nWrite to people who said the thing out loud, and the reply rate looks different.");
-assert.equal(withHook("\n\nFirst.\nSecond.", "New."), "\n\nNew.\nSecond.", "leading blank lines stay where they are");
-assert.equal(withHook("", "New."), "", "nothing to replace");
+// The hook goes in front and the post keeps every word it had (owner, 2026-12-13).
+assert.equal(withHook(post, "About 12 emails get one reply."), `About 12 emails get one reply.\n\n${post}`);
+assert.equal(withHook("\n\nFirst.\nSecond.", "New."), "\n\nNew.\n\nFirst.\nSecond.", "leading blank lines stay where they are");
+assert.equal(withHook("", "New."), "", "nothing to open");
 
 // The most specific candidate wins: a number beats a name, a name beats a moment.
 assert.equal(
@@ -38,7 +38,10 @@ assert.equal(bestHook(post, [c("If you write cold email, bookmark this.")], x, r
 assert.equal(bestHook(post, [c(HOOK_ILLUSTRATIONS[0]!)], x, rules), null, "one real person's line reworded is refused");
 assert.equal(bestHook(post, [c("We send 4,000 emails a month.")], x, rules), null, "a number the documents do not have is refused");
 assert.equal(bestHook(post, [c("Paylane sends 12 of them for you.")], x, { ...rules, noProduct: true }), null, "the post's own rules still apply once the line is swapped in");
-assert.equal(bestHook(post, [c("x".repeat(400))], x, rules), null, "over the platform's limit once swapped in");
+// One four-hundred-character word is inside the twenty-word cap, so the character cap is what refuses it. Until
+// 2026-12-13 this passed for the wrong reason: the line scored zero, and a zero could not beat the draft's own line.
+assert.equal(bestHook(post, [c("x".repeat(400))], x, rules), null, "a line longer than a first line has any business being");
+assert.equal(bestHook(post, [c(`${"word ".repeat(39)}12`)], x, rules), null, "and the word cap still refuses a paragraph");
 assert.equal(bestHook(post, [c("   "), c("")], x, rules), null, "empty candidates are not candidates");
 
 // Three drafts of 2026-12-12 opened with a line the next line then repeated, and ran to a paragraph. Both refused.
@@ -49,13 +52,18 @@ assert.equal(
   "past twenty words it is a paragraph, not a first line",
 );
 
-// A second line that leans on the first for its subject: leave the first line alone.
+// The two rules that made this step a no-op are gone (owner, 2026-12-13): on production they left 4 of 18 versions
+// with a chosen hook, and the other 14 kept a line the writer picked before it knew what the post would say.
+// Nothing is removed any more, so a post whose own opening leans on the line above it still gets its hook.
 const leaning = "Founders rewrite the copy again.\n\nThey write to people who never said they had the problem.";
-assert.equal(bestHook(leaning, [c("About 12 emails get one reply.")], x, rules), null, "\"They\" would point at nobody");
+assert.equal(line(bestHook(leaning, [c("About 12 emails get one reply.")], x, rules)), "About 12 emails get one reply.",
+  "the draft's opening stays under the hook, so its pronouns still point at it");
 
-// Nothing better than what the draft already had: keep it.
+// And a draft that already opens sharply still gets one: the hook is added, not traded for what was there.
 const sharp = "About 12 emails get one reply.\n\nSo I size the list first.";
-assert.equal(bestHook(sharp, [c("Cold email is a list problem.")], x, rules), null, "a vaguer line never replaces a sharper one");
+assert.equal(line(bestHook(sharp, [c("Cold email is a list problem.")], x, rules)), "Cold email is a list problem.",
+  "no line has to beat the draft's own opening now");
+assert.equal(withHook(sharp, "Cold email is a list problem."), `Cold email is a list problem.\n\n${sharp}`, "and the sharp line is still in the post");
 
 // Two versions of one card must not open the same way.
 const taken = new Set(["about 12 emails get one reply."]);
