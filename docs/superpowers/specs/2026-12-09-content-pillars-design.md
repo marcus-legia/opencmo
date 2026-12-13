@@ -170,6 +170,17 @@ Fallback order in `draft-post.ts`: news -> library -> pillar -> skip. The refund
 reached only when a founder has no pillars at all, which onboarding will not produce. **The live zero-posts-a-day hole
 closes.**
 
+Changed on production, 2026-12-13 (owner): for a founder who has pillars the order is **news -> pillar -> Library**,
+and the Library is what they fall back to only when no pillar fits. The order above left the pillars unused in
+practice. The X News snapshot had stored nothing for days, so every post marked `required` fell through to the
+Library's closest theme — and that Library held one six-day-old scan. A week of posts came out written from the same
+two Reddit threads, each under a first line taken from the pillar its calendar item was planned from: a hook and a
+body about different things. A pillar is material the founder chose and reviewed; the closest theme is whatever the
+last scan happened to find, so the pillar goes first. Two places in `draft-post.ts`: `closestTheme` is not matched at
+all when `readPillars` returns any (the planner already marks which slots are conversation posts and gives them their
+sources), and the newsless fallback runs after the pillar step instead of before it. A founder with no pillars is
+unchanged.
+
 **Repurpose means pillar -> anchor -> N posts.** Today `repurpose-post.ts` translates one post for another platform.
 Redefined: one pillar yields one anchor piece and N posts, each taking an **unused** piece of evidence with a different
 hook shape. Example, from one pillar of five evidence items:

@@ -112,8 +112,10 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
   const changed =
     loaded &&
     (days.join() !== savedDays.join() || contentPlan.trim() !== savedPlan.trim() || JSON.stringify(pillars) !== JSON.stringify(savedPillars));
-  // Ferreto wrote this plan from the website and nobody has said whether it is right yet.
-  const unreviewed = loaded && pillars.length > 0 && doc?.created_by !== "user";
+  // Ferreto wrote this plan from the website and nobody has said whether it is right yet. The mark is this page's
+  // own: `created_by` reads as the founder's on every account, because onboarding's last step writes the document
+  // through their session (production, 2026-12-13).
+  const unreviewed = loaded && pillars.length > 0 && !text(doc?.body.reviewed_at);
 
   async function save() {
     setSaving(true);
@@ -131,6 +133,8 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
         ...latest,
         news_days: days,
         content_plan: contentPlan.trim(),
+        // A person looked at this plan: what stops the reminder, whether they changed anything or not.
+        reviewed_at: new Date().toISOString(),
         pillars: pillars.map((pillar, i) => ({ ...(edited[i] ?? {}), name: pillar.name, promise: pillar.promise, evidence: pillar.evidence })),
       };
       const saved = await api<DocumentRow>("/cmo/documents/post_plan", jsonBody({ body }, "PUT"));

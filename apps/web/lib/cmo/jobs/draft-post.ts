@@ -187,6 +187,9 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
   const wanted = typeof run.input.item_id === "string" ? run.input.item_id : undefined;
   // The platform the founder asked for (Post page's Kind, or the chat): X, Threads or LinkedIn. X when absent.
   const askedFor = asked && typeof run.input.platform === "string" && ["x", "threads", "linkedin"].includes(run.input.platform) ? run.input.platform : undefined;
+  // The pillar the founder named in the chat ("write one from <pillar>", owner 2026-12-13). A brief is otherwise given
+  // no pillar, since its facts are the founder's own; naming one says they want the pillar's evidence as well.
+  const askedPillar = typeof run.input.pillar === "string" ? run.input.pillar.trim().slice(0, 200) : "";
   const due = await ctx.step(
     "next_due_item",
     "Finding today's post",
@@ -281,10 +284,12 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
     ? await store.opportunitySource(run.user_id, run.input.opportunity_id).catch((error) => (console.error(`[cmo] post_draft ${run.id}: source not read`, error), null))
     : null;
   const pillars = readPillars(docs);
-  // With no idea at all (nothing due, no brief) `closestTheme` returns the Library's top theme whatever the post is
-  // about, because there are no words to match. A founder with pillars gets one of those instead: their own material
-  // beats an arbitrary theme. With an idea, the Library still comes first (decision 7: news, Library, pillar).
-  const closest = planned.length || fromFounder || dayFill || (!idea && pillars.length) ? null : closestTheme(idea, library);
+  // `closestTheme` matches the idea against the themes the last Sales scan found, and with no idea at all (nothing due,
+  // no brief) it returns the Library's top theme whatever the post is about. Either way it is the wrong material for a
+  // founder who has pillars (owner, 2026-12-13): the planner already marks which slots are conversation posts and gives
+  // them their sources, so every other slot is a pillar slot. Matching it to a theme instead sent a week of posts back
+  // to whatever a stale scan last found, each under a first line taken from the pillar it was planned from.
+  const closest = planned.length || fromFounder || dayFill || pillars.length ? null : closestTheme(idea, library);
   let sources: PostSource[] = picked ? [picked] : planned.length ? planned : closest ? themeSources(closest.name, libraryRefs(library)) : [];
   // The first week's drafts (onboarding) are the one exception: they are written before Sales has found anyone. So is
   // a post the plan made from the founder's brief or in the first week (`planned_from`), drafted on its day later.
@@ -352,14 +357,21 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
   // news, so their required mark only means "open from a story when one fits".
   // A news post that found no story is written from the Library instead (owner, 2026-11-29): a news day must not leave
   // the day without a post. Its own sources first, else the Library theme closest to its idea.
-  if (!news && !needsNothing && mode === "required" && !sources.length) {
+  // A founder with pillars takes a pillar first (owner, 2026-12-13), so the order for them is news -> pillar ->
+  // Library: a pillar is material they chose and keeps its evidence, while the closest theme is whatever the last scan
+  // happened to find. The Library is still what they fall back to when no pillar fits, below, and the only fallback a
+  // founder with no pillars has.
+  const closestSources = () => {
     const theme = closestTheme(idea, library);
-    if (theme) sources = themeSources(theme.name, libraryRefs(library));
-  }
+    return theme ? themeSources(theme.name, libraryRefs(library)) : [];
+  };
+  const newsless = () => !news && !needsNothing && mode === "required" && !sources.length;
+  if (newsless() && !pillars.length) sources = closestSources();
   // The pillar this post is written from when it has no story and no conversation: the founder's own material, so a
   // post is still written. A founder's own brief is not given one: its facts are theirs, and a pillar's would compete.
+  // Unless they named the pillar themselves in the chat, which asks for exactly that.
   let pillar: { pillar: Pillar; evidence: string[] } | null = null;
-  if (!news && !sources.length && !fromFounder) {
+  if (!news && !sources.length && (!fromFounder || askedPillar)) {
     pillar = await ctx.step(
       "pillar",
       "Taking today's post from your content pillars",
@@ -369,11 +381,16 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
         const waiting = await store
           .items(run.user_id, { statuses: ["drafting", "in_review"], department: "post", limit: 30 })
           .catch((error) => (console.warn(`[cmo] post_draft ${run.id}: drafts in flight not read`, error), [] as ItemRow[]));
-        return pickPillar(idea, pillars, [...waiting, ...recent]);
+        // The name they typed is matched instead of the brief: `pickPillar` reads the pillar out of the words it is
+        // given, and a brief about the pillar's subject rarely spells its name.
+        return pickPillar(askedPillar || idea, pillars, [...waiting, ...recent]);
       },
       (p) => (p ? `Pillar: ${p.pillar.name}` : pillars.length ? "No pillar fits this post" : "Your Post plan has no content pillars yet"),
     );
   }
+  // A news day whose pillars are all spoken for still gets its post, from the Library theme closest to the idea: the
+  // same last resort a founder with no pillars takes above, reached only once no pillar is left to teach.
+  if (newsless() && !pillar) sources = closestSources();
   if (!news && !needsNothing && !sources.length && !pillar) {
     // A required post found no story; any other found neither a story nor a source nor a pillar.
     const noNews = mode === "required";

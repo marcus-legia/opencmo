@@ -76,6 +76,23 @@ async function main() {
   assert.equal(enqueued.args.p_kind, "post_draft");
   assert.equal((enqueued.args.p_input as Record<string, unknown>).opportunity_id, OPP);
 
+  // A post from a content pillar (owner, 2026-12-13): the chat names the pillar, the writer takes its evidence. One
+  // post rests on one thing, so a pillar and a conversation together are refused.
+  rpcs.length = 0;
+  const pillarForSales = await runCmoTool(client, "create_task", { agent: "sales", brief: "Find more people", pillar: "Finding buyers" });
+  assert.ok(!pillarForSales.ok && pillarForSales.content.includes("x_writer only"));
+  const pillarLater = await runCmoTool(client, "create_task", { agent: "x_writer", brief: "A post on first customers", when: "2026-11-30", pillar: "Finding buyers" });
+  assert.ok(!pillarLater.ok && pillarLater.content.includes("written now"));
+  const both = await runCmoTool(client, "create_task", { agent: "x_writer", brief: "A post on first customers", pillar: "Finding buyers", opportunity_id: OPP });
+  assert.ok(!both.ok && both.content.includes("not both"), "a post rests on one thing");
+  assert.equal(rpcs.length, 0, "nothing was queued for a refused task");
+
+  const fromPillar = await runCmoTool(client, "create_task", { agent: "x_writer", brief: "A post on first customers", pillar: "Finding buyers" });
+  assert.ok(fromPillar.ok, fromPillar.content);
+  const pillarRun = rpcs.find((r) => r.name === "enqueue_cmo_run")!;
+  assert.equal(pillarRun.args.p_kind, "post_draft");
+  assert.equal((pillarRun.args.p_input as Record<string, unknown>).pillar, "Finding buyers");
+
   console.log("cmo-sales-post.check: ok");
 }
 

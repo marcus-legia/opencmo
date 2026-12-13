@@ -11774,6 +11774,48 @@ CREATE FUNCTION public.post_core_hash(p_text text) RETURNS text
 
 
 --
+-- Name: post_history_wipe(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.post_history_wipe(p_user uuid) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_items uuid[];
+  v_deliverables uuid[];
+  v_slots uuid[];
+begin
+  select coalesce(array_agg(id), '{}'::uuid[]) into v_items
+    from public.content_items
+   where user_id = p_user and department = 'post';
+  if cardinality(v_items) = 0 then
+    return 0;
+  end if;
+  -- A deliverable names its subject by (ref_kind, ref_id), with no foreign key to the item, so neither it nor the
+  -- schedule slot that hangs off it cascades. Left behind, a slot of a deleted post still has a time and can publish.
+  select coalesce(array_agg(id), '{}'::uuid[]) into v_deliverables
+    from public.deliverables
+   where user_id = p_user and ref_kind = 'content_item' and ref_id = any(v_items);
+  select coalesce(array_agg(id), '{}'::uuid[]) into v_slots
+    from public.schedule_slots
+   where user_id = p_user and deliverable_id = any(v_deliverables);
+  -- An approval names its subject the same way, and the delete trigger on an item only closes its card
+  -- (`approvals_sync` -> `approval_close`), so the rows have to go from here.
+  delete from public.approvals
+   where user_id = p_user
+     and ((ref_kind = 'content_item' and ref_id = any(v_items))
+       or (ref_kind = 'schedule_slot' and ref_id = any(v_slots)));
+  delete from public.schedule_slots where id = any(v_slots);
+  delete from public.deliverables where id = any(v_deliverables);
+  -- post_metrics, post_variants and cmo_draft_ratings do have a foreign key to the item, and cascade.
+  delete from public.content_items where id = any(v_items);
+  return cardinality(v_items);
+end;
+$$;
+
+
+--
 -- Name: post_is_threads_chain(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 

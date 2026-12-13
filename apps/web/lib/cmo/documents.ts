@@ -96,6 +96,16 @@ export const PostPlanSchema = z.object({
     .string()
     .optional()
     .describe("The founder's content plan in their own words: what to write, the mix each day, topics, what never to write"),
+  /**
+   * When the founder last looked at this plan on Post > Plan, as an ISO date (owner, 2026-12-13).
+   *
+   * Not `created_by`: that was the first signal and it is wrong. Onboarding ends by calling `cmo_onboarding_answers`,
+   * which writes the Post plan again through the founder's own session, so the newest version is `user` on every
+   * account that answered the setup questions — the Looks right button never appeared and the reminder never fired
+   * (found on production the day it shipped). Only this page writes this field, and a re-read of the website drops
+   * it with the rest of the body, which is exactly when the plan is worth looking at again.
+   */
+  reviewed_at: z.string().optional().describe("Leave empty: Post > Plan writes it when the founder checks the plan"),
   topics: list.describe("Three to six topics to post about, from what customers say (the Library), in their words"),
   /**
    * The content pillars. Optional, so documents written before them still parse; `topics` stays for the same reason
@@ -202,6 +212,7 @@ export const DOCUMENTS: Record<DocumentKind, { title: string; summary: string; f
     summary: "What to post about, where, and how often.",
     fields: [
       { key: "content_plan", label: "Content plan", type: "long" },
+      { key: "reviewed_at", label: "You last checked this plan", type: "text" },
       // Post › Plan's news days (owner, 2026-11-29): the first post of each day picked opens from that day's X News.
       {
         key: "news_days",
