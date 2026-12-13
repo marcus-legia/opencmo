@@ -401,7 +401,12 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
   const withNews = news ? { ...briefed, known: new Set([...briefed.known, ...newsNumbers(news.candidate)]) } : briefed;
   // A post from a pillar that is not the product pillar may not name the product. The pillar block already says so;
   // a draft of 2026-12-12 named it anyway ("I make Ferreto because…"), so the check refuses the version instead.
-  const pillarNoProduct = Boolean(pillar) && !pillar!.pillar.product;
+  //
+  // Unless the idea itself names the product. The gate is there to stop the writer drifting into a pitch, not to
+  // fight an instruction: an idea like "What Paylane does in one sentence" leaves the writer no way to pass, and
+  // every version is refused, which costs the founder the post (2026-12-13, found by the e2e suite).
+  const named = (rules0: typeof withNews) => (rules0.names ?? []).some((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(idea));
+  const pillarNoProduct = Boolean(pillar) && !pillar!.pillar.product && !named(withNews);
   const rules = pillarNoProduct ? { ...withNews, noProduct: true } : withNews;
   // The planner's angle (owner, 2026-11-24): most posts share, about one in five asks the reader to try the product. A
   // founder's own brief says what it wants; an item planned before angles shares.

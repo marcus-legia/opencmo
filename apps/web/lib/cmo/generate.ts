@@ -85,14 +85,19 @@ function fakeDrafts(site: SiteSnapshot): OnboardingDrafts {
     },
     competitors: { competitors: [] },
     post_plan: {
-      topics: [`What ${name} does in one sentence`],
+      // Product-free, like the pillar below it: these topics become post ideas, and an idea that names the product
+      // leaves a writer working from a pillar no way to write (2026-12-13).
+      topics: ["The problem this solves"],
+      // Product-free on purpose: a pillar that is not the product pillar may not name the product, so a stand-in
+      // built from the site's own title made every fake draft fail that gate and the e2e suite saw no card at all
+      // (2026-12-13). Nothing here comes from the site.
       pillars: [
         {
-          name: home.headings[0] || `What ${name} is for`,
+          name: "The problem this solves",
           promise: "Know whether this is your problem",
           standing: "",
           proof: "reasoned" as const,
-          evidence: [about, `${name} exists because this keeps happening`],
+          evidence: ["People put this off until it costs them", "Most of them try a spreadsheet first"],
           formats: ["list"],
         },
       ],

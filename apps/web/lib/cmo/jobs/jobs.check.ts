@@ -431,6 +431,17 @@ async function main() {
         "the writer reads the pillar and its evidence");
       assert.ok(rp.steps.some((st) => st.tool === "pillar"), "the run says which pillar it took");
 
+      // An idea that names the product turns the gate off: it is an instruction, and refusing every version would
+      // cost the founder the post (2026-12-13).
+      {
+        const asked = memoryStore(pillarDocs);
+        asked.items.push(newsItem("pillar-asked", { slot: 0, targets: ["x"], news: "required" }, "What Paylane does in one sentence"));
+        const run = asked.enqueue("post_draft", { source: "schedule", item_id: "pillar-asked" });
+        await drainCmoQueue(asked.store, { think: async (call) => call.fake!() });
+        assert.equal(run.status, "done", `the post is written (${run.error})`);
+        assert.equal(asked.items.find((i) => i.id === "pillar-asked")!.status, "in_review");
+      }
+
       // The product gate (2026-12-12): a pillar that is not the product pillar may not name the product. A draft of
       // that day said "I make Ferreto because…" although the prompt forbade it, so the check drops the version.
       assert.ok(!(made.body.text as string).includes("Paylane"), "the pillar post does not name the product");

@@ -188,6 +188,12 @@ type CallerPath = {
 };
 
 const literals = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((m) => m[1]!);
+/**
+ * A job kind started from this file. `p_kind` alone is not enough: `save_marketing_document` takes a `p_kind` too,
+ * so onboarding saving the Post plan read as a job named `post_plan` (2026-12-13). Only a job start carries
+ * `p_input` beside it.
+ */
+const jobKinds = (text: string) => literals(text, /p_kind: "([a-z_]+)",\s*p_input/g);
 const studioEntries = (text: string) => literals(text, /\.(plan|decide|buildVideo|cutShorts|markFinished|renderShort)\(/g).map((e) => ENTRY_NAME[e as StudioEntry]);
 
 /**
@@ -197,14 +203,14 @@ const studioEntries = (text: string) => literals(text, /\.(plan|decide|buildVide
 export const CALLER_PATHS: Record<string, CallerPath> = {
   // The founder's buttons: "Plan my week", "Run now".
   "apps/web/app/api/v1/cmo/runs/route.ts": { callers: ["ui"], reaches: (t) => literals(/kind: z\.enum\(\[([^\]]*)\]/.exec(t)?.[1] ?? "", /"([a-z_]+)"/g) },
-  "apps/web/lib/cmo/onboard.ts": { callers: ["ui"], reaches: (t) => literals(t, /p_kind: "([a-z_]+)"/g) },
+  "apps/web/lib/cmo/onboard.ts": { callers: ["ui"], reaches: jobKinds },
   // The founder's Connect (OAuth callback): a week with no posts yet is planned at once, not on Monday.
   "apps/web/lib/cmo/plan-after-connect.ts": { callers: ["ui"], reaches: (t) => literals(t, /startCmoRun\(supabase, "([a-z_]+)"/g) },
   // The CMO chat (Assistant, scope `cmo`). The MCP server is the editor's and never runs it (checked below).
   "apps/web/lib/agent/cmo-tools.ts": { callers: ["assistant"], reaches: (t) => literals(/const JOB_OF = \{([^}]*)\}/.exec(t)?.[1] ?? "", /: "([a-z_]+)"/g) },
   // The brain's loops: the daily schedule runs the kinds `loops.ts` names; the progress check replans the week.
   "apps/web/lib/cmo/schedule.ts": { callers: ["brain"], reaches: () => literals(source("apps", "web", "lib", "cmo", "loops.ts"), /kind: "([a-z_]+)"/g) },
-  "apps/web/lib/cmo/jobs/progress-run.ts": { callers: ["brain"], reaches: (t) => literals(t, /p_kind: "([a-z_]+)"/g) },
+  "apps/web/lib/cmo/jobs/progress-run.ts": { callers: ["brain"], reaches: jobKinds },
   // The brain's Studio order runner (P2 A2): build_video and cut_shorts orders, approved steps, card 2.
   "apps/web/lib/cmo/jobs/studio-orders.ts": { callers: ["brain"], reaches: studioEntries },
   // B5: the founder's Mark finished and Cut shorts buttons.
