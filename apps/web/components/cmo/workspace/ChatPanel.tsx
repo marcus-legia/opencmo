@@ -19,7 +19,7 @@ import { useLive } from "@/components/clipping/useLive";
 import { Markdown } from "@/components/editor/assistant/Markdown";
 import { Icon } from "@/components/icons";
 import { panelHref, screenOfPath, targetIds, type ScreenContext } from "@/lib/agent/panel";
-import { isFinished, runLine, startedRunIds, type RunRow } from "@/lib/agent/run-line";
+import { isFinished, runLine, runStepLine, startedRunIds, type RunRow } from "@/lib/agent/run-line";
 import { createClient } from "@/lib/supabase/client";
 import type { ChatMessage, Workspace } from "@/lib/cmo/workspace";
 
@@ -240,13 +240,21 @@ export function ChatPanel({
   const refreshRuns = useCallback(async () => {
     const ids = runsRef.current.filter((run) => !isFinished(run.status)).map((run) => run.id);
     if (!ids.length) return;
-    const { data } = await createClient().from("cmo_runs").select("id, kind, status").in("id", ids);
-    const rows = new Map(((data ?? []) as RunRow[]).map((row) => [row.id, row]));
+    const client = createClient();
+    const { data } = await client.from("cmo_runs").select("id, kind, status, steps").in("id", ids);
+    const loaded = (data ?? []) as RunRow[];
+    // The draft a finished `post_draft` just wrote: its line names the platform and its Open button opens that card.
+    const drafted = loaded.filter((row) => row.kind === "post_draft" && isFinished(row.status)).map((row) => row.id);
+    const { data: items } = drafted.length
+      ? await client.from("content_items").select("id, run_id, platform").eq("department", "post").in("run_id", drafted)
+      : { data: [] };
+    const draftOf = new Map(((items ?? []) as { id: string; run_id: string | null; platform: string | null }[]).flatMap((row) => (row.run_id ? [[row.run_id, row] as const] : [])));
+    const rows = new Map(loaded.map((row) => [row.id, { ...row, post: draftOf.get(row.id)?.id ?? null, platform: draftOf.get(row.id)?.platform ?? null }]));
     const finished = runsRef.current.flatMap((run) => {
       const row = rows.get(run.id);
       return row && !isFinished(run.status) && isFinished(row.status) ? [row] : [];
     });
-    setRuns((list) => list.map((run) => (rows.has(run.id) ? { ...run, kind: rows.get(run.id)!.kind, status: rows.get(run.id)!.status } : run)));
+    setRuns((list) => list.map((run) => (rows.has(run.id) ? { ...run, ...rows.get(run.id)! } : run)));
     // A run that just finished moves column 3 to what it made; it never starts a model turn.
     if (finished.length) {
       void onWorkStarted();
@@ -540,7 +548,11 @@ export function ChatPanel({
                   .filter((run) => run.turn === m.turn)
                   .flatMap((run) => {
                     const line = runLine(run);
-                    if (!line) return [];
+                    // Still working: the step it is on, so the wait shows progress instead of one unchanging line.
+                    if (!line) {
+                      const step = runStepLine(run);
+                      return step ? [<li key={`run-${run.id}`} className="cmo-msg is-note" data-testid="run-step"><p className="cmo-muted">{step}…</p></li>] : [];
+                    }
                     const href = line.open && drivesPanel ? panelHref(line.open) : null;
                     return [
                       <li key={`run-${run.id}`} className={`cmo-msg is-note${line.status === "failed" ? " is-failed" : ""}`} data-testid="run-line">

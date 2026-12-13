@@ -29,6 +29,12 @@ export const PanelOpenSchema = z.object({
     .optional(),
   /** Rows the tool just made or read (cards, runs, threads): the next turn's context, so "the second one" resolves. */
   ids: z.array(z.string().uuid()).max(20).optional(),
+  /**
+   * One post to open on the writer screen, by its content item's id: the screen reads `#post-<id>` and opens that
+   * card where it sits (owner, 2026-12-13). Apart from `ids`, which is what the turn talked about rather than where
+   * the founder should land.
+   */
+  post: z.uuid().optional(),
 });
 export type PanelOpen = z.infer<typeof PanelOpenSchema>;
 
@@ -68,11 +74,14 @@ export function panelHref(value: unknown): string | null {
   }
   const parsed = PanelOpenSchema.safeParse(value);
   if (!parsed.success) return null;
-  const { screen, tab } = parsed.data;
+  const { screen, tab, post } = parsed.data;
   const entry = ENTRIES.find((e) => e.screen === screen);
   if (!entry) return null;
   const key = TAB_PARAM[screen];
-  return tab && key ? `${entry.href}?${key}=${tab}` : entry.href;
+  const base = tab && key ? `${entry.href}?${key}=${tab}` : entry.href;
+  // The writer screen already opens the card named in the hash, and Sales already links posts that way
+  // ("Used in Post #14"). Without it the chat's Open landed on the list and let the screen pick a card itself.
+  return post && screen === "writer" ? `${base}#post-${post}` : base;
 }
 
 /** The screen a path under `/app` shows, by the rail's segments; null for the editor, setup and unknown pages. */

@@ -197,7 +197,13 @@ export function ApprovalCard({
   const postPlatform = card.body.kind === "post" ? card.body.platforms[0]?.platform : undefined;
   const postYourself =
     card.body.kind === "post" && connected !== null && postPlatform !== undefined && !connected.has(postPlatform) && !card.body.platforms.some((p) => p.thread);
-  const postText = () => (editing ? draft.trim() : shown);
+  /**
+   * A waiting post draft is editable the whole time (owner, 2026-12-13): the words on the card are the words that
+   * go out, so there is no Edit button to press first and no second box to press it into. Every other kind keeps
+   * its own edit mode, where editing means something different (a beat, a rule).
+   */
+  const postEditing = card.body.kind === "post" && card.status === "waiting";
+  const postText = () => (postEditing || editing ? draft.trim() : shown);
 
   // "Rewrite for <platform>" (D4): the price is on the button and held before the model runs (`repurpose_post`).
   const [rewriting, setRewriting] = useState<ReadonlySet<string>>(new Set());
@@ -282,10 +288,13 @@ export function ApprovalCard({
   function approve() {
     // The first version is what the card's hash covers as is; any other text is sent as the founder's edit.
     if (card.kind === "post") {
-      const text = editing ? draft.trim() : shown;
+      const text = postEditing || editing ? draft.trim() : shown;
       // The chip goes only with words the founder changed; picking another version as written is not an edit.
-      const fixed = editing && text !== shown && fixCode && FIX_REASONS.includes(fixCode) ? fixCode : undefined;
-      return run({ action: "approve", text: text !== firstText(card) ? text : undefined, ...(fixed ? { reasonCode: fixed } : {}) });
+      const fixed = text !== shown.trim() && fixCode && FIX_REASONS.includes(fixCode) ? fixCode : undefined;
+      // Compared trimmed, because the words are always trimmed now that the post is the editor: a card whose version
+      // ends in a newline would otherwise approve as an edit of itself, and go out as "edited" having changed nothing.
+      const edited = text !== firstText(card).trim();
+      return run({ action: "approve", text: edited ? text : undefined, ...(fixed ? { reasonCode: fixed } : {}) });
     }
     if (card.kind === "correction" && editing) return run({ action: "edit", text: draft.trim() });
     if (card.kind === "script" && editing) {
@@ -355,15 +364,16 @@ export function ApprovalCard({
               variant: "secondary" as const,
               run: () => {
                 const text = postText();
-                void run({ action: "posted_self", text: text !== firstText(card) ? text : undefined });
+                void run({ action: "posted_self", text: text !== firstText(card).trim() ? text : undefined });
               },
             },
-            editAction(),
+            ...(postEditing ? [] : [editAction()]),
             ...(postChangeTime ? [postChangeTime] : []),
             ...declineAction,
           ];
         }
-        return [primary(editing ? "Approve edit" : "Approve"), editAction(), ...(postChangeTime ? [postChangeTime] : []), ...declineAction];
+        // No Edit button while the post itself is the editor: "Approve" sends whatever is on the card.
+        return [primary("Approve"), ...(postEditing ? [] : [editAction()]), ...(postChangeTime ? [postChangeTime] : []), ...declineAction];
       case "reply":
         return [
           // The idea becomes the founder's reply in Sales, where they write it out and copy it (owner, 2026-11-23).
@@ -472,14 +482,18 @@ export function ApprovalCard({
             <PostBody
               body={card.body}
               cardId={card.id}
-              editing={editing}
+              editing={postEditing}
               draft={draft}
               onDraft={setDraft}
-              onPick={setShown}
+              // Another version replaces what is being edited: the card shows one post, and that is the one it sends.
+              onPick={(text) => {
+                setShown(text);
+                setDraft(text);
+              }}
               onRewrite={canRewrite ? (platform) => void rewrite(platform) : undefined}
               rewriting={rewriting}
               photos={
-                postItem && card.status === "waiting" && !editing && !card.body.platforms.some((p) => p.thread) ? (
+                postItem && card.status === "waiting" && !card.body.platforms.some((p) => p.thread) ? (
                   <PostPhotos
                     itemId={postItem}
                     photos={card.body.photos ?? []}
@@ -538,7 +552,7 @@ export function ApprovalCard({
             <CorrectionBody body={card.body} editing={editing} draft={draft} onDraft={setDraft} />
           )}
 
-          {card.body.kind === "post" && editing && draft.trim() !== shown && card.status === "waiting" ? (
+          {card.body.kind === "post" && postEditing && draft.trim() !== shown ? (
             <ReasonChips label="What did you fix? Optional. Ferreto learns from it." value={fixCode} onChange={setFixCode} only={FIX_REASONS} disabled={busy} />
           ) : null}
           {card.autoAt && card.status === "waiting" ? (
