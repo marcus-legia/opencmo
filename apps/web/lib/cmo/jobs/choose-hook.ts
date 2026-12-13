@@ -25,6 +25,11 @@ export const HOOKS_PER_VERSION = 4;
 
 /** The longest of the fourteen measured hooks is eighteen words. Past twenty it is a paragraph, not a first line. */
 export const MAX_HOOK_WORDS = 20;
+/**
+ * And a cap in characters, because twenty words is no limit at all when one of them is four hundred characters long.
+ * The longest measured hook is 118 characters; 200 leaves room without letting a line become the post.
+ */
+export const MAX_HOOK_CHARS = 200;
 
 export const HookChoiceSchema = z.object({
   hooks: z
@@ -71,7 +76,7 @@ ${HOOK_FORMULAS_BLOCK}
 ${HOOK_LIBRARY}
 
 Rules:
-- For each draft, write ${HOOKS_PER_VERSION} first lines, each using a different formula, and name the formula you used. Your line REPLACES the draft's own first line, so it must lead straight into the line after it and must not say the same thing that line says. If the draft's second line already names the place, the number or the step, your first line opens on something else the draft holds.
+- For each draft, write ${HOOKS_PER_VERSION} first lines, each using a different formula, and name the formula you used. Your line goes IN FRONT of the draft and becomes its first line. Nothing is taken away: the draft's own opening stays as the line under yours, so your line must lead into it and must not say what it already says. If that line already names the place, the number or the step, open on something else the draft holds.
 - One or two short sentences, never more than ${MAX_HOOK_WORDS} words. The longest of the measured hooks is eighteen; a first line that runs on is the same as no first line.
 - Use only what the draft already says, and the material in the prompt. Never a number, a name, a customer or a result that is not already there: if a formula needs something the draft does not have, use another formula.
 - Say who it is for where the draft makes that clear. "Most founders" is weak; "a founder who has shipped and has no users yet" is strong.
@@ -83,7 +88,8 @@ Rules:
 /**
  * CI stand-in: each draft's own first line, so a fake run writes exactly what it wrote before this step existed.
  * A stand-in that improved the hook would change the text every e2e spec reads, for no gain: `bestHook` is covered
- * by `choose-hook.check.ts` on its own.
+ * by `choose-hook.check.ts` on its own. It returns the draft's own line on purpose — `tooAlike` then drops it as a
+ * rewording of the line it would sit on, no hook is prepended, and the fake post stays byte for byte what it was.
  */
 export function fakeHooks(versions: readonly string[]): z.infer<typeof HookChoiceSchema> {
   return {
@@ -94,17 +100,29 @@ export function fakeHooks(versions: readonly string[]): z.infer<typeof HookChoic
   };
 }
 
-/** The post with its first line replaced, keeping the rest exactly as it was. */
+/**
+ * The post with the hook in front of it, keeping every word it had (owner, 2026-12-13). It used to replace the
+ * draft's first line, which is why the step had to prove the new line was better before it dared: swapping lost
+ * whatever the old one said. Nothing is lost now, so the best line that survives the checks simply goes on top.
+ */
 export function withHook(text: string, hook: string): string {
   const lines = text.split("\n");
   const at = lines.findIndex((line) => line.trim());
   if (at < 0) return text;
-  return [...lines.slice(0, at), hook.trim(), ...lines.slice(at + 1)].join("\n");
+  return [...lines.slice(0, at), hook.trim(), "", ...lines.slice(at)].join("\n");
 }
 
 /**
- * The best candidate for one version, or null to keep the line it has. A candidate wins on how much a reader can
- * hold on to, and the shortest wins a tie: of two lines with a number in them, the shorter one gets read.
+ * The best candidate for one version, or null when none survives and the post goes out as it was written. A
+ * candidate wins on how much a reader can hold on to, and the shortest wins a tie: of two lines with a number in
+ * them, the shorter one gets read.
+ *
+ * It no longer has to beat the draft's own opening (owner, 2026-12-13). While the hook replaced that line, a swap
+ * had to be strictly more specific or it would throw away what the line said, and a guard refused the swap outright
+ * where the next line opened on a bare pronoun. Measured over six runs on production, those two rules left 4 of 18
+ * versions with a chosen hook: the other 14 kept a line the writer had picked before it knew what the post would
+ * say, which is the problem the step exists to solve. The hook is prepended now, so the only questions left are
+ * whether a line is honest, legal for the platform, and not a rewording of what follows.
  */
 export function bestHook(
   text: string,
@@ -115,27 +133,21 @@ export function bestHook(
   takenShapes: ReadonlySet<string> = new Set(),
 ): HookCandidate | null {
   const body = text.split("\n").map((line) => line.trim()).filter(Boolean);
-  const had = hookSpecificity(body[0] ?? "");
-  // What the post says once the first line is gone: a hook that repeats it wastes the only line most people read.
-  const next = body[1] ?? "";
-  // A second line that opens on a bare pronoun was given its subject by the first line. Swapping that line away
-  // leaves "They write to people who…" pointing at nobody (seen 2026-12-12), so the draft keeps the line it has.
-  // It costs some swaps; a post that reads as a non sequitur costs more.
-  if (/^(?:they|it|this|that|these|those|he|she|their|its|them)\b/i.test(next)) return null;
+  // The line the hook will sit on top of: a hook that repeats it wastes the only line most people read.
+  const next = body[0] ?? "";
   const ranked = candidates
     .map((c) => ({ formula: (c.formula ?? "").trim(), line: (c.line ?? "").replace(/\s+/g, " ").trim() }))
     .filter((c) => c.line && !taken.has(c.line.toLowerCase()))
     // Three versions of one card must read as three takes, so no two of them use the same shape either.
     .filter((c) => !shapeNamed(c.formula) || !takenShapes.has(shapeNamed(c.formula)!.name))
     .filter((c) => keepsItsPromise(c))
-    .filter((c) => c.line.split(/\s+/).length <= MAX_HOOK_WORDS)
+    .filter((c) => c.line.split(/\s+/).length <= MAX_HOOK_WORDS && c.line.length <= MAX_HOOK_CHARS)
     .filter((c) => !next || !tooAlike(c.line, next))
     .filter((c) => !hookIssues(c.line).length && !borrowedHook(c.line))
     .filter((c) => checkPostFor(withHook(text, c.line), profile, rules).length === 0)
     .map((c) => ({ ...c, score: hookSpecificity(c.line), length: c.line.length }))
     .sort((a, b) => b.score - a.score || a.length - b.length);
   const best = ranked[0];
-  // Only a line that gives the reader more than the one already there is worth the swap.
   // The measured shape's own name where the writer named one, so the caller can keep two versions off one shape.
-  return best && best.score > had ? { formula: shapeNamed(best.formula)?.name ?? best.formula, line: best.line } : null;
+  return best ? { formula: shapeNamed(best.formula)?.name ?? best.formula, line: best.line } : null;
 }
