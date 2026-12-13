@@ -177,11 +177,23 @@ export async function sessionView(
   const runIds = [...started.values()].flat();
   const [runRows, ratingRows] = cmo
     ? await Promise.all([
-        runIds.length ? supabase.from("cmo_runs").select("id, kind, status").in("id", runIds.slice(-200)).then((r) => (r.data ?? []) as RunRow[]) : Promise.resolve([] as RunRow[]),
+        runIds.length ? supabase.from("cmo_runs").select("id, kind, status, steps").in("id", runIds.slice(-200)).then((r) => (r.data ?? []) as RunRow[]) : Promise.resolve([] as RunRow[]),
         supabase.from("agent_turn_ratings").select("turn_number, rating").eq("session_id", session.id).then((r) => (r.data ?? []) as { turn_number: number; rating: "up" | "down" }[]),
       ])
     : [[], []];
-  const runsById = new Map(runRows.map((run) => [run.id, run]));
+  // The draft each finished `post_draft` wrote, so its line can name the platform and its Open button can land on
+  // that card rather than on the top of the list (owner, 2026-12-13).
+  const draftIds = runRows.filter((run) => run.kind === "post_draft" && run.status === "done").map((run) => run.id);
+  const draftRows = draftIds.length
+    ? await supabase
+        .from("content_items")
+        .select("id, run_id, platform")
+        .eq("department", "post")
+        .in("run_id", draftIds)
+        .then((r) => (r.data ?? []) as { id: string; run_id: string | null; platform: string | null }[])
+    : [];
+  const draftOf = new Map(draftRows.flatMap((row) => (row.run_id ? [[row.run_id, row] as const] : [])));
+  const runsById = new Map(runRows.map((run) => [run.id, { ...run, post: draftOf.get(run.id)?.id ?? null, platform: draftOf.get(run.id)?.platform ?? null }]));
   const ratings = new Map(ratingRows.map((row) => [row.turn_number, row.rating]));
 
   const undoable = turns

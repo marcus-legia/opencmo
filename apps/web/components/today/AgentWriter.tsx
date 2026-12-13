@@ -454,20 +454,43 @@ export function AgentWriter() {
                 <p className="ui-empty__title">No posts yet</p>
               </div>
             ) : null}
+            {/* Four stacked sections made this page 2.6 screens (owner, 2026-12-13). An empty one is its heading and
+                nothing else, and the planned week — nothing in it to act on — opens only when it is asked for, so
+                what waits on the founder is what they land on. */}
             {drafts.length
-              ? POST_SECTIONS.map(({ id, label, empty }) => (
-                  <section key={id} className="pw-section" aria-label={label} data-testid={`writer-section-${id}`}>
-                    <h2 className="pw-section__head">
+              ? POST_SECTIONS.map(({ id, label, empty }) => {
+                  const rows = sections[id];
+                  const head = (
+                    <>
                       <span>{label}</span>
-                      <span className="ui-muted ui-num">{sections[id].length}</span>
-                    </h2>
-                    {sections[id].length ? (
-                      <div className="pw-list">{sections[id].map(renderRow)}</div>
-                    ) : (
-                      <p className="ui-t-sm ui-subtle">{active ? `No ${PLATFORM_LABEL[active as Draft["platform"]]} posts here.` : empty}</p>
-                    )}
-                  </section>
-                ))
+                      <span className="ui-muted ui-num">{rows.length}</span>
+                    </>
+                  );
+                  if (!rows.length) {
+                    return (
+                      <section key={id} className="pw-section is-empty" aria-label={label} data-testid={`writer-section-${id}`}>
+                        <h2 className="pw-section__head">
+                          {head}
+                          <span className="ui-t-sm ui-subtle pw-section__note">{active ? `No ${PLATFORM_LABEL[active as Draft["platform"]]} posts` : empty}</span>
+                        </h2>
+                      </section>
+                    );
+                  }
+                  if (id === "planned") {
+                    return (
+                      <details key={id} className="pw-section" data-testid={`writer-section-${id}`}>
+                        <summary className="pw-section__head">{head}</summary>
+                        <div className="pw-list">{rows.map(renderRow)}</div>
+                      </details>
+                    );
+                  }
+                  return (
+                    <section key={id} className="pw-section" aria-label={label} data-testid={`writer-section-${id}`}>
+                      <h2 className="pw-section__head">{head}</h2>
+                      <div className="pw-list">{rows.map(renderRow)}</div>
+                    </section>
+                  );
+                })
               : null}
           </div>
         ) : null}

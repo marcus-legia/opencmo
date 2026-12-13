@@ -186,3 +186,36 @@ test("Post › Plan is the one place for the plan: news days and the content pla
     })
     .toEqual([["mon", "thu"], "Week 1: why invoices get paid late."]);
 });
+
+test("the post itself is the editor: click the words, change them, and Approve sends what is on the card", async ({
+  page,
+}) => {
+  const db = admin();
+  const { user, itemId } = await seedCoreDraft();
+  await signIn(page, user);
+  await page.goto("/app");
+  await openFeedCard(page, "Post for 3 platforms");
+  const card = page.getByTestId("approval-card");
+
+  // Until 2026-12-13 this took an "Edit" button first, and the post was replaced by a 96px box with its own label.
+  await expect(card.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Stop editing" })).toHaveCount(0);
+  await expect(card.getByTestId("post-editor")).toHaveCount(0);
+
+  // Clicking the words turns them into the editor, in place.
+  await card.getByRole("button", { name: "Edit the post" }).click();
+  const editor = card.getByTestId("post-editor");
+  await expect(editor).toBeFocused();
+  // It is as tall as what it holds: no scrollbar inside the post.
+  const fits = await editor.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+  expect(fits).toBe(true);
+
+  await editor.fill("A post the founder wrote over the top of ours.");
+  // What was fixed is asked for once the words differ, and it is optional.
+  await expect(card.getByText("What did you fix?")).toBeVisible();
+
+  await card.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect
+    .poll(async () => (await db.from("content_items").select("final_text").eq("id", itemId).single()).data?.final_text)
+    .toBe("A post the founder wrote over the top of ours.");
+});

@@ -4,7 +4,7 @@
 import { IdeaDraft } from "@/components/today/IdeaDraft";
 import { isIdea } from "@/lib/cmo/idea";
 import Link from "next/link";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button, Tabs, Toggle } from "@/components/ui";
 import { bare, isTheirWords } from "@/lib/cmo/quote";
@@ -80,14 +80,7 @@ export function PostBody({
         />
       ) : null}
       <div id={`${cardId}-platform-panel`} role={tabbed ? "tabpanel" : undefined} aria-labelledby={tabbed ? `${cardId}-platform-${platform}` : undefined}>
-        {editing ? (
-          <label className="v2-field">
-            <span>Edit before you approve</span>
-            <textarea className="v2-input" value={draft} maxLength={4000} onChange={(event) => onDraft(event.target.value)} />
-          </label>
-        ) : (
-          <FoldedText text={text} fold={fold} />
-        )}
+        {editing ? <PostEditor value={draft} fold={fold} onChange={onDraft} /> : <FoldedText text={text} fold={fold} />}
       </div>
       {/* One quiet row under the post (28/11 redesign): the photo tools on the left; the version switch, the news it
           rides and the length on the right. The length turns into "n/limit" only when the post is over it; the reasons
@@ -99,7 +92,6 @@ export function PostBody({
             <button
               type="button"
               className="pcx-ver"
-              disabled={editing}
               onClick={() => pick(platform, (index + 1) % versions.length)}
               aria-label={`Next version (${index + 1} of ${versions.length})`}
               title="Next version"
@@ -267,6 +259,81 @@ function ThreadPosts({
 }
 
 /** The post as the platform shows it: what is past the "more" cut is set apart, so the hook is judged on its own. */
+/**
+ * The post, editable where it sits (owner, 2026-12-13: "edit ngay tại chỗ chứ đừng phải hiện ô khác để edit").
+ * It used to be a `v2-field` with its own label and border, 96px tall against 299px of text, so clicking Edit hid
+ * two thirds of the post behind a scrollbar and moved everything on the card. This takes the post's own type and
+ * width and grows to whatever is typed, so nothing moves and nothing is hidden.
+ */
+function PostEditor({ value, fold, onChange }: { value: string; fold: number | null; onChange: (text: string) => void }) {
+  const [typing, setTyping] = useState(false);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  /** Where the click landed, so the caret starts under the pointer instead of at the end. */
+  const at = useRef<number | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // Measured from a zero height, or it only ever grows.
+    el.style.height = "0px";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value, typing]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!typing || !el) return;
+    el.focus({ preventScroll: true });
+    const caret = at.current ?? el.value.length;
+    el.setSelectionRange(caret, caret);
+    at.current = null;
+  }, [typing]);
+
+  // Reading the post keeps the "…more" mark, which an editor cannot draw: it says where the platform cuts, and on
+  // LinkedIn that is 140 characters in. Typing swaps in the editor over the same words, in the same type, at the
+  // same width, so the only thing that changes is that the caret is now in the text.
+  if (!typing) {
+    return (
+      <div
+        className="pcx-read"
+        tabIndex={0}
+        role="button"
+        aria-label="Edit the post"
+        onFocus={() => setTyping(true)}
+        onMouseDown={(event) => {
+          // The node under the pointer is about to be replaced by the editor. Left to itself the browser then moves
+          // focus to the body, which blurs the editor the moment the effect below focuses it, and the post flips
+          // straight back to reading. Taking the default away keeps the focus for the textarea.
+          event.preventDefault();
+          at.current = caretAt(event.clientX, event.clientY);
+          setTyping(true);
+        }}
+      >
+        <FoldedText text={value} fold={fold} />
+      </div>
+    );
+  }
+  return (
+    <textarea
+      ref={ref}
+      className="v2-card-text pcx-edit"
+      value={value}
+      maxLength={4000}
+      rows={1}
+      aria-label="The post. Edit it here, then approve."
+      onChange={(event) => onChange(event.target.value)}
+      onBlur={() => setTyping(false)}
+      data-testid="post-editor"
+    />
+  );
+}
+
+/** The character the pointer is over, so a click into the post puts the caret there. Null where the browser cannot say. */
+function caretAt(x: number, y: number): number | null {
+  const doc = document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offset: number } | null };
+  const position = doc.caretPositionFromPoint?.(x, y);
+  if (position) return position.offset;
+  const range = document.caretRangeFromPoint?.(x, y);
+  return range ? range.startOffset : null;
+}
+
 function FoldedText({ text, fold }: { text: string; fold: number | null }) {
   const chars = Array.from(text);
   if (!fold || chars.length <= fold) return <p className="v2-card-text">{text}</p>;

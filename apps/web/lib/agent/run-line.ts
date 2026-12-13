@@ -7,7 +7,27 @@
 
 import type { PanelOpen } from "./panel";
 
-export type RunRow = { id: string; kind: string; status: string; error?: string | null };
+/**
+ * `post` and `platform`: the draft a finished `post_draft` wrote, so the line can say which platform it is for and
+ * the Open button can land on that card. Absent on every other kind, and on a run that wrote nothing.
+ *
+ * The post's number is deliberately not here. `numbersFromNewest` counts from the newest post, so #1 becomes #2 the
+ * moment the next draft lands: a number written into a chat message would point at a different post by tomorrow.
+ * The card names its own number, which is always the current one.
+ */
+export type RunRow = {
+  id: string;
+  kind: string;
+  status: string;
+  error?: string | null;
+  post?: string | null;
+  platform?: string | null;
+  /** The worker's own step labels, shown while the run is still going. */
+  steps?: { label?: string; status?: string }[] | null;
+};
+
+/** The platforms a draft can be for, as the line names them. Anything else is left unnamed rather than guessed. */
+const PLATFORM: Record<string, string> = { x: "X", threads: "Threads", linkedin: "LinkedIn" };
 export type RunLine = { run_id: string; kind: string; status: "done" | "failed"; text: string; open: PanelOpen | null };
 
 const FINISHED = new Set(["done", "failed"]);
@@ -27,13 +47,31 @@ export function isFinished(status: string): status is "done" | "failed" {
   return FINISHED.has(status);
 }
 
+/**
+ * What a run is doing right now, for the chat to show while it waits (owner, 2026-12-13): the label of the step it
+ * is on. The worker writes these labels, this repo's own text, one per step ("Taking today's post from your content
+ * pillars"). A run with no steps yet is queued, and says so.
+ */
+export function runStepLine(run: { kind: string; status: string; steps?: { label?: string; status?: string }[] | null }): string | null {
+  if (isFinished(run.status)) return null;
+  const steps = run.steps ?? [];
+  const running = [...steps].reverse().find((step) => step.status === "running") ?? steps[steps.length - 1];
+  const label = running?.label?.trim();
+  return label || (KINDS[run.kind] ? `${KINDS[run.kind]!.noun} is queued` : "Queued");
+}
+
 /** Null while the run is still queued or running. */
 export function runLine(run: RunRow): RunLine | null {
   if (!isFinished(run.status)) return null;
   const known = KINDS[run.kind];
   const ids = { ids: [run.id] };
   if (run.status === "done") {
-    return { run_id: run.id, kind: run.kind, status: "done", text: known?.done ?? "Task finished", open: known?.open ? { ...known.open, ...ids } : null };
+    // A finished draft names its platform and opens its own card. Both come from the row, never from the post's
+    // words: the line stays text this file wrote.
+    const platform = run.post && run.platform ? PLATFORM[run.platform] : undefined;
+    const text = run.kind === "post_draft" && platform ? `Draft ready for ${platform}` : (known?.done ?? "Task finished");
+    const open = known?.open ? { ...known.open, ...ids, ...(run.post ? { post: run.post } : {}) } : null;
+    return { run_id: run.id, kind: run.kind, status: "done", text, open };
   }
   // The reason stays in the run (get_run_result reads it); the line stays short.
   return { run_id: run.id, kind: run.kind, status: "failed", text: `${known?.noun ?? "The task"} did not finish. Ask me why, or to try again`, open: null };
