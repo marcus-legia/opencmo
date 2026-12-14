@@ -71,6 +71,8 @@ const w2Pillar: EvalCase = {
     const took = item?.body.pillar as { name?: string; evidence?: string[] } | undefined;
     env.log(`idea: ${idea}`);
     env.log(`pillar: ${took?.name ?? "(none — the post did not rest on one)"}`);
+    const hook = (item?.body.hook as { formula?: string } | undefined)?.formula;
+    env.log(`hook formula: ${hook ?? "(the writer's own first line, no formula beat it)"}`);
     for (const step of run.steps) env.log(`  · ${step.tool}: ${step.label}`);
 
     const results: CaseResult[] = [
