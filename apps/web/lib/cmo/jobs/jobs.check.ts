@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 
 process.env.OPENCMO_AGENT_FAKE = "1";
 
-import { checkPost } from "./check-post";
+import { checkPost, X_LIMIT } from "./check-post";
 import { classifyEdits } from "./classify-edits";
 import { fakeRules, groundedRules } from "./distill-ratings";
 import { eventLine, sheetDrafts } from "../voice";
@@ -58,7 +58,9 @@ async function main() {
   // checkPost: độ dài, từ cấm, số bịa (số ≥ 10 hoặc % phải có trong document).
   const known = knownNumbers(docs);
   assert.deepEqual(checkPost("Reminders on day 3, 7 and 14.", { avoid: [], known }), [], "số nhỏ và số có trong document được phép");
-  assert.ok(checkPost("x".repeat(281), { avoid: [], known })[0].includes("281 characters"), "quá 280 ký tự");
+  // X's own limit, not the 280 the owner dropped on 2026-11-28: `X_LIMIT` reads it from the platform profile now.
+  assert.deepEqual(checkPost("x".repeat(281), { avoid: [], known }), [], "281 characters is a normal X post");
+  assert.ok(checkPost("x".repeat(X_LIMIT + 1), { avoid: [], known })[0]?.includes(`${X_LIMIT + 1} characters`), "past X's limit it is too long");
   assert.ok(checkPost("A revolutionary way to invoice", { avoid: ["revolutionary"], known }).some((m) => m.includes("revolutionary")), "từ cấm");
   assert.ok(checkPost("We grew 340% last month", { avoid: [], known }).some((m) => m.includes("340%")), "phần trăm bịa");
   assert.ok(checkPost("Used by 5,000 freelancers", { avoid: [], known }).some((m) => m.includes("5,000")), "số lớn bịa");

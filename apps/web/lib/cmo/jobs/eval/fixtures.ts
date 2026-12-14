@@ -5,6 +5,8 @@
  * invented one stands out).
  */
 
+import { readFileSync } from "node:fs";
+
 import type { EvalFixture } from "./types";
 
 export const FIXTURES: EvalFixture[] = [
@@ -108,3 +110,24 @@ export const FIXTURES: EvalFixture[] = [
     brief: "Why pots crack while they dry and how to stop it",
   },
 ];
+
+/**
+ * Products read from a JSON file instead of the ones above (owner, 2026-12-14). A prompt change used to be
+ * readable only by spending a founder's daily runs on production and waiting a day for the next slot; pointing
+ * `--fixtures` at a real founder's documents reads it in one command, against their own material, touching
+ * nothing of theirs. Keep that file outside the repo: these are somebody's strategy, not a test asset.
+ *
+ * The shape is this module's own: `[{ name, brief, docs }]`, where `docs` is what `read_doc` returns — any of
+ * product, strategy, brand, competitors, post_plan.
+ */
+export function readFixtures(path: string): EvalFixture[] {
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  const list = Array.isArray(parsed) ? parsed : [parsed];
+  return list.map((raw, i) => {
+    const fixture = raw as Partial<EvalFixture>;
+    const name = typeof fixture.name === "string" && fixture.name.trim() ? fixture.name.trim() : `file-${i + 1}`;
+    if (!fixture.docs || typeof fixture.docs !== "object") throw new Error(`${path}: fixture "${name}" has no docs.`);
+    if (typeof fixture.brief !== "string" || !fixture.brief.trim()) throw new Error(`${path}: fixture "${name}" has no brief.`);
+    return { name, docs: fixture.docs, brief: fixture.brief.trim() };
+  });
+}
