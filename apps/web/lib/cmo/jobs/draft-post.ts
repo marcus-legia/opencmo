@@ -570,7 +570,8 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
       });
       return {
         ...draft,
-        versions: draft.versions.map((v, i) => (chosen[i] ? { ...v, text: withHook(v.text.trim(), chosen[i]!.line) } : v)),
+        // The formula's name travels with the version, so the card can record which one wrote its first line.
+        versions: draft.versions.map((v, i) => (chosen[i] ? { ...v, text: withHook(v.text.trim(), chosen[i]!.line), hook: chosen[i]!.formula } : v)),
         swapped: chosen.filter(Boolean).length,
       };
     },
@@ -586,6 +587,12 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
     throw new LlmError("The drafts did not pass our checks. Try again, or add more detail to your strategy.");
   }
 
+  /** The formula name `choose_hook` left on a version, if it wrote that version's first line. */
+  const hookOf = (v: unknown): string | undefined => {
+    const named = (v as { hook?: unknown }).hook;
+    return typeof named === "string" && named.trim() ? named.trim().slice(0, 60) : undefined;
+  };
+
   const priority: ItemRow["priority"] = due ? (due.day < today ? "high" : "medium") : "low";
   const item = await ctx.step(
     "create_card",
@@ -597,6 +604,10 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
         rationale: draft.rationale,
         gen: { model: genModel(answered, fakeAllowed()), prompt_version: SYSTEM_VERSION },
         ...(sources.length ? { sources } : {}),
+        // The formula that wrote the first line (owner, 2026-12-14: "cái hook đã qua formula chưa"). The step's own
+        // label only counts how many versions got one; this says which of the sixty-four it was, on the version that
+        // became the card, so an approved post can later be read against the formula behind its opening.
+        ...(hookOf(passing[0]) ? { hook: { formula: hookOf(passing[0]) } } : {}),
         // The pick, so the next post from this pillar takes evidence this one did not use (`freshEvidence`).
         ...(pillar ? { pillar: { id: pillar.pillar.id, name: pillar.pillar.name, evidence: pillar.evidence } } : {}),
         ...(news ? { news: toPostNews(news.candidate, news.why) } : {}),
