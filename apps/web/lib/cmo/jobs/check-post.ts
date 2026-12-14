@@ -8,13 +8,19 @@
  * read in a skill, never a check that drops a draft.
  */
 
-import { countHashtags, targetWords, type PlatformProfile } from "../platforms";
+import { countHashtags, profileOf, targetWords, type PlatformProfile } from "../platforms";
 import { slopIssues } from "../slop";
 import { xLength } from "@/lib/departments/publish/split";
 
 import { normalizeNumber, numberTokens } from "./context";
 
-export const X_LIMIT = 280;
+/**
+ * X's limit, taken from the platform profile rather than written down again (owner, 2026-12-14). It was 280 here
+ * long after the owner dropped that cap on 2026-11-28 — X keeps 4,000 on Premium — so every eval run marked real
+ * posts as too long and the harness read worse than the writer was. The job itself was never wrong: it passes the
+ * profile to `checkPostFor`. Only this default was stale.
+ */
+export const X_LIMIT = profileOf("x")?.limit ?? 4000;
 
 /** `names`: the founder's own product name(s), which may look like a domain ("Cal.com") and are not links. */
 /**

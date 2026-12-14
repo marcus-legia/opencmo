@@ -17,6 +17,8 @@
  *   --compare p    pair this run with an earlier report: McNemar exact, BETTER / WORSE / INCONCLUSIVE
  *   --max-usd X    stop starting cases once X USD is spent (also EVAL_MAX_USD)
  *   --list-jobs    print the registered jobs, comma-separated, and exit
+ *   --fixtures p   a JSON file of extra products to run against, instead of the built-in ones. Keep a real
+ *                  founder's documents out of the repo: write the file somewhere gitignored and point at it.
  *
  * Pending cases (guarding something not built yet) are listed apart and never fail a run. A fake
  * run fails on any scored fail; a real run only reports.
@@ -56,6 +58,7 @@ function args() {
     compare: value("--compare") ? resolve(value("--compare")!) : null,
     maxUsd: number("--max-usd", value("--max-usd") ?? process.env.EVAL_MAX_USD),
     listJobs: argv.includes("--list-jobs"),
+    fixtures: value("--fixtures") ? resolve(value("--fixtures")!) : null,
   };
 }
 
@@ -93,11 +96,14 @@ async function main() {
   const unknown = (options.jobs ?? []).filter((job) => !known.includes(job));
   if (unknown.length) throw new Error(`Unknown job ${unknown.join(", ")}; use ${known.join(", ")}.`);
   const cases = options.jobs ? all.filter((c) => options.jobs!.includes(c.job)) : all;
-  const { FIXTURES } = await import("./eval/fixtures");
-  const count = cases.reduce((sum, c) => sum + (c.once ? 1 : FIXTURES.length), 0) * options.epochs;
+  const { FIXTURES, readFixtures } = await import("./eval/fixtures");
+  // A file of products replaces the built-in ones: this is how a prompt change is read on real documents without
+  // spending a founder's daily runs or waiting on them (owner, 2026-12-14).
+  const fixtures = options.fixtures ? readFixtures(options.fixtures) : FIXTURES;
+  const count = cases.reduce((sum, c) => sum + (c.once ? 1 : fixtures.length), 0) * options.epochs;
 
   if (options.provider !== "fake" && !options.yes) {
-    console.log(`This calls ${options.provider} for ${count} case runs (${[...new Set(cases.map((c) => c.job))].join(", ")} × ${FIXTURES.length} fixtures × ${options.epochs} epochs), plus the judge. Add --yes to run it${options.maxUsd ? `; it stops starting cases after $${options.maxUsd}` : ""}.`);
+    console.log(`This calls ${options.provider} for ${count} case runs (${[...new Set(cases.map((c) => c.job))].join(", ")} × ${fixtures.length} fixtures × ${options.epochs} epochs), plus the judge. Add --yes to run it${options.maxUsd ? `; it stops starting cases after $${options.maxUsd}` : ""}.`);
     return;
   }
 
@@ -110,7 +116,7 @@ async function main() {
   const started_at = new Date().toISOString();
   const outcome = await runCases({
     cases,
-    fixtures: FIXTURES,
+    fixtures,
     epochs: options.epochs,
     provider: options.provider,
     judge,
