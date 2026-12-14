@@ -54,8 +54,10 @@ const w2Pillar: EvalCase = {
     // CI covers the pillar path in `jobs.check.ts`; this case is here to read real output on real documents.
     const pillars = readPillars(fixture.docs);
     if (!pillars.length) return [];
-    // The first idea the planner would write for the week, so the draft starts where a real slot starts.
-    const idea = pillarIdeas(fixture.docs)[0]?.idea ?? pillars[0]!.name;
+    // The idea the planner would write for this slot, so the draft starts where a real slot starts. Each epoch
+    // takes the next one, so `--epochs 3` reads three different pillars instead of the same one three times.
+    const ideas = pillarIdeas(fixture.docs);
+    const idea = ideas.length ? ideas[env.epoch % ideas.length]!.idea : pillars[0]!.name;
     const mem = memoryStore(fixture.docs, []);
     const row = slot(idea);
     mem.items.push(row);
