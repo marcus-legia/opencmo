@@ -12,7 +12,9 @@ select plan(16);
 select is(public.cmo_job_daily_limit('write_video_brief'), 0, 'no video brief is queued');
 select is(public.cmo_job_daily_limit('niche_video_research'), 0, 'no niche research is queued');
 select is(public.cmo_job_daily_limit('photo_caption'), 0, 'no photo caption is queued');
-select is(public.cmo_job_daily_limit('post_draft'), 10, 'the jobs that stay keep their limit');
+-- The number itself belongs to whatever the cap is today (20 since 2026-12-14, and tested in 378). What this file
+-- is about is that the jobs which stayed did not lose their limit along with the ones that went.
+select ok(public.cmo_job_daily_limit('post_draft') > 0, 'the jobs that stay keep their limit');
 
 -- TikTok and Instagram are no longer profiles.
 select is(public.caption_profiles(), array['youtube'], 'captions are YouTube''s only');

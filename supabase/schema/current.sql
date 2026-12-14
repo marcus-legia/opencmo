@@ -5046,7 +5046,7 @@ CREATE FUNCTION public.cmo_job_daily_limit(p_kind text) RETURNS integer
     LANGUAGE sql IMMUTABLE
     SET search_path TO ''
     AS $$
-  select case p_kind when 'plan_week' then 5 when 'post_draft' then 10 when 'sales_scan' then 3
+  select case p_kind when 'plan_week' then 5 when 'post_draft' then 20 when 'sales_scan' then 3
     when 'competitor_research' then 2 when 'pull_metrics' then 2 when 'summarize_memory' then 1 when 'review_week' then 1
     when 'write_caption' then 20 when 'publish_post' then 100
     -- cmo-review-3 2.2: one rating round a day (`cmo_rate_drafts`), with room for a retry.
