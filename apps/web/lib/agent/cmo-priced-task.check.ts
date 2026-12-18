@@ -109,6 +109,21 @@ async function main() {
   assert.ok(named.ok, named.content);
   assert.equal(JSON.parse(named.content).run_id, RUN);
 
+  // The Reddit agent from the chat (2026-12-17): it needs its community, it runs now, and it takes nothing else.
+  const reddit = fake(["reddit"]);
+  const noCommunity = await runCmoTool(reddit.client, "create_task", { agent: "reddit_writer", brief: "Why we stopped queueing posts", when: "now" });
+  assert.ok(!noCommunity.ok && /which community/.test(noCommunity.content), noCommunity.content);
+  const datedReddit = await runCmoTool(reddit.client, "create_task", { agent: "reddit_writer", brief: "Why we stopped queueing posts", when: "2026-12-20", community: "SaaS" });
+  assert.ok(!datedReddit.ok && /written now; when must be/.test(datedReddit.content), datedReddit.content);
+  const withThread = await runCmoTool(reddit.client, "create_task", { agent: "reddit_writer", brief: "Why we stopped queueing posts", when: "now", community: "SaaS", thread: true });
+  assert.ok(!withThread.ok && /thread is for x_writer only/.test(withThread.content), withThread.content);
+  const communityElsewhere = await runCmoTool(reddit.client, "create_task", { agent: "x_writer", brief: "Why we stopped queueing posts", when: "now", community: "SaaS" });
+  assert.ok(!communityElsewhere.ok && /community is for reddit_writer only/.test(communityElsewhere.content), communityElsewhere.content);
+  const started = await runCmoTool(reddit.client, "create_task", { agent: "reddit_writer", brief: "Why we stopped queueing posts", when: "now", community: "r/SaaS" });
+  assert.ok(started.ok, started.content);
+  assert.match(started.summary, /Writing a post for r\/SaaS/, "the founder is told which community");
+  assert.equal(reddit.rpcs.filter((r) => r.name === "enqueue_cmo_run").length, 1, "one run queued");
+
   delete process.env.SCRAPECREATORS_API_KEY;
   console.log("cmo priced tasks: ok");
 }
