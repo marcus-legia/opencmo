@@ -10,7 +10,7 @@ import { SCAN_CADENCES, isoDay, toVerdict } from "./types";
 import { enqueueDueDrafts } from "../schedule";
 import { recentFrom } from "./recent-scans";
 import { activeOnly, chosenChannels, connectedOnly, planOrDefault } from "../posting-plan";
-import { agentFlags } from "../agent-flags";
+import { agentFlags as readAgentFlags } from "../agent-flags";
 import { personKey } from "../reach";
 import { SALES_PLATFORMS, parsePlatforms, type SalesPlatform } from "../social/conversations";
 
@@ -190,7 +190,7 @@ export function supabaseStore(admin: BaseClient): CmoStore {
       // 2026-11-26). Their counts stay saved, so connecting it again brings its posts back.
       // And the founder's own switches: a paused agent's count reads as 0, so nothing is planned, drafted or posted
       // for it (`activeOnly`). Their saved counts stay saved.
-      const paused = agentFlags(profile.data as { agents_paused?: unknown } | null).paused;
+      const paused = readAgentFlags(profile.data as { agents_paused?: unknown } | null).paused;
       return activeOnly(
         connectedOnly(
           planOrDefault(
@@ -262,14 +262,14 @@ export function supabaseStore(admin: BaseClient): CmoStore {
       return new Set((rows ?? []).flatMap((r) => (known(r.platform) ? [personKey(r.platform, r.author)] : [])).filter((k): k is string => k !== null));
     },
     paid: (userId) => rpc<boolean>("cmo_paid", { p_user: userId }),
-    async pausedChannels(userId) {
-      const { data, error } = await admin.from("profiles").select("agents_paused").eq("id", userId).maybeSingle();
-      // A read that fails is not a pause: the founder's work goes on and the error is in the log.
+    async agentFlags(userId) {
+      const { data, error } = await admin.from("profiles").select("agents_paused, agents_own_posts").eq("id", userId).maybeSingle();
+      // A read that fails is not a pause and not a channel writing its own: the founder's work goes on as it was.
       if (error) {
-        console.error("[cmo] agents_paused not read", error.message);
-        return [];
+        console.error("[cmo] agent flags not read", error.message);
+        return { paused: [], ownPosts: [] };
       }
-      return agentFlags(data as { agents_paused?: unknown } | null).paused;
+      return readAgentFlags(data as { agents_paused?: unknown; agents_own_posts?: unknown } | null);
     },
     async undraftedOpportunities(userId, limit) {
       const { data, error } = await admin

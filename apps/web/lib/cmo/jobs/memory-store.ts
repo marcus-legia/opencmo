@@ -10,6 +10,7 @@ import { latestPerTopic } from "./context";
 import { isoDay, type CmoStore, type DraftRating, type CompetitorInsight, type ConnectedAccountRow, type ReplyOutcomeDue, type MetricRow, type ZernioPostRow, type NicheVideoInsight, type SalesSettings, type SubredditRule, type Documents, type Goal, type ItemRow, type Lesson, type MemoryEvent, type Opportunity, type PostSource, type QueuedRun, type Step, type VoiceNoteRow, type WeekResults } from "./types";
 import type { AccountMetricRow } from "./metrics-source";
 import { chosenChannels, defaultPostingPlan, type PostingPlan } from "../posting-plan";
+import type { AgentChannel } from "../agent-flags";
 import type { NewsCandidate } from "../news/pick";
 import { postProfile } from "../platforms";
 import { SALES_PLATFORMS } from "../social/conversations";
@@ -65,7 +66,7 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
   const replies: (ReplyOutcomeDue & { check?: { status: string; votes: number | null; replies: number | null } })[] = [];
   /** The founder's saved posting plan; null = never chosen, the default for the connected accounts applies.
    *  `paused`: the channels switched off on their agents' pages (`profiles.agents_paused`). */
-  const posting: { plan: PostingPlan | null; paused?: string[] } = { plan: null };
+  const posting: { plan: PostingPlan | null; paused?: AgentChannel[]; ownPosts?: AgentChannel[] } = { plan: null };
   /** As `post_sources_clean`: at most 5, each the founder's conversation (the memory id is its url), trimmed. */
   const cleanSources = (value: unknown): PostSource[] | null => {
     if (!Array.isArray(value)) return null;
@@ -232,7 +233,7 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
     },
     salesSettings: async () => salesSettings,
     paid: async () => account.paid,
-    pausedChannels: async () => posting.paused ?? [],
+    agentFlags: async () => ({ paused: posting.paused ?? [], ownPosts: posting.ownPosts ?? [] }),
     recentMentions: async () => mentions.used,
     // Saved threads here are never decided, so every mention draft still waits.
     waitingMentions: async () => opps.filter((o) => o.rule === "safe" || o.rule === "requires_disclosure").length,

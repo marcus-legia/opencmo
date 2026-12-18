@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readAll } from "@/lib/cmo/jobs/progress-run";
 import { isoDay, type CmoJobKind } from "@/lib/cmo/jobs/types";
+import { agentFlags } from "@/lib/cmo/agent-flags";
 import { dueLoops, type LoopState } from "@/lib/cmo/loops";
 import { MAX_POSTS_A_DAY, chosenChannels, connectedOnly, dayTargets, planOrDefault } from "@/lib/cmo/posting-plan";
 import { socialReaderReady } from "@/lib/cmo/social/reddit";
@@ -186,13 +187,14 @@ async function paidUsers(admin: SupabaseClient, users: string[]): Promise<Set<st
  * Each founder's timezone and saved posting plan (`profiles`), read in chunks: one filter with every id is a URL
  * PostgREST refuses.
  */
-async function profilesOf(admin: SupabaseClient, users: string[]): Promise<Map<string, { timezone: string; postingPlan: unknown }>> {
-  const out = new Map<string, { timezone: string; postingPlan: unknown }>();
+async function profilesOf(admin: SupabaseClient, users: string[]): Promise<Map<string, { timezone: string; postingPlan: unknown; ownPosts: readonly string[] }>> {
+  const out = new Map<string, { timezone: string; postingPlan: unknown; ownPosts: readonly string[] }>();
   for (let i = 0; i < users.length; i += 200) {
-    const { data, error } = await admin.from("profiles").select("id, timezone, posting_plan").in("id", users.slice(i, i + 200));
+    const { data, error } = await admin.from("profiles").select("id, timezone, posting_plan, agents_own_posts").in("id", users.slice(i, i + 200));
     if (error) throw new Error(`profiles: ${error.message}`);
-    for (const row of (data ?? []) as { id: string; timezone: string | null; posting_plan: unknown }[]) {
-      out.set(row.id, { timezone: row.timezone ?? "UTC", postingPlan: row.posting_plan });
+    for (const row of (data ?? []) as { id: string; timezone: string | null; posting_plan: unknown; agents_own_posts?: unknown }[]) {
+      // A channel that writes its own posts has slots of its own, so the day's slots differ (`dayTargets`).
+      out.set(row.id, { timezone: row.timezone ?? "UTC", postingPlan: row.posting_plan, ownPosts: agentFlags(row).ownPosts });
     }
   }
   return out;
@@ -202,8 +204,8 @@ async function profilesOf(admin: SupabaseClient, users: string[]): Promise<Map<s
  * Today's slots as `[{slot, targets}]` for `cmo_fill_day_slots` (A6): the plan as it really runs (the saved plan or the
  * default, with no post for a platform that has no connected account), as the week plan reads it.
  */
-export function daySlots(saved: unknown, connected: readonly string[], chosen: readonly string[]): { slot: number; targets: string[] }[] {
-  return dayTargets(connectedOnly(planOrDefault(saved, connected, chosen), connected)).map((targets, slot) => ({ slot, targets }));
+export function daySlots(saved: unknown, connected: readonly string[], chosen: readonly string[], own: readonly string[] = []): { slot: number; targets: string[] }[] {
+  return dayTargets(connectedOnly(planOrDefault(saved, connected, chosen), connected), own).map((targets, slot) => ({ slot, targets }));
 }
 
 /** `users`: the founders whose morning has come; `waiting`: those whose loops a later hour queues. */
@@ -270,7 +272,7 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
   const enqueueFor = async (user: string) => {
     const due = dueBy.get(user) ?? [];
     const duePosts = due.filter((d) => d.department === "post");
-    const slots = daySlots(profiles.get(user)?.postingPlan, platformsBy.get(user) ?? [], channelsBy.get(user) ?? []);
+    const slots = daySlots(profiles.get(user)?.postingPlan, platformsBy.get(user) ?? [], channelsBy.get(user) ?? [], profiles.get(user)?.ownPosts ?? []);
     // A6: today's slots the week plan did not fill (the founder raised a count mid-week) get a planned item before the
     // drafts are queued. Not on Monday: the week plan written today fills them, and an item made here would be drafted
     // beside the plan's own. Not for an unpaid account: it gets no draft.

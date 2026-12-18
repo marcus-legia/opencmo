@@ -4,6 +4,7 @@
  */
 
 import type { PostingPlan } from "../posting-plan";
+import type { AgentFlags } from "../agent-flags";
 import type { DocumentKind } from "../documents";
 import type { VideoSource } from "../writer/types";
 import type { AccountMetricRow } from "./metrics-source";
@@ -469,11 +470,11 @@ export interface CmoStore {
   /** The account has a plan or credits left (SQL `cmo_paid`): a free scan of an unpaid account writes no drafts. */
   paid(userId: string): Promise<boolean>;
   /**
-   * The channels the founder paused on their agents' pages (`profiles.agents_paused`). The posting plan already
-   * reads a paused channel as 0 (`activeOnly`), so this is for the work the plan does not drive: a Reddit post the
-   * founder asks for by hand.
+   * The two switches on the agents' pages (`profiles.agents_paused`, `profiles.agents_own_posts`). The posting plan
+   * already reads a paused channel as 0 (`activeOnly`); a job needs these for what the plan does not carry: whether
+   * a Reddit post asked for by hand is refused, and which channels get slots of their own (`dayTargets`).
    */
-  pausedChannels(userId: string): Promise<readonly string[]>;
+  agentFlags(userId: string): Promise<AgentFlags>;
   /** Product mentions in the founder's last ten posted replies (SQL `sales_mention_count_for`). */
   recentMentions(userId: string): Promise<number>;
   /** Drafts already handed out that may name the product and still wait on the founder: they count toward the rule. */

@@ -144,6 +144,24 @@ check("a paused agent's channel reads as 0 in the running plan (review 2026-12-1
   assert.equal(activeOnly({ text: plan.text, video: zeroVideo }, ["reddit"]).reddit, undefined, "a plan with no Reddit section stays without one");
 });
 
+check("a channel that writes its own posts takes slots of its own (2026-12-19)", () => {
+  const plan: PostingPlan = { text: { x: 2, threads: 1, linkedin: 1, facebook: 0 }, video: zeroVideo };
+  assert.deepEqual(dayTargets(plan), [["x", "threads", "linkedin"], ["x"]], "shared: one story, said each place's way");
+  assert.deepEqual(
+    dayTargets(plan, ["threads"]),
+    [["x", "linkedin"], ["x"], ["threads"]],
+    "Threads leaves the shared slots and takes its own, after them",
+  );
+  assert.deepEqual(dayTargets(plan, ["x"]), [["threads", "linkedin"], ["x"], ["x"]], "two a day is two slots of its own");
+  assert.deepEqual(dayTargets(plan, ["x", "threads", "linkedin", "facebook"]), [["x"], ["x"], ["threads"], ["linkedin"]],
+    "every channel on its own: no shared slot at all");
+  assert.deepEqual(dayTargets(plan, ["facebook"]), [["x", "threads", "linkedin"], ["x"]], "a channel at 0 adds no slot");
+  // The shared slots keep their numbers, which is what `retarget_planned_posts` ranks planned items by.
+  assert.deepEqual(dayTargets(plan, ["threads"]).slice(0, 2), [["x", "linkedin"], ["x"]]);
+  // And the estimate counts the extra drafts.
+  assert.ok(monthlyCredits(plan, 0, ["threads"]) > monthlyCredits(plan), "its own slots cost their own drafts");
+});
+
 if (failures.length) {
   console.error(`posting-plan.check: ${failures.length} failed\n  ${failures.join("\n  ")}`);
   process.exit(1);

@@ -605,6 +605,26 @@ async function main() {
   await drainCmoQueue(mem2.store);
   assert.equal(lost.status, "running", "mất lease thì không tự đánh dấu xong/hỏng");
 
+  // A channel that writes its own posts is planned on its own (2026-12-19): its own item, its own idea, its own draft.
+  {
+    const own = withNews(withLibrary(memoryStore(docs)));
+    own.posting.plan = plan({ x: 1, threads: 1 });
+    own.posting.ownPosts = ["threads"];
+    const week = own.enqueue("plan_week", { source: "schedule", loop: "weekly-plan" });
+    await drainCmoQueue(own.store);
+    assert.equal(week.status, "done", `the week with an own-posts channel is planned (${week.error})`);
+    const posts = own.items.filter((i) => i.department === "post");
+    assert.equal(posts.length, 14, "two slots a day for seven days");
+    const byDay = posts.filter((i) => i.day === posts[0]!.day);
+    assert.deepEqual(
+      byDay.map((i) => JSON.stringify(i.body.targets)).sort(),
+      ['["threads"]', '["x"]'],
+      "the day has one X slot and one Threads slot, not one post for both",
+    );
+    assert.equal(byDay.length, 2, "two items that day, not one shared by both channels");
+    assert.ok(byDay.every((i) => (i.body.targets as string[]).length === 1), "and neither carries the other's channel");
+  }
+
   // The Sales scan (W4) and its reply drafts were deleted on 2026-12-18 (owner): cold outreach finds people
   // now, and Reddit is read for its rules and its best posts instead (`reddit-scan.check.ts`).
 

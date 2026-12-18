@@ -117,7 +117,7 @@ export async function redditDraft(ctx: JobContext): Promise<JobOutput> {
 
   // The founder's own switch (owner, 2026-12-17). The posting plan already reads a paused channel as 0, but a Reddit
   // post is asked for by hand, so it is refused here instead — and the credit comes back.
-  if ((await store.pausedChannels(run.user_id)).includes("reddit")) {
+  if ((await store.agentFlags(run.user_id)).paused.includes("reddit")) {
     return { refund: true, reason: "The Reddit agent is paused. Turn it on from its page and ask again." };
   }
 

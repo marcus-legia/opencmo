@@ -68,11 +68,30 @@ export function defaultPostingPlan(connected: readonly string[], chosen: readonl
   };
 }
 
-/** The core posts of one day: post i targets every platform whose count > i. [] when every count is 0. */
-export function dayTargets(plan: PostingPlan): string[][] {
-  const most = Math.max(0, ...TEXT_PLATFORMS.map((p) => plan.text[p]));
+/**
+ * The posts of one day, as slots. [] when every count is 0.
+ *
+ * A channel the founder has NOT set to write its own posts shares the day's story: slot i targets every such platform
+ * whose count is above i, so one draft, one approval, one true thing said each place's way.
+ *
+ * A channel in `own` (owner, 2026-12-17: "tự viết bài riêng") leaves that pool and takes slots of its own, one per
+ * post a day, each targeting only itself. `plan_week` writes one idea per slot, so its posts are its own subjects, not
+ * the day's story reworded — which is the whole point of the switch. It costs a draft per slot, and `monthlyCredits`
+ * counts them.
+ *
+ * The shared slots keep their numbers and come first: `save_posting_plan` re-targets planned items by their `body.slot`
+ * rank, and a slot that changed number would move a founder's planned posts around under them.
+ */
+export function dayTargets(plan: PostingPlan, own: readonly string[] = []): string[][] {
+  const owns = new Set(own);
+  const shared = TEXT_PLATFORMS.filter((p) => !owns.has(p));
+  const most = Math.max(0, ...shared.map((p) => plan.text[p]));
   const days: string[][] = [];
-  for (let i = 0; i < most; i++) days.push(TEXT_PLATFORMS.filter((p) => plan.text[p] > i));
+  for (let i = 0; i < most; i++) days.push(shared.filter((p) => plan.text[p] > i));
+  // In the platforms' own order, so two founders with the same plan get the same calendar.
+  for (const p of TEXT_PLATFORMS.filter((x) => owns.has(x))) {
+    for (let i = 0; i < plan.text[p]; i++) days.push([p]);
+  }
   return days;
 }
 
@@ -80,12 +99,13 @@ export function dayTargets(plan: PostingPlan): string[][] {
 const WEEK_PLANS_A_MONTH = 4;
 
 /**
- * About how many credits the plan's posts use in a month: one draft per core post a day for 30 days (one core post
- * goes to every platform of its slot, so it is the most posts a day, not their sum), plus the week plans. A plan with
+ * About how many credits the plan's posts use in a month: one draft per slot a day for 30 days (a shared slot goes to
+ * every platform of that slot, so the shared ones are the most posts a day, not their sum; a channel that writes its
+ * own posts adds its own slots), plus the week plans. A plan with
  * no posts uses none. An estimate for the panel, not a hold: refunds (no story fits, the backlog guard) make it lower.
  */
-export function monthlyCredits(plan: PostingPlan, redditSubs = 0): number {
-  const posts = dayTargets(plan).length;
+export function monthlyCredits(plan: PostingPlan, redditSubs = 0, own: readonly string[] = []): number {
+  const posts = dayTargets(plan, own).length;
   // Reddit is its own track: its drafts are counted per community, not per slot of the day's core post. The caller
   // passes how many communities are on; with none, Reddit adds nothing.
   const reddit = redditPerWeekPerSub(plan) * Math.max(0, redditSubs) * WEEK_PLANS_A_MONTH * (JOB_PRICES.reddit_draft ?? 1);
