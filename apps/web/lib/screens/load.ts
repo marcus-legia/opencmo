@@ -12,7 +12,8 @@ import { JOB_PRICES, classifyOrder, nextCheckAt, type OrderLedgerRow } from "@/l
 import { storedSources } from "@/lib/cmo/jobs/library-sources";
 import { connectedPlatforms, withConnected } from "./connected";
 import { mondayOf } from "@/lib/cmo/jobs/summarize-memory";
-import { chosenChannels, planOrDefault } from "@/lib/cmo/posting-plan";
+import { AGENT_CHANNELS, agentFlags, isPaused, writesOwnPosts } from "@/lib/cmo/agent-flags";
+import { chosenChannels, planOrDefault, redditPerWeekPerSub, type TextPlatform } from "@/lib/cmo/posting-plan";
 import { localDay, localMidnight, localMonday } from "@/lib/time-zone";
 import { CONNECTABLE_PLATFORMS, PUBLISH_PLATFORMS } from "@/lib/departments/publish/types";
 import { isPaidPlan } from "@/lib/pricing";
@@ -71,7 +72,19 @@ function must<T>(r: { data: T | null; error: { message: string } | null }, what:
   return (r.data ?? ([] as unknown)) as T;
 }
 
-type Profile = { weekly_credit_budget: number; timezone: string; digest_hour: number | null; cmo_paused_at: string | null; plan: string };
+type Profile = {
+  weekly_credit_budget: number;
+  timezone: string;
+  digest_hour: number | null;
+  cmo_paused_at: string | null;
+  plan: string;
+  /** The posting plan and the per-channel switches, for the Feed's agent cards (2026-12-17). */
+  posting_plan: unknown;
+  agents_paused: unknown;
+  agents_own_posts: unknown;
+  /** The founder types their Reddit name in; it is not an account Ferreto connects. */
+  reddit_username: string | null;
+};
 
 /**
  * The profile row, read once per Supabase client and founder. Seven readers want it and `loadScreens` runs them
@@ -95,7 +108,11 @@ function profile(supabase: SupabaseClient, userId: string): Promise<Profile> {
 }
 
 async function readProfile(supabase: SupabaseClient, userId: string): Promise<Profile> {
-  const r = await supabase.from("profiles").select("weekly_credit_budget, timezone, digest_hour, cmo_paused_at, plan").eq("id", userId).maybeSingle();
+  const r = await supabase
+    .from("profiles")
+    .select("weekly_credit_budget, timezone, digest_hour, cmo_paused_at, plan, posting_plan, agents_paused, agents_own_posts, reddit_username")
+    .eq("id", userId)
+    .maybeSingle();
   if (r.error || !r.data) throw new Error(`profiles: ${r.error?.message ?? "missing"}`);
   return r.data as Profile;
 }
@@ -263,6 +280,43 @@ async function dashboard({ supabase, userId }: LoadContext): Promise<Partial<Das
         wordsDraftedToday: words,
         credits: { used: root?.spent_credits ?? 0, budget: root?.budget_credits ?? p.weekly_credit_budget },
       };
+    },
+    // The five channel agents (owner, 2026-12-17). Read only: every switch is on the agent's own page, so this
+    // says what each one is set to and how much is waiting, and nothing more.
+    agents: async () => {
+      const p = await prof;
+      const flags = agentFlags(p);
+      const plan = planOrDefault(p.posting_plan, []);
+      const [items, accounts] = await Promise.all([
+        // A draft waiting on the founder, counted per channel. The platform is stored as the profile's label.
+        supabase.from("content_items").select("platform").eq("department", "post").eq("status", "in_review").limit(500),
+        supabase.from("social_accounts").select("platform, handle, status").limit(20),
+      ]);
+      const waiting = new Map<string, number>();
+      for (const row of must(items, "content_items") as { platform: string }[]) {
+        const id = profileIdOf(row.platform);
+        if (id) waiting.set(id, (waiting.get(id) ?? 0) + 1);
+      }
+      const connected = new Map(
+        (must(accounts, "social_accounts") as { platform: string; handle: string; status: string }[])
+          .filter((a) => a.status === "connected")
+          .map((a) => [a.platform, a.handle]),
+      );
+      const redditUser = p.reddit_username;
+      return AGENT_CHANNELS.map((channel) => {
+        const account = channel === "reddit" ? (redditUser ? `u/${redditUser}` : null) : (connected.get(channel) ?? null);
+        // Reddit needs no connected account — nothing posts it, the founder does — so only the four can be `off`.
+        const off = channel !== "reddit" && !account;
+        return {
+          channel,
+          waiting: waiting.get(channel) ?? 0,
+          account,
+          state: off ? ("off" as const) : isPaused(flags, channel) ? ("paused" as const) : ("active" as const),
+          perDay: channel === "reddit" ? null : (plan.text[channel as TextPlatform] ?? 0),
+          perWeekPerSub: channel === "reddit" ? redditPerWeekPerSub(plan) : null,
+          ownPosts: writesOwnPosts(flags, channel),
+        };
+      });
     },
     team: async () => {
       const [{ orders }, cards, p] = await Promise.all([tree, queue, prof]);

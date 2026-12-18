@@ -51,8 +51,8 @@ export const SCREENS = {
     schema: DashboardScreenSchema,
     fixture: dashboardFixture,
     empty: dashboardEmpty,
-    live: ["cmo", "today", "week", "team", "log", "results", "outToday", "digest", "queue"],
-    release: ["cmo", "today", "week", "team", "log", "results", "outToday", "queue"],
+    live: ["cmo", "today", "week", "team", "agents", "log", "results", "outToday", "digest", "queue"],
+    release: ["cmo", "today", "week", "team", "agents", "log", "results", "outToday", "queue"],
   }),
   // P6 A1: from `account_metrics` and `post_metrics`. `brainReads` is live and empty until the brain writes its own lines.
   analytics: entry({ schema: AnalyticsScreenSchema, fixture: analyticsFixture, empty: analyticsEmpty, live: ["range", "accounts", "kpis", "published", "daily", "brainReads", "byAccount", "posts", "bestTimes"], release: ["accounts", "kpis", "published", "daily", "byAccount", "posts", "bestTimes"] }),

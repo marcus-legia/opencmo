@@ -1,3 +1,4 @@
+import { AGENT_CHANNELS } from "../../cmo/agent-flags";
 import { TEAM } from "../common";
 import type { DashboardScreen } from "../dashboard";
 import { POST_CARD, PRICE_CARD, REPLY_CARD, SCHEDULE_CARD, SHORTS_CARD } from "./cards";
@@ -37,6 +38,14 @@ export const dashboardFixture: DashboardScreen = {
       { department: "publish", state: "idle", line: "Posted 1 of 3 today · next 14:30", waiting: 0 },
     ],
   },
+  agents: [
+    { channel: "x", waiting: 3, account: "@marcusbuilds", state: "active", perDay: 2, perWeekPerSub: null, ownPosts: false },
+    { channel: "threads", waiting: 1, account: "@marcus.builds", state: "active", perDay: 1, perWeekPerSub: null, ownPosts: false },
+    { channel: "linkedin", waiting: 2, account: "Marcus Le", state: "paused", perDay: 1, perWeekPerSub: null, ownPosts: false },
+    // No Page connected: Facebook cannot post to a personal profile at all, so the card offers connecting one.
+    { channel: "facebook", waiting: 0, account: null, state: "off", perDay: 0, perWeekPerSub: null, ownPosts: false },
+    { channel: "reddit", waiting: 2, account: "u/marcus_builds", state: "active", perDay: null, perWeekPerSub: 2, ownPosts: true },
+  ],
   log: [
     { id: "log-1", at: at("2026-10-29", "10:42"), who: "writer", text: "Drafted line 3 of the LinkedIn post" },
     { id: "log-2", at: at("2026-10-29", "10:41"), who: "writer", text: "Cut “seamless”: a word you always delete" },
@@ -77,6 +86,16 @@ export const dashboardEmpty: DashboardScreen = {
     brain: { state: "on_track", watching: 0, nextCheckAt: null },
     nodes: TEAM.map((department) => ({ department, state: "idle", line: "Idle", waiting: 0 })),
   },
+  agents: AGENT_CHANNELS.map((channel) => ({
+    channel,
+    waiting: 0,
+    account: null,
+    // Nothing read yet: every agent reads as off rather than active, so an empty screen never says it is working.
+    state: "off" as const,
+    perDay: channel === "reddit" ? null : 0,
+    perWeekPerSub: channel === "reddit" ? 0 : null,
+    ownPosts: false,
+  })),
   log: [],
   results: { rows: [], brainUsed: null },
   outToday: [],

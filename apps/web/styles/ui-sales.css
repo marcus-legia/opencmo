@@ -173,3 +173,46 @@
 .k .sl-place:not([data-on]):not(.sl-place--foot) .sl-place-name { color: var(--muted); }
 .k .sl-place-name { flex: 1 1 auto; min-width: 0; }
 .k .sl-place--foot { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
+
+/* ── The five channel agents on the Feed (owner, 2026-12-17) ───────────────────────────────────────────────────── */
+/* Read only: the card says what the agent is set to and what waits; every switch is on the agent's own page. */
+.k .fd-agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: var(--sp-3); margin: 0 0 var(--sp-6); }
+.k .fd-agent {
+  display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; padding: var(--sp-4);
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); color: var(--text);
+  text-decoration: none;
+}
+.k .fd-agent:hover { border-color: var(--line-2); background: var(--hover); }
+.k .fd-agent[data-state="off"] { background: var(--raised); }
+.k .fd-agent-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+/* The count is the point of the card, so it is the one big thing on it. */
+.k .fd-agent-count { font-size: var(--fs-xl); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.k .fd-agent-count[data-waiting="0"] { color: var(--muted); }
+.k .fd-agent-line { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
+.k .fd-agent-name { font-size: var(--fs-xs); color: var(--text); overflow-wrap: anywhere; }
+
+/* The two switches and the stepper on an agent's own page (owner, 2026-12-17). */
+.k .ag-toggle { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.k .ag-toggle-track { position: relative; flex: none; width: 40px; height: 24px; border: 1px solid var(--line-2); border-radius: var(--r-pill); background: var(--raised); transition: background .15s; }
+.k .ag-toggle-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: var(--r-pill); background: var(--panel); box-shadow: 0 0 0 1px var(--line-2); transition: transform .15s; }
+.k .ag-toggle[aria-checked="true"] .ag-toggle-track { border-color: var(--accent); background: var(--accent); }
+.k .ag-toggle[aria-checked="true"] .ag-toggle-track::after { transform: translateX(16px); box-shadow: none; }
+.k .ag-toggle:disabled { opacity: .45; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { .k .ag-toggle-track, .k .ag-toggle-track::after { transition: none; } }
+
+.k .ag-step { display: inline-flex; align-items: stretch; flex: none; border: 1px solid var(--line-2); border-radius: var(--r-sm); overflow: hidden; }
+.k .ag-step button { width: 36px; min-height: 36px; border: 0; background: var(--panel); color: var(--text); font-size: var(--fs-md); cursor: pointer; }
+.k .ag-step button:hover:not(:disabled) { background: var(--hover); }
+.k .ag-step button:disabled { opacity: .45; cursor: not-allowed; }
+.k .ag-step > span { min-width: 40px; display: inline-flex; align-items: center; justify-content: center; border-inline: 1px solid var(--line-2); background: var(--bg); font-variant-numeric: tabular-nums; }
+
+/* The rules library: one row per community, shared by every founder (owner, 2026-12-17). */
+.k .ag-rules-wrap { overflow-x: auto; }
+.k .ag-rules { width: 100%; min-width: 620px; border-collapse: separate; border-spacing: 0; overflow: clip; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); font-size: var(--fs-sm); }
+.k .ag-rules th, .k .ag-rules td { text-align: left; padding: 10px var(--sp-3); border-bottom: 1px solid var(--line); vertical-align: top; }
+.k .ag-rules thead th { background: var(--raised); color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
+.k .ag-rules tbody tr:last-child th, .k .ag-rules tbody tr:last-child td { border-bottom: 0; }
+.k .ag-rules tbody th { font-weight: 600; }
+.k .ag-rules .num { font-variant-numeric: tabular-nums; }
+/* Past a week the date is what the founder should notice: the rules may have moved since. */
+.k .ag-rules .num[data-stale] { color: var(--warn); }

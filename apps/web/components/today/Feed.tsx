@@ -30,13 +30,29 @@ import { isTodayPrompt } from "@/lib/cmo/today";
 import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
 import { PLATFORM_LABEL } from "@/lib/screens/common";
 import type { WriterScreen } from "@/lib/screens/writer";
-import type { TodayRowData } from "@/lib/screens/dashboard";
+import type { AgentCard, TodayRowData } from "@/lib/screens/dashboard";
 
 import { KIND_ICON, PLATFORM_ICON, cardIcon, kindLabel, whenLabel } from "./cards";
+import { PlatformBadge } from "./platform-logos";
 import { PageHeader } from "./PageHeader";
 import { dayLabel, draftsLeftOver, draftsThisWeek } from "./week";
 
 type Draft = WriterScreen["drafts"][number];
+
+/**
+ * What an agent is set to, in that channel's own unit: posts a day for the four fast channels, posts a week PER
+ * COMMUNITY for Reddit, because that is the unit a community's rules use. "Writes its own" is said where it is on,
+ * since that is the one setting that changes what the founder reads the next morning.
+ */
+function cadenceLine(a: AgentCard): string {
+  const own = a.ownPosts ? " · writes its own" : "";
+  if (a.channel === "reddit") {
+    const n = a.perWeekPerSub ?? 0;
+    return `${n === 0 ? "No posts" : `${n} a week`} in each community${own}`;
+  }
+  const n = a.perDay ?? 0;
+  return `${n === 0 ? "No posts planned" : n === 1 ? "1 post a day" : `${n} posts a day`}${own}`;
+}
 
 type Step = "planned" | "waiting" | "making" | "scheduled" | "posted";
 
@@ -492,6 +508,9 @@ export function Feed({ email }: { email?: string | null }) {
   const scheduledRows = slotRows("scheduled");
   const postedRows = slotRows("posted");
   const working = data?.team.nodes.filter((n) => n.state === "working") ?? [];
+  const agents = data?.agents ?? [];
+  const agentsWaiting = agents.reduce((n, a) => n + a.waiting, 0);
+  const agentsActive = agents.filter((a) => a.state === "active").length;
 
   return (
     <>
@@ -617,6 +636,39 @@ export function Feed({ email }: { email?: string | null }) {
                 : emptyRow("Nobody is making anything right now.")
               : null}
           </Box>
+
+          {/* The five channel agents (owner, 2026-12-17): what each is set to and what waits. Read only — every
+              switch is on the agent's own page, so a card is a link, never a control. */}
+          {step === "waiting" && agents.length ? (
+            <>
+              <div className="sec">
+                <h2>Agents</h2>
+                <span className="meta" data-testid="feed-agents-count">
+                  {agentsWaiting} {agentsWaiting === 1 ? "draft waits" : "drafts wait"} · {agentsActive} of {agents.length} active
+                </span>
+              </div>
+              <div className="fd-agents" data-testid="feed-agents">
+                {agents.map((a) => (
+                  <Link key={a.channel} className="fd-agent" href={`/app/agents/${a.channel}`} data-state={a.state} data-testid={`feed-agent-${a.channel}`}>
+                    <span className="fd-agent-top">
+                      <PlatformBadge platform={a.channel} size={28} label={PLATFORM_LABEL[a.channel]} dim={a.state !== "active"} />
+                      <span className="ui-chip" data-tone={a.state === "active" ? undefined : "warn"}>
+                        {a.state === "off" ? (a.channel === "facebook" ? "Needs a Page" : "Not connected") : a.state === "paused" ? "Paused" : "Active"}
+                      </span>
+                    </span>
+                    <span>
+                      <span className="fd-agent-count" data-waiting={a.waiting}>
+                        {a.waiting}
+                      </span>{" "}
+                      <span className="fd-agent-line">{a.waiting === 1 ? "draft waiting" : "drafts waiting"}</span>
+                    </span>
+                    <span className="fd-agent-name">{a.account ?? (a.channel === "facebook" ? "A personal profile cannot post" : "No account yet")}</span>
+                    <span className="fd-agent-line">{cadenceLine(a)}</span>
+                  </Link>
+                ))}
+              </div>
+            </>
+          ) : null}
 
           {/* The week, every piece with where it stands: what the founder approved stays on the feed. */}
           {step === "waiting" && (drafts.length > 0 || writer.status === "error") ? (
