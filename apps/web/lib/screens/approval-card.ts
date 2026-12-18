@@ -60,6 +60,16 @@ const PostBody = z.object({
         // --- thread field (P6, owner A) ---
         /** An X thread (P6 W4): 5 to 8 posts, the first being `versions[0]`; absent for a single post. */
         thread: z.array(z.string().max(280)).min(5).max(8).optional(),
+        /**
+         * Reddit's title (2026-12-17), up to its own 300. Absent on every other platform: Reddit is the one place
+         * where the feed lists titles rather than bodies, so the title is most of the post.
+         */
+        title: z.string().max(300).optional(),
+        /**
+         * Set when the community forbids AI-written posts: then `versions` is empty of prose and these are the
+         * points the founder writes the post from. A draft reworded is still a draft, so none is offered.
+         */
+        points: z.array(z.string().max(300)).min(1).max(8).optional(),
       }),
     )
     .min(1),
