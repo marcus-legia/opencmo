@@ -27,8 +27,10 @@ export type CmoJobKind =
   | "repurpose_post"
   /** Free scan A5: the reply drafts of the cards a free scan saved without one, after the founder pays. */
   | "sales_reply_drafts"
-  | "compose_check";
-export const CMO_JOB_KINDS: CmoJobKind[] = ["plan_week", "post_draft", "sales_scan", "competitor_research", "pull_metrics", "summarize_memory", "review_week", "write_caption", "publish_post", "distill_ratings", "repurpose_post", "sales_reply_drafts", "compose_check"];
+  | "compose_check"
+  /** The Reddit agent (2026-12-17): one post for one community, written against that community's rules. */
+  | "reddit_draft";
+export const CMO_JOB_KINDS: CmoJobKind[] = ["plan_week", "post_draft", "sales_scan", "competitor_research", "pull_metrics", "summarize_memory", "review_week", "write_caption", "publish_post", "distill_ratings", "repurpose_post", "sales_reply_drafts", "compose_check", "reddit_draft"];
 
 /** What a weekly goal counts. Only things the product can measure itself. */
 export type GoalMetric = "posts" | "replies" | "views";

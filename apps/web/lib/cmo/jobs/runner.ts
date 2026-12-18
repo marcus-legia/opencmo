@@ -10,6 +10,7 @@ import type { z } from "zod";
 
 import { competitorResearch } from "./competitor-research";
 import { distillRatings } from "./distill-ratings";
+import { redditDraft } from "./reddit-draft";
 import { repurposePost } from "./repurpose-post";
 import { draftPost } from "./draft-post";
 import { LlmError } from "./llm-error";
@@ -90,6 +91,8 @@ export const JOBS: Record<CmoJobKind, Job> = {
   distill_ratings: distillRatings,
   // Daily core drafts D4: only the founder's Rewrite button queues it (SQL `repurpose_post`), for one post and platform.
   repurpose_post: repurposePost,
+  // The Reddit agent (2026-12-17): one community, one post, and nothing posts it — the founder does.
+  reddit_draft: redditDraft,
   // Free scan A5: the founder's "Write the replies" after paying, for the cards their free scan left undrafted.
   sales_reply_drafts: salesReplyDrafts,
   // The Composer (2026-11-25): the founder's Check button, for a post they wrote.

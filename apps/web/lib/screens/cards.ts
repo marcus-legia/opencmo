@@ -126,8 +126,13 @@ function build(row: ApprovalRow): Built | null {
       const thread = strings(s.thread);
       const { head, rest } = firstSentence(text);
       const timed = proposedOf(s.proposed);
+      // Reddit's title and its points (2026-12-17). SQL carries them only for a Reddit draft
+      // (`reddit_post_snapshot`), so every other card reads exactly as it did.
+      const redditTitle = clip(str(s.title), 300);
+      const points = strings(s.points).slice(0, 8);
       return {
-        title: head || clip(str(s.idea), 200),
+        // On Reddit the title IS the post as far as the feed is concerned, so it is the line the queue collapses to.
+        title: redditTitle || head || clip(str(s.idea), 200),
         summary: clip(rest || str(s.rationale) || text, 400),
         meta: `${versions.length} ${versions.length === 1 ? "version" : "versions"} · ${profile.label} · ${
           timed.proposed?.mode === "publish" ? "goes out from your account at its time" : "you post it on your account"
@@ -141,6 +146,8 @@ function build(row: ApprovalRow): Built | null {
               limit: profile.limit,
               visibleBeforeMore: profile.visibleBeforeMore,
               ...(thread.length >= 5 && thread.length <= 8 && thread[0] === text && thread.every((t) => t.length <= 280) ? { thread } : {}),
+              ...(redditTitle ? { title: redditTitle } : {}),
+              ...(points.length ? { points } : {}),
             },
           ],
           checks: [],
