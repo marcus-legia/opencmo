@@ -12,7 +12,8 @@ import { voiceBlock } from "../writer/context";
 import { safeForSales } from "../sales/ban-risk";
 import { recall } from "./context";
 import type { JobContext, JobOutput } from "./runner";
-import { draftReplies, readCommunityRules, readRedditPosts, subredditOf, type DraftTarget, type RuleRead } from "./sales-scan";
+import { draftReplies, readRedditPosts, subredditOf, type DraftTarget } from "./sales-scan";
+import { readCommunityRules, type RuleRead } from "./subreddit-rules";
 import { mayMention, type SubredditVerdict, type UndraftedOpportunity } from "./types";
 
 /** The newest cards a run drafts: as many as two scans' worth, inside one model call. */

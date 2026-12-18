@@ -138,8 +138,8 @@ export default async function RulesLibraryPage() {
         <div className="td-box" style={{ marginTop: "var(--sp-6)" }}>
           <div className="item">
             <div className="row" style={{ color: "var(--muted)" }}>
-              A community that forbids AI-written posts gets no draft from Ferreto at all — the card carries the points
-              and you write the post. A draft reworded is still a draft, and the community removes it either way.
+              A community that forbids AI-written posts still gets a draft, with a warning on the card: rewrite it in
+              your own words before you post it. The rule is the community&apos;s to enforce, and you are the one posting.
             </div>
           </div>
         </div>

@@ -244,8 +244,8 @@ export function AgentPage({ channel }: { channel: AgentChannel }) {
               <div className="item">
                 <div className="row" style={{ color: "var(--muted)" }}>
                   A community&apos;s rules decide what this agent may write there, and a community that forbids AI-written
-                  posts gets the points instead of a draft. Nothing posts to Reddit for you: you copy the post and post it
-                  yourself.
+                  posts gets a draft with a warning on its card. Nothing posts to Reddit for you: you copy the post and
+                  post it yourself.
                 </div>
               </div>
             </div>

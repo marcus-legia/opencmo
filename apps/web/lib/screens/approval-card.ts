@@ -66,10 +66,10 @@ const PostBody = z.object({
          */
         title: z.string().max(300).optional(),
         /**
-         * Set when the community forbids AI-written posts: then `versions` is empty of prose and these are the
-         * points the founder writes the post from. A draft reworded is still a draft, so none is offered.
+         * Set when the community's rules forbid AI-written posts (owner, 2026-12-18). The draft is still written; the
+         * card shows the warning, and the founder rewrites it in their own words before posting.
          */
-        points: z.array(z.string().max(300)).min(1).max(8).optional(),
+        noAi: z.boolean().optional(),
       }),
     )
     .min(1),

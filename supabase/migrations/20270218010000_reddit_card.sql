@@ -1,11 +1,12 @@
--- Reddit's title and its points reach the approval card (plan docs/cmo/2026-12-17-plan-post-agent-theo-kenh.md,
--- owner 2026-12-17). The card the founder approves is built from `approval_snapshot`, and the snapshot names every
--- key it carries, so a Reddit draft's title was dropped on the way out of the database.
+-- Reddit's title and its warning reach the approval card (plan docs/cmo/2026-12-17-plan-post-agent-theo-kenh.md,
+-- owner 2026-12-17, revised 2026-12-18). The card the founder approves is built from `approval_snapshot`, and the
+-- snapshot names every key it carries, so a Reddit draft's title was dropped on the way out of the database.
 --
 -- Two keys, both only when the item's body really holds them:
 --   title   — Reddit's own 300. Reddit is the one place whose feed lists titles rather than bodies.
---   points  — what the post has to say, for a community that forbids AI-written posts: there the card carries the
---             points and the founder writes the post. A draft reworded is still a draft, so none is offered.
+--   no_ai   — this community's rules forbid AI-written posts. The draft is still written (owner, 2026-12-18), and
+--             the card carries this flag so it shows the warning: rewrite it in your own words before posting.
+--             It rides in the snapshot, not beside it, so the warning cannot be dropped from a card under approval.
 --
 -- Adding nothing when the body has neither is the point, not tidiness: `approval_decide` compares
 -- `approval_hash(approval_snapshot(...))` with the hash stored on the card, so a snapshot that grew a key would
@@ -19,16 +20,12 @@ as $$
       case when jsonb_typeof(p_body->'title') = 'string' and char_length(p_body->>'title') between 1 and 300
         then jsonb_build_object('title', p_body->'title') end, '{}'::jsonb)
     || coalesce(
-      case when jsonb_typeof(p_body->'points') = 'array'
-        and jsonb_array_length(p_body->'points') between 1 and 8
-        and not exists (
-          select 1 from jsonb_array_elements(p_body->'points') p
-          where jsonb_typeof(p) <> 'string' or char_length(p #>> '{}') not between 1 and 300)
-        then jsonb_build_object('points', p_body->'points') end, '{}'::jsonb)
+      case when p_body->'no_ai' = 'true'::jsonb
+        then jsonb_build_object('no_ai', true) end, '{}'::jsonb)
 $$;
 
 comment on function public.reddit_post_snapshot(jsonb) is
-  'The Reddit keys of a post card: title (<= 300) and points (1-8, <= 300 each), each only when the body holds a valid one.';
+  'The Reddit keys of a post card: title (<= 300) and no_ai (the community forbids AI-written posts), each only when the body holds it.';
 
 -- The rest is the definition as it stands: `create or replace` takes the whole body.
 create or replace function public.approval_snapshot(p_ref_kind text, p_ref_id uuid) returns jsonb
@@ -62,7 +59,7 @@ begin
     return v;
   end if;
   if p_ref_kind = 'content_item' then
-    -- A thread (P6 W4), the time the post goes out (cmo-review-3 1.2), and Reddit's title and points (2026-12-17):
+    -- A thread (P6 W4), the time the post goes out (cmo-review-3 1.2), and Reddit's title and warning (2026-12-17):
     -- all of them are what the founder approves.
     select coalesce(case when public.thread_valid(c.body) then jsonb_build_object('thread', c.body->'thread') end, '{}'::jsonb)
         || public.reddit_post_snapshot(c.body)

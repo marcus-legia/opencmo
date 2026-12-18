@@ -5,7 +5,8 @@
 --
 --   1. `subreddit_rules.no_ai_posts` — a community that forbids AI-written posts. Separate from `verdict`, which
 --      is about self-promotion: a sub can allow promotion and still remove a generated post, and the two are
---      read from different rules. The Composer shows the founder a drafted post only where this is false.
+--      read from different rules. The draft is written either way (owner, 2026-12-18); where this is true the
+--      card carries the warning and the founder rewrites it in their own words.
 --   2. `save_posting_plan` takes an optional `reddit` section. The unit is posts a week PER SUBREDDIT, because
 --      that is the unit the rules use: two a week across two subs is ordinary, two a week in one sub breaks
 --      "one self-post a week" in most communities. A plan saved with only `text` and `video` stays valid and
@@ -18,7 +19,7 @@
 alter table public.subreddit_rules add column if not exists no_ai_posts boolean not null default false;
 
 comment on column public.subreddit_rules.no_ai_posts is
-  'True when the community''s rules forbid AI-generated posts. The Composer then offers the points, not a draft.';
+  'True when the community''s rules forbid AI-generated posts. The draft is still written; its card carries the warning.';
 
 -- Run kinds: everything that was there, plus `reddit_draft`.
 alter table public.cmo_runs drop constraint if exists cmo_runs_kind_check;

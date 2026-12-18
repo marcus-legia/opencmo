@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 
-import { RULES_FRESH_MS, readCommunityRules, type RulesContext } from "../cmo/jobs/sales-scan";
+import { RULES_FRESH_MS, readCommunityRules, type RulesContext } from "../cmo/jobs/subreddit-rules";
 import { cleanUntrusted, escapeAttribute, escapeForTag } from "../cmo/untrusted";
 
 import type { SubRule, SubredditContext } from "./types";

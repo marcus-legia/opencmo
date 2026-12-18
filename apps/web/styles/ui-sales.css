@@ -216,3 +216,12 @@
 .k .ag-rules .num { font-variant-numeric: tabular-nums; }
 /* Past a week the date is what the founder should notice: the rules may have moved since. */
 .k .ag-rules .num[data-stale] { color: var(--warn); }
+
+/* A Reddit draft's title and the community's warning (owner 2026-12-18: a community that forbids AI-written posts
+   still gets a draft, with a badge that says so). ui-system tokens: `--warn` is for status, and this is one. */
+.k .pcx-title { margin: 0 0 var(--sp-2); font-weight: 600; font-size: var(--fs-md); line-height: 1.35; color: var(--text); }
+.k .pcx-noai {
+  display: block; margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm); background: var(--warn-wash); color: var(--warn);
+  font-weight: 500; font-size: var(--fs-xs); line-height: 1.4;
+}

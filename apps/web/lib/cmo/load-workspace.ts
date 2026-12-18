@@ -25,7 +25,7 @@ type CmoRunRow = {
   created_at: string;
 };
 
-const JOB_OF: Record<CmoRunRow["kind"], JobId> = { onboard: "W0", plan_week: "W1", post_draft: "W2", sales_scan: "W4", pull_metrics: "W6", competitor_research: "W7", summarize_memory: "W8", review_week: "W9", write_caption: "W5", write_slides: "W5", publish_post: "W3", distill_ratings: "W8", repurpose_post: "W2", sales_reply_drafts: "W4", compose_check: "W2", reddit_draft: "W2" };
+const JOB_OF: Record<CmoRunRow["kind"], JobId> = { onboard: "W0", plan_week: "W1", post_draft: "W2", sales_scan: "W4", pull_metrics: "W6", competitor_research: "W7", summarize_memory: "W8", review_week: "W9", write_caption: "W5", write_slides: "W5", publish_post: "W3", distill_ratings: "W8", repurpose_post: "W2", sales_reply_drafts: "W4", compose_check: "W2", reddit_draft: "W2", reddit_scan: "W4" };
 
 type OpportunityRow = {
   id: string;
@@ -108,7 +108,7 @@ function toCalendar(item: ItemRow): CalendarItem {
 function statusLine(runs: CmoRunRow[], awaiting: number, postsWaiting = 0): Workspace["status"] {
   const active = runs.find((r) => r.status === "running" || r.status === "queued");
   if (active) {
-    const what = { plan_week: "planning your week", post_draft: "drafting a post for X", sales_scan: "scanning Reddit for conversations", onboard: "building your plan", competitor_research: "studying your competitors on X", pull_metrics: "reading the numbers on your posts", summarize_memory: "writing this week's lessons", review_week: "reviewing your week", write_video_brief: "writing a video brief", write_caption: "writing captions for your video", write_slides: "writing slide text", publish_post: "posting what you approved", niche_video_research: "studying short videos in your niche", distill_ratings: "learning from your ratings", repurpose_post: "rewriting a post for one platform", reddit_draft: "writing a post for a Reddit community", photo_caption: "writing the caption of your photos", sales_reply_drafts: "writing replies for your Sales cards", compose_check: "checking the post you wrote" }[active.kind];
+    const what = { plan_week: "planning your week", post_draft: "drafting a post for X", sales_scan: "scanning Reddit for conversations", onboard: "building your plan", competitor_research: "studying your competitors on X", pull_metrics: "reading the numbers on your posts", summarize_memory: "writing this week's lessons", review_week: "reviewing your week", write_video_brief: "writing a video brief", write_caption: "writing captions for your video", write_slides: "writing slide text", publish_post: "posting what you approved", niche_video_research: "studying short videos in your niche", distill_ratings: "learning from your ratings", repurpose_post: "rewriting a post for one platform", reddit_draft: "writing a post for a Reddit community", reddit_scan: "reading Reddit communities and their rules", photo_caption: "writing the caption of your photos", sales_reply_drafts: "writing replies for your Sales cards", compose_check: "checking the post you wrote" }[active.kind];
     return { text: `Ferreto is ${what}. Follow along in Activity.`, tone: "running" };
   }
   const latest = runs[0];

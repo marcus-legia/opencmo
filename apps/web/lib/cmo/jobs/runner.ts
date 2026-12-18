@@ -11,6 +11,7 @@ import type { z } from "zod";
 import { competitorResearch } from "./competitor-research";
 import { distillRatings } from "./distill-ratings";
 import { redditDraft } from "./reddit-draft";
+import { redditScan } from "./reddit-scan";
 import { repurposePost } from "./repurpose-post";
 import { draftPost } from "./draft-post";
 import { LlmError } from "./llm-error";
@@ -93,6 +94,9 @@ export const JOBS: Record<CmoJobKind, Job> = {
   repurpose_post: repurposePost,
   // The Reddit agent (2026-12-17): one community, one post, and nothing posts it — the founder does.
   reddit_draft: redditDraft,
+  // The Reddit scan (2026-12-18), in place of `sales_scan`: a community's rules into the shared library, and what did
+  // best there in the last day or three. It looks for no people and drafts no replies.
+  reddit_scan: redditScan,
   // Free scan A5: the founder's "Write the replies" after paying, for the cards their free scan left undrafted.
   sales_reply_drafts: salesReplyDrafts,
   // The Composer (2026-11-25): the founder's Check button, for a post they wrote.

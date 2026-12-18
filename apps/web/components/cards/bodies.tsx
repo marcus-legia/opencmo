@@ -79,6 +79,19 @@ export function PostBody({
           items={body.platforms.map((p) => ({ id: p.platform, label: PLATFORM_LABEL[p.platform] }))}
         />
       ) : null}
+      {/* Reddit only (2026-12-17, revised 2026-12-18): the community's warning, then the title. On Reddit the title is
+          what the feed shows, so the card shows it above the post; the warning sits above both because it changes what
+          the founder does with the draft. */}
+      {current?.noAi ? (
+        <p className="pcx-noai" data-testid="post-no-ai">
+          This community does not allow AI-written posts. Rewrite it in your own words before you post it.
+        </p>
+      ) : null}
+      {current?.title ? (
+        <p className="pcx-title" data-testid="post-title">
+          {current.title}
+        </p>
+      ) : null}
       <div id={`${cardId}-platform-panel`} role={tabbed ? "tabpanel" : undefined} aria-labelledby={tabbed ? `${cardId}-platform-${platform}` : undefined}>
         {editing ? <PostEditor value={draft} fold={fold} onChange={onDraft} /> : <FoldedText text={text} fold={fold} />}
       </div>
