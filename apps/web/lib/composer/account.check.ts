@@ -15,7 +15,7 @@ assert.equal(redditUser(null), null);
 const now = new Date("2026-11-25T00:00:00Z");
 const sub: SubredditContext = {
   name: "SaaS", rules: [], submitText: "", verdict: "requires_disclosure", summary: "", minKarma: 100, minAccountAgeDays: 30,
-  megathread: false, guide: { avoid: [], use: [] }, readAt: now.toISOString(),
+  megathread: false, noAiPosts: false, guide: { avoid: [], use: [] }, readAt: now.toISOString(),
 };
 const ok: AccountContext = { username: "me", karma: 500, accountCreatedAt: "2025-01-01T00:00:00Z", postsInSub: 2, lastPostInSubAt: null };
 

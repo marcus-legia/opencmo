@@ -22,6 +22,7 @@ const sub = (over: Partial<SubredditContext> = {}): SubredditContext => ({
   minKarma: null,
   minAccountAgeDays: null,
   megathread: false,
+  noAiPosts: false,
   guide: { avoid: ['"my tool", links, "DM me"', "generic business advice", "Upvote"], use: ["a concrete SaaS problem"] },
   readAt: "2026-11-25T00:00:00.000Z",
   ...over,

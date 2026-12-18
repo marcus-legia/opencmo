@@ -728,10 +728,18 @@ async function main() {
     "names the product without saying it is yours",
   ]);
   // 5.1: the rules reader's stand-ins, and the requirement line.
-  const { fakeNeeds } = await import("./sales-scan");
+  const { fakeNeeds, fakeNoAiPosts } = await import("./sales-scan");
   const { salesNeeds } = await import("@/lib/screens/common");
   assert.equal(fakeVerdict("Disclose your affiliation when you mention your own product."), "requires_disclosure");
   assert.deepEqual(fakeNeeds("You need at least 50 karma. Accounts must be older than 30 days. Self-promo goes in the weekly megathread."), { minKarma: 50, minAccountAgeDays: 30, megathread: true });
+  // 2026-12-17: whether the community forbids AI-written posts. The Composer offers the points instead of a draft
+  // where this is true, so a false positive costs the founder the draft and a false negative costs them the account.
+  for (const rules of ["No AI generated content.", "Rule 7: no ChatGPT posts", "AI-written posts are removed", "No LLM content allowed"]) {
+    assert.equal(fakeNoAiPosts(rules), true, `forbids AI posts: ${rules}`);
+  }
+  for (const rules of ["No low effort posts.", "Be kind. No spam.", "We allow AI tools for research.", "No self-promotion."]) {
+    assert.equal(fakeNoAiPosts(rules), false, `does not forbid AI posts: ${rules}`);
+  }
   // The one requirement line the reply card and the Sales screen show (review of #188: no second copy to drift).
   assert.equal(salesNeeds(50, 30), "Posting there needs 50 karma and an account 30 days old");
   assert.equal(salesNeeds(null, null), undefined);

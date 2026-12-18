@@ -168,6 +168,7 @@ function rulesSummary(s: SubredditContext): string {
   if (s.minKarma) parts.push(`${s.minKarma.toLocaleString("en-US")}+ karma`);
   if (s.minAccountAgeDays) parts.push(`accounts ${s.minAccountAgeDays}+ days old`);
   if (s.megathread) parts.push("promotion in a weekly thread");
+  if (s.noAiPosts) parts.push("no AI-written posts");
   if (VERDICT[s.verdict]) parts.push(VERDICT[s.verdict]!);
   return parts.join(" · ");
 }
@@ -219,6 +220,12 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
                 <li key={r}>{r}</li>
               ))}
             </ul>
+          ) : null}
+          {s.noAiPosts ? (
+            <p className="ui-t-sm" data-testid="composer-no-ai" role="status">
+              <b>r/{s.name} does not allow AI-drafted posts.</b> Write it in your own words. Ferreto checks what you
+              wrote against the rules, and never writes the post for you here.
+            </p>
           ) : null}
           {s.summary ? <p className="ui-t-sm">{s.summary}</p> : null}
           {/* Folded, so Title and Body stay on screen (2026-11-28: eleven rules pushed them below the fold). The summary

@@ -24,6 +24,7 @@ export function sampleContext(platform: ComposePlatform, subreddit: string | nul
       minKarma: null,
       minAccountAgeDays: null,
       megathread: true,
+      noAiPosts: false,
       guide: {
         avoid: ['"my tool", "check out", "DM me"', "Links in the post", "Generic business advice with no SaaS angle"],
         use: ["A concrete SaaS problem you had", "Numbers you have", "A question the sub can answer"],

@@ -127,6 +127,7 @@ export async function readSubreddit(ctx: RulesContext & { store: RulesContext["s
     minKarma: read?.minKarma ?? row?.min_karma ?? null,
     minAccountAgeDays: read?.minAccountAgeDays ?? row?.min_account_age_days ?? null,
     megathread: read?.megathread ?? row?.megathread ?? false,
+    noAiPosts: row?.no_ai_posts ?? false,
     guide: guide ?? { avoid: [], use: [] },
     readAt: row?.read_at ?? ctx.now.toISOString(),
   };

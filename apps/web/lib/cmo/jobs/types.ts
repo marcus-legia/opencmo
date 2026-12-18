@@ -297,6 +297,12 @@ export type SubredditRule = {
   megathread?: boolean;
   /** Wave 3: the rules forbid DMs or soliciting, so nobody there is DM ready. */
   no_dms?: boolean;
+  /**
+   * The rules forbid AI-written posts (2026-12-17). Separate from `verdict`, which is about self-promotion: a
+   * community can allow a founder to name their product and still remove a generated post. Where this is true,
+   * Ferreto hands over the points and the founder writes the post; a draft reworded is still a draft.
+   */
+  no_ai_posts?: boolean;
   /** The Composer (2026-11-25): the rules as the sub publishes them, its posting guidance, and the avoid/use guide. */
   rules_text?: string | null;
   submit_text?: string | null;
