@@ -56,8 +56,8 @@ const badgeOf = (d: Draft): [string, Tone] =>
   // An approved post with no connected account never goes out on its own (owner, 2026-11-24).
   : d.column === "scheduled" && d.connected === false ? ["Post it yourself", "warn"]
   : BADGE[d.column];
-/** "Open in Composer" (2026-11-25): a post draft for X, Threads or LinkedIn opens there with its words, to rework by hand. */
-const COMPOSE_PLATFORMS = new Set(["x", "threads", "linkedin"]);
+/** "Open in Composer" (2026-11-25): a post draft opens there with its words, to rework by hand. Facebook joined 2026-12-17. */
+const COMPOSE_PLATFORMS = new Set(["x", "threads", "linkedin", "facebook"]);
 function composeHref(d: Draft, card: Card | undefined): string | null {
   if (d.kind !== "post" || !COMPOSE_PLATFORMS.has(d.platform)) return null;
   const tab = card?.body.kind === "post" ? (card.body.platforms.find((p) => p.platform === d.platform) ?? card.body.platforms[0]) : undefined;

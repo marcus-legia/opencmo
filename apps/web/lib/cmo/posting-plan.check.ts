@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 
-import { PostingPlanSchema, TEXT_PLATFORMS, VIDEO_PLATFORMS, chosenChannels, connectedOnly, dayTargets, defaultPostingPlan, monthlyCredits, planOrDefault, type PostingPlan } from "./posting-plan";
+import { PostingPlanSchema, REDDIT_PER_WEEK_MAX, TEXT_PLATFORMS, VIDEO_PLATFORMS, chosenChannels, connectedOnly, dayTargets, defaultPostingPlan, monthlyCredits, planOrDefault, redditPerWeekPerSub, type PostingPlan } from "./posting-plan";
 
 const failures: string[] = [];
 function check(label: string, run: () => void): void {
@@ -102,6 +102,34 @@ check("connectedOnly: the day's targets drop the platforms that cannot receive t
   assert.deepEqual(dayTargets(plan), [["x", "threads"]]);
   assert.deepEqual(dayTargets(connectedOnly(plan, ["x"])), [["x"]]);
   assert.deepEqual(dayTargets(connectedOnly(plan, [])), []);
+});
+
+check("Reddit: a plan without the section reads as none, and it is not one of the day's targets", () => {
+  const plan: PostingPlan = { text: { x: 1, threads: 0, linkedin: 0, facebook: 0 }, video: zeroVideo };
+  assert.equal(redditPerWeekPerSub(plan), 0);
+  assert.deepEqual(dayTargets(plan), [["x"]], "Reddit never joins the core post's slots");
+  assert.deepEqual(dayTargets({ ...plan, reddit: { perWeekPerSub: 3 } }), [["x"]]);
+  // The platform list the day is built from stays the four fast channels.
+  assert.deepEqual([...TEXT_PLATFORMS], ["x", "threads", "linkedin", "facebook"]);
+});
+
+check("Reddit: the schema takes 0 to 3 a week in one community", () => {
+  const base = defaultPostingPlan([]);
+  assert.equal(PostingPlanSchema.safeParse(base).success, true, "no Reddit section is valid");
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: 0 } }).success, true);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: REDDIT_PER_WEEK_MAX } }).success, true);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: REDDIT_PER_WEEK_MAX + 1 } }).success, false);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: 1.5 } }).success, false);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeek: 1 } }).success, false, "the unit is per sub");
+});
+
+check("monthlyCredits counts Reddit per community, and nothing when none is on", () => {
+  const plan: PostingPlan = { text: { x: 1, threads: 0, linkedin: 0, facebook: 0 }, video: zeroVideo, reddit: { perWeekPerSub: 2 } };
+  assert.equal(monthlyCredits(plan), 30 + 4, "no communities on: Reddit adds nothing");
+  assert.equal(monthlyCredits(plan, 2), 30 + 4 + 2 * 2 * 4, "two a week in each of two communities, four weeks");
+  const redditOnly: PostingPlan = { text: { x: 0, threads: 0, linkedin: 0, facebook: 0 }, video: zeroVideo, reddit: { perWeekPerSub: 1 } };
+  assert.equal(monthlyCredits(redditOnly, 1), 4, "Reddit alone still costs its drafts");
+  assert.equal(monthlyCredits(redditOnly, 0), 0);
 });
 
 if (failures.length) {

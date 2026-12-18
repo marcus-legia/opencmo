@@ -17,12 +17,24 @@ export type VideoPlatform = (typeof VIDEO_PLATFORMS)[number];
 export type PostingPlan = {
   text: Record<TextPlatform, number>; // posts a day, 0 to TEXT_MAX
   video: Record<VideoPlatform, number>; // videos a week, 0–7
+  /**
+   * Reddit's cadence (owner, 2026-12-17). Absent on every plan saved before the Reddit agent, and read as none.
+   *
+   * The unit is posts a week PER SUBREDDIT, not per week, because that is the unit the communities use: two a
+   * week across two subs is ordinary, two a week in one sub breaks "one self-post a week" in most of them. The
+   * community's own rule caps it lower at draft time (`subreddit_rules`), so this is the founder's ceiling, not
+   * a promise.
+   */
+  reddit?: { perWeekPerSub: number };
 };
 
 /** Posts a day each text platform takes: X up to 10 (owner, 2026-11-30; 5 before), the others up to 3. */
 export const TEXT_MAX: Record<TextPlatform, number> = { x: 10, threads: 3, linkedin: 3, facebook: 3 };
 /** The most core posts a day can have: the largest `TEXT_MAX`. */
 export const MAX_POSTS_A_DAY = Math.max(...Object.values(TEXT_MAX));
+
+/** Posts a week Reddit takes in ONE community. Three is already more than most communities allow. */
+export const REDDIT_PER_WEEK_MAX = 3;
 
 function counts<K extends string>(keys: readonly K[], max: (key: K) => number) {
   // A plan saved before Facebook joined has no `facebook`: it reads as 0, not as an unset plan.
@@ -33,7 +45,14 @@ function counts<K extends string>(keys: readonly K[], max: (key: K) => number) {
 export const PostingPlanSchema = z.object({
   text: counts(TEXT_PLATFORMS, (p) => TEXT_MAX[p]),
   video: counts(VIDEO_PLATFORMS, () => 7),
+  // Optional, so a plan saved before the Reddit agent still parses (SQL `save_posting_plan` takes it the same way).
+  reddit: z.object({ perWeekPerSub: z.number().int().min(0).max(REDDIT_PER_WEEK_MAX) }).optional(),
 }) as z.ZodType<PostingPlan>;
+
+/** Reddit posts a week in one community; 0 for a plan that has no Reddit section. */
+export function redditPerWeekPerSub(plan: PostingPlan): number {
+  return plan.reddit?.perWeekPerSub ?? 0;
+}
 
 /**
  * Connected text platforms and the ones the founder chose in onboarding (the Post plan's `channels`) at 1 a day; X at 1
@@ -65,10 +84,13 @@ const WEEK_PLANS_A_MONTH = 4;
  * goes to every platform of its slot, so it is the most posts a day, not their sum), plus the week plans. A plan with
  * no posts uses none. An estimate for the panel, not a hold: refunds (no story fits, the backlog guard) make it lower.
  */
-export function monthlyCredits(plan: PostingPlan): number {
+export function monthlyCredits(plan: PostingPlan, redditSubs = 0): number {
   const posts = dayTargets(plan).length;
-  if (posts === 0) return 0;
-  return posts * 30 * (JOB_PRICES.post_draft ?? 1) + WEEK_PLANS_A_MONTH * (JOB_PRICES.plan_week ?? 1);
+  // Reddit is its own track: its drafts are counted per community, not per slot of the day's core post. The caller
+  // passes how many communities are on; with none, Reddit adds nothing.
+  const reddit = redditPerWeekPerSub(plan) * Math.max(0, redditSubs) * WEEK_PLANS_A_MONTH * (JOB_PRICES.reddit_draft ?? 1);
+  if (posts === 0) return reddit;
+  return posts * 30 * (JOB_PRICES.post_draft ?? 1) + WEEK_PLANS_A_MONTH * (JOB_PRICES.plan_week ?? 1) + reddit;
 }
 
 /**

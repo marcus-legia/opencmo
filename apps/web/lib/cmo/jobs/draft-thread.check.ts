@@ -44,10 +44,14 @@ async function main() {
   // the fix round acts on, and the library itself is in the prompt so the writer can pick a shape at all.
   assert.match(THREAD_SYSTEM, /<hook_library>/, "the thread writer reads the hook library");
   assert.match(THREAD_SYSTEM, /<recent_hooks>/, "and is told not to reuse a shape it just used");
+  assert.match(THREAD_SYSTEM, /<hook_formulas>/, "and the fifty formulas, which the thread used to go without (2026-12-17)");
   assert.match(threadIssues([HOOK_ILLUSTRATIONS[0]!, ...good.slice(1)], x, rules).join(" "), /one real person's line reworded/);
   assert.deepEqual(threadIssues(good, x, rules), [], "an ordinary first line is not a borrowed one");
   assert.deepEqual(threadHookAdvice(good), [], "the fake thread's hook is fine");
-  assert.match(threadHookAdvice(["What if you never chased an invoice again?", ...good.slice(1)])[0] ?? "", /^Post 1: /);
+  // A question may open a thread too (owner, 2026-12-17): the form itself is no longer flagged.
+  assert.deepEqual(threadHookAdvice(["What if you never chased an invoice again?", ...good.slice(1)]), [], "a question first post passes");
+  // What is still flagged is a first post with nothing a reader can picture.
+  assert.match(threadHookAdvice(["B2B buyers pay founders they trust.", ...good.slice(1)])[0] ?? "", /^Post 1: /);
   assert.equal(threadHookAdvice([]).length, 0, "an empty thread has no hook to judge");
   assert.match(threadIssues([...good.slice(0, 5), "A revolutionary way to get paid."], x, rules).join(" "), /revolutionary/);
 
@@ -69,7 +73,17 @@ async function main() {
   const runL = memL.enqueue("post_draft", { item_id: "li-1", thread: true });
   await drainCmoQueue(memL.store);
   assert.equal(runL.status, "failed");
-  assert.match(String(runL.error), /Threads are for X only/);
+  assert.match(String(runL.error), /LinkedIn has no threads/, "a thread on a platform that has none says so (2026-12-17)");
+
+  // Threads is refused differently, because Threads does chain — code does it at posting time (`chainFor`), so the
+  // founder writes one post and never asks for a thread here.
+  const memT = memoryStore(docs);
+  seedLibrary(memT, { ...docs, strategy: { ...docs.strategy, pains: ["late invoices"] } });
+  memT.items.push({ id: "th-1", run_id: null, department: "post", platform: "Threads", day: new Date().toISOString().slice(0, 10), idea: "A Threads post", reason: "", status: "planned", priority: "medium", body: {}, final_text: null, external_url: null, decided_at: null, published_at: null, created_at: new Date().toISOString() });
+  const runT = memT.enqueue("post_draft", { item_id: "th-1", thread: true });
+  await drainCmoQueue(memT.store);
+  assert.equal(runT.status, "failed");
+  assert.match(String(runT.error), /chain themselves/, "Threads is told how its chain actually works");
 
   // The publish contract: 5–8 posts of at most 280, a post whose text is the first one.
   const deliverable: PublishDeliverable = { id: "00000000-0000-4000-8000-0000000000a1", kind: "post", text: good[0]!, title: null, media: [], thread: good };

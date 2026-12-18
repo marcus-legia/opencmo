@@ -454,7 +454,15 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
 
   // P6 W4: an X thread instead of three versions, when the founder asked for one ("write a thread about…").
   if (run.input.thread === true) {
-    if (profile.id !== "x") throw new LlmError("Threads are for X only. Ask for a post on this platform instead.");
+    if (profile.id !== "x")
+      // Threads chains itself at publish time (`chainFor`: a post over 500 characters goes out as a chain, in
+      // order), so a Threads chain is written as one post. X is the one platform that needs an explicit thread,
+      // because a free account refuses anything over 280 (owner, 2026-12-17).
+      throw new LlmError(
+        profile.id === "threads"
+          ? "Threads posts chain themselves: write it as one post and anything over 500 characters goes out as a chain, in order."
+          : `${profile.label} has no threads. Ask for a post on this platform instead.`,
+      );
     const body = await writeThread(ctx, { idea, product, docs, context, profile, agent });
     const threadPriority: ItemRow["priority"] = due ? (due.day < today ? "high" : "medium") : "low";
     const saved = await ctx.step(

@@ -6,8 +6,7 @@
 import assert from "node:assert/strict";
 
 import { profileOf } from "../platforms";
-import { HOOK_FORMULAS, HOOK_FORMULAS_BLOCK, MEASURED_SHAPES, NEEDS } from "../writer/formulas";
-import { HOOK_ILLUSTRATIONS } from "../writer/hooks";
+import { HOOK_FORMULAS, HOOK_FORMULAS_BLOCK, HOOK_ILLUSTRATIONS, MEASURED_SHAPES, NEEDS } from "../writer/hooks";
 import { bestHook, fakeHooks, HOOK_SYSTEM, HOOKS_PER_VERSION, withHook, type HookCandidate } from "./choose-hook";
 import type { CheckRules } from "./check-post";
 
@@ -33,7 +32,13 @@ assert.equal(line(bestHook(post, [c("This week I rewrote our outreach."), c("A r
 assert.equal(line(bestHook(post, [c("About 12 emails get one reply."), c("On average it takes about 12 emails before one person replies to us.")], x, rules)), "About 12 emails get one reply.");
 
 // Everything that is refused.
-assert.equal(bestHook(post, [c("What if cold email were a list problem?")], x, rules), null, "a question first line is banned");
+// A question may open a post (owner, 2026-12-17): the form itself is no longer refused.
+assert.equal(
+  line(bestHook(post, [c("What does one reply cost in emails? About 12.", "OWN MEASURED RESULT")], x, rules)),
+  "What does one reply cost in emails? About 12.",
+);
+// What refuses a question is what refuses any line, not the question mark: this one repeats the line under it.
+assert.equal(bestHook(post, [c("What if cold email were a list problem?")], x, rules), null, "a line that repeats the post's own opening is refused");
 assert.equal(bestHook(post, [c("If you write cold email, bookmark this.")], x, rules), null, "asking for the save is banned");
 assert.equal(bestHook(post, [c(HOOK_ILLUSTRATIONS[0]!)], x, rules), null, "one real person's line reworded is refused");
 assert.equal(bestHook(post, [c("We send 4,000 emails a month.")], x, rules), null, "a number the documents do not have is refused");

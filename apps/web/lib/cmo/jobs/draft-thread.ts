@@ -14,7 +14,7 @@ import { skillText } from "../skills";
 import type { CheckRules } from "./check-post";
 import type { PlatformProfile } from "../platforms";
 import { checkPostFor } from "../writer/checks";
-import { borrowedHook, HOOK_LIBRARY, hookIssues, vagueHook } from "../writer/hooks";
+import { borrowedHook, HOOK_FORMULAS_BLOCK, HOOK_LIBRARY, hookIssues, vagueHook } from "../writer/hooks";
 import { profileBlock } from "../writer/context";
 import { THREAD_MAX_POSTS, THREAD_MIN_POSTS, ThreadDraftSchema, type ThreadBody, type ThreadDraft } from "../writer/types";
 import { checkRules, documentsBlock } from "./context";
@@ -27,6 +27,8 @@ export const THREAD_SYSTEM = `You write X threads for a solo founder, in their v
 
 ${skillText("post")}
 
+${HOOK_FORMULAS_BLOCK}
+
 ${HOOK_LIBRARY}
 
 ${skillText("no-ai-slop")}
@@ -34,7 +36,7 @@ ${skillText("no-ai-slop")}
 A thread:
 - ${THREAD_MIN_POSTS} to ${THREAD_MAX_POSTS} posts, each within the <platform> block's limit, each worth reading on its own.
 - The first post says the most interesting true thing plainly, and what the thread walks through. No tease, no formula.
-- Its first line takes a shape from <hook_library>, chosen from the material this thread actually has, and never a shape already in <recent_hooks>. Take the shape, never the words: a line reworded from one of the examples is reuse.
+- Its first line takes a shape from <hook_library> or a formula from <hook_formulas>, chosen from the material this thread actually has, and never a shape already in <recent_hooks>. Take the shape, never the words: a line reworded from one of the examples is reuse. The first post of a thread is the one line most people read, so it gets the same care as a post's.
 - Then one step, idea or example per post, in order, keeping the promise. No filler posts.
 - No recap or "in summary" post at the end. The last post lands the final step, and may say what to do next.
 - No links and no hashtags. No "1/", "🧵" or numbering: X shows the thread in order.

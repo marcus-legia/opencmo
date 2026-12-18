@@ -9,7 +9,7 @@ import { useLive } from "@/components/clipping/useLive";
 import { costLine } from "@/lib/cmo/jobs/price-card";
 import { JOB_PRICES } from "@/lib/cmo/jobs/progress";
 import { profileOf } from "@/lib/cmo/platforms";
-import { LINKEDIN_SHARE, threadsIntent, xIntent } from "@/lib/departments/publish/intent";
+import { FACEBOOK_HOME, LINKEDIN_SHARE, threadsIntent, xIntent } from "@/lib/departments/publish/intent";
 import { liveCheck, REDDIT_TITLE_MAX } from "@/lib/composer/live-check";
 import { sampleCheck, sampleContext } from "@/lib/composer/sample";
 import { COMPOSE_PLATFORMS, type AccountContext, type ComposeCheckOutput, type ComposeIssue, type ComposePlatform, type ComposerContext, type SubredditContext } from "@/lib/composer/types";
@@ -29,7 +29,7 @@ import { PlatformBadge } from "./platform-logos";
  * `?sample=1` uses `lib/composer/sample.ts` instead, so the screen works before they are live.
  */
 
-const LABEL: Record<ComposePlatform, string> = { reddit: "Reddit", x: "X", threads: "Threads", linkedin: "LinkedIn" };
+const LABEL: Record<ComposePlatform, string> = { reddit: "Reddit", x: "X", threads: "Threads", linkedin: "LinkedIn", facebook: "Facebook" };
 const SUB_NAME = /^[A-Za-z0-9_]{2,21}$/;
 const USERNAME = /^[A-Za-z0-9_-]{3,20}$/;
 // The check's price until the data part adds `compose_check` to `JOB_PRICES` (plan: `cmo_job_price('compose_check') = 1`).
@@ -87,6 +87,10 @@ function openTarget(platform: ComposePlatform, sub: string, title: string, body:
       return { url: threadsIntent(body), label: "Copy and open Threads" };
     case "linkedin":
       return { url: LINKEDIN_SHARE, label: "Copy and open LinkedIn" };
+    // Facebook has no share intent that prefills a Page post, so this opens Facebook and the text is on the
+    // clipboard. A Page the founder connected posts through Zernio instead, from the card.
+    case "facebook":
+      return { url: FACEBOOK_HOME, label: "Copy and open Facebook" };
   }
 }
 

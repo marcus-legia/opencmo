@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 
-import { borrowedHook, HOOK_ILLUSTRATIONS, HOOK_LIBRARY, hookIssues, POST_SHAPES, vagueHook } from "./hooks";
+import { BODY_SHAPES, borrowedHook, HOOK_FORMULAS, HOOK_ILLUSTRATIONS, HOOK_LIBRARY, hookIssues, MEASURED_SHAPES, POST_SHAPES, vagueHook } from "./hooks";
 
 // The library reaches the model as one fixed block, so it has to be self-describing.
 assert.match(HOOK_LIBRARY, /^<hook_library>/);
@@ -17,9 +17,25 @@ assert.match(POST_SHAPES, /not measured/, "post shapes must be marked as unmeasu
 assert.equal(HOOK_ILLUSTRATIONS.length, 14, "one illustration per shape");
 for (const line of HOOK_ILLUSTRATIONS) assert.ok(HOOK_LIBRARY.includes(line.slice(0, 30)), `illustration missing from the library text: ${line}`);
 
-// A question as the first line: the worst-measured shape in the sample.
-assert.deepEqual(hookIssues("What if you never wrote a cold email again?").length, 1);
+// A question may open a post (owner, 2026-12-17). It measured worst of every shape in this sample and is allowed
+// anyway, so nothing in code refuses it; the library text carries the warning instead.
+assert.deepEqual(hookIssues("What if you never wrote a cold email again?").length, 0);
+assert.deepEqual(hookIssues("What is one common decision really costing?").length, 0);
 assert.equal(hookIssues("We stopped sending drafts to a scheduler.").length, 0);
+assert.match(HOOK_LIBRARY, /A QUESTION MAY OPEN A POST/, "the library says a question is allowed");
+// The rule for a question at the END of a post is a different one and still stands (NO_AI_SLOP: reply bait).
+assert.ok(!/question as the first line/i.test(HOOK_LIBRARY), "the old refusal is gone from the prompt too");
+
+// Every body shape asks for its material, the way an opening does (2026-12-17).
+assert.equal(BODY_SHAPES.length, 7);
+assert.ok(BODY_SHAPES.every((shape) => shape.pattern.length > 20 && shape.needs), "every body shape says what it needs");
+for (const shape of BODY_SHAPES) assert.ok(POST_SHAPES.includes(shape.name), `body shape missing from the prompt: ${shape.name}`);
+assert.match(POST_SHAPES, /never invent it/, "the prompt says a shape without its material is not filled in");
+
+// One file holds the whole library now: the sixty-four openings and the seven body shapes (2026-12-17).
+assert.equal(MEASURED_SHAPES.length, 14);
+assert.equal(HOOK_FORMULAS.length, 50);
+assert.equal(HOOK_ILLUSTRATIONS.length, MEASURED_SHAPES.length);
 
 // Asking for the save instead of earning it.
 assert.match(hookIssues("If you write cold email, bookmark this.")[0] ?? "", /asks for the save/);

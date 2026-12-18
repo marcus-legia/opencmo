@@ -2,7 +2,8 @@
  * The Composer's contracts (plan docs/superpowers/plans/2026-11-25-composer.md): what the context API serves, what a
  * check returns. The data part (local session) and the screen (cloud session) both code against these. Pure types.
  */
-export const COMPOSE_PLATFORMS = ["reddit", "x", "threads", "linkedin"] as const;
+// Facebook joined on 2026-12-17: it has an agent like the others, so a founder can write its post by hand too.
+export const COMPOSE_PLATFORMS = ["reddit", "x", "threads", "linkedin", "facebook"] as const;
 export type ComposePlatform = (typeof COMPOSE_PLATFORMS)[number];
 
 export type SubRule = { n: number; title: string; text: string };
