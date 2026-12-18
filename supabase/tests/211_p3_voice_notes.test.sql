@@ -21,7 +21,7 @@ select ok(not has_function_privilege('authenticated', 'public.correction_from_ed
 select is(public.platform_profile_id('X'), 'x', 'the plan''s X');
 select is(public.platform_profile_id('LinkedIn'), 'linkedin', 'LinkedIn');
 select is(public.platform_profile_id('Reels'), null, 'Reels are no longer a profile (wave 4b)');
-select is(public.platform_profile_id('Reddit'), null, 'Reddit has no profile');
+select is(public.platform_profile_id('Reddit'), 'reddit', 'Reddit, since the Reddit agent (2026-12-17)');
 
 insert into auth.users (id, email) values
   ('e2110000-0000-4000-8000-00000000000a', 'voice@test.local'),

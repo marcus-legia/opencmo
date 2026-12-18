@@ -27,6 +27,11 @@ $$;
 comment on function public.reddit_post_snapshot(jsonb) is
   'The Reddit keys of a post card: title (<= 300) and no_ai (the community forbids AI-written posts), each only when the body holds it.';
 
+-- A helper of `approval_snapshot`, which is security definer and calls it as the owner: no founder's client needs it,
+-- and `182_authenticated_function_allowlist` refuses any function `authenticated` can call without an entry there.
+revoke all on function public.reddit_post_snapshot(jsonb) from public;
+revoke all on function public.reddit_post_snapshot(jsonb) from authenticated, anon;
+
 -- The rest is the definition as it stands: `create or replace` takes the whole body.
 create or replace function public.approval_snapshot(p_ref_kind text, p_ref_id uuid) returns jsonb
   language plpgsql stable security definer
