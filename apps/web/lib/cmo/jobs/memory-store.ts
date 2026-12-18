@@ -63,8 +63,9 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
   const ratings = new Map<string, DraftRating[]>();
   const ratingRules = new Map<string, string[]>();
   const replies: (ReplyOutcomeDue & { check?: { status: string; votes: number | null; replies: number | null } })[] = [];
-  /** The founder's saved posting plan; null = never chosen, the default for the connected accounts applies. */
-  const posting: { plan: PostingPlan | null } = { plan: null };
+  /** The founder's saved posting plan; null = never chosen, the default for the connected accounts applies.
+   *  `paused`: the channels switched off on their agents' pages (`profiles.agents_paused`). */
+  const posting: { plan: PostingPlan | null; paused?: string[] } = { plan: null };
   /** As `post_sources_clean`: at most 5, each the founder's conversation (the memory id is its url), trimmed. */
   const cleanSources = (value: unknown): PostSource[] | null => {
     if (!Array.isArray(value)) return null;
@@ -231,6 +232,7 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
     },
     salesSettings: async () => salesSettings,
     paid: async () => account.paid,
+    pausedChannels: async () => posting.paused ?? [],
     recentMentions: async () => mentions.used,
     // Saved threads here are never decided, so every mention draft still waits.
     waitingMentions: async () => opps.filter((o) => o.rule === "safe" || o.rule === "requires_disclosure").length,

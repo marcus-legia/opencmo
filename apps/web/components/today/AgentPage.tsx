@@ -5,7 +5,12 @@
  * plan, số lượng bài 1 ngày hoặc 1 tuần chứ không phải chỉnh ở ngoài trang feed").
  *
  * The Feed only reads; everything that changes an agent is here: whether it runs, how often it posts, whether it
- * writes its own posts, and where its plan and its account live. Reddit counts by week PER COMMUNITY, because that
+ * writes its own posts, and where its plan and its account live.
+ *
+ * Two of the three switches do something today. Active/paused is real: a paused channel's count reads as 0 in the
+ * running plan (`activeOnly`), so nothing is planned, drafted or posted for it, and a Reddit post asked for by hand
+ * is refused. "Writes its own posts" is stored and nothing reads it yet — the copy under it says so rather than
+ * promising a writer that does not exist. Reddit counts by week PER COMMUNITY, because that
  * is the unit the communities' rules use, so it gets a different stepper and a different sentence under it.
  */
 
@@ -163,7 +168,7 @@ export function AgentPage({ channel }: { channel: AgentChannel }) {
                 <b>Writes its own posts</b>
                 <span className="meta" style={{ display: "block" }}>
                   {agent?.ownPosts
-                    ? "On: this channel writes its own post from your content plan."
+                    ? "On, and saved — but not in effect yet: the writer still writes one story a day for every channel."
                     : "Off: it writes this channel's version of the day's post, which is the same true thing said the way this place says it."}
                 </span>
               </span>

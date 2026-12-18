@@ -121,6 +121,21 @@ export function connectedOnly(plan: PostingPlan, connected: readonly string[]): 
   };
 }
 
+/**
+ * The plan with every paused channel at zero (owner, 2026-12-17: the switch on an agent's page). Same idea as
+ * `connectedOnly`: the running plan is what the founder's switches leave, and their saved counts stay saved, so
+ * turning a channel back on brings its posts back. Without this the switch only moved a chip on the screen.
+ */
+export function activeOnly(plan: PostingPlan, paused: readonly string[]): PostingPlan {
+  if (!paused.length) return plan;
+  const off = new Set(paused);
+  return {
+    ...plan,
+    text: Object.fromEntries(TEXT_PLATFORMS.map((p) => [p, off.has(p) ? 0 : plan.text[p]])) as PostingPlan["text"],
+    ...(plan.reddit && off.has("reddit") ? { reddit: { perWeekPerSub: 0 } } : {}),
+  };
+}
+
 /** The Post plan's `channels` as strings; anything else in the document reads as no choice. */
 export function chosenChannels(postPlan: unknown): string[] {
   const channels = (postPlan as { channels?: unknown } | null | undefined)?.channels;

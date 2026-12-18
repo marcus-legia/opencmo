@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 
-import { PostingPlanSchema, REDDIT_PER_WEEK_MAX, TEXT_PLATFORMS, VIDEO_PLATFORMS, chosenChannels, connectedOnly, dayTargets, defaultPostingPlan, monthlyCredits, planOrDefault, redditPerWeekPerSub, type PostingPlan } from "./posting-plan";
+import { PostingPlanSchema, REDDIT_PER_WEEK_MAX, TEXT_PLATFORMS, VIDEO_PLATFORMS, activeOnly, chosenChannels, connectedOnly, dayTargets, defaultPostingPlan, monthlyCredits, planOrDefault, redditPerWeekPerSub, type PostingPlan } from "./posting-plan";
 
 const failures: string[] = [];
 function check(label: string, run: () => void): void {
@@ -130,6 +130,18 @@ check("monthlyCredits counts Reddit per community, and nothing when none is on",
   const redditOnly: PostingPlan = { text: { x: 0, threads: 0, linkedin: 0, facebook: 0 }, video: zeroVideo, reddit: { perWeekPerSub: 1 } };
   assert.equal(monthlyCredits(redditOnly, 1), 4, "Reddit alone still costs its drafts");
   assert.equal(monthlyCredits(redditOnly, 0), 0);
+});
+
+check("a paused agent's channel reads as 0 in the running plan (review 2026-12-18)", () => {
+  const plan: PostingPlan = { text: { x: 2, threads: 1, linkedin: 1, facebook: 0 }, video: zeroVideo, reddit: { perWeekPerSub: 2 } };
+  assert.deepEqual(activeOnly(plan, []), plan, "nothing paused changes nothing");
+  const noThreads = activeOnly(plan, ["threads"]);
+  assert.equal(noThreads.text.threads, 0, "a paused channel posts nothing");
+  assert.equal(noThreads.text.x, 2, "and the others keep their counts");
+  assert.equal(plan.text.threads, 1, "the saved plan is not touched: turning it back on brings its posts back");
+  assert.deepEqual(dayTargets(noThreads)[0], ["x", "linkedin"], "so it is not one of the day's targets either");
+  assert.equal(redditPerWeekPerSub(activeOnly(plan, ["reddit"])), 0, "Reddit's own cadence too");
+  assert.equal(activeOnly({ text: plan.text, video: zeroVideo }, ["reddit"]).reddit, undefined, "a plan with no Reddit section stays without one");
 });
 
 if (failures.length) {

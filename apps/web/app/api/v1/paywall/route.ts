@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
  */
 export const GET = withApi({}, async ({ supabase, user }) => {
   const [scan, opps, posts] = await Promise.all([
-    // The last two scans: a single free scan that found no one may run once more (`cmo_first_run_free`).
-    supabase.from("cmo_runs").select("status, output").eq("user_id", user.id).eq("kind", "sales_scan").order("created_at", { ascending: false }).limit(2).returns<{ status: string; output: { verdict?: unknown } | null }[]>(),
+    // The free run (a Reddit scan since 2026-12-18): its status is all the paywall reads from it.
+    supabase.from("cmo_runs").select("status, output").eq("user_id", user.id).eq("kind", "reddit_scan").order("created_at", { ascending: false }).limit(1).returns<{ status: string; output: { verdict?: unknown } | null }[]>(),
     supabase.from("opportunities").select("id, platform, community, title, score_parts", { count: "exact" }).eq("user_id", user.id).order("score", { ascending: false }).limit(50),
     supabase.from("content_items").select("platform, body").eq("user_id", user.id).eq("department", "post").eq("status", "in_review").order("created_at", { ascending: true }).limit(3),
   ]);

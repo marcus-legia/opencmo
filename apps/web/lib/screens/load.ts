@@ -287,14 +287,17 @@ async function dashboard({ supabase, userId }: LoadContext): Promise<Partial<Das
       const flags = agentFlags(p);
       const plan = planOrDefault(p.posting_plan, []);
       const [items, accounts] = await Promise.all([
-        // A draft waiting on the founder, counted per channel. The platform is stored as the profile's label.
-        supabase.from("content_items").select("platform").eq("department", "post").eq("status", "in_review").limit(500),
+        // A draft waiting on the founder, counted per channel. One core post is one item carrying `body.targets` for
+        // every channel of its slot, so each target counts: Threads read "nothing waiting" while the day's card was
+        // waiting for it. The stored `platform` (the profile's label) is the fallback for an item with no targets.
+        supabase.from("content_items").select("platform, targets:body->targets").eq("department", "post").eq("status", "in_review").limit(500),
         supabase.from("social_accounts").select("platform, handle, status").limit(20),
       ]);
       const waiting = new Map<string, number>();
-      for (const row of must(items, "content_items") as { platform: string }[]) {
-        const id = profileIdOf(row.platform);
-        if (id) waiting.set(id, (waiting.get(id) ?? 0) + 1);
+      for (const row of must(items, "content_items") as { platform: string; targets: unknown }[]) {
+        const targets = Array.isArray(row.targets) ? row.targets.filter((x): x is string => typeof x === "string") : [];
+        const channels = targets.length ? targets : [profileIdOf(row.platform)].filter((x): x is string => Boolean(x));
+        for (const channel of new Set(channels)) waiting.set(channel, (waiting.get(channel) ?? 0) + 1);
       }
       const connected = new Map(
         (must(accounts, "social_accounts") as { platform: string; handle: string; status: string }[])

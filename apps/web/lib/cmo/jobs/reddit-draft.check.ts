@@ -99,6 +99,16 @@ async function main() {
   assert.equal(body.no_ai, true, "and the flag the card shows the warning from");
   assert.equal((memNo.items.at(-1)!.body as { no_ai?: boolean }).no_ai, true);
 
+  // Paused from its page (review 2026-12-18): nothing is drafted and the credit comes back.
+  const memOff = memoryStore(docs);
+  memOff.posting.paused = ["reddit"];
+  await memOff.store.saveSubredditRule(rule());
+  const runOff = memOff.enqueue("reddit_draft", { sub: "SaaS", idea: "We stopped queueing posts" });
+  await drainCmoQueue(memOff.store);
+  assert.equal(runOff.status, "done");
+  assert.match(String((runOff.output as { reason?: string } | null)?.reason ?? ""), /agent is paused/);
+  assert.equal(memOff.items.length, 0, "and no card is raised");
+
   // A community nobody has read: the run gives the credit back and says what to do.
   const memUnread = memoryStore(docs);
   const runUnread = memUnread.enqueue("reddit_draft", { sub: "microsaas" });

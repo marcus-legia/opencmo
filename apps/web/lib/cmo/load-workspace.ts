@@ -187,8 +187,8 @@ export async function loadWorkspace(supabase: SupabaseClient): Promise<Workspace
       ...agent,
       ready: inbox.filter((card) => card.department === agent.department && !(card.department === "post" && card.state === "approved")).length,
       // Reddit Agent chạy theo lịch chỉ khi lịch có mục Reddit; nút Run now luôn có khi đọc được Reddit.
-      nextRun: agent.department === "post" ? nextMorning() : agent.department === "sales" ? nextSalesRun(calendar) : demo ? nextMorning() : null,
-      runnable: (agent.department === "post" && llmReady("x_writer")) || (agent.department === "sales" && llmReady("sales") && socialReaderReady()),
+      nextRun: agent.department === "post" ? nextMorning() : demo ? nextMorning() : null,
+      runnable: agent.department === "post" && llmReady("x_writer"),
     })),
     inbox,
     goals,

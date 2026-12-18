@@ -115,6 +115,12 @@ export async function redditDraft(ctx: JobContext): Promise<JobOutput> {
   if (!profile) throw new LlmError("Reddit has no platform profile.");
   const idea = typeof run.input.idea === "string" ? run.input.idea.trim().slice(0, 300) : "";
 
+  // The founder's own switch (owner, 2026-12-17). The posting plan already reads a paused channel as 0, but a Reddit
+  // post is asked for by hand, so it is refused here instead — and the credit comes back.
+  if ((await store.pausedChannels(run.user_id)).includes("reddit")) {
+    return { refund: true, reason: "The Reddit agent is paused. Turn it on from its page and ask again." };
+  }
+
   const rule = await ctx.step(
     "read_rules",
     `Reading the rules of r/${sub}`,

@@ -61,8 +61,16 @@ export async function redditScan(ctx: JobContext): Promise<JobOutput> {
   });
   if (!parsed.success) return { refund: true, reason: "Say which community to read, like r/SaaS." };
 
-  // Duplicates and names that are not community names are dropped here, before anything is paid for.
-  const subs = [...new Set(parsed.data.subs.map(subName).filter((s): s is string => Boolean(s)))];
+  // Duplicates and names that are not community names are dropped here, before anything is paid for. Each community
+  // is kept twice: `key` is how `subreddit_rules` keys it (lower case, SQL `subreddit_rules_subreddit_check`), and
+  // `name` is how the founder wrote it. The provider's listing endpoint is case-sensitive — "SaaS" is not "saas", and
+  // a lowercased name comes back empty — while the rules endpoint has taken either for as long as Sales ran.
+  const named = new Map<string, string>();
+  for (const raw of parsed.data.subs) {
+    const key = subName(raw);
+    if (key && !named.has(key)) named.set(key, typeof raw === "string" ? raw.trim().replace(/^\/?r\//i, "") : key);
+  }
+  const subs = [...named.keys()];
   if (!subs.length) return { refund: true, reason: "A community name is 2 to 21 letters, digits or underscores, like r/SaaS." };
   const window = parsed.data.window;
 
@@ -87,7 +95,7 @@ export async function redditScan(ctx: JobContext): Promise<JobOutput> {
       const out: Record<string, ScanPost[]> = {};
       for (const sub of subs) {
         try {
-          const list = await subredditPosts(sub, budget, "top");
+          const list = await subredditPosts(named.get(sub) ?? sub, budget, "top");
           out[sub] = list
             .filter((p) => !p.postedAt || Date.parse(p.postedAt) >= since)
             .sort((a, b) => postScore(b) - postScore(a))

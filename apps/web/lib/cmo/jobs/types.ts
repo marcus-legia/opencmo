@@ -468,6 +468,12 @@ export interface CmoStore {
   salesSettings(userId: string): Promise<SalesSettings>;
   /** The account has a plan or credits left (SQL `cmo_paid`): a free scan of an unpaid account writes no drafts. */
   paid(userId: string): Promise<boolean>;
+  /**
+   * The channels the founder paused on their agents' pages (`profiles.agents_paused`). The posting plan already
+   * reads a paused channel as 0 (`activeOnly`), so this is for the work the plan does not drive: a Reddit post the
+   * founder asks for by hand.
+   */
+  pausedChannels(userId: string): Promise<readonly string[]>;
   /** Product mentions in the founder's last ten posted replies (SQL `sales_mention_count_for`). */
   recentMentions(userId: string): Promise<number>;
   /** Drafts already handed out that may name the product and still wait on the founder: they count toward the rule. */
