@@ -93,7 +93,8 @@ export const TeamSchema = z.object({
     nextCheckAt: iso.nullable(),
   }),
   /** Always the six departments in graph order. */
-  nodes: z.array(TeamNodeSchema).length(6),
+  // Five since 2026-12-18: Sales was the sixth (`TEAM` in common.ts).
+  nodes: z.array(TeamNodeSchema).length(5),
 });
 
 /** A row of "Results · last 7 days". A null number means "not reported", never zero. */

@@ -6,7 +6,7 @@ import { finishTour, signIn, state } from "./helpers";
 /**
  * Setup shows its work (CMO review 3, 3.2), with the fake model (`OPENCMO_AGENT_FAKE=1`/`OPENCMO_AI_FAKE=1`) and a
  * `.test` website. `?site=` starts the run at once; the steps appear in order, the answers are saved, Skip hides the
- * questions; then the tour (Business, Post, Sales), and a founder without a plan lands on the paywall (hard paywall,
+ * questions; then the tour (Business, Post), and a founder without a plan lands on the paywall (hard paywall,
  * owner 2026-11-30). Screenshots at 1280 px and 390 px: `test-results/setup-*.png`.
  */
 test.skip(process.env.NEXT_PUBLIC_OPENCMO_UI !== "v2", "v2 UI only: run with npm run test:e2e:v2");
@@ -39,7 +39,7 @@ for (const width of [1280, 390]) {
     const progress = page.getByTestId("setup-progress");
     await expect(progress).toBeVisible();
     const steps = progress.getByTestId("setup-step");
-    // Seven steps, eight once the free Sales scan is queued.
+    // Seven steps, eight once the free Reddit scan is queued.
     await expect.poll(() => steps.count()).toBeGreaterThanOrEqual(7);
     await expect(steps.first()).toContainText("Reading your website");
     // The fake model can finish before the first 2 s poll, so the shot may show the list before its first step.
@@ -62,7 +62,7 @@ for (const width of [1280, 390]) {
     const { data: profile } = await admin().from("profiles").select("x_handle, post_platforms, heard_from, sells_to").eq("id", user.id).single();
     expect(profile).toEqual({ x_handle: "paylane_hq", post_platforms: ["linkedin", "x"], heard_from: "reddit", sells_to: "Freelance designers who invoice monthly" });
 
-    // Once the documents are written, the tour: what Ferreto read can be corrected before Sales searches with it.
+    // Once the documents are written, the tour: what Ferreto read can be corrected before it writes with it.
     await expect(page.getByTestId("setup-tour")).toBeVisible({ timeout: 180_000 });
     await expect(page.getByTestId("tour-one_liner")).not.toHaveValue("");
     await page.screenshot({ path: `test-results/setup-tour-${width}-${theme}.png` });
@@ -72,7 +72,7 @@ for (const width of [1280, 390]) {
     await expect(page.getByTestId("paywall")).toBeVisible();
     await expect(page.getByRole("button", { name: "Start 3-day free trial" }).first()).toBeVisible();
     await page.screenshot({ path: `test-results/paywall-${width}-${theme}.png`, fullPage: true });
-    await page.goto("/app/sales");
+    await page.goto("/app/writer");
     await expect(page.getByTestId("paywall")).toBeVisible();
     const { data: done } = await admin().from("profiles").select("setup_done_at").eq("id", user.id).single();
     expect(done!.setup_done_at).not.toBeNull();
@@ -109,7 +109,7 @@ test("on the tour, any other page sends the founder back to Setup", async ({ pag
   await signIn(page, user);
   // Documents exist (the run ended), the tour is not finished, and there is no plan.
   expect((await admin().from("marketing_documents").insert({ user_id: user.id, kind: "product", version: 1, created_by: "agent", body: { name: "Paylane", one_liner: "Invoices that chase themselves." } })).error).toBeNull();
-  await page.goto("/app/sales");
+  await page.goto("/app/writer");
   await expect(page).toHaveURL(/\/app\/setup$/);
   await expect(page.getByTestId("setup-tour")).toBeVisible();
   await expect(page.getByTestId("tour-one_liner")).toHaveValue("Invoices that chase themselves.");

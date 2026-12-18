@@ -223,7 +223,7 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
     },
     seenUrls: async () => new Set(opps.map((o) => o.url)),
     recentScans: async (userId) =>
-      recentFrom(runs.filter((r) => r.kind === "sales_scan" && r.status === "done" && (!r.user_id || r.user_id === userId)).slice(-5).reverse()),
+      recentFrom(runs.filter((r) => r.kind === "reddit_scan" && r.status === "done" && (!r.user_id || r.user_id === userId)).slice(-5).reverse()),
     seenAuthors: async () => new Set(opps.map((o) => personKey(o.platform ?? "reddit", o.author)).filter((k): k is string => k !== null)),
     subredditRule: async (name) => rules.get(name.toLowerCase()) ?? null,
     async saveSubredditRule(rule) {
@@ -254,14 +254,14 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
           rule_why: o.rule_why ?? null,
         })),
     async saveOpportunityReply(_u, runId, id, reply, gen, rule) {
-      if (!runs.some((r) => r.id === runId && r.kind === "sales_reply_drafts")) throw new Error("cmo_save_opportunity_reply: Run not found.");
+      if (!runs.some((r) => r.id === runId)) throw new Error("cmo_save_opportunity_reply: Run not found.");
       const card = opps.find((o) => o.url === id && o.reply === "" && o.rule !== "skip" && !decided.has(o.url));
       if (!card || !reply.trim()) return false;
       Object.assign(card, { reply: reply.trim().slice(0, 3000), gen }, rule ? { rule: rule.rule, rule_why: rule.why.slice(0, 200) } : {});
       return true;
     },
     async markOpportunitySkip(_u, runId, id, why) {
-      if (!runs.some((r) => r.id === runId && r.kind === "sales_reply_drafts")) throw new Error("cmo_mark_opportunity_skip: Run not found.");
+      if (!runs.some((r) => r.id === runId)) throw new Error("cmo_mark_opportunity_skip: Run not found.");
       const card = opps.find((o) => o.url === id && o.reply === "" && o.rule !== "skip" && !decided.has(o.url));
       if (!card) return false;
       Object.assign(card, { rule: "skip", rule_why: why.trim().slice(0, 200) || null });
@@ -273,7 +273,7 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
       return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit).map(([name]) => name);
     },
     async saveReach(_u, runId, list) {
-      if (!runs.some((r) => r.id === runId && (r.kind === "sales_scan" || r.kind === "sales_reply_drafts"))) throw new Error("cmo_save_reach: Run not found.");
+      if (!runs.some((r) => r.id === runId)) throw new Error("cmo_save_reach: Run not found.");
       let saved = 0;
       for (const item of list) {
         const opp = opps.find((o) => o.url === item.url);
@@ -373,7 +373,7 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
         .map((t) => ({ ...t, entries: t.entries.sort(newest).slice(0, 5) }));
     },
     async saveLibrary(_u, runId, list) {
-      if (!runs.some((r) => r.id === runId && r.kind === "sales_scan")) throw new Error("cmo_save_library: Run not found.");
+      if (!runs.some((r) => r.id === runId)) throw new Error("cmo_save_library: Run not found.");
       let saved = 0;
       for (const item of list) {
         if (!item.summary.trim() || !opps.some((o) => o.url === item.url)) continue;
@@ -386,7 +386,7 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
     },
     async saveOpportunities(_u, runId, list) {
       // As `cmo_save_opportunities`: a card with no draft is kept only by the account's free scan (priced 0).
-      const free = runs.some((r) => r.id === runId && r.kind === "sales_scan" && r.credits === 0);
+      const free = runs.some((r) => r.id === runId && r.credits === 0);
       // And one card per person (20270204010000): an author already met, or met earlier in this save, is skipped.
       const fresh: Opportunity[] = [];
       for (const o of list) {

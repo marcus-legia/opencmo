@@ -132,83 +132,11 @@ async function settled(page: Page) {
   await expect(page.locator("main").getByText("Loading your team…")).toHaveCount(0, { timeout: 30_000 });
 }
 
-test("C1: Sales on a phone, list then the person full width, sticky Copy and open, Context as a sheet", async ({ page }) => {
-  test.setTimeout(180_000);
-  mkdirSync(OUT, { recursive: true });
-  const user = await withThreads();
-  await signIn(page, user);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  for (const width of [390, 360]) {
-    await page.setViewportSize({ width, height: 844 });
-    await page.goto("/app/sales");
-    const list = page.getByRole("list", { name: "Threads" });
-    await expect(list.getByRole("listitem")).toHaveCount(3);
-    await settled(page);
-    // The list comes first: no thread open on arrival.
-    await expect(page.getByTestId("sales-reach")).toHaveCount(0);
-    await noSideways(page, "sales list");
-    await thumbSized(page, "[data-testid=v2-sales]", `sales list @ ${width}`);
-    await thumbSized(page, "header.top", `top bar @ ${width}`);
-    // The account stays on the first row of the bar.
-    const bar = await page.locator("header.top").evaluate((el) => [...el.children].filter((c) => c.getBoundingClientRect().height > 0).map((c) => Math.round(c.getBoundingClientRect().top)));
-    expect(new Set(bar).size, "top bar rows").toBeLessThanOrEqual(2);
-    await page.screenshot({ path: join(OUT, `sales-list-${width}.png`), fullPage: true });
+// C1 (Sales on a phone: the thread list, the person full width, the Context sheet) went with the Sales screen on
+// 2026-12-18. What it guarded for every other screen — no sideways scroll, thumb-sized targets — is covered by
+// the look pass below and by ui-v2-look.spec.ts.
 
-    await list.getByRole("listitem").filter({ hasText: "pay invoices on time" }).getByRole("button").first().click();
-    const person = page.locator("[data-person=open]");
-    await expect(person).toBeVisible();
-    await expect(person.getByRole("heading", { level: 1 })).toHaveText("How do you get clients to pay invoices on time without being the bad guy?");
-    await expect(page.getByRole("list", { name: "Threads" })).toHaveCount(0);
-    // The reach tabs are one row of three.
-    const tabs = person.getByRole("tablist", { name: "How to reach them" }).getByRole("tab");
-    await expect(tabs).toHaveCount(3);
-    const tops = await tabs.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
-    expect(new Set(tops).size).toBe(1);
-    // "Copy and open thread" is on screen at the top of the page, held at the bottom.
-    const copy = person.getByRole("button", { name: "Copy and open thread" });
-    await expect(copy).toBeInViewport();
-    const box = (await copy.boundingBox())!;
-    expect(box.y + box.height).toBeGreaterThan(844 - 140);
-    expect(box.width).toBeGreaterThan(width - 40);
-    await noSideways(page, "sales person");
-    await thumbSized(page, "[data-person=open]", `sales person @ ${width}`);
-    await page.screenshot({ path: join(OUT, `sales-person-${width}.png`) });
-    // The DM tab opens in place for a DM-ready person.
-    await tabs.filter({ hasText: "DM" }).click();
-    await expect(person.getByTestId("sales-dm")).toBeVisible();
-
-    await person.getByRole("button", { name: "Back to people" }).click();
-    await expect(page.getByRole("list", { name: "Threads" }).getByRole("listitem")).toHaveCount(3);
-
-    // The Context column is a sheet opened from the top bar.
-    await expect(page.locator("#td-context")).toBeHidden();
-    const open = page.getByRole("button", { name: "Context", exact: true });
-    await open.click();
-    await expect(open).toHaveAttribute("aria-expanded", "true");
-    const sheet = page.locator("#td-context");
-    await expect(sheet).toBeVisible();
-    await expect(sheet.getByTestId("context-funnel")).toBeVisible();
-    await expect(sheet.getByRole("button", { name: "Close context" })).toBeFocused();
-    await page.screenshot({ path: join(OUT, `context-sheet-${width}.png`) });
-    await page.keyboard.press("Escape");
-    await expect(sheet).toBeHidden();
-  }
-
-  // A decision on a phone goes back to the list, where "Where did you post it?" waits.
-  await page.getByRole("list", { name: "Threads" }).getByRole("listitem").filter({ hasText: "Ask HN" }).getByRole("button").first().click();
-  await page.locator("[data-person=open]").getByRole("button", { name: "I replied" }).click();
-  await expect(page.getByTestId("sales-reply-link")).toBeVisible();
-  await expect(page.locator("[data-person=open]")).toHaveCount(0);
-
-  // On a wide screen nothing changed: the first thread opens in place, the Context column is there, no sheet button.
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/app/sales");
-  await expect(page.getByTestId("sales-reach")).toBeVisible();
-  await expect(page.locator("#td-context")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Context", exact: true })).toBeHidden();
-});
-
-test("C1 + C2: the Feed on a phone, actions in one row, and the Sales card's reach level", async ({ page }) => {
+test("C1 + C2: the Feed on a phone, actions in one row, and a reply card's reach level", async ({ page }) => {
   test.setTimeout(120_000);
   mkdirSync(OUT, { recursive: true });
   const user = await withThreads();
@@ -243,13 +171,12 @@ test("C1 + C2: the Feed on a phone, actions in one row, and the Sales card's rea
   await expect(page.getByTestId("feed-reach-reason")).toContainText("Reply first ·");
 });
 
-test("C2: at 100% Sales, Post, Feed and Billing say what stopped, what still works and when it resets", async ({ page }) => {
+test("C2: at 100% Post, Feed and Billing say what stopped, what still works and when it resets", async ({ page }) => {
   mkdirSync(OUT, { recursive: true });
   const user = await atFullUsage();
   await signIn(page, user);
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [path, id] of [
-    ["/app/sales", "sales-paused"],
     ["/app/writer", "usage-allowance-used"],
     ["/app/schedule", "usage-allowance-used"],
     ["/app", "usage-allowance-used"],
@@ -262,8 +189,8 @@ test("C2: at 100% Sales, Post, Feed and Billing say what stopped, what still wor
     await expect(banner.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/app/billing#billing-plans");
     await noSideways(page, path);
   }
-  await page.goto("/app/sales");
-  await page.screenshot({ path: join(OUT, "sales-full-usage-390.png"), fullPage: true });
+  await page.goto("/app");
+  await page.screenshot({ path: join(OUT, "feed-full-usage-390.png"), fullPage: true });
   await page.goto("/app/billing");
   await expect(page.getByTestId("billing-usage").getByRole("meter")).toHaveAttribute("aria-valuenow", "100");
   await expect(page.getByTestId("billing-usage-full")).toContainText("New scans and competitor research stop until");
@@ -273,14 +200,13 @@ test("C2: at 100% Sales, Post, Feed and Billing say what stopped, what still wor
 // The free account after its free scan (one locked card) is gone: without a plan the app is the paywall (owner, 2026-11-30;
 // e2e/ui-v2-paywall.spec.ts).
 
-test("C5 look: Sales, Feed, Billing and Settings at 1440, 390 and 360 on seeded data", async ({ page }) => {
+test("C5 look: Feed, Billing and Settings at 1440, 390 and 360 on seeded data", async ({ page }) => {
   test.setTimeout(240_000);
   mkdirSync(OUT, { recursive: true });
   const user = await withThreads();
   await signIn(page, user);
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const [name, path, ready] of [
-    ["sales", "/app/sales", "v2-sales"],
     ["feed", "/app", "v2-dashboard"],
     ["billing", "/app/billing", "billing-plan"],
     ["settings", "/app/settings", "settings-delete-account"],

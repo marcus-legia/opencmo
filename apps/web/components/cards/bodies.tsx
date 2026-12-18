@@ -411,14 +411,12 @@ export function ReplyBody({ body }: { body: Body<"reply"> }) {
       ) : null}
       {/* "You post it yourself" is on the card's meta line already. */}
       {body.draft.trim() && !isIdea(body.draft) ? (
-        // A drafted reply (2026-11-30): shown as written; it is edited and posted from Sales.
+        // A drafted reply (2026-11-30): shown as written. Put it in your own words before posting it yourself.
         <>
           <p className="v2-card-text" data-testid="reply-draft" style={{ whiteSpace: "pre-wrap" }}>
             {body.draft}
           </p>
-          <p className="v2-card-meta">
-            <Link href="/app/sales">Edit it in Sales</Link> before you post it from your own account.
-          </p>
+          <p className="v2-card-meta">Put it in your own words before you post it from your own account.</p>
         </>
       ) : body.draft.trim() ? (
         <>
@@ -433,10 +431,10 @@ export function ReplyBody({ body }: { body: Body<"reply"> }) {
           </p>
         </>
       ) : (
-        // A card raised before its reply was written (a free scan, or a draft that failed its checks): the reply is
-        // written and read in Sales, so this one points there instead of an empty box (E2E 2026-11-22).
+        // A card raised before its reply was written (a free scan, or a draft that failed its checks). Nothing writes
+        // one now, so the founder replies in their own words and marks it.
         <p className="v2-card-meta" data-testid="reply-not-written">
-          No reply on this card yet. <Link href="/app/sales">Open it in Sales</Link> to write it, or reply in your own words and mark it replied.
+          No reply on this card. Reply in your own words and mark it replied.
         </p>
       )}
     </>

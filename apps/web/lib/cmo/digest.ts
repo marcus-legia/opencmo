@@ -169,7 +169,6 @@ export function buildDigest(input: DigestInput): Digest {
             ...(p.quote ? [`  “${p.quote}”`] : []),
             `  ${card(p.approvalId)}`,
           ]),
-          ...(input.people.length > people.length ? [`${input.people.length - people.length} more in Sales: ${base}/app/sales`] : []),
           "",
         ]
       : []),
@@ -202,7 +201,7 @@ export function buildDigest(input: DigestInput): Digest {
           people
             .map((p, i) => item({ first: i === 0, meta: `${p.source} · ${matchLabel(p.score)}`, badge: p.isNew ? "New" : null, title: p.title, href: card(p.approvalId), quote: p.quote }))
             .join("") +
-          (input.people.length > people.length ? paragraph(link(`${base}/app/sales`, `${input.people.length - people.length} more in Sales`), { margin: "6px 0 0" }) : "")
+          ""
         : "",
       followUps.length
         ? sectionTitle("Follow up") +

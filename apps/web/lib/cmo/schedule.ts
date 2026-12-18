@@ -3,7 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readAll } from "@/lib/cmo/jobs/progress-run";
-import { isoDay, SCAN_CADENCES, type CmoJobKind, type ScanCadence } from "@/lib/cmo/jobs/types";
+import { isoDay, type CmoJobKind } from "@/lib/cmo/jobs/types";
 import { dueLoops, type LoopState } from "@/lib/cmo/loops";
 import { MAX_POSTS_A_DAY, chosenChannels, connectedOnly, dayTargets, planOrDefault } from "@/lib/cmo/posting-plan";
 import { socialReaderReady } from "@/lib/cmo/social/reddit";
@@ -76,9 +76,6 @@ export function draftWave(slot: number | undefined, n: number, hour: number, loo
 export const DRAFT_LOOP = "daily-post-draft";
 /** The loop's name before 2026-11-12: a day in flight then is not drafted twice. Drop it after 2026-11-19. */
 const OLD_DRAFT_LOOP = "daily-x-draft";
-/** The scan loop's name before wave 3 (2026-11-20): a scan queued that day under it is not queued twice. */
-const OLD_SCAN_LOOP = "reddit-listening";
-const SCAN_LOOP = "sales-scan";
 
 type DueRow = { id: string; user_id: string; department: string; idea: string; day?: string; platform: string | null; slot?: unknown };
 
@@ -109,7 +106,7 @@ async function queuedToday(admin: SupabaseClient, today: string): Promise<Set<st
   const out = new Set<string>();
   for (const row of rows) {
     if (typeof row.input?.loop !== "string") continue;
-    const loop = row.input.loop === OLD_DRAFT_LOOP ? DRAFT_LOOP : row.input.loop === OLD_SCAN_LOOP ? SCAN_LOOP : row.input.loop;
+    const loop = row.input.loop === OLD_DRAFT_LOOP ? DRAFT_LOOP : row.input.loop;
     out.add(loopKey(row.user_id, loop, typeof row.input.item_id === "string" ? row.input.item_id : null));
   }
   return out;
@@ -238,7 +235,7 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
   const channelsBy = new Map(rows.filter((r) => r.kind === "post_plan").map((r) => [r.user_id, chosenChannels(r.body)]));
   const dueBy = new Map<string, DueRow[]>();
   for (const row of await readAll<DueRow>((from, to) =>
-    admin.from("content_items").select("id, user_id, department, idea, day, platform, slot:body->slot").in("department", ["post", "sales"]).eq("status", "planned")
+    admin.from("content_items").select("id, user_id, department, idea, day, platform, slot:body->slot").eq("department", "post").eq("status", "planned")
       .lte("day", today).order("day").order("id").range(from, to),
   )) {
     dueBy.set(row.user_id, [...(dueBy.get(row.user_id) ?? []), row]);
@@ -264,13 +261,6 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
     admin.from("opportunities").select("user_id").eq("person_status", "replied").is("nudge_draft", null)
       .lte("replied_at", new Date(now.getTime() - 4 * 86_400_000).toISOString()).order("id").range(from, to),
   ));
-  // Wave 3: each founder's Sales scan days (Settings › Sales scans); a founder with no row scans Mon/Wed/Fri.
-  const cadenceBy = new Map<string, ScanCadence>();
-  for (const row of await readAll<{ user_id: string; cadence: string | null }>((from, to) =>
-    admin.from("sales_settings").select("user_id, cadence").order("user_id").range(from, to),
-  )) {
-    if ((SCAN_CADENCES as readonly string[]).includes(row.cadence ?? "")) cadenceBy.set(row.user_id, row.cadence as ScanCadence);
-  }
   const socialReader = socialReaderReady();
   // CMO review 3, 3.1: loops run for accounts with a plan or credits left, the same rule as `cmo_require_paid`.
   const paid = await paidUsers(admin, users);
@@ -291,17 +281,14 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
         if (typeof row.id === "string") duePosts.push({ id: row.id, user_id: user, department: "post", idea: "Today's post, from your content plan", day: today, platform: null, slot: row.slot });
       }
     }
-    const dueSales = due.find((d) => d.department === "sales");
     const state: LoopState = {
       weekday,
       duePost: duePosts[0] ? { idea: duePosts[0].idea, id: duePosts[0].id } : null,
-      dueSales: dueSales ? { idea: dueSales.idea, id: dueSales.id } : null,
       competitorHandles: handles.get(user) ?? 0,
       publishedRecently: publishedBy.get(user) ?? 0,
       connectedAccounts: connectedBy.get(user) ?? 0,
       repliesDue: repliesBy.get(user) ?? 0,
       nudgesDue: nudgesBy.get(user) ?? 0,
-      scanCadence: cadenceBy.get(user) ?? "mwf",
       socialReader,
       paid: paid.has(user),
     };
@@ -315,13 +302,9 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
         continue;
       }
       if (done.has(loopKey(user, run.loop))) continue;
-      const item = run.kind === "sales_scan" ? state.dueSales?.id : undefined;
-      const order = item ? (await dueLinks(admin, [item])).get(item) : undefined;
-      const input = {
-        ...run.input,
-        loop: run.loop,
-        ...(item ? { item_id: item, ...(order ? { order_id: order } : {}) } : {}),
-      };
+      // Only `post_draft` carries a calendar item, and it returned above; every other loop runs on its own cadence,
+      // with no item and no work order to link (the Sales scan was the other one, deleted 2026-12-18).
+      const input = { ...run.input, loop: run.loop };
       const { error: enqueueError } = await admin.rpc("enqueue_cmo_run_for", { p_user: user, p_kind: run.kind, p_input: input });
       // Out of credits or at the daily cap: skip this run, keep going for the others.
       if (enqueueError) console.warn("[cron] cmo: skipped", run.loop, enqueueError.message);

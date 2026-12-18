@@ -28,7 +28,6 @@ export const GET = withApi({}, async ({ supabase, user }) => {
   const runs = scan.data ?? [];
   return shapePaywall({
     scanStatus: runs[0]?.status ?? null,
-    scanCanRetry: runs.length === 1 && runs[0].status === "done" && runs[0].output?.verdict === "none",
     opportunities,
     total: opps.count ?? opportunities.length,
     summaries,

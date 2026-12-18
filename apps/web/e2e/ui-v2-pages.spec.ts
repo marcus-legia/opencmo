@@ -18,7 +18,6 @@ const PAGES: [string, string][] = [
   // Post's list view (four tabs, 2026-11-19).
   ["/app/writer", "Drafts"],
   ["/app/studio", "Videos"],
-  ["/app/sales", "Sales"],
   ["/app/library", "Library"],
   ["/app/settings", "Settings"],
 ];

@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 
 import { api } from "@/components/clipping/api";
 import { fillChat } from "@/components/dashboard/TodayBlock";
-import { rate, type FunnelRow } from "@/lib/cmo/funnel-view";
 import { useShellState } from "@/components/shell-v2/ShellState";
 import { useScreen } from "@/components/screens/useScreen";
 import { BEST_HOURS, type Range } from "@/lib/screens/analytics";
@@ -33,100 +32,7 @@ function rangeText(first: string, last: string): string {
   return `${left} – ${right}`;
 }
 
-const SOURCE_LABEL: Record<FunnelRow["source"], string> = { all: "All sources", reddit: "Reddit", hn: "Hacker News", facebook: "Facebook groups", threads: "Threads" };
-
-/**
- * From a thread to a customer (wave 3, canvas board Analytics): found → replied → answered back → signed up over the
- * range, then the same per source. Rates are shown only where there is something to divide by. One hue: the bars are
- * sizes of one thing, not four series.
- */
-function FunnelSection({ days }: { days: number }) {
-  const [rows, setRows] = useState<FunnelRow[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    setFailed(false);
-    api<{ rows: FunnelRow[] }>(`/sales/funnel?days=${days}`)
-      .then((r) => alive && setRows(r.rows))
-      .catch(() => alive && setFailed(true));
-    return () => {
-      alive = false;
-    };
-  }, [days]);
-  const all = rows?.find((r) => r.source === "all") ?? null;
-  const steps = all
-    ? [
-        { label: "People found", n: all.found, of: null as string | null },
-        { label: "You replied", n: all.replied, of: rate(all.replied, all.found) && `${rate(all.replied, all.found)} of found` },
-        { label: "Answered back", n: all.answeredBack, of: rate(all.answeredBack, all.replied) && `${rate(all.answeredBack, all.replied)} of replies` },
-        { label: "Signed up", n: all.signedUp, of: all.signedUp ? "marked by you" : null },
-      ]
-    : [];
-  const top = Math.max(1, all?.found ?? 0);
-  const sources = (rows ?? []).filter((r) => r.source !== "all" && (r.found || r.replied || r.answeredBack || r.signedUp));
-  return (
-    <section className="ui-card" aria-labelledby="funnel-title" data-testid="analytics-funnel">
-      <div className="ui-card__head">
-        <h2 id="funnel-title">From a thread to a customer</h2>
-        <span className="ui-t-xs ui-muted">Last {days} days</span>
-      </div>
-      {failed ? <p className="ui-t-sm ui-muted uip-flat">The funnel could not be read.</p> : null}
-      {!rows && !failed ? <p className="ui-t-sm ui-muted uip-flat">Loading…</p> : null}
-      {all ? (
-        <ol className="uip-funnel">
-          {steps.map((s) => (
-            <li key={s.label} data-testid="analytics-funnel-step" className="uip-funnel__step">
-              <span className="uip-funnel__label">{s.label}</span>
-              <span className="uip-funnel__track" aria-hidden="true">
-                <span style={{ width: `${Math.max(s.n ? 2 : 0, Math.round((s.n / top) * 100))}%` }} />
-              </span>
-              <span className="uip-funnel__value ui-num">
-                <b>{s.n}</b>
-                {s.of ? <span className="ui-muted"> · {s.of}</span> : null}
-              </span>
-            </li>
-          ))}
-        </ol>
-      ) : null}
-      {sources.length ? (
-        <div className="uip-tablewrap">
-          <table className="uip-table" data-testid="analytics-funnel-sources">
-            <caption className="sr-only">By source</caption>
-            <thead>
-              <tr>
-                <th scope="col">Source</th>
-                <th scope="col">Found</th>
-                <th scope="col">Replied</th>
-                <th scope="col">Answered back</th>
-                <th scope="col">Signed up</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sources.map((r) => (
-                <tr key={r.source}>
-                  <th scope="row">
-                    <span className="uip-source">
-                      {hasLogo(r.source) ? <PlatformMark platform={r.source} size={16} /> : null}
-                      {SOURCE_LABEL[r.source]}
-                    </span>
-                  </th>
-                  <td>{r.found}</td>
-                  <td>{r.replied}</td>
-                  <td>{r.answeredBack}</td>
-                  <td>{r.signedUp}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : all && all.found === 0 ? (
-        <p className="ui-t-sm ui-muted uip-flat" style={{ marginTop: "var(--sp-3)" }}>
-          No one found yet in this range.
-        </p>
-      ) : null}
-    </section>
-  );
-}
+// The funnel from a thread to a customer went with the Sales scan (2026-12-18): nothing fills those rows now.
 
 type Point = { day: string; value: number | null; future: boolean };
 
@@ -167,7 +73,6 @@ export function AnalyticsView() {
   const [range, setRange] = useState<Range>(7);
   const [state] = useScreen("analytics", { range: String(range) });
   const [dash] = useScreen("dashboard");
-  const [sales] = useScreen("sales");
   const [research] = useScreen("research");
   const { focusChat } = useShellState();
   const data = state.status === "ready" ? state.data : null;
@@ -184,7 +89,6 @@ export function AnalyticsView() {
   const best = points.reduce<Point | null>((b, p) => ((p.value ?? -1) > (b?.value ?? -1) ? p : b), null);
   const impressions = kpi("impressions");
   const goal = dash.status === "ready" ? (dash.data as { week: { goal: string | null; deliverables: { done: number; total: number } } }).week : null;
-  const replied = sales.status === "ready" ? (sales.data as { week: { replied: number; dismissed: number } }).week : null;
   const posts = data?.posts ?? [];
   const outliers =
     research.status === "ready"
@@ -239,14 +143,8 @@ export function AnalyticsView() {
           <span className="uip-kpi__value ui-num">{published ?? "–"}</span>
           <span className="uip-kpi__note">{unmeasured > 0 ? `${unmeasured} still waiting for numbers` : published ? "All measured" : " "}</span>
         </div>
-        <div className="ui-card uip-kpi">
-          <span className="uip-kpi__label">Replies</span>
-          <span className="uip-kpi__value ui-num">{replied?.replied ?? "–"}</span>
-          <span className="uip-kpi__note">{replied ? `${replied.dismissed} dismissed this week` : " "}</span>
-        </div>
       </div>
 
-      <FunnelSection days={range} />
 
       <div className="uip-grid uip-grid--wide">
         <section className="ui-card" aria-labelledby="views-title">

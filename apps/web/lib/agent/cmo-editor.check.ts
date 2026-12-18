@@ -60,10 +60,11 @@ async function main() {
   }
 
   // The tools sit at the end of the list, and wait for the founder after outside content.
-  // Wave 3 B7's find_competitors went in after them, then list_conversations (2026-11-24), then the channel agents'
-  // set_agent and read_community_rules (2026-12-17), each the same way: at the END, so the cached prompt prefix
-  // stays the same. This assertion is the guard on that — a tool inserted in the middle fails here.
-  const AFTER_EDITOR = ["find_competitors", "list_conversations", "set_agent", "read_community_rules"];
+  // Wave 3 B7's find_competitors went in after them, then the channel agents' set_agent and read_community_rules
+  // (2026-12-17), each the same way: at the END, so the cached prompt prefix stays the same. This assertion is the
+  // guard on that — a tool inserted in the middle fails here. (list_conversations sat between them until the Sales
+  // scan was deleted on 2026-12-18; removing it shifted the tail, which is why this list changed.)
+  const AFTER_EDITOR = ["find_competitors", "set_agent", "read_community_rules"];
   assert.deepEqual(CMO_TOOL_SPECS.slice(-EDITOR_TOOLS.size - AFTER_EDITOR.length, -AFTER_EDITOR.length).map((spec) => spec.name), [...EDITOR_TOOLS]);
   assert.deepEqual(CMO_TOOL_SPECS.slice(-AFTER_EDITOR.length).map((spec) => spec.name), AFTER_EDITOR);
   assert.ok(isCmoWrite("open_editor") && TAINT_GATED_TOOLS.has("open_editor"));

@@ -97,12 +97,6 @@ function SourceList({ sources }: { sources: readonly Source[] }) {
             {hasLogo(s.platform) ? <PlatformMark platform={s.platform} size={14} /> : null}
             <span className="pw-sources__text">
               {s.summary}{" "}
-              {/* The scan reference ("3.1") is the way back to the person on Sales; the words around it were noise. */}
-              {s.ref ? (
-                <a className="ui-muted" href={`/app/sales#thread-${s.opportunityId}`} data-testid="writer-source-sales" title={`From Scan #${s.ref.split(".")[0]}`}>
-                  #{s.ref}
-                </a>
-              ) : null}{" "}
               {s.url ? (
                 <a className="ui-muted" href={s.url} target="_blank" rel="noopener noreferrer" data-testid="writer-source-link" >
                   {whereSaid(s)} ↗

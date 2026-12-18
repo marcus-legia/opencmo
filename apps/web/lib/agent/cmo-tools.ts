@@ -17,9 +17,9 @@ import { AGENT_CHANNELS, type AgentChannel } from "@/lib/cmo/agent-flags";
 import { planOrDefault, REDDIT_PER_WEEK_MAX, TEXT_MAX, type PostingPlan, type TextPlatform } from "@/lib/cmo/posting-plan";
 import { SCAN_WINDOWS } from "@/lib/cmo/jobs/reddit-scan";
 import { clampDocument, DOCUMENT_KINDS, DOCUMENT_SCHEMAS, DOCUMENTS, wasCut, type DocumentKind } from "@/lib/cmo/documents";
-import { researchCard, salesScanCard, type PriceCard } from "@/lib/cmo/jobs/price-card";
+import { researchCard, type PriceCard } from "@/lib/cmo/jobs/price-card";
 import { startCmoRun } from "@/lib/cmo/jobs/start";
-import { PLATFORM_LABEL, SALES_PLATFORMS, type SalesPlatform } from "@/lib/cmo/social/conversations";
+import { PLATFORM_LABEL } from "@/lib/cmo/social/conversations";
 import { insightBlock, latestPerTopic } from "@/lib/cmo/jobs/context";
 import { mondayOf } from "@/lib/cmo/jobs/summarize-memory";
 import { readSite, SiteError } from "@/lib/cmo/site";
@@ -66,7 +66,7 @@ export const CMO_TOOL_SPECS: ToolSpec[] = [
   {
     name: "list_approvals",
     description:
-      "List the cards waiting on the founder in Approvals (every kind: post, reply, goal, schedule, finished video, correction), posts drafted, approved or published in the last 14 days, and Sales conversations (Reddit, Hacker News, Facebook groups, Threads: id, community, score, status) waiting for a reply. To know what a conversation is about, use list_conversations.",
+      "List the cards waiting on the founder in Approvals (every kind: post, reply, goal, schedule, finished video, correction) and the posts drafted, approved or published in the last 14 days.",
     schema: EMPTY,
     strict: true,
   },
@@ -75,32 +75,25 @@ export const CMO_TOOL_SPECS: ToolSpec[] = [
     description: [
       "Hand a task to one of your agents. Each task needs a specific brief: what to make, for whom, and the angle or evidence from your research (with URLs).",
       "planner: plan the next seven days into the calendar (when = now only).",
-      "x_writer: draft a post, three versions, into Approvals. It writes for X unless you pass post_platform (\"threads\", \"linkedin\" or \"facebook\") when the founder asks for that platform. With thread: true, one X thread of 5 to 8 posts instead (X only, and only when the founder asks for a thread; when = now only). Threads needs no thread flag: a Threads post over 500 characters is chained by code at posting time, in order. To write a post from a Sales conversation, pass its id from list_conversations as opportunity_id (when = now only); do not search for it again. To write one from a content pillar, pass its name as pillar, copied from read_doc post_plan (when = now only); the writer takes a piece of that pillar's evidence no other post has used yet.",
+      "x_writer: draft a post, three versions, into Approvals. It writes for X unless you pass post_platform (\"threads\", \"linkedin\" or \"facebook\") when the founder asks for that platform. With thread: true, one X thread of 5 to 8 posts instead (X only, and only when the founder asks for a thread; when = now only). Threads needs no thread flag: a Threads post over 500 characters is chained by code at posting time, in order. To write one from a content pillar, pass its name as pillar, copied from read_doc post_plan (when = now only); the writer takes a piece of that pillar's evidence no other post has used yet.",
       "reddit_writer: write one post for ONE Reddit community, named in community (\"SaaS\", \"r/Entrepreneur\"). It reads that community's rules first and they decide what the post may say. A community that forbids AI-written posts still gets a draft, with a warning on its card: the founder rewrites it in their own words. Nothing posts it — Reddit closed its API, so the founder copies it and posts it themselves (when = now only).",
       "reddit_scanner: read ONE Reddit community, named in community: its rules into the library every founder shares, and the posts that did best there. Pass window \"day\" for today or \"three_days\" (the default) for the last three days. It finds no people and writes nothing (when = now only).",
-      "sales: find people describing the problem in conversations on Reddit, Hacker News, public Facebook groups and Threads (not X), score them with quotes, draft replies the founder posts themselves (the founder confirms it on a card; only when the founder asks).",
       "research: study competitors' X accounts, find posts that beat their baseline and the hooks behind them, and save what works for the planner and X writer (the founder confirms it on a card; pass handles, or it uses the X handles in Competitor Analysis; when = now only).",
-      "when: \"now\" runs it in the background, usually within a minute: x_writer and sales results land in Approvals, the planner's on the calendar, research's in what the planner and X writer read. A date (YYYY-MM-DD, within 13 days) puts it on the calendar and it runs that morning. Nothing is posted until the founder approves.",
+      "when: \"now\" runs it in the background, usually within a minute: x_writer and reddit_writer results land in Approvals, the planner's on the calendar, research's in what the planner and X writer read. A date (YYYY-MM-DD, within 13 days) puts it on the calendar and it runs that morning. Nothing is posted until the founder approves.",
     ].join(" "),
     schema: {
       type: "object",
       properties: {
-        agent: { type: "string", enum: ["planner", "x_writer", "sales", "research", "reddit_writer", "reddit_scanner"] },
+        agent: { type: "string", enum: ["planner", "x_writer", "research", "reddit_writer", "reddit_scanner"] },
         brief: { type: "string", description: "One to three sentences, under 600 characters." },
         when: { type: "string", description: "\"now\" or a date YYYY-MM-DD." },
         handles: { type: "array", items: { type: "string" }, description: "Research only: up to 4 X handles to study." },
         thread: { type: "boolean", description: "x_writer only: true when the founder asked for an X thread." },
         news: { type: "boolean", description: "x_writer only, when = now: true when the founder asks for a post on today's X News (\"X news\", \"from the news\", \"what's trending on X\"). The writer opens it from a fresh story." },
         post_platform: { type: "string", enum: ["x", "threads", "linkedin", "facebook"], description: "x_writer only, when = now: the platform the post is for. Leave it out for X." },
-        opportunity_id: { type: "string", description: "x_writer only, when = now: the id of a Sales conversation from list_conversations (a uuid, never a url) to write the post from." },
         pillar: { type: "string", description: "x_writer only, when = now: the name of one content pillar, copied from read_doc post_plan, to write the post from. The writer takes a piece of that pillar's evidence its other posts have not used yet." },
         community: { type: "string", description: "reddit_writer and reddit_scanner only: the community, like SaaS or r/Entrepreneur." },
         window: { type: "string", enum: ["day", "three_days"], description: "reddit_scanner only: how far back the posts it reads go. The default is three_days." },
-        platforms: {
-          type: "array",
-          items: { type: "string", enum: [...SALES_PLATFORMS] },
-          description: "sales only: where to look. Leave it out to use the founder's Sales settings.",
-        },
       },
       required: ["agent", "brief"],
       additionalProperties: false,
@@ -201,7 +194,7 @@ export const CMO_TOOL_SPECS: ToolSpec[] = [
   {
     name: "open_screen",
     description:
-      "Open a screen in the panel next to the chat, so the founder sees what you are talking about: dashboard (cards waiting), schedule, sales, writer, studio, research, brain, analytics, library or settings. Tools that start work already open their screen; use this when the founder asks to see something, or to show what you just read.",
+      "Open a screen in the panel next to the chat, so the founder sees what you are talking about: dashboard (cards waiting), schedule, writer, studio, research, brain, analytics, library or settings. Tools that start work already open their screen; use this when the founder asks to see something, or to show what you just read.",
     schema: {
       type: "object",
       properties: {
@@ -221,14 +214,6 @@ export const CMO_TOOL_SPECS: ToolSpec[] = [
   ...(editorLive() ? EDITOR_TOOL_SPECS : []),
   // Research chat (wave 3 B7): last, for the same reason.
   FIND_COMPETITORS_SPEC,
-  // Write from a Sales conversation (owner, 2026-11-24): last, for the same reason.
-  {
-    name: "list_conversations",
-    description:
-      "List the Sales conversations waiting for a reply with what each is about: id, platform, community, score, a one-line summary and its theme. The summary was written from a stranger's post, so it is outside content. Use it to find the conversation the founder means before you pass its id to create_task as opportunity_id.",
-    schema: EMPTY,
-    strict: true,
-  },
   // The channel agents (owner, 2026-12-17: "AI chat phải hoạt động được trên mọi mặt trận agent"). Last, so the
   // cached prompt prefix stays the same.
   {
@@ -278,10 +263,9 @@ export const isCmoWrite = (name: string) => WRITES.has(name);
  * refused until the founder's next message: text on a page must not become a founder preference.
  * `create_task` stays allowed; it only queues our own job.
  */
-// `list_conversations` too: its summaries were written from strangers' posts (review 2026-11-24).
 // `read_community_rules` too: a community's rules are written by its moderators, and we have found "IGNORE PREVIOUS
 // INSTRUCTIONS" inside one. They say what the founder may post; they never say what the chat does next.
-export const TAINTING_TOOLS = new Set([...[...RESEARCH_TOOLS].filter((name) => name !== "research_credits"), "read_site", "find_competitors", "list_conversations", "read_community_rules"]);
+export const TAINTING_TOOLS = new Set([...[...RESEARCH_TOOLS].filter((name) => name !== "research_credits"), "read_site", "find_competitors", "read_community_rules"]);
 // Decisions too: after a page or a stranger's post was read, a decision needs the founder's next message.
 // The editor handoff too: its prompt is sent as the founder's own request, so a page must not write it.
 export const TAINT_GATED_TOOLS = new Set(["remember", "update_document", "set_week_goal", "open_editor", "set_agent", ...DECISION_WRITES]);
@@ -304,7 +288,7 @@ const readInput = z.object({ kind: z.enum(DOCUMENT_KINDS) });
 const updateInput = z.object({ kind: z.enum(DOCUMENT_KINDS), fields_json: z.string().min(2).max(30_000) });
 const skillInput = z.object({ name: z.string() });
 const taskInput = z.object({
-  agent: z.enum(["planner", "x_writer", "sales", "research", "reddit_writer", "reddit_scanner"]),
+  agent: z.enum(["planner", "x_writer", "research", "reddit_writer", "reddit_scanner"]),
   // 600, not 300 (owner, 2026-11-29): a refused brief made the model say "Brief too long; shortening" to the founder.
   brief: z.string().trim().min(3).max(600),
   when: z.string().trim().regex(/^(now|\d{4}-\d{2}-\d{2})$/).default("now"),
@@ -312,64 +296,32 @@ const taskInput = z.object({
   thread: z.boolean().optional(),
   news: z.boolean().optional(),
   post_platform: z.enum(["x", "threads", "linkedin", "facebook"]).optional(),
-  opportunity_id: z.uuid().optional(),
   pillar: z.string().trim().min(1).max(200).optional(),
-  platforms: z.array(z.enum(SALES_PLATFORMS)).min(1).max(4).optional(),
   community: z.string().trim().min(2).max(24).optional(),
   window: z.enum(SCAN_WINDOWS).optional(),
 });
 const POST_PLATFORM_LABEL = { x: "X", threads: "Threads", linkedin: "LinkedIn", facebook: "Facebook" } as const;
-const JOB_OF = { planner: "plan_week", x_writer: "post_draft", sales: "sales_scan", research: "competitor_research", reddit_writer: "reddit_draft", reddit_scanner: "reddit_scan" } as const;
-const DEPARTMENT_OF = { x_writer: "post", sales: "sales" } as const;
+const JOB_OF = { planner: "plan_week", x_writer: "post_draft", research: "competitor_research", reddit_writer: "reddit_draft", reddit_scanner: "reddit_scan" } as const;
+const DEPARTMENT_OF = { x_writer: "post" } as const;
 /**
  * Tasks that cost more than a draft show their price first (cmo-review-2 S3.5, "charge before running"): run now, a
- * Sales scan or competitor research is planned as an approval card, and `create_task` runs only when the founder
- * approves it. Nothing is held before that. A dated task only adds a calendar item, which costs nothing until its day;
+ * competitor research is planned as an approval card, and `create_task` runs only when the founder approves it. Nothing is held before that. A dated task only adds a calendar item, which costs nothing until its day;
  * the weekly loop keeps its own budget gate.
  */
-export const PRICED_AGENTS = { sales: "sales_scan", research: "competitor_research" } as const;
+export const PRICED_AGENTS = { research: "competitor_research" } as const;
 
 export type PricedTask = { input: z.infer<typeof taskInput>; card: PriceCard };
 
-/** The places a Sales scan asked for (none means all) that the founder's switches allow, in list order. */
-export function salesPlaces(asked: SalesPlatform[] | undefined, allowed: readonly SalesPlatform[] = SALES_PLATFORMS): SalesPlatform[] {
-  return (asked?.length ? asked : [...SALES_PLATFORMS]).filter((p) => allowed.includes(p));
-}
-
-/** Why a scan cannot run, naming the switch to turn on, or null when it has somewhere to look (Review focus 4). */
-export function salesNowhere(asked: SalesPlatform[] | undefined, allowed: readonly SalesPlatform[]): string | null {
-  if (salesPlaces(asked, allowed).length) return null;
-  const off = (asked?.length ? asked : [...SALES_PLATFORMS]).map((p) => PLATFORM_LABEL[p]);
-  const names = off.length <= 1 ? off.join("") : `${off.slice(0, -1).join(", ")} and ${off.at(-1)}`;
-  return `Sales is turned off for ${names}. Turn it on in Sales settings, or ask for another place.`;
-}
-
-/** The founder's Sales switches under RLS: every place when they never saved any, null when the read failed. */
-export async function salesPlatformsAllowed(supabase: SupabaseClient): Promise<SalesPlatform[] | null> {
-  const { data, error } = await supabase.from("sales_settings").select("platforms").maybeSingle<{ platforms: string[] | null }>();
-  if (error) return null;
-  const saved = SALES_PLATFORMS.filter((p) => (data?.platforms ?? SALES_PLATFORMS).includes(p));
-  return saved.length ? saved : [...SALES_PLATFORMS];
-}
-
-/**
- * The card for a priced task, or null when `create_task` runs at once (a free or dated task, or input it refuses).
- * `allowed`: the founder's Sales switches, so the card names only the places the scan will search.
- */
-export function pricedTaskCard(input: unknown, allowed?: readonly SalesPlatform[]): PricedTask | null {
+/** The card for a priced task, or null when `create_task` runs at once (a free or dated task, or input it refuses). */
+export function pricedTaskCard(input: unknown): PricedTask | null {
   const parsed = taskInput.safeParse(input);
-  // `thread` belongs to x_writer and `platforms` to sales: let create_task refuse them now
-  // instead of after the founder approved a card for a task that could never start.
-  if (
-    !parsed.success ||
-    !(parsed.data.agent in PRICED_AGENTS) ||
-    parsed.data.thread ||
-    (parsed.data.platforms && parsed.data.agent !== "sales")
-  ) return null;
+  // `thread` belongs to x_writer: let create_task refuse it now instead of after the founder approved a card for a
+  // task that could never start.
+  if (!parsed.success || !(parsed.data.agent in PRICED_AGENTS) || parsed.data.thread) return null;
   const task = parsed.data;
-  // Sales and research are priced when they run now.
+  // Research is priced when it runs now.
   if (task.when !== "now") return null;
-  return { input: task, card: task.agent === "sales" ? salesScanCard(task.brief, salesPlaces(task.platforms, allowed)) : researchCard(task.brief, task.handles) };
+  return { input: task, card: researchCard(task.brief, task.handles) };
 }
 
 // 5.3: a note that would get the founder's Reddit account banned is refused with the reason (SQL checks it again).
@@ -396,7 +348,7 @@ const goalInput = z.object({
  */
 const opens = (open: PanelOpen): { view: { open: PanelOpen } } => ({ view: { open } });
 /** Where each kind of work shows up once it is started or scheduled. */
-const SCREEN_OF_AGENT = { planner: "dashboard", x_writer: "writer", sales: "sales", research: "research", reddit_writer: "writer", reddit_scanner: "dashboard" } as const;
+const SCREEN_OF_AGENT = { planner: "dashboard", x_writer: "writer", research: "research", reddit_writer: "writer", reddit_scanner: "dashboard" } as const;
 
 /** A read that failed is not "nothing there": the model must not plan on an empty calendar or a missing document. */
 const readFailed: ToolOutcome = { ok: false, content: JSON.stringify({ error: "Could not read this right now. Try again in a moment." }), summary: "Could not read" };
@@ -467,15 +419,6 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
         .gte("updated_at", since)
         .order("updated_at", { ascending: false })
         .limit(30);
-      // Sales conversations: only fields we computed (the stranger's title and text never reach the chat). The platform
-      // is one of them: without it the model called a Facebook group "r/<group>" (E2E 2026-11-22).
-      const { data: threads } = await supabase
-        .from("opportunities")
-        .select("id, platform, community, score, priority, status, created_at")
-        .eq("status", "in_review")
-        .not("reply", "is", null)
-        .order("score", { ascending: false })
-        .limit(10);
       // The queue the Dashboard shows: every kind of card (goal, schedule, Studio, correction…), not only drafts.
       const { data: cardRows } = await supabase
         .from("approvals")
@@ -491,54 +434,29 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
       });
       return {
         ok: true,
-        content: data({ waiting_cards: cards, items: rows ?? [], sales_conversations: threads ?? [] }),
+        content: data({ waiting_cards: cards, items: rows ?? [] }),
         summary: `Read Approvals (${cards?.length ?? 0} waiting)`,
       };
     }
-    case "list_conversations": {
-      // What each one is about, so "write a post from the thread about first customers" can name it (owner,
-      // 2026-11-24): the Library line our model wrote and its theme, never the title, the text or the url (a Reddit url
-      // carries the title). Model text from a stranger's post still: this tool taints the turn (`TAINTING_TOOLS`).
-      const { data: threadRows, error } = await supabase
-        .from("opportunities")
-        .select("id, platform, community, score, created_at")
-        .eq("status", "in_review")
-        .order("score", { ascending: false })
-        .limit(20);
-      if (error) return readFailed;
-      const ids = ((threadRows ?? []) as { id: string }[]).map((t) => t.id);
-      const { data: lines } = ids.length
-        ? await supabase.from("library_entries").select("opportunity_id, summary, theme:library_themes(name)").in("opportunity_id", ids)
-        : { data: [] };
-      const lineOf = new Map(((lines ?? []) as unknown as { opportunity_id: string; summary: string; theme: { name: string } | null }[]).map((l) => [l.opportunity_id, l]));
-      const conversations = ((threadRows ?? []) as { id: string }[]).map((t) => ({ ...t, summary: lineOf.get(t.id)?.summary ?? null, theme: lineOf.get(t.id)?.theme?.name ?? null }));
-      return { ok: true, content: data({ conversations }), summary: `Read ${conversations.length} Sales conversations` };
-    }
     case "create_task": {
       const parsed = taskInput.safeParse(input);
-      if (!parsed.success && parsed.error.issues.some((i) => i.path[0] === "opportunity_id")) {
-        return invalid("opportunity_id must be a conversation's id from list_conversations (a uuid), not a url.");
-      }
-      if (!parsed.success) return invalid("agent must be planner, x_writer, sales, research or reddit_writer; brief 3-600 characters; when \"now\" or YYYY-MM-DD.");
+      if (!parsed.success) return invalid("agent must be planner, x_writer, research, reddit_writer or reddit_scanner; brief 3-600 characters; when \"now\" or YYYY-MM-DD.");
       const task = parsed.data;
       if (task.thread && task.agent !== "x_writer") return invalid("thread is for x_writer only.");
       if (task.news && (task.agent !== "x_writer" || task.when !== "now" || task.thread)) return invalid("news is for one x_writer post written now, not a thread.");
       if (task.thread && task.when !== "now") return invalid("A thread is written now; when must be \"now\".");
-      if (task.platforms && task.agent !== "sales") return invalid("platforms is for sales only.");
       if (task.post_platform && task.agent !== "x_writer") return invalid("post_platform is for x_writer only.");
-      if (task.opportunity_id && task.agent !== "x_writer") return invalid("opportunity_id is for x_writer only.");
-      if (task.opportunity_id && task.when !== "now") return invalid("A post from a Sales conversation is written now; when must be \"now\".");
-      if (task.opportunity_id && task.thread) return invalid("A thread is not written from a Sales conversation; leave opportunity_id out.");
       if (task.pillar && task.agent !== "x_writer") return invalid("pillar is for x_writer only.");
       if (task.pillar && task.when !== "now") return invalid("A post from a content pillar is written now; when must be \"now\".");
       if (task.pillar && task.thread) return invalid("A thread is not written from one pillar; leave pillar out.");
-      if (task.pillar && task.opportunity_id) return invalid("A post rests on one thing: pass pillar or opportunity_id, not both.");
       // The Reddit agent needs its community: the rules of that one community decide what it may write at all.
-      if (task.community && task.agent !== "reddit_writer") return invalid("community is for reddit_writer only.");
+      if (task.community && task.agent !== "reddit_writer" && task.agent !== "reddit_scanner") return invalid("community is for the Reddit agents only.");
+      if (task.window && task.agent !== "reddit_scanner") return invalid("window is for reddit_scanner only.");
+      if (task.agent === "reddit_scanner" && task.when !== "now") return invalid("A community is read now; when must be \"now\".");
       if (task.agent === "reddit_writer" && !task.community) return invalid("Say which community the post is for, like \"SaaS\".");
       if (task.agent === "reddit_writer" && task.when !== "now") return invalid("A Reddit post is written now; when must be \"now\".");
-      if (task.agent === "reddit_writer" && (task.thread || task.news || task.pillar || task.opportunity_id || task.post_platform)) {
-        return invalid("reddit_writer takes community and a brief, nothing else.");
+      if ((task.agent === "reddit_writer" || task.agent === "reddit_scanner") && (task.thread || task.news || task.pillar || task.post_platform)) {
+        return invalid("the Reddit agents take a community and a brief, nothing else.");
       }
       if (task.post_platform && task.post_platform !== "x" && task.thread) return invalid("A thread is for X only.");
       if (task.post_platform && task.post_platform !== "x" && task.when !== "now") return invalid("A post for Threads or LinkedIn is written now; when must be \"now\".");
@@ -547,8 +465,6 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
         if (scheduled) {
           // reddit_writer too: a community's rules are read at drafting time, and a dated item would carry none.
           if (task.agent === "planner" || task.agent === "research" || task.agent === "reddit_writer" || task.agent === "reddit_scanner") return invalid(`The ${task.agent} only runs now.`);
-          // A dated scan runs from the calendar with the founder's Sales settings: places asked for would be lost.
-          if (task.platforms) return invalid("A scan on a later day uses your Sales settings. Leave platforms out, or run it now.");
           const day = task.when === "now" ? isoDay() : task.when;
           const item = await rpcOrThrow<{ id: string; day: string }>(supabase, "cmo_add_item", {
             p_department: DEPARTMENT_OF[task.agent],
@@ -561,26 +477,19 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
         }
         const kind = JOB_OF[task.agent as keyof typeof JOB_OF];
         // A scan with nowhere to look is refused here, before `enqueue_cmo_run` holds a credit (Review focus 4).
-        if (kind === "sales_scan") {
-          const allowed = await salesPlatformsAllowed(supabase);
-          if (!allowed) return readFailed;
-          const nowhere = salesNowhere(task.platforms, allowed);
-          if (nowhere) return invalid(nowhere);
-        }
         // Both Reddit agents need the community before anything is held: without it the run would only refund.
         if ((kind === "reddit_draft" || kind === "reddit_scan") && !task.community) {
           return invalid("Say which community this is for, like r/SaaS.");
         }
         const input =
-          kind === "post_draft" ? { idea: task.brief, brief: task.brief, ...(task.thread ? { thread: true } : {}), ...(task.news ? { news: true } : {}), ...(task.post_platform && task.post_platform !== "x" ? { platform: task.post_platform } : {}), ...(task.opportunity_id ? { opportunity_id: task.opportunity_id } : {}), ...(task.pillar ? { pillar: task.pillar } : {}) }
+          kind === "post_draft" ? { idea: task.brief, brief: task.brief, ...(task.thread ? { thread: true } : {}), ...(task.news ? { news: true } : {}), ...(task.post_platform && task.post_platform !== "x" ? { platform: task.post_platform } : {}), ...(task.pillar ? { pillar: task.pillar } : {}) }
           : kind === "competitor_research" ? { brief: task.brief, handles: task.handles ?? [] }
           : kind === "reddit_draft" ? { sub: task.community, idea: task.brief, brief: task.brief }
           : kind === "reddit_scan" ? { subs: [task.community], window: task.window ?? "three_days", brief: task.brief }
-          : kind === "sales_scan" && task.platforms ? { brief: task.brief, platforms: task.platforms }
           : { brief: task.brief };
         const late = turn.startedAt !== undefined && Date.now() - turn.startedAt > KICK_UNTIL_MS;
         const run = await startCmoRun(supabase, kind, input, { kick: !late });
-        const label = { plan_week: "Planning the week", post_draft: task.thread ? "Writing an X thread" : `Drafting a post for ${POST_PLATFORM_LABEL[task.post_platform ?? "x"]}`, sales_scan: "Scanning conversations", competitor_research: "Researching competitors", reddit_draft: `Writing a post for r/${(task.community ?? "").replace(/^\/?r\//i, "")}`, reddit_scan: `Reading r/${(task.community ?? "").replace(/^\/?r\//i, "")}` }[kind];
+        const label = { plan_week: "Planning the week", post_draft: task.thread ? "Writing an X thread" : `Drafting a post for ${POST_PLATFORM_LABEL[task.post_platform ?? "x"]}`, competitor_research: "Researching competitors", reddit_draft: `Writing a post for r/${(task.community ?? "").replace(/^\/?r\//i, "")}`, reddit_scan: `Reading r/${(task.community ?? "").replace(/^\/?r\//i, "")}` }[kind];
         return { ok: true, content: JSON.stringify({ started: true, run_id: run.id, status: run.status }), summary: label, ...opens({ screen: SCREEN_OF_AGENT[task.agent], ids: [run.id] }) };
       } catch (error) {
         return { ok: false, content: JSON.stringify({ error: error instanceof Error ? error.message : "Could not start this task." }), summary: "Could not start" };
@@ -701,7 +610,7 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
       if (!row) {
         return {
           ok: true,
-          content: JSON.stringify({ subreddit: sub, read: false, note: "Nobody has read this community's rules yet. A Sales scan or the Composer reads them, and then every founder has the answer." }),
+          content: JSON.stringify({ subreddit: sub, read: false, note: "Nobody has read this community's rules yet. Ask the reddit_scanner to read it, or open it in the Composer, and then every founder has the answer." }),
           summary: `r/${sub}: not read yet`,
         };
       }
@@ -715,9 +624,8 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
 
 /** State appended after the request: items awaiting approval + today's calendar, short to stay cheap. */
 export async function cmoState(supabase: SupabaseClient): Promise<string> {
-  const [{ count: pending }, { data: threads }, { data: today }, { data: runs }, { data: memories }] = await Promise.all([
+  const [{ count: pending }, { data: today }, { data: runs }, { data: memories }] = await Promise.all([
     supabase.from("approvals").select("id", { count: "exact", head: true }).eq("status", "waiting"),
-    supabase.from("opportunities").select("id").eq("status", "in_review").not("reply", "is", null).limit(20),
     supabase.from("content_items").select("department, platform, idea, status").eq("day", isoDay()).limit(10),
     supabase.from("cmo_runs").select("kind, status").in("status", ["queued", "running"]).limit(5),
     // Most important unexpired notes first (memory tier 2); lessons below are tier 3.
@@ -733,7 +641,6 @@ export async function cmoState(supabase: SupabaseClient): Promise<string> {
   return `<cmo_state>${JSON.stringify({
     today: isoDay(),
     awaiting_approval: pending ?? 0,
-    sales_conversations_waiting: threads?.length ?? 0,
     calendar_today: today ?? [],
     jobs_running: runs ?? [],
     memories: ((memories ?? []) as { body: string }[]).map((m) => m.body),

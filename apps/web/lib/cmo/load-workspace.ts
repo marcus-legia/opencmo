@@ -15,8 +15,11 @@ import { AGENTS, type CalendarItem, type GoalView, type InboxCard, type InsightV
 
 type CmoRunRow = {
   id: string;
-  /** `write_slides`: a run from before F2 (2026-11-13) still lists in Activity. */
-  kind: "onboard" | CmoJobKind | "write_slides";
+  /**
+   * `write_slides`: a run from before F2 (2026-11-13) still lists in Activity. `sales_scan` and `sales_reply_drafts`
+   * too, since 2026-12-18: the kinds are gone but the rows are not, and a founder's Activity still shows them.
+   */
+  kind: "onboard" | CmoJobKind | "write_slides" | "sales_scan" | "sales_reply_drafts";
   status: LogEntry["status"];
   input: { site?: string; idea?: string; source?: string };
   error: string | null;

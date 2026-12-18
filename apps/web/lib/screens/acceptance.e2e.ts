@@ -75,11 +75,11 @@ export async function run(): Promise<void> {
   assert.ok(brain.live.orders, "the Brain's orders are live");
   const orders = brain.data.orders;
   assert.ok(orders.length >= 3, `the week has orders (${orders.length})`);
-  assert.ok(orders.some((o) => o.department === "writer") && orders.some((o) => o.department === "sales"), "Writer and Sales got orders");
+  assert.ok(orders.some((o) => o.department === "writer"), "Writer got orders");
   assert.equal(brain.data.week.credits.budget, 80, "the week holds the weekly budget");
-  step(`plan_week wrote the tree: ${orders.length} orders (${orders.filter((o) => o.department === "writer").length} Writer, ${orders.filter((o) => o.department === "sales").length} Sales)`);
+  step(`plan_week wrote the tree: ${orders.length} orders (${orders.filter((o) => o.department === "writer").length} Writer)`);
 
-  // The schedule (run for the whole day) enqueues today's post, linked to its order; the Reddit scan is started by hand.
+  // The schedule (run for the whole day) enqueues today's post, linked to its order.
   await enqueueDueLoops(admin, new Date(`${isoDay()}T23:05:00Z`));
   const { data: draftRun } = await admin.from("cmo_runs").select("input").eq("user_id", userId).eq("kind", "post_draft").single();
   const link = (draftRun as { input: { order_id?: string; item_id?: string } }).input;
@@ -144,14 +144,12 @@ export async function run(): Promise<void> {
 
   const writer = await screen("writer", userId);
   assert.ok(writer.live.drafts && writer.data.drafts.some((d) => d.column === "scheduled"), "Writer shows the approved post live");
-  const salesScreen = await screen("sales", userId);
-  assert.equal(salesScreen.data.threads.filter((t) => t.status === "open").length, replies.length, "Sales lists the open threads live");
   const researchScreen = await screen("research", userId);
   assert.ok(researchScreen.live.insights && researchScreen.live.results, "Research reads live rows");
-  for (const name of ["dashboard", "brain", "library", "settings", "research", "writer", "studio", "sales"] as const) {
+  for (const name of ["dashboard", "brain", "library", "settings", "research", "writer", "studio"] as const) {
     assert.ok(released(name), `${name} would show at release`);
   }
-  step("Writer, Sales and Research read live rows; eight screens pass the release gate");
+  step("Writer and Research read live rows; seven screens pass the release gate");
 
   const library = await screen("library", userId);
   assert.ok(library.live.documents && library.data.documents.length === 3, "Library reads the founder's documents");

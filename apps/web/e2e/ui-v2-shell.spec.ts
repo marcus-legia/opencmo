@@ -48,11 +48,7 @@ test("the top bars move between views and agent pages; the chat is open on the f
 
   await expect(rail).toBeVisible();
 
-  // Sales is the fourth view of the same bar, and Feed leads back.
-  await views.getByRole("link", { name: "Sales" }).click();
-  await expect(page).toHaveURL(/\/app\/sales/);
-  await expect(page.getByTestId("v2-sales")).toBeVisible();
-  await expect(views.getByRole("link", { name: "Sales" })).toHaveAttribute("aria-current", "page");
+  // Feed leads back from any view (Sales was the fourth until 2026-12-18).
   await expect(page.getByRole("complementary", { name: "Context" })).toBeVisible();
   await views.getByRole("link", { name: "Feed" }).click();
   await expect(page).toHaveURL(/\/app(\?|$)/);
@@ -135,7 +131,6 @@ test("look: the frame at 1440, 1280, 1024 and 390, with no serious axe violation
   for (const [name, path, ready] of [
     ["dashboard", "/app?sample=1", "v2-dashboard"],
     ["writer", "/app/writer?sample=1", "v2-writer"],
-    ["sales", "/app/sales?sample=1", "v2-sales"],
   ] as const) {
     for (const width of [1440, 1280, 1024, 390]) {
       await page.setViewportSize({ width, height: width < 500 ? 844 : width === 1024 ? 768 : 900 });

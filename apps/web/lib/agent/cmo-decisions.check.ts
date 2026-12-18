@@ -71,19 +71,7 @@ async function main() {
   const refusal = await runDecision(changed, planned.prepared);
   assert.ok(!refusal.ok && /changed since it was shown/.test(refusal.content));
 
-  // Sales settings merge: only the change, the rest kept, nothing to change is refused.
-  const sales = fake({ sales_settings: { excluded_subreddits: ["saas"], co_occurrence: [["invoice", "late"]] } });
-  const merged = await prepareDecision(sales.client, "set_sales_settings", { exclude: ["r/Memes"], add_pairs: [["late", "invoice"], ["demo", "video"]] });
-  assert.ok(merged.ok);
-  assert.deepEqual(merged.prepared, { tool: "set_sales_settings", excluded: ["saas", "memes"], pairs: [["invoice", "late"], ["demo", "video"]] });
-  assert.equal((await prepareDecision(sales.client, "set_sales_settings", { exclude: ["saas"] })).ok, false, "already excluded");
-  // Sales finder C1: the places Sales looks, at least one, named on the card and saved whole.
-  assert.equal((await prepareDecision(sales.client, "set_sales_settings", { platforms: [] })).ok, false, "no place at all");
-  assert.equal((await prepareDecision(sales.client, "set_sales_settings", { platforms: ["x"] })).ok, false, "X is not a place");
-  const places = await prepareDecision(sales.client, "set_sales_settings", { platforms: ["reddit"] });
-  assert.ok(places.ok && places.card.changes.includes("Look on: Reddit"), JSON.stringify(places));
-  assert.deepEqual(places.ok && places.prepared, { tool: "set_sales_settings", excluded: ["saas"], pairs: [["invoice", "late"]], platforms: ["reddit"] });
-  assert.equal((await prepareDecision(sales.client, "set_sales_settings", { platforms: ["threads", "reddit", "facebook", "hn"] })).ok, false, "all four are already on");
+  // The Sales settings decision went with the Sales scan (2026-12-18): there is nothing left to scan.
 
   // CMO settings: only the given fields change; a bad time zone is refused.
   const profile = fake({ profiles: { weekly_credit_budget: 80, timezone: "Europe/Berlin", digest_hour: 7 } });

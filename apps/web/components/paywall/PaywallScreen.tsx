@@ -26,7 +26,6 @@ export function PaywallScreen({ email }: { email: string | null }) {
   const [failed, setFailed] = useState(false);
   // Bumped to read the paywall again (after "Look again" starts a scan).
   const [version, setVersion] = useState(0);
-  const [retry, setRetry] = useState<"idle" | "busy" | "refused">("idle");
   // Read after mount: the server render cannot see the query, and a different first render would not hydrate.
   const [paying, setPaying] = useState(false);
   useEffect(() => {
@@ -61,18 +60,6 @@ export function PaywallScreen({ email }: { email: string | null }) {
       alive = false;
     };
   }, []);
-
-  // The sample scan found no one: one more look, free, the way the scan allows it.
-  async function lookAgain() {
-    setRetry("busy");
-    try {
-      await api("/cmo/runs", jsonBody({ kind: "sales_scan" }));
-      setRetry("idle");
-      setVersion((v) => v + 1);
-    } catch {
-      setRetry("refused");
-    }
-  }
 
   // Back from checkout: the plan turns on when Creem's webhook lands, usually within a minute.
   useEffect(() => {
@@ -125,18 +112,6 @@ export function PaywallScreen({ email }: { email: string | null }) {
                   : "Your first posts are ready."}
           </h1>
 
-          {data?.retry && !locked && !people?.shown.length ? (
-            <div className="ui-card pwl-person" data-testid="paywall-retry">
-              <p>No one asked in the last 30 days in the places Ferreto read. It can look once more.</p>
-              {retry === "refused" ? (
-                <p className="ui-t-sm ui-muted" role="status">It could not look again now. Start the trial to keep looking.</p>
-              ) : (
-                <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" disabled={retry === "busy"} onClick={() => void lookAgain()}>
-                  {retry === "busy" ? "Starting…" : "Look again"}
-                </button>
-              )}
-            </div>
-          ) : null}
           {people?.shown.map((p, i) => (
             <article key={i} className="ui-card pwl-person" data-testid="paywall-person">
               <p className="ui-t-sm ui-muted">

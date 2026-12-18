@@ -9,6 +9,7 @@ import { isPlanRequired } from "@/lib/plan-offer";
 import { decide, decidedMessage, type Decision } from "@/components/cards/decide";
 import { approvedLine } from "@/components/cards/labels";
 import { useShellState } from "@/components/shell-v2/ShellState";
+import type { DepartmentName } from "@/components/shell-v2/nav";
 import type { ApprovalCard } from "@/lib/screens/approval-card";
 import type { Department } from "@/lib/screens/common";
 import type { ScreenResponse } from "@/lib/screens/registry";
@@ -75,7 +76,11 @@ export function useDashboard() {
   // Every count on screen (rail badge, tab bar, headline, node chips) comes from this one queue.
   useEffect(() => {
     if (!queue || !nodes) return;
-    const stuck = nodes.filter((node) => node.state === "stuck").map((node) => node.department);
+    // The rail marks only the departments it draws; `sales` is still a stored department but no longer one of them.
+    const stuck = nodes
+      .filter((node) => node.state === "stuck")
+      .map((node) => node.department)
+      .filter((department): department is DepartmentName => department !== "sales");
     reportQueue(queue.filter((card) => card.status === "waiting").length, stuck);
   }, [queue, nodes, reportQueue]);
 

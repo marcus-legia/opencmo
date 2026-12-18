@@ -36,9 +36,9 @@ export const PlanSchema = z.object({
     .array(
       z.object({
         day_offset: z.number().int().describe("0 = today, 6 = six days from today"),
-        department: z.enum(["post", "sales"]),
+        department: z.literal("post"),
         slot: z.number().int().optional().describe("Posts only: the slot number from <post_slots> this idea fills"),
-        platform: z.string().describe("Post: the slot's first platform; Reddit for sales"),
+        platform: z.string().describe("The slot's first platform"),
         idea: z.string().describe("A topic note in one plain line (what happened, what was learned, what to show), specific to this product; not a headline"),
         reason: z.string().describe("One sentence: why this, why now, citing the strategy or last week"),
         image: z.boolean().optional().describe("Posts only: true when the post is stronger with an image (a launch, a product screen, a before and after); false otherwise"),
@@ -59,7 +59,6 @@ Rules:
 - Posts: exactly one post idea for each slot in <post_slots>, with that slot's day_offset and slot number. One post goes to every platform its slot lists, so write an idea that stands on its own on each of them.
 - Post topics come from <library>: the problems people raised in conversations the founder's Sales scans found. Each post takes one theme, says what the founder knows about it, and lists in sources the ids of the one to three conversations it is written from. Spread the week over the themes people raised most. Never name a person, quote a post's title, or say where the founder found them. When <library> is empty, plan from <content_plan>, the founder's brief if there is one, and the strategy, and leave sources empty.
 - Every post has a news mark. required: the post rides the day's tech news story, which is picked on the day it is written, so its idea is the angle only (for example "today's AI news, from how we find customers"). hook: it opens from a story only when one fits. none: never. Mark required where <content_plan> says a post rides the news, hook for the others, and none only where <content_plan> says no news.
-- Reddit (department "sales"): at most one a day, where the strategy says to help on Reddit.
 - At most two posts a week get an image (image true): a launch, a product screen, a before and after. The image is the post's title on the founder's brand, or a frame of their product; nothing is generated. Every other item has image false.
 - Every item is specific to this product and its customers, and every reason cites the strategy, a pain, or what happened last week.
 - An idea is a topic note for the writer, not a headline: "How we approve each draft by hand before it goes out", not "Why manual approval is the secret to AI marketing". No headline formulas ("the secret to", "the hidden cost of", "the danger of", "why X beats Y", "here's why"), no hype, no dashes.
@@ -235,14 +234,8 @@ export function toPlanItems(
   const picked = newsDays(opts.docs);
   for (const item of out) if (item.department === "post") item.news = newsDayMode(item.news ?? "hook", item.day, item.slot, Boolean(item.sources?.length), picked);
 
-  const salesDays = new Set<string>();
-  for (const item of plan.items) {
-    if (item.department !== "sales") continue;
-    const day = isoDay(clampDay(item.day_offset), today);
-    if (salesDays.has(day)) continue;
-    salesDays.add(day);
-    out.push({ department: "sales", platform: "Reddit", day, idea: text(item.idea) || "Reddit threads worth joining", reason: text(item.reason) });
-  }
+  // Reddit is no longer planned into the week (owner, 2026-12-18). It is its own track with its own cadence —
+  // posts a week per community — and its own agent, so the week plan holds posts only.
   return out;
 }
 
@@ -344,7 +337,6 @@ export function fakePlan(docs: Documents, posting: PostingPlan, brief?: unknown,
       ...(r ? { sources: [r.ref] } : {}),
     };
   });
-  items.push({ day_offset: 2, department: "sales", platform: "Reddit", idea: "Join threads where people describe the problem you solve", reason: "Your strategy says to help first on Reddit.", image: false });
   return { items };
 }
 

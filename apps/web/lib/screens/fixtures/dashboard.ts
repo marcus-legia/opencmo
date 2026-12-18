@@ -1,7 +1,7 @@
 import { AGENT_CHANNELS } from "../../cmo/agent-flags";
 import { TEAM } from "../common";
 import type { DashboardScreen } from "../dashboard";
-import { POST_CARD, PRICE_CARD, REPLY_CARD, SCHEDULE_CARD, SHORTS_CARD } from "./cards";
+import { POST_CARD, PRICE_CARD, SCHEDULE_CARD, SHORTS_CARD } from "./cards";
 import { at } from "./shared";
 
 /** `Main.dc.html` at 10:42:00, Thursday 29 Oct. */
@@ -14,7 +14,6 @@ export const dashboardFixture: DashboardScreen = {
       { id: "silent:linkedin", reason: "silent", level: "high", title: "LinkedIn: nothing posted for 3 days", detail: `A post for LinkedIn is waiting: “${POST_CARD.title}”`, department: "writer", platform: "linkedin", action: { type: "card", approvalId: POST_CARD.id, label: "Open the post" } },
       { id: `card:${PRICE_CARD.id}`, reason: "waiting", level: "normal", title: PRICE_CARD.title, detail: null, department: PRICE_CARD.department, platform: null, action: { type: "card", approvalId: PRICE_CARD.id, label: "Open" } },
       { id: `card:${SHORTS_CARD.id}`, reason: "waiting", level: "normal", title: SHORTS_CARD.title, detail: null, department: SHORTS_CARD.department, platform: null, action: { type: "card", approvalId: SHORTS_CARD.id, label: "Open" } },
-      { id: `card:${REPLY_CARD.id}`, reason: "waiting", level: "normal", title: REPLY_CARD.title, detail: null, department: REPLY_CARD.department, platform: null, action: { type: "card", approvalId: REPLY_CARD.id, label: "Open" } },
     ],
     done: 2,
     total: 7,
@@ -33,7 +32,6 @@ export const dashboardFixture: DashboardScreen = {
       { department: "research", state: "idle", line: "Asleep until 18:00 · metrics run", waiting: 0 },
       { department: "writer", state: "working", line: "Drafting LinkedIn post · line 3", waiting: 1 },
       { department: "studio", state: "working", line: "Rendering shot 9 of 12 · 62%", waiting: 2 },
-      { department: "sales", state: "stuck", line: "Stuck: scan over budget", waiting: 1 },
       { department: "schedule", state: "working", line: "Next slot at 14:30", waiting: 1 },
       { department: "publish", state: "idle", line: "Posted 1 of 3 today · next 14:30", waiting: 0 },
     ],
@@ -70,11 +68,11 @@ export const dashboardFixture: DashboardScreen = {
   ],
   digest: {
     dateLabel: "Thursday 29 Oct",
-    waiting: [POST_CARD, PRICE_CARD, SHORTS_CARD, REPLY_CARD, SCHEDULE_CARD].map((c) => ({ id: c.id, title: c.title, department: c.department })),
+    waiting: [POST_CARD, PRICE_CARD, SHORTS_CARD, SCHEDULE_CARD].map((c) => ({ id: c.id, title: c.title, department: c.department })),
     wentOut: [{ title: "Most AI video tools stop at the first draft.", where: "X" }],
-    stuck: [{ title: "2 Reddit replies", department: "sales", reason: "This week's Sales budget is used." }],
+    stuck: [],
   },
-  queue: [POST_CARD, PRICE_CARD, SHORTS_CARD, REPLY_CARD, SCHEDULE_CARD],
+  queue: [POST_CARD, PRICE_CARD, SHORTS_CARD, SCHEDULE_CARD],
 };
 
 /** What production shows for a part that has no backend yet: nothing, never sample numbers. */

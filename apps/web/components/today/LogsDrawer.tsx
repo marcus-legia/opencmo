@@ -14,7 +14,6 @@ const FILTERS = [
   { id: "writer", label: "Writer", who: ["writer"] },
   { id: "video", label: "Video", who: ["studio"] },
   { id: "post", label: "Post", who: ["schedule", "publish"] },
-  { id: "sales", label: "Sales", who: ["sales"] },
 ] as const satisfies readonly { id: string; label: string; who: readonly Department[] | null }[];
 type FilterId = (typeof FILTERS)[number]["id"];
 

@@ -5,7 +5,7 @@ import { sidewaysOverflow, signIn, state } from "./helpers";
 import { givePlan } from "./ui-v2-seed";
 
 /**
- * The Library (wave 3, C1): what people said in the conversations Sales kept, by theme, with the source filter, the
+ * The Library (wave 3, C1): what people said in the conversations kept by theme, with the source filter, the
  * left panel's count and "Write a post from this" filling the CMO chat's box (the founder sends it). The rows are seeded
  * the way `cmo_save_library` stores them. Screenshots: `test-results/library-*.png`.
  */
@@ -146,5 +146,5 @@ test("a new founder's Library says where its quotes will come from", async ({ pa
   await signIn(page, { email, password, id: data.user!.id });
   await page.goto("/app/library");
   await expect(page.getByTestId("library-empty")).toContainText("Nothing saved yet.");
-  await expect(page.getByTestId("library-empty").getByRole("link", { name: "Open Sales" })).toHaveAttribute("href", "/app/sales");
+  await expect(page.getByTestId("library-empty").getByRole("link", { name: "Open Reddit" })).toHaveAttribute("href", "/app/agents/reddit");
 });

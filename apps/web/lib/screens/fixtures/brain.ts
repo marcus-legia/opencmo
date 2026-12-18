@@ -12,7 +12,6 @@ export const brainFixture: BrainScreen = {
     { id: "o-captions", parentId: "o-shorts", title: "Captions + hashtags", department: "writer", dueAt: at("2026-10-30", "18:00"), dueText: null, credits: { used: 0, budget: 1 }, state: "waiting_order", stateText: "Waits on shorts", approvalId: null },
     { id: "o-posts", parentId: null, title: "5 posts", department: "writer", dueAt: null, dueText: "Mon–Sat", credits: { used: 4, budget: 5 }, state: "waiting_founder", stateText: "1 waits on you", approvalId: "card-post" },
     { id: "o-slides", parentId: null, title: "Slideshow “3 ways to cut a demo”", department: "studio", dueAt: at("2026-10-28", "18:00"), dueText: null, credits: { used: 0, budget: 3 }, state: "done", stateText: "Done", approvalId: null },
-    { id: "o-replies", parentId: null, title: "2 Reddit replies", department: "sales", dueAt: at("2026-10-29", "18:00"), dueText: null, credits: { used: 5, budget: 5 }, state: "failed", stateText: "Stuck: budget", approvalId: "card-reply" },
     { id: "o-review", parentId: null, title: "Sunday review", department: "research", dueAt: at("2026-11-01", "07:00"), dueText: null, credits: { used: 0, budget: 3 }, state: "queued", stateText: "Queued", approvalId: null },
   ],
   learned: [

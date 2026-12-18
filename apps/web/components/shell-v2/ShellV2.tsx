@@ -81,8 +81,6 @@ function screenFor(segment: string | null): Screen {
       return { page: "main", view: "calendar", top: { kind: "views", current: "post" }, chat: "column" };
     case "analytics":
       return { page: "main", view: "analytics", top: { kind: "views", current: "analytics" }, chat: "column" };
-    case "sales":
-      return { page: "main", view: "agentsales", top: { kind: "views", current: "sales" }, chat: "column" };
     // Post's list view: the drafts and posts, with a List / Week switch.
     case "writer":
       return { page: "main", view: "agentwriter", top: { kind: "views", current: "post" }, chat: "column" };

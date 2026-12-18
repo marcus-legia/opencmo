@@ -19,7 +19,6 @@ import { brainEmpty, brainFixture } from "./fixtures/brain";
 import { dashboardEmpty, dashboardFixture } from "./fixtures/dashboard";
 import { libraryEmpty, libraryFixture } from "./fixtures/library";
 import { researchEmpty, researchFixture } from "./fixtures/research";
-import { salesEmpty, salesFixture } from "./fixtures/sales";
 import { scheduleEmpty, scheduleFixture } from "./fixtures/schedule";
 import { settingsEmpty, settingsFixture } from "./fixtures/settings";
 import { setupEmpty, setupFixture } from "./fixtures/setup";
@@ -27,7 +26,6 @@ import { studioEmpty, studioFixture } from "./fixtures/studio";
 import { writerEmpty, writerFixture } from "./fixtures/writer";
 import { LibraryScreenSchema } from "./library";
 import { ResearchScreenSchema } from "./research";
-import { SalesScreenSchema } from "./sales";
 import { ScheduleScreenSchema } from "./schedule";
 import { SettingsScreenSchema } from "./settings";
 import { SetupScreenSchema } from "./setup";
@@ -84,7 +82,6 @@ export const SCREENS = {
   // Uploads come from /api/v1/projects on the page; `items` holds only generated work (none before S1).
   studio: entry({ schema: StudioScreenSchema, fixture: studioFixture, empty: studioEmpty, live: ["items", "team", "editStates"], release: ["items"] }),
   // P5 R1: the mention counter, the stuck banner and the founder's Sales settings read real rows.
-  sales: entry({ schema: SalesScreenSchema, fixture: salesFixture, empty: salesEmpty, live: ["free", "freeScansDone", "lastScan", "scans", "threads", "week", "mentions", "stuck", "settings"], release: ["threads", "week"] }),
   // P4 A3: slots, accounts and rules read schedule_slots and social_accounts; the posting plan reads profiles (2026-11-12).
   schedule: entry({
     schema: ScheduleScreenSchema,

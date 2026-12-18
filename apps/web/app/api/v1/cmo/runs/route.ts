@@ -10,7 +10,7 @@ export const maxDuration = 300;
 
 const body = z.object({
   // Free scan A5: "Write the replies" on /app/sales, after paying (input `{}`; SQL refuses it for an unpaid account).
-  kind: z.enum(["plan_week", "post_draft", "sales_scan", "sales_reply_drafts", "compose_check"]),
+  kind: z.enum(["plan_week", "post_draft", "compose_check"]),
   idea: z.string().trim().max(300).optional(),
   // The Composer's Check (2026-11-25): the post the founder wrote and where it goes. Only for compose_check.
   input: z

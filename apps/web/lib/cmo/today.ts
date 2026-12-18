@@ -240,48 +240,8 @@ export function buildToday(input: TodayInput): Today {
   const cards = [...input.cards].sort(byAge);
   const cardIds = new Set(cards.map((card) => card.id));
 
-  // 0a. Hot leads: the people asking right now outrank every post.
-  const hours = (at: string) => (now.getTime() - Date.parse(at)) / 3_600_000;
-  const hot = cards
-    .filter((card) => card.kind === "reply")
-    .filter((card) => (card.score ?? 0) >= STRONG_MATCH || (card.postedAt != null && hours(card.postedAt) >= 0 && hours(card.postedAt) < HOT_LEAD_HOURS))
-    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || byAge(a, b))
-    .slice(0, HOT_LEADS_MAX);
-  for (const card of hot) {
-    const young = card.postedAt != null && hours(card.postedAt) < HOT_LEAD_HOURS;
-    const strong = (card.score ?? 0) >= STRONG_MATCH;
-    push(
-      {
-        ...cardRow(card, "hot_lead", strong && young ? "Strong match, posted in the last day" : strong ? "Strong match" : "Posted in the last day: an early reply gets read"),
-        level: "high",
-        action: { type: "card", approvalId: card.id, label: "Read and reply" },
-      },
-      card.id,
-    );
-  }
-
-  // 0b. Follow-ups: an answer back first (a conversation is waiting), then the oldest nudge.
-  const follow = [...(input.followUps ?? [])]
-    .sort((a, b) => (a.status === b.status ? a.at.localeCompare(b.at) : a.status === "answered_back" ? -1 : 1))
-    .slice(0, FOLLOW_UPS_MAX);
-  for (const person of follow) {
-    const card = person.approvalId && cardIds.has(person.approvalId) ? person.approvalId : null;
-    push(
-      {
-        id: `follow_up:${person.id}`,
-        reason: "follow_up",
-        level: person.status === "answered_back" ? "high" : "normal",
-        title: person.status === "answered_back" ? `Someone in ${person.community} answered you` : `No answer yet in ${person.community}`,
-        detail: person.status === "answered_back" ? "Read their answer and keep the conversation going." : "A short nudge is drafted for you to send.",
-        department: "sales",
-        platform: null,
-        action: card
-          ? { type: "card", approvalId: card, label: "Open the nudge" }
-          : { type: "link", href: "/app/sales?tab=following", label: "Open Following up" },
-      },
-      card ?? undefined,
-    );
-  }
+  // The hot leads and the follow-ups came from the Sales scan's reply cards and the people it found. Both went
+  // with it on 2026-12-18: nothing raises a reply card now, so neither row can be built.
 
   // 1. Failed posts with a Retry card.
   for (const slot of [...input.failedSlots].sort((a, b) => a.at.localeCompare(b.at))) {

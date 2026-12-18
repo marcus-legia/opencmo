@@ -54,12 +54,10 @@ assert.equal(setupFinished({ ...done, scan: "running" }, 121_000), true, "a slow
 assert.equal(setupFinished({ ...done, scan: "done", plan: "queued" }, 0), true);
 assert.equal(setupFinished({ ...done, scan: "failed" }, 0), true);
 
-// Where it goes: Sales while the scan runs or when it found people; the Dashboard otherwise.
-assert.equal(setupDestination({ ...done, scan: "running" }), "/app/sales");
-assert.equal(setupDestination({ ...done, scan: "queued" }), "/app/sales");
-assert.equal(setupDestination({ ...done, scan: "done", scanCards: 4 }), "/app/sales");
-assert.equal(setupDestination({ ...done, scan: "done", scanCards: 0 }), "/app");
-assert.equal(setupDestination({ ...done, scan: "failed" }), "/app");
+// Where it goes: the Feed, whatever the free run did (it led to Sales until 2026-12-18).
+for (const scan of ["running", "queued", "done", "failed"] as const) {
+  assert.equal(setupDestination({ ...done, scan }), "/app");
+}
 assert.equal(setupDestination(done), "/app");
 
 console.log("onboard-status.check: every check passed");

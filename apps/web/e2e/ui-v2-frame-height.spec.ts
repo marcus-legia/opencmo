@@ -11,7 +11,7 @@ import { ensureOnboarded } from "./ui-v2-seed";
 test.skip(process.env.NEXT_PUBLIC_OPENCMO_UI !== "v2", "v2 UI only: run with npm run test:e2e:v2");
 test.beforeAll(ensureOnboarded);
 
-for (const path of ["/app", "/app/writer", "/app/schedule", "/app/compose", "/app/plan", "/app/sales", "/app/analytics"]) {
+for (const path of ["/app", "/app/writer", "/app/schedule", "/app/compose", "/app/plan", "/app/agents/reddit", "/app/analytics"]) {
   test(`${path}: the document is no taller than the window at 1440`, async ({ page }) => {
     await signIn(page, state().users.a);
     await page.setViewportSize({ width: 1440, height: 900 });
