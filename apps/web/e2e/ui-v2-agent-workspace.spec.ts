@@ -87,3 +87,17 @@ test("the composer tab writes for its own channel only", async ({ page }) => {
   await expect(page.getByTestId("v2-composer")).toBeVisible();
   await expect(page.getByText("no account connected, so nothing goes out on its own")).toBeVisible();
 });
+
+test("calendar and numbers tabs stay on their channel", async ({ page }) => {
+  const { user } = await seedCoreDraft();
+  await signIn(page, user);
+
+  await page.goto("/app/agents/x/calendar");
+  await expect(page.getByRole("heading", { name: "This week" })).toBeVisible();
+  // The all-channel chips belong to the Feed's week, not to a channel's own.
+  await expect(page.getByRole("group", { name: "Platform" })).toHaveCount(0);
+
+  // Review Focus 5: a channel that never posted says so instead of drawing an empty chart.
+  await page.goto("/app/agents/facebook/numbers");
+  await expect(page.getByTestId("analytics-empty")).toBeVisible();
+});

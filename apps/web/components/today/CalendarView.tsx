@@ -128,7 +128,7 @@ function sameTimeOn(at: string, fromKey: string, toKey: string, minutesOf: (t: n
  * time. SQL checks the posting rules and says why when it refuses. Drafts still waiting for the founder's OK show at
  * their proposed time, dashed, and open their card.
  */
-export function CalendarView() {
+export function CalendarView({ channel }: { channel?: string } = {}) {
   // `?from=YYYY-MM-DD` opens that week (a card's "See it in the calendar", the old Schedule screen's links);
   // `?range=month` the four weeks from it (Post's view switch).
   const params = useSearchParams();
@@ -157,7 +157,9 @@ export function CalendarView() {
   const end = data ? addDays(zone.dayKey(data.to), -1) : null;
   const days = start ? Array.from({ length: range === "month" ? 28 : 7 }, (_, i) => addDays(start, i)) : [];
   const today = zone.dayKey(Date.now());
-  const only = CHANS.find((c) => c.id === chan)?.platforms ?? null;
+  // A channel agent's own week (owner, 2026-12-19). Not through CHANS: those chips only ever listed X,
+  // LinkedIn and Threads, and Facebook and Reddit have agent pages too.
+  const only = channel ? [channel] : (CHANS.find((c) => c.id === chan)?.platforms ?? null);
   const queue = dash.status === "ready" ? ((dash.data as { queue: Card[] }).queue ?? []) : [];
   const sampleCards = !(dash.status === "ready" && (dash.live as { queue?: boolean }).queue);
   const allSlots: Slot[] = data ? [...data.slots, ...waitingDrafts(queue, data.slots, data.from, data.to)] : [];
@@ -213,8 +215,8 @@ export function CalendarView() {
   return (
     <div className="ui-post pc" data-testid="v2-schedule" data-range={range}>
       <main className="pc-main">
-        <PostTabs current="calendar" />
-        <PageHeader title="Calendar" status={status}>
+        {channel ? null : <PostTabs current="calendar" />}
+        <PageHeader title={channel ? "This week" : "Calendar"} level={channel ? "h2" : "h1"} status={status}>
           <div className="pc-bar">
             <div className="pc-nav">
               <RangeSwitch current={range} from={from} />
@@ -233,6 +235,7 @@ export function CalendarView() {
               </button>
               {span ? <span className="pc-span ui-num">{span}</span> : null}
             </div>
+            {channel ? null : (
             <div role="group" aria-label="Platform" className="ui-row">
               {CHANS.map((c) => (
                 <button
@@ -248,6 +251,7 @@ export function CalendarView() {
                 </button>
               ))}
             </div>
+            )}
           </div>
         </PageHeader>
 

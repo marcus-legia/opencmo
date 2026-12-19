@@ -69,7 +69,7 @@ function DayBars({ points, platformLabel }: { points: Point[]; platformLabel: st
  * from the feed, the replies from Sales and the outliers from Research; a block without data says so instead of
  * drawing zeros. The week is Monday to Sunday in the founder's zone, as Calendar draws it.
  */
-export function AnalyticsView() {
+export function AnalyticsView({ platform: only }: { platform?: string } = {}) {
   const [range, setRange] = useState<Range>(7);
   const [state] = useScreen("analytics", { range: String(range) });
   const [dash] = useScreen("dashboard");
@@ -81,7 +81,11 @@ export function AnalyticsView() {
   const kpi = (key: string) => data?.kpis.find((k) => k.key === key) ?? null;
   const days = data?.daily ?? [];
   // The chart draws one platform (X first): views from two networks are not one series.
-  const platform = days.some((d) => typeof d.values.x === "number") ? "x" : (Object.keys(days.find((d) => Object.keys(d.values).length)?.values ?? {})[0] as keyof typeof PLATFORM_LABEL | undefined);
+  // On a channel agent's Numbers tab the channel is given; on the Analytics screen it is whichever has data.
+  const platform = (only as keyof typeof PLATFORM_LABEL | undefined)
+    ?? (days.some((d) => typeof d.values.x === "number") ? "x" : (Object.keys(days.find((d) => Object.keys(d.values).length)?.values ?? {})[0] as keyof typeof PLATFORM_LABEL | undefined));
+  // Review Focus 5: a channel that has never posted has no series at all, and an empty chart reads as a bug.
+  const noNumbers = Boolean(only) && !days.some((d) => typeof d.values[only as keyof typeof d.values] === "number");
   // The week's later days are in `daily` (Monday to Sunday, the founder's zone) with nothing measured yet: blank, not
   // "no data". `en-CA` writes the browser's local date as YYYY-MM-DD.
   const localToday = new Date().toLocaleDateString("en-CA");
@@ -99,6 +103,21 @@ export function AnalyticsView() {
   const published = data ? (data.published ?? measuredPosts?.value ?? null) : null;
   const unmeasured = published !== null && measuredPosts?.value != null ? published - measuredPosts.value : 0;
   const goalPct = goal && goal.deliverables.total ? Math.round((goal.deliverables.done / goal.deliverables.total) * 100) : 0;
+
+  if (noNumbers) {
+    return (
+      <div className="uip uip-analytics" data-testid="v2-analytics">
+        <PageHeader title="Numbers" level="h2" status={`No numbers for ${PLATFORM_LABEL[platform as keyof typeof PLATFORM_LABEL] ?? only} yet.`} />
+        <div className="td-box">
+          <div className="item">
+            <div className="row" style={{ color: "var(--muted)" }} data-testid="analytics-empty">
+              Numbers appear here after the first post goes out on this channel.
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <main className="uip uip-analytics" data-testid="v2-analytics">
