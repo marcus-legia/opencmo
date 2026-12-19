@@ -68,3 +68,22 @@ test("one core post is one card on every channel it goes to", async ({ page }) =
   await expect(page.locator(`#post-${itemId}`)).not.toHaveAttribute("data-open", "true");
   await expect(page.getByTestId("writer-row").filter({ hasText: "Approve" })).toHaveCount(0);
 });
+
+test("the composer tab writes for its own channel only", async ({ page }) => {
+  const { user } = await seedCoreDraft();
+  await signIn(page, user);
+
+  await page.goto("/app/agents/linkedin/composer");
+  await expect(page.getByTestId("v2-composer")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Write a LinkedIn post" })).toBeVisible();
+  // No way to wander off this channel from inside its own page.
+  await expect(page.getByTestId("composer-platform-x")).toHaveCount(0);
+  // Nor by hand through the address.
+  await page.goto("/app/agents/linkedin/composer?platform=x");
+  await expect(page.getByRole("heading", { name: "Write a LinkedIn post" })).toBeVisible();
+
+  // Review Focus 4: a channel with no account still writes; it just says what it cannot do.
+  await page.goto("/app/agents/facebook/composer");
+  await expect(page.getByTestId("v2-composer")).toBeVisible();
+  await expect(page.getByText("no account connected, so nothing goes out on its own")).toBeVisible();
+});

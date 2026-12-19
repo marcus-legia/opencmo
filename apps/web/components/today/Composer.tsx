@@ -15,6 +15,8 @@ import { sampleCheck, sampleContext } from "@/lib/composer/sample";
 import { COMPOSE_PLATFORMS, type AccountContext, type ComposeCheckOutput, type ComposeIssue, type ComposePlatform, type ComposerContext, type SubredditContext } from "@/lib/composer/types";
 import { createClient } from "@/lib/supabase/client";
 
+import { useDashboard } from "@/components/dashboard/useDashboard";
+
 import { PageHeader } from "./PageHeader";
 import { PostTabs } from "./PostTabs";
 import { PlatformBadge } from "./platform-logos";
@@ -343,8 +345,12 @@ function checkOutput(output: unknown): ComposeCheckOutput | null {
 /**
  * The composer page, or the same composer in a sheet over Posts (owner, 2026-11-29: "a button that opens the composer").
  * In a sheet (`onClose`) it starts on `startPlatform` and does not read or rewrite the page's address.
+ * `embedded` is the channel agent's tab (owner, 2026-12-19): the page already says which channel this is, so the
+ * platform picker and the Post tabs go, and the founder cannot write for a channel they did not open.
  */
-export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () => void; startPlatform?: ComposePlatform } = {}) {
+export function Composer({ onClose, startPlatform = "reddit", embedded = false }: { onClose?: () => void; startPlatform?: ComposePlatform; embedded?: boolean } = {}) {
+  const { state: dashState } = useDashboard();
+  const dashboardAgents = dashState.status === "ready" ? dashState.data.agents : [];
   const [sample, setSample] = useState(false);
   const [platform, setPlatform] = useState<ComposePlatform>("reddit");
   const [subInput, setSubInput] = useState("");
@@ -381,7 +387,7 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
     const q = new URLSearchParams(window.location.search);
     const isSample = q.get("sample") === "1";
     setSample(isSample);
-    const p = onClose ? null : q.get("platform");
+    const p = onClose || embedded ? null : q.get("platform");
     const start: ComposePlatform = (COMPOSE_PLATFORMS as readonly string[]).includes(p ?? "") ? (p as ComposePlatform) : startPlatform;
     const s = onClose ? "" : cleanSub(q.get("sub") ?? "");
     const startSub = SUB_NAME.test(s) ? s : "";
@@ -625,15 +631,19 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
   const profile = platform === "reddit" ? null : profileOf(platform);
   const where = platform === "reddit" ? (sub ? `r/${sub}` : "the sub") : LABEL[platform];
   const target = openTarget(platform, sub || "", title, body);
+  // Reddit never has an account to connect — the founder always posts it by hand — so it is never "offline".
+  const offline = platform !== "reddit" && dashboardAgents.find((a) => a.channel === platform)?.state === "off";
   const canOpen = body.trim().length > 0 && (platform !== "reddit" || (sub !== "" && title.trim().length > 0));
 
   return (
     <div className="ui-post pcm" data-testid="v2-composer">
       <main className="pcm-main">
         {/* On its own page it is one of Post's tabs; with `onClose` it sits over another page and has its own Close. */}
-        {onClose ? null : <PostTabs current="composer" />}
+        {onClose || embedded ? null : <PostTabs current="composer" />}
         <PageHeader
-          title="Composer"
+          title={embedded ? `Write a ${LABEL[platform]} post` : "Composer"}
+          level={embedded ? "h2" : "h1"}
+          status={embedded && offline ? `${LABEL[platform]} has no account connected, so nothing goes out on its own. You can still open it and post this by hand.` : undefined}
           actions={
             <>
               {sample ? <span className="ui-chip">Sample data</span> : null}
@@ -649,6 +659,7 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
         />
 
         <div className="pcm-toolbar">
+          {embedded ? null : (
           <span role="group" aria-label="Write for" className="ui-seg pcm-platforms">
             {COMPOSE_PLATFORMS.map((p) => (
               <button key={p} type="button" aria-pressed={platform === p} onClick={() => setPlatform(p)} data-testid={`composer-platform-${p}`} aria-label={LABEL[p]} title={LABEL[p]}>
@@ -656,6 +667,7 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
               </button>
             ))}
           </span>
+          )}
           {platform === "reddit" ? (
             <span className="pcm-who">
               <label className="pcm-inline">
