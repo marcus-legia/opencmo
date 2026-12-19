@@ -166,8 +166,6 @@ const VERDICT: Partial<Record<SubredditContext["verdict"], string>> = {
 /** The rules' summary line, so they can stay folded: "11 rules · 100 karma · accounts 30+ days · promotion in a weekly thread". */
 function rulesSummary(s: SubredditContext): string {
   const parts = [`${s.rules.length} ${s.rules.length === 1 ? "rule" : "rules"}`];
-  if (s.minKarma) parts.push(`${s.minKarma.toLocaleString("en-US")}+ karma`);
-  if (s.minAccountAgeDays) parts.push(`accounts ${s.minAccountAgeDays}+ days old`);
   if (s.megathread) parts.push("promotion in a weekly thread");
   if (s.noAiPosts) parts.push("no AI-written posts");
   if (VERDICT[s.verdict]) parts.push(VERDICT[s.verdict]!);

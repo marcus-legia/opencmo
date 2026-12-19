@@ -78,8 +78,6 @@ export function rulesBlock(sub: string, rule: SubredditRule): string {
     `verdict: ${rule.verdict}`,
     rule.no_ai_posts ? "AI-written posts: forbidden" : "AI-written posts: not forbidden by these rules",
     rule.megathread ? "self-promotion: only in the weekly or pinned thread" : null,
-    rule.min_karma ? `karma needed: ${rule.min_karma}` : null,
-    rule.min_account_age_days ? `account age needed: ${rule.min_account_age_days} days` : null,
     mayMention(rule.verdict) ? "naming your own product: allowed" : "naming your own product: NOT allowed, help only",
     rule.verdict === "requires_disclosure" ? "and you must say the thing is yours" : null,
   ].filter(Boolean);

@@ -14,8 +14,6 @@ type RuleRow = {
   verdict: string;
   summary: string;
   no_ai_posts: boolean;
-  min_karma: number | null;
-  min_account_age_days: number | null;
   megathread: boolean;
   no_dms: boolean;
   read_at: string;
@@ -36,6 +34,9 @@ function readAgo(readAt: string): { text: string; stale: boolean } {
 }
 
 /**
+ * The rules library (owner, 2026-12-17). No karma or account-age column since 2026-12-20: no subreddit publishes
+ * a posting requirement, so every number that stood there was the model's guess about a rule nobody wrote.
+ *
  * The rules library (owner, 2026-12-17): what each community allows, read once and shared by every founder. The
  * table is `subreddit_rules`, which has no owner — a community's rules are the same for everybody, so one read
  * answers the question for all of them and nobody pays for it twice.
@@ -50,7 +51,7 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
   const supabase = await createServerClient();
   const { data, error } = await supabase
     .from("subreddit_rules")
-    .select("subreddit, verdict, summary, no_ai_posts, min_karma, min_account_age_days, megathread, no_dms, read_at")
+    .select("subreddit, verdict, summary, no_ai_posts, megathread, no_dms, read_at")
     .order("read_at", { ascending: false })
     .limit(200);
   const rows = (data ?? []) as RuleRow[];
@@ -70,17 +71,11 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
             <table className="ag-rules">
               <thead>
                 <tr>
-                  <th scope="col" style={{ width: "22%" }}>
+                  <th scope="col" style={{ width: "34%" }}>
                     Community
                   </th>
                   <th scope="col" style={{ width: "26%" }}>
                     What the rules allow
-                  </th>
-                  <th scope="col" style={{ width: "10%" }}>
-                    Karma
-                  </th>
-                  <th scope="col" style={{ width: "14%" }}>
-                    Account age
                   </th>
                   <th scope="col" style={{ width: "16%" }}>
                     Also asks
@@ -103,12 +98,6 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
                       </th>
                       <td>
                         <span>{ALLOWS[row.verdict] ?? row.verdict}</span>
-                      </td>
-                      <td>
-                        <span className="num">{row.min_karma ?? "—"}</span>
-                      </td>
-                      <td>
-                        <span className="num">{row.min_account_age_days ? `${row.min_account_age_days} days` : "—"}</span>
                       </td>
                       <td>
                         <span>{asks || "Nothing beyond the sidebar"}</span>

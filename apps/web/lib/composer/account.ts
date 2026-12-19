@@ -48,14 +48,6 @@ export function readiness(sub: SubredditContext | null, account: AccountContext,
     notReady = true;
     reasons.push(`${where}'s rules leave no room for this kind of post.`);
   }
-  if (sub?.minKarma != null && account.karma != null && account.karma < sub.minKarma) {
-    notReady = true;
-    reasons.push(`${where} asks for ${sub.minKarma} karma; you have ${account.karma}.`);
-  }
-  if (sub?.minAccountAgeDays != null && ageDays != null && ageDays < sub.minAccountAgeDays) {
-    notReady = true;
-    reasons.push(`${where} asks for an account at least ${sub.minAccountAgeDays} days old; yours is ${ageDays}.`);
-  }
   if (notReady) return { level: "not_ready", reasons };
   let caution = false;
   if (account.karma != null && account.karma < LOW_KARMA) {
@@ -74,19 +66,11 @@ export function readiness(sub: SubredditContext | null, account: AccountContext,
     caution = true;
     reasons.push(`${where} keeps self-promotion to its pinned thread.`);
   }
-  // Only the username is asked (owner, 2026-11-25); karma and age come from the founder's browser when Reddit shares
-  // them. Without one of them: a minimum the sub states for it stays unknown; else "ready" only for someone who has
-  // posted in the sub before, saying what was not checked; anyone else gets caution (review 2026-11-25).
+  // Only the username is asked (owner, 2026-11-25); karma and age come from the founder's browser when Reddit
+  // shares them. No subreddit publishes a karma or account-age requirement (owner, 2026-12-20), so there is no
+  // stated minimum to check against — only Reddit's own filter, which the cautions above speak for.
   if (account.karma == null || account.accountCreatedAt == null) {
-    const missing = [
-      sub?.minKarma != null && account.karma == null ? `${sub.minKarma} karma` : "",
-      sub?.minAccountAgeDays != null && account.accountCreatedAt == null ? `an account ${sub.minAccountAgeDays} days old` : "",
-    ].filter(Boolean);
     const notChecked = "Reddit did not share your karma and account age, so those were not checked.";
-    if (missing.length) {
-      reasons.push(`${where} asks for ${missing.join(" and ")}; Reddit did not share yours, so check your profile.`);
-      return { level: caution ? "caution" : "unknown", reasons };
-    }
     if (!caution && sub && account.postsInSub) return { level: "ready", reasons: [`You have posted in ${where} before.`, notChecked] };
     return { level: "caution", reasons: [...reasons, `New or low-karma accounts are often filtered on Reddit. ${notChecked}`] };
   }

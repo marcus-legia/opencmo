@@ -48,7 +48,7 @@ export function AgentTabs({ channel }: { channel: AgentChannel }) {
         </Link>
       }
     >
-      <nav aria-label={`${label} agent`} className="ui-tabs" data-testid="agent-tabs">
+      <nav aria-label={`${label} agent`} className="ui-seg" data-testid="agent-tabs">
         {agentTabs(channel).map((tab) => (
           <Link
             key={tab}

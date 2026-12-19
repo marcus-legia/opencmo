@@ -19,8 +19,6 @@ const sub = (over: Partial<SubredditContext> = {}): SubredditContext => ({
   submitText: "",
   verdict: "requires_disclosure",
   summary: "",
-  minKarma: null,
-  minAccountAgeDays: null,
   megathread: false,
   noAiPosts: false,
   guide: { avoid: ['"my tool", links, "DM me"', "generic business advice", "Upvote"], use: ["a concrete SaaS problem"] },

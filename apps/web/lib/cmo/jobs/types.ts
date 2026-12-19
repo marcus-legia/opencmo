@@ -293,8 +293,6 @@ export type SubredditRule = {
   verdict: SubredditVerdict;
   summary: string;
   read_at: string;
-  min_karma?: number | null;
-  min_account_age_days?: number | null;
   megathread?: boolean;
   /** Wave 3: the rules forbid DMs or soliciting, so nobody there is DM ready. */
   no_dms?: boolean;

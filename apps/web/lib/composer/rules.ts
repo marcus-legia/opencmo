@@ -124,8 +124,6 @@ export async function readSubreddit(ctx: RulesContext & { store: RulesContext["s
     submitText: (row?.submit_text ?? "").slice(0, 2000),
     verdict: verdict === "safe" || verdict === "requires_disclosure" || verdict === "no_product_mention" || verdict === "skip" ? verdict : "not_verified",
     summary: (read?.summary ?? row?.summary ?? "").slice(0, 200),
-    minKarma: read?.minKarma ?? row?.min_karma ?? null,
-    minAccountAgeDays: read?.minAccountAgeDays ?? row?.min_account_age_days ?? null,
     megathread: read?.megathread ?? row?.megathread ?? false,
     noAiPosts: row?.no_ai_posts ?? false,
     guide: guide ?? { avoid: [], use: [] },

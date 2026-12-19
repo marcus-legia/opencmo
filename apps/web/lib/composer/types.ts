@@ -13,8 +13,6 @@ export type SubredditContext = {
   submitText: string;           // the sub's posting guidance, plain text, ≤ 2000 chars
   verdict: "safe" | "requires_disclosure" | "no_product_mention" | "not_verified" | "skip";
   summary: string;
-  minKarma: number | null;
-  minAccountAgeDays: number | null;
   megathread: boolean;
   /** The community forbids AI-written posts (2026-12-17): the screen offers the points, not a draft. */
   noAiPosts: boolean;

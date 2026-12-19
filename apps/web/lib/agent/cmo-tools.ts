@@ -603,7 +603,7 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
       const row = firstRow(
         await supabase
           .from("subreddit_rules")
-          .select("subreddit, verdict, summary, no_ai_posts, min_karma, min_account_age_days, megathread, no_dms, rules_text, read_at")
+          .select("subreddit, verdict, summary, no_ai_posts, megathread, no_dms, rules_text, read_at")
           .eq("subreddit", sub)
           .limit(1),
       );
