@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * One channel agent's own page (owner, 2026-12-17: "ở từng page agent có thể điều chỉnh được post plan, content
+ * The Settings tab of one channel agent (owner, 2026-12-17: "ở từng page agent có thể điều chỉnh được post plan, content
  * plan, số lượng bài 1 ngày hoặc 1 tuần chứ không phải chỉnh ở ngoài trang feed").
  *
  * The Feed only reads; everything that changes an agent is here: whether it runs, how often it posts, whether it
@@ -22,11 +22,10 @@ import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { useDashboard } from "@/components/dashboard/useDashboard";
 import { REDDIT_PER_WEEK_MAX, TEXT_MAX, type PostingPlan, type TextPlatform } from "@/lib/cmo/posting-plan";
 import type { AgentChannel } from "@/lib/cmo/agent-flags";
+import { agentTabHref } from "@/lib/cmo/agent-tabs";
 import { PLATFORM_LABEL } from "@/lib/screens/common";
 import type { AgentCard } from "@/lib/screens/dashboard";
 
-import { PageHeader } from "./PageHeader";
-import { PlatformBadge } from "./platform-logos";
 
 /** What each channel's page says about the limit the founder cannot change, under its stepper. */
 const CEILING: Record<AgentChannel, string> = {
@@ -85,179 +84,98 @@ export function AgentPage({ channel }: { channel: AgentChannel }) {
   const unit = channel === "reddit" ? "Posts a week, in each community" : "Posts a day";
 
   return (
-    <main className="mid" data-testid={`agent-${channel}`}>
-      <div className="fd-page">
-        <PageHeader
-          title={
-            <span className="row" style={{ gap: "var(--sp-3)", alignItems: "center" }}>
-              <PlatformBadge platform={channel} size={28} label={label} />
-              <span>{label}</span>
+    <>
+      {error ? (
+        <p className="ui-t-sm" role="alert" data-testid="agent-error" style={{ color: "var(--danger)" }}>
+          {error}
+        </p>
+      ) : null}
+
+      <div className="td-box" data-testid="agent-settings">
+        <div className="item">
+          <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
+            <span>
+              <b>This agent</b>
+              <span className="meta" style={{ display: "block" }}>
+                {agent?.state === "paused" ? "Paused: it drafts nothing and sends nothing." : "Active: it drafts on its plan, and you approve every post."}
+              </span>
             </span>
-          }
-          status={
-            state.status === "loading"
-              ? "Loading this agent…"
-              : !agent
-                ? "This agent could not be read. Refresh to try again."
-                : agent.state === "off"
-                  ? channel === "facebook"
-                    ? "Off: Facebook needs a Page. Drafts are kept and nothing goes out."
-                    : "Off: no account is connected yet."
-                  : `${agent.waiting} ${agent.waiting === 1 ? "draft waits" : "drafts wait"} on you · ${agent.account ?? "no account yet"}`
-          }
-          actions={
-            <Link href="/app" className="ui-btn ui-btn--quiet" data-testid="agent-back">
-              Feed
-            </Link>
-          }
-        />
+            <button
+              type="button"
+              className="ag-toggle"
+              role="switch"
+              aria-checked={agent?.state === "active"}
+              aria-label={agent?.state === "active" ? `Pause the ${label} agent` : `Turn the ${label} agent on`}
+              disabled={busy || !agent || agent.state === "off"}
+              onClick={() => setFlag({ active: agent?.state !== "active" })}
+              data-testid="agent-active"
+            >
+              <span className="ag-toggle-track"></span>
+              <span className="meta">{agent?.state === "active" ? "Active" : agent?.state === "paused" ? "Paused" : "Off"}</span>
+            </button>
+          </div>
+        </div>
 
-        {error ? (
-          <p className="ui-t-sm" role="alert" data-testid="agent-error" style={{ color: "var(--danger)" }}>
-            {error}
-          </p>
-        ) : null}
-
-        <div className="td-box" data-testid="agent-settings">
-          <div className="item">
-            <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
-              <span>
-                <b>This agent</b>
-                <span className="meta" style={{ display: "block" }}>
-                  {agent?.state === "paused" ? "Paused: it drafts nothing and sends nothing." : "Active: it drafts on its plan, and you approve every post."}
-                </span>
+        <div className="item">
+          <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
+            <span>
+              <b>{unit}</b>
+              <span className="meta" style={{ display: "block" }}>
+                {CEILING[channel]}
               </span>
-              <button
-                type="button"
-                className="ag-toggle"
-                role="switch"
-                aria-checked={agent?.state === "active"}
-                aria-label={agent?.state === "active" ? `Pause the ${label} agent` : `Turn the ${label} agent on`}
-                disabled={busy || !agent || agent.state === "off"}
-                onClick={() => setFlag({ active: agent?.state !== "active" })}
-                data-testid="agent-active"
-              >
-                <span className="ag-toggle-track"></span>
-                <span className="meta">{agent?.state === "active" ? "Active" : agent?.state === "paused" ? "Paused" : "Off"}</span>
+            </span>
+            <span className="ag-step" data-testid="agent-cadence">
+              <button type="button" aria-label="Fewer posts" disabled={busy || count <= 0} onClick={() => setCadence(count - 1)}>
+                &minus;
               </button>
-            </div>
-          </div>
-
-          <div className="item">
-            <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
-              <span>
-                <b>{unit}</b>
-                <span className="meta" style={{ display: "block" }}>
-                  {CEILING[channel]}
-                </span>
-              </span>
-              <span className="ag-step" data-testid="agent-cadence">
-                <button type="button" aria-label="Fewer posts" disabled={busy || count <= 0} onClick={() => setCadence(count - 1)}>
-                  &minus;
-                </button>
-                <span aria-live="polite">{count}</span>
-                <button type="button" aria-label="More posts" disabled={busy || count >= max} onClick={() => setCadence(count + 1)}>
-                  +
-                </button>
-              </span>
-            </div>
-          </div>
-
-          <div className="item">
-            <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
-              <span>
-                <b>Writes its own posts</b>
-                <span className="meta" style={{ display: "block" }}>
-                  {agent?.ownPosts
-                    ? "On: this channel is planned on its own, with its own subject each day, and costs its own draft."
-                    : "Off: it writes this channel's version of the day's post, which is the same true thing said the way this place says it."}
-                </span>
-              </span>
-              <button
-                type="button"
-                className="ag-toggle"
-                role="switch"
-                aria-checked={agent?.ownPosts === true}
-                aria-label={`${agent?.ownPosts ? "Stop" : "Let"} the ${label} agent write its own posts`}
-                disabled={busy || !agent}
-                onClick={() => setFlag({ ownPosts: !agent?.ownPosts })}
-                data-testid="agent-own-posts"
-              >
-                <span className="ag-toggle-track"></span>
-                <span className="meta">{agent?.ownPosts ? "On" : "Off"}</span>
+              <span aria-live="polite">{count}</span>
+              <button type="button" aria-label="More posts" disabled={busy || count >= max} onClick={() => setCadence(count + 1)}>
+                +
               </button>
-            </div>
-          </div>
-
-          <div className="item">
-            <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
-              <span>
-                <b>Post plan and content plan</b>
-                <span className="meta" style={{ display: "block" }}>
-                  Which days it posts, and the pillars it writes from.
-                </span>
-              </span>
-              <Link href="/app/plan" className="ui-btn ui-btn--quiet" data-testid="agent-plan">
-                Open the plan
-              </Link>
-            </div>
-          </div>
-
-          <div className="item">
-            <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
-              <span>
-                <b>Account</b>
-                <span className="meta" style={{ display: "block" }}>
-                  {agent?.account ?? (channel === "reddit" ? "Type your Reddit name in the Composer." : "Nothing connected yet.")}
-                </span>
-              </span>
-              <Link href={channel === "reddit" ? "/app/compose?platform=reddit" : "/app/settings"} className="ui-btn ui-btn--quiet" data-testid="agent-account">
-                {agent?.account ? "Change" : "Connect"}
-              </Link>
-            </div>
+            </span>
           </div>
         </div>
 
-        <div className="sec">
-          <h2>What it wrote</h2>
-          <span className="meta">
-            <Link href="/app/writer" data-testid="agent-drafts">
-              Open Post →
+        <div className="item">
+          <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
+            <span>
+              <b>Writes its own posts</b>
+              <span className="meta" style={{ display: "block" }}>
+                {agent?.ownPosts
+                  ? "On: this channel is planned on its own, with its own subject each day, and costs its own draft."
+                  : "Off: it writes this channel's version of the day's post, which is the same true thing said the way this place says it."}
+              </span>
+            </span>
+            <button
+              type="button"
+              className="ag-toggle"
+              role="switch"
+              aria-checked={agent?.ownPosts === true}
+              aria-label={`${agent?.ownPosts ? "Stop" : "Let"} the ${label} agent write its own posts`}
+              disabled={busy || !agent}
+              onClick={() => setFlag({ ownPosts: !agent?.ownPosts })}
+              data-testid="agent-own-posts"
+            >
+              <span className="ag-toggle-track"></span>
+              <span className="meta">{agent?.ownPosts ? "On" : "Off"}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="item">
+          <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
+            <span>
+              <b>Account</b>
+              <span className="meta" style={{ display: "block" }}>
+                {agent?.account ?? (channel === "reddit" ? "Type your Reddit name in the Composer." : "Nothing connected yet.")}
+              </span>
+            </span>
+            <Link href={channel === "reddit" ? agentTabHref("reddit", "composer") : "/app/settings"} className="ui-btn ui-btn--quiet" data-testid="agent-account">
+              {agent?.account ? "Change" : "Connect"}
             </Link>
-          </span>
-        </div>
-        <div className="td-box">
-          <div className="item">
-            <div className="row" style={{ color: "var(--muted)" }}>
-              {agent && agent.waiting > 0
-                ? `${agent.waiting} ${agent.waiting === 1 ? "draft is" : "drafts are"} waiting for you in Post.`
-                : "Nothing waiting. The next post is written on its day."}
-            </div>
           </div>
         </div>
-
-        {channel === "reddit" ? (
-          <>
-            <div className="sec">
-              <h2>Communities</h2>
-              <span className="meta">
-                <Link href="/app/agents/reddit/rules" data-testid="agent-rules">
-                  Rules library →
-                </Link>
-              </span>
-            </div>
-            <div className="td-box">
-              <div className="item">
-                <div className="row" style={{ color: "var(--muted)" }}>
-                  A community&apos;s rules decide what this agent may write there, and a community that forbids AI-written
-                  posts gets a draft with a warning on its card. Nothing posts to Reddit for you: you copy the post and
-                  post it yourself.
-                </div>
-              </div>
-            </div>
-          </>
-        ) : null}
       </div>
-    </main>
+    </>
   );
 }

@@ -79,6 +79,10 @@ function screenFor(segment: string | null): Screen {
     // The photo-post page is gone from the bar (B2B channels only, 2026-11-18); its route stays until wave 4 deletes it.
     case "photos":
       return { page: "main", view: "calendar", top: { kind: "views", current: "post" }, chat: "column" };
+    // One channel agent's workspace (owner, 2026-12-19). Until now `agents` fell through to `default:` and wore the
+    // legacy Sales frame, which is why the page never felt like part of the app.
+    case "agents":
+      return { page: "main", view: "agentwriter", top: { kind: "views", current: null }, chat: "column" };
     case "analytics":
       return { page: "main", view: "analytics", top: { kind: "views", current: "analytics" }, chat: "column" };
     // Post's list view: the drafts and posts, with a List / Week switch.
