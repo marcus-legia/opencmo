@@ -11,7 +11,6 @@ import type { CmoState, DocumentRow } from "@/lib/cmo/state";
 import type { ScheduleScreen } from "@/lib/screens/schedule";
 
 import { PageHeader } from "./PageHeader";
-import { PostTabs } from "./PostTabs";
 import { PostingPlanPanel } from "./PostingPlanPanel";
 
 const DAYS = [
@@ -160,7 +159,6 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
   return (
     <div className="ui-post pc pl-plan" data-testid="v2-plan">
       <main className="pc-main">
-        {embedded ? null : <PostTabs current="plan" />}
         <PageHeader
           title={cadence ? "Plan" : "What to write"}
           level={cadence ? "h1" : "h2"}

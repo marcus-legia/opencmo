@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { DragEvent } from "react";
 
@@ -16,7 +16,6 @@ import type { ScheduleScreen } from "@/lib/screens/schedule";
 
 import { PageHeader } from "./PageHeader";
 import { planSummary } from "./PlanView";
-import { PostTabs } from "./PostTabs";
 import { SamplePosts } from "./SamplePosts";
 import { useDecide } from "./useDecide";
 import { PlatformMark, hasLogo } from "./platform-logos";
@@ -65,8 +64,11 @@ const movable = (s: Slot) => !s.ghost && MOVABLE.has(s.status);
  * picks the span). Links, so each span has its address (`?range=month`) and Back works.
  */
 function RangeSwitch({ current, from }: { current: "week" | "month"; from?: string | null }) {
-  const week = from ? `/app/schedule?from=${from}` : "/app/schedule";
-  const month = `/app/schedule?${new URLSearchParams({ ...(from ? { from } : {}), range: "month" })}`;
+  // The calendar has no page of its own any more: it is a tab of a channel agent and a block on the Feed, so the
+  // span switch keeps whatever path is showing it and changes only the query (owner, 2026-12-19).
+  const here = usePathname();
+  const week = from ? `${here}?from=${from}` : here;
+  const month = `${here}?${new URLSearchParams({ ...(from ? { from } : {}), range: "month" })}`;
   return (
     <nav aria-label="Calendar span" className="ui-seg" data-testid="post-view-switch">
       <Link href={week} aria-current={current === "week" ? "page" : undefined} scroll={false}>
@@ -215,7 +217,6 @@ export function CalendarView({ channel }: { channel?: string } = {}) {
   return (
     <div className="ui-post pc" data-testid="v2-schedule" data-range={range}>
       <main className="pc-main">
-        {channel ? null : <PostTabs current="calendar" />}
         <PageHeader title={channel ? "This week" : "Calendar"} level={channel ? "h2" : "h1"} status={status}>
           <div className="pc-bar">
             <div className="pc-nav">
@@ -331,7 +332,7 @@ export function CalendarView({ channel }: { channel?: string } = {}) {
         {data ? (
           // The plan is set on Post › Plan only (owner, 2026-11-29); the Calendar says what it is and links there.
           <p className="ui-t-sm ui-muted pc-plan" data-testid="calendar-plan-line">
-            Plan: {planSummary(data.postingPlan, data.accounts)} · <Link href="/app/plan">Edit plan →</Link>
+            Plan: {planSummary(data.postingPlan, data.accounts)} · <Link href="/app/business?d=post_plan">Edit plan →</Link>
           </p>
         ) : null}
       </main>

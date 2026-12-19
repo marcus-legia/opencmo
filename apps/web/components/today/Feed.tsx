@@ -34,6 +34,9 @@ import type { AgentCard, TodayRowData } from "@/lib/screens/dashboard";
 
 import { KIND_ICON, PLATFORM_ICON, cardIcon, kindLabel, whenLabel } from "./cards";
 import { PlatformBadge } from "./platform-logos";
+import { agentTabHref } from "@/lib/cmo/agent-tabs";
+import type { AgentChannel } from "@/lib/cmo/agent-flags";
+
 import { CalendarView } from "./CalendarView";
 import { PageHeader } from "./PageHeader";
 import { dayLabel, draftsLeftOver, draftsThisWeek } from "./week";
@@ -465,8 +468,8 @@ export function Feed({ email }: { email?: string | null }) {
                   Review
                 </button>
               ) : (
-                <Link className="do td-rowlink" href="/app/writer">
-                  Open in Post
+                <Link className="do td-rowlink" href={agentTabHref(d.platform as AgentChannel, "drafts")}>
+                  Open in {PLATFORM_LABEL[d.platform] ?? "its channel"}
                 </Link>
               )
             ) : null}
@@ -629,10 +632,8 @@ export function Feed({ email }: { email?: string | null }) {
                     {ICON_SPARK}
                     {held > 0 ? (
                       <span>
-                        {held} {held === 1 ? "card is" : "cards are"} held until tomorrow (about ten new cards a day).{" "}
-                        <Link href="/app/writer" data-testid="today-held">
-                          Show them in Post
-                        </Link>
+                        {held} {held === 1 ? "card is" : "cards are"} held until tomorrow (about ten new cards a day).
+                        {" "}They are in this week's list below.
                       </span>
                     ) : (
                       <>Nothing waits on you. Tomorrow&apos;s post is written overnight.</>

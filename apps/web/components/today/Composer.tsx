@@ -18,7 +18,6 @@ import { createClient } from "@/lib/supabase/client";
 import { useDashboard } from "@/components/dashboard/useDashboard";
 
 import { PageHeader } from "./PageHeader";
-import { PostTabs } from "./PostTabs";
 import { PlatformBadge } from "./platform-logos";
 
 /**
@@ -639,7 +638,6 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
     <div className="ui-post pcm" data-testid="v2-composer">
       <main className="pcm-main">
         {/* On its own page it is one of Post's tabs; with `onClose` it sits over another page and has its own Close. */}
-        {onClose || embedded ? null : <PostTabs current="composer" />}
         <PageHeader
           title={embedded ? `Write a ${LABEL[platform]} post` : "Composer"}
           level={embedded ? "h2" : "h1"}

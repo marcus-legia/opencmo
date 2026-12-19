@@ -149,7 +149,7 @@ export function buildWeekly(input: WeeklyInput): Weekly {
       theme ? sectionTitle("What people said most") + paragraph(link(`${base}/app/library`, theme, EMAIL.ink), { margin: "0" }) : "",
       posts.length
         ? sectionTitle("Posts that went out") +
-          posts.map((p, i) => item({ first: i === 0, meta: p.where, title: p.title, href: `${base}/app/writer` })).join("") +
+          posts.map((p, i) => item({ first: i === 0, meta: p.where, title: p.title, href: `${base}/app` })).join("") +
           (more > 0 ? paragraph(`and ${more} more`, { muted: true, margin: "4px 0 0" }) : "")
         : "",
       button(`${base}/app`, "Open Ferreto"),

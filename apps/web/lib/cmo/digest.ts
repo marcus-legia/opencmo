@@ -179,7 +179,7 @@ export function buildDigest(input: DigestInput): Digest {
           "",
         ]
       : []),
-    ...(postsLine ? ["POSTS", `${postsLine} ${posts.firstId ? card(posts.firstId) : `${base}/app/writer`}`, ""] : []),
+    ...(postsLine ? ["POSTS", `${postsLine} ${posts.firstId ? card(posts.firstId) : `${base}/app`}`, ""] : []),
     "--",
     ...footerLines,
     `Change when it comes: ${settingsUrl}`,
@@ -187,7 +187,7 @@ export function buildDigest(input: DigestInput): Digest {
     `Questions: ${SUPPORT}`,
   ].join("\n");
 
-  const postsHref = posts.firstId ? card(posts.firstId) : `${base}/app/writer`;
+  const postsHref = posts.firstId ? card(posts.firstId) : `${base}/app`;
   // The one button opens the strongest card: the top person, else the follow-up, else the posts.
   const cta = people.length ? { href: card(people[0]!.approvalId), label: "Open in Ferreto" } : postsLine ? { href: postsHref, label: "Review your posts" } : null;
   const html = emailLayout({

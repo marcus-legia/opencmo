@@ -12,12 +12,12 @@ import { useScreen } from "@/components/screens/useScreen";
 import { PLATFORM_LABEL as SOURCE_LABEL } from "@/lib/cmo/social/conversations";
 import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
 import type { AgentChannel } from "@/lib/cmo/agent-flags";
+import { agentTabHref } from "@/lib/cmo/agent-tabs";
 import { alsoGoesTo } from "@/lib/cmo/shared-post";
 import { PLATFORM_LABEL } from "@/lib/screens/common";
 import type { WriterScreen } from "@/lib/screens/writer";
 import { formatWhen, fromLocalInput, localMonday, toLocalInput } from "@/lib/time-zone";
 
-import { PostTabs } from "./PostTabs";
 import { KIND_ICON, PLATFORM_ICON } from "./cards";
 import { PageHeader } from "./PageHeader";
 import { PlatformBadge, PlatformMark, hasLogo } from "./platform-logos";
@@ -64,7 +64,7 @@ function composeHref(d: Draft, card: Card | undefined): string | null {
   const tab = card?.body.kind === "post" ? (card.body.platforms.find((p) => p.platform === d.platform) ?? card.body.platforms[0]) : undefined;
   const text = tab?.versions[0] ?? d.text ?? "";
   if (!text.trim()) return null;
-  return `/app/compose?${new URLSearchParams({ platform: d.platform, text })}`;
+  return `${agentTabHref(d.platform as AgentChannel, "composer")}?${new URLSearchParams({ text })}`;
 }
 const kindOf = (d: Draft) => (d.kind === "post" ? `${PLATFORM_LABEL[d.platform]} post` : KIND_LABEL[d.kind]);
 const iconOf = (d: Draft) => (d.kind === "caption" ? KIND_ICON.price : (PLATFORM_ICON[d.platform] ?? KIND_ICON.post));
@@ -312,7 +312,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
           </div>
         </div>
         {timingOpen ? (
-          <SchedulePanel draft={d} timezone={timezone} saving={saving === d.id} onMove={(at) => void move(d, at)} onClose={() => setTiming(null)} />
+          <SchedulePanel draft={d} timezone={timezone} saving={saving === d.id} onMove={(at) => void move(d, at)} onClose={() => setTiming(null)} channel={channel} />
         ) : null}
         {isOpen && card ? (
           <div className="pw-detail td-cardhost">
@@ -359,7 +359,6 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
   return (
     <div className="ui-post pw" data-testid="v2-writer">
       <main className="pw-main">
-        <PostTabs current="drafts" />
         <PageHeader
           title="Drafts"
           status={statusLine}
@@ -490,9 +489,11 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
         <section className="ui-card" aria-labelledby="writer-week-title">
           <div className="ui-card__head">
             <h2 id="writer-week-title">This week</h2>
-            <Link href="/app/schedule" className="ui-t-xs">
-              Week view
-            </Link>
+            {channel ? (
+              <Link href={agentTabHref(channel, "calendar")} className="ui-t-xs">
+                Week view
+              </Link>
+            ) : null}
           </div>
           {week.length === 0 ? <p className="ui-t-sm ui-muted">Nothing this week.</p> : null}
           {week.length ? (
@@ -554,7 +555,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
  * An approved post's time, under its row: when it goes out in the founder's zone, a picker that moves it
  * (`change_time`, which asks again on a new card, as the Calendar does), and the week it sits in.
  */
-function SchedulePanel({ draft, timezone, saving, onMove, onClose }: { draft: Draft; timezone: string; saving: boolean; onMove: (at: string) => void; onClose: () => void }) {
+function SchedulePanel({ draft, timezone, saving, onMove, onClose, channel }: { draft: Draft; timezone: string; saving: boolean; onMove: (at: string) => void; onClose: () => void; channel?: AgentChannel }) {
   const initial = toLocalInput(draft.at!, timezone);
   const [value, setValue] = useState(initial);
   const at = fromLocalInput(value, timezone);
@@ -585,7 +586,7 @@ function SchedulePanel({ draft, timezone, saving, onMove, onClose }: { draft: Dr
             {saving ? "Saving…" : "Save the time"}
           </button>
         ) : null}
-        <Link className="ui-btn ui-btn--ghost" href={`/app/schedule?from=${localMonday(Date.parse(draft.at!), timezone)}`} data-testid="writer-in-calendar">
+        <Link className="ui-btn ui-btn--ghost" href={`${agentTabHref((channel ?? (draft.platform as AgentChannel)), "calendar")}?from=${localMonday(Date.parse(draft.at!), timezone)}`} data-testid="writer-in-calendar">
           See it in the calendar
         </Link>
         <button type="button" className="ui-btn ui-btn--quiet" onClick={onClose}>

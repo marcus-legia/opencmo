@@ -14,12 +14,11 @@ const RUN = "7f1e2d3c-4b5a-4968-8776-655443322110";
 
 async function main() {
   // Every rail screen can be opened, and opens the rail's own path.
-  assert.deepEqual([...PANEL_SCREENS].sort(), ["analytics", "brain", "dashboard", "library", "research", "schedule", "settings", "studio", "writer"]);
-  assert.equal(panelHref({ screen: "writer" }), "/app/writer");
+  assert.deepEqual([...PANEL_SCREENS].sort(), ["analytics", "brain", "dashboard", "library", "research", "settings", "studio", "writer"]);
+  assert.equal(panelHref({ screen: "writer" }), "/app");
   assert.equal(panelHref({ screen: "dashboard", ids: [RUN] }), "/app");
   // The tab goes in the key the screen reads; a screen without tabs ignores it.
-  assert.equal(panelHref({ screen: "schedule", tab: "month" }), "/app/schedule?view=month");
-  assert.equal(panelHref({ screen: "writer", tab: "thread" }), "/app/writer?kind=thread");
+  assert.equal(panelHref({ screen: "writer", tab: "thread" }), "/app?kind=thread");
   assert.equal(panelHref({ screen: "analytics", tab: "leads" }), "/app/analytics");
 
   // Anything that does not validate never moves the panel: unknown screens, paths, odd tabs, non-uuid ids.
@@ -30,7 +29,7 @@ async function main() {
   // Paths back to screens, by the rail's segments.
   assert.equal(screenOfPath("/app"), "dashboard");
   assert.equal(screenOfPath("/app/inbox/abc"), "dashboard");
-  assert.equal(screenOfPath("/app/writer"), "writer");
+  assert.equal(screenOfPath("/app/agents/x"), "writer");
   assert.equal(screenOfPath("/app/billing"), "settings");
   assert.equal(screenOfPath("/app/projects/1/clips/2"), "studio");
   assert.equal(screenOfPath("/app/editor/123"), null, "the editor has its own Assistant");

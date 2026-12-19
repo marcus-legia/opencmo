@@ -221,7 +221,7 @@ export function ChatPanel({
       // On the feed a finished draft is already in front of the founder: its card arrives in the list. Moving them to
       // Writer on its own took them off the page they approve on (owner, 2026-11-10: fewer jumps). The run line's
       // "Open" still goes there when they ask.
-      if (!asked && pathRef.current === "/app" && path === "/app/writer") return true;
+      if (!asked && pathRef.current === "/app" && path.startsWith("/app/agents/")) return true;
       shown.current = { path, ids: targetIds(open) };
       // The editor with a request always opens, even on the same clip: the request is new.
       if (pathRef.current !== path || href.includes("?ask=")) {
