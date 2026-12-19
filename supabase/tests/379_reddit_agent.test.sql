@@ -45,7 +45,7 @@ select throws_ok(
   'four a week in one community is refused');
 select throws_ok(
   $$ select public.save_posting_plan('{"text":{"x":1,"threads":0,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0},"reddit":{"perWeek":2}}'::jsonb) $$,
-  '22023', 'The Reddit section holds perWeekPerSub only.',
+  '22023', 'The Reddit section holds perWeekPerSub and subs only.',
   'the week-per-sub unit is the only one the section takes');
 reset role;
 

@@ -25,7 +25,14 @@ export type PostingPlan = {
    * community's own rule caps it lower at draft time (`subreddit_rules`), so this is the founder's ceiling, not
    * a promise.
    */
-  reddit?: { perWeekPerSub: number };
+  reddit?: {
+    perWeekPerSub: number;
+    /**
+     * The communities the Reddit agent writes for (owner, 2026-12-20), at most `REDDIT_SUBS_MAX`, names without "r/".
+     * Absent: the first ones of the strategy's "Where they ask" (`redditSubs`).
+     */
+    subs?: string[];
+  };
 };
 
 /** Posts a day each text platform takes: X up to 10 (owner, 2026-11-30; 5 before), the others up to 3. */
@@ -46,8 +53,55 @@ export const PostingPlanSchema = z.object({
   text: counts(TEXT_PLATFORMS, (p) => TEXT_MAX[p]),
   video: counts(VIDEO_PLATFORMS, () => 7),
   // Optional, so a plan saved before the Reddit agent still parses (SQL `save_posting_plan` takes it the same way).
-  reddit: z.object({ perWeekPerSub: z.number().int().min(0).max(REDDIT_PER_WEEK_MAX) }).optional(),
+  reddit: z
+    .object({
+      perWeekPerSub: z.number().int().min(0).max(REDDIT_PER_WEEK_MAX),
+      subs: z.array(z.string().regex(/^[a-z0-9_]{2,21}$/)).max(5).refine((l) => new Set(l).size === l.length, "No repeats.").optional(),
+    })
+    .optional(),
 }) as z.ZodType<PostingPlan>;
+
+/** The most communities the Reddit agent writes for (owner, 2026-12-20: "5 subreddit mà chúng ta chọn cho user"). */
+export const REDDIT_SUBS_MAX = 5;
+
+/** A community name as stored: lower case, no "r/"; null when it is not one (SQL `save_posting_plan` holds the same rule). */
+export function subredditName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.trim().replace(/^\/?r\//i, "").replace(/\/$/, "").toLowerCase();
+  return /^[a-z0-9_]{2,21}$/.test(name) ? name : null;
+}
+
+/**
+ * The communities the Reddit agent writes for: the ones saved in the plan, else the first `REDDIT_SUBS_MAX`
+ * subreddits of the strategy's "Where they ask" (places that are not a subreddit are skipped).
+ */
+export function redditSubs(plan: PostingPlan | null | undefined, whereTheyAsk: unknown): string[] {
+  if (plan?.reddit?.subs) return plan.reddit.subs.slice(0, REDDIT_SUBS_MAX);
+  const places = Array.isArray(whereTheyAsk) ? whereTheyAsk : [];
+  const names = places.filter((p) => typeof p === "string" && /(^|\s|\/)r\//i.test(p)).map((p) => subredditName(String(p).match(/r\/([A-Za-z0-9_]+)/i)?.[0]));
+  return [...new Set(names.filter((n): n is string => n !== null))].slice(0, REDDIT_SUBS_MAX);
+}
+
+/** The weekday (0 = Sunday) each of a community's posts of the week is drafted: Monday, Wednesday, Friday. */
+export const REDDIT_DAYS = [1, 3, 5] as const;
+
+/**
+ * The week's Reddit drafts (owner, 2026-12-20): `perWeekPerSub` in each community, one run each, keyed so the cron
+ * queues each once. Nothing is measured: whether the founder posted the last one does not change the count.
+ *
+ * Post n of a community is drafted on `REDDIT_DAYS[n]`, so the drafts of one community never run side by side: each
+ * sees the one before (`already_drafted`) and takes another subject, and the posts come spread over the week.
+ * `weekday` omitted: the whole week.
+ */
+export function redditWeek(plan: PostingPlan | null | undefined, whereTheyAsk: unknown, paused: readonly string[] = [], weekday?: number): { sub: string; slot: string }[] {
+  if (!plan || paused.includes("reddit")) return [];
+  const n = Math.min(redditPerWeekPerSub(plan), REDDIT_DAYS.length);
+  return redditSubs(plan, whereTheyAsk).flatMap((sub) =>
+    Array.from({ length: n }, (_, i) => i)
+      .filter((i) => weekday === undefined || REDDIT_DAYS[i] === weekday)
+      .map((i) => ({ sub, slot: `${sub}#${i + 1}` })),
+  );
+}
 
 /** Reddit posts a week in one community; 0 for a plan that has no Reddit section. */
 export function redditPerWeekPerSub(plan: PostingPlan): number {
@@ -152,7 +206,7 @@ export function activeOnly(plan: PostingPlan, paused: readonly string[]): Postin
   return {
     ...plan,
     text: Object.fromEntries(TEXT_PLATFORMS.map((p) => [p, off.has(p) ? 0 : plan.text[p]])) as PostingPlan["text"],
-    ...(plan.reddit && off.has("reddit") ? { reddit: { perWeekPerSub: 0 } } : {}),
+    ...(plan.reddit && off.has("reddit") ? { reddit: { ...plan.reddit, perWeekPerSub: 0 } } : {}),
   };
 }
 

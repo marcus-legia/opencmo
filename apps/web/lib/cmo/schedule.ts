@@ -6,7 +6,7 @@ import { readAll } from "@/lib/cmo/jobs/progress-run";
 import { isoDay, type CmoJobKind } from "@/lib/cmo/jobs/types";
 import { agentFlags } from "@/lib/cmo/agent-flags";
 import { dueLoops, type LoopState } from "@/lib/cmo/loops";
-import { MAX_POSTS_A_DAY, chosenChannels, connectedOnly, dayTargets, planOrDefault } from "@/lib/cmo/posting-plan";
+import { MAX_POSTS_A_DAY, PostingPlanSchema, chosenChannels, connectedOnly, dayTargets, planOrDefault, redditWeek } from "@/lib/cmo/posting-plan";
 import { socialReaderReady } from "@/lib/cmo/social/reddit";
 
 /**
@@ -96,19 +96,24 @@ async function dueLinks(admin: SupabaseClient, items: (string | undefined)[]): P
 /** Founders enqueued side by side: each one is a few round trips, and one at a time ran past the route's 300 s. */
 const USERS_AT_ONCE = 8;
 
+/** The Reddit agent's weekly drafts: not in `LOOPS`, as it is one run per community and slot, not one a day. */
+const REDDIT_LOOP = "reddit-week";
+
 /** One loop, for one founder (and one calendar item, for a draft): at most one run a day. */
 export const loopKey = (user: string, loop: string, item?: string | null) => `${user}:${loop}:${item ?? ""}`;
 
 /** The loops that already have a run today (UTC), by `loopKey`. */
 async function queuedToday(admin: SupabaseClient, today: string): Promise<Set<string>> {
-  const rows = await readAll<{ user_id: string; input: { loop?: unknown; item_id?: unknown } | null }>((from, to) =>
+  const rows = await readAll<{ user_id: string; input: { loop?: unknown; item_id?: unknown; slot?: unknown } | null }>((from, to) =>
     admin.from("cmo_runs").select("user_id, input").eq("input->>source", "schedule").gte("created_at", `${today}T00:00:00Z`).order("id").range(from, to),
   );
   const out = new Set<string>();
   for (const row of rows) {
     if (typeof row.input?.loop !== "string") continue;
     const loop = row.input.loop === OLD_DRAFT_LOOP ? DRAFT_LOOP : row.input.loop;
-    out.add(loopKey(row.user_id, loop, typeof row.input.item_id === "string" ? row.input.item_id : null));
+    // A Reddit draft has no calendar item; its `slot` ("saas#1") is what makes it one of the week's runs.
+    const item = typeof row.input.item_id === "string" ? row.input.item_id : typeof row.input.slot === "string" ? row.input.slot : null;
+    out.add(loopKey(row.user_id, loop, item));
   }
   return out;
 }
@@ -187,14 +192,15 @@ async function paidUsers(admin: SupabaseClient, users: string[]): Promise<Set<st
  * Each founder's timezone and saved posting plan (`profiles`), read in chunks: one filter with every id is a URL
  * PostgREST refuses.
  */
-async function profilesOf(admin: SupabaseClient, users: string[]): Promise<Map<string, { timezone: string; postingPlan: unknown; ownPosts: readonly string[] }>> {
-  const out = new Map<string, { timezone: string; postingPlan: unknown; ownPosts: readonly string[] }>();
+async function profilesOf(admin: SupabaseClient, users: string[]): Promise<Map<string, { timezone: string; postingPlan: unknown; ownPosts: readonly string[]; paused: readonly string[] }>> {
+  const out = new Map<string, { timezone: string; postingPlan: unknown; ownPosts: readonly string[]; paused: readonly string[] }>();
   for (let i = 0; i < users.length; i += 200) {
-    const { data, error } = await admin.from("profiles").select("id, timezone, posting_plan, agents_own_posts").in("id", users.slice(i, i + 200));
+    const { data, error } = await admin.from("profiles").select("id, timezone, posting_plan, agents_own_posts, agents_paused").in("id", users.slice(i, i + 200));
     if (error) throw new Error(`profiles: ${error.message}`);
-    for (const row of (data ?? []) as { id: string; timezone: string | null; posting_plan: unknown; agents_own_posts?: unknown }[]) {
+    for (const row of (data ?? []) as { id: string; timezone: string | null; posting_plan: unknown; agents_own_posts?: unknown; agents_paused?: unknown }[]) {
       // A channel that writes its own posts has slots of its own, so the day's slots differ (`dayTargets`).
-      out.set(row.id, { timezone: row.timezone ?? "UTC", postingPlan: row.posting_plan, ownPosts: agentFlags(row).ownPosts });
+      const flags = agentFlags(row);
+      out.set(row.id, { timezone: row.timezone ?? "UTC", postingPlan: row.posting_plan, ownPosts: flags.ownPosts, paused: flags.paused });
     }
   }
   return out;
@@ -215,7 +221,7 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
 
   // Every read is paged: PostgREST answers at most 1000 rows, and past that founders silently lost their loops.
   const rows = await readAll<{ user_id: string; kind: string; body: Record<string, unknown> }>((from, to) =>
-    admin.from("marketing_documents_latest").select("user_id, kind, body").in("kind", ["product", "competitors", "post_plan"]).order("user_id").order("kind").range(from, to),
+    admin.from("marketing_documents_latest").select("user_id, kind, body").in("kind", ["product", "competitors", "post_plan", "strategy"]).order("user_id").order("kind").range(from, to),
   );
   const everyone = [...new Set(rows.filter((r) => r.kind === "product").map((r) => r.user_id))];
   const profiles = await profilesOf(admin, everyone);
@@ -235,6 +241,7 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
     return by;
   };
   const channelsBy = new Map(rows.filter((r) => r.kind === "post_plan").map((r) => [r.user_id, chosenChannels(r.body)]));
+  const whereBy = new Map(rows.filter((r) => r.kind === "strategy").map((r) => [r.user_id, r.body.where_they_ask]));
   const dueBy = new Map<string, DueRow[]>();
   for (const row of await readAll<DueRow>((from, to) =>
     admin.from("content_items").select("id, user_id, department, idea, day, platform, slot:body->slot").eq("department", "post").eq("status", "planned")
@@ -313,6 +320,21 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
       else queued += 1;
     }
   };
+  // The Reddit agent's week (owner, 2026-12-20: "reddit vẫn soạn draft theo số lượng yêu cầu"): `perWeekPerSub` drafts
+  // in each of the founder's communities, the first on Monday, the second Wednesday, the third Friday (`REDDIT_DAYS`),
+  // from their morning. Each is its own run (`slot`), queued once; one that fails (rules not read, out of credits) is
+  // logged and the others still go.
+  const enqueueReddit = async (user: string) => {
+    if (!paid.has(user)) return;
+    const saved = PostingPlanSchema.safeParse(profiles.get(user)?.postingPlan);
+    for (const run of redditWeek(saved.success ? saved.data : null, whereBy.get(user), profiles.get(user)?.paused ?? [], weekday)) {
+      if (done.has(loopKey(user, REDDIT_LOOP, run.slot))) continue;
+      const { error } = await admin.rpc("enqueue_cmo_run_for", { p_user: user, p_kind: "reddit_draft", p_input: { source: "schedule", loop: REDDIT_LOOP, sub: run.sub, slot: run.slot } });
+      if (error) console.warn("[cron] cmo: Reddit draft skipped for", user, run.slot, error.message);
+      else queued += 1;
+    }
+  };
+
   // A fixed number of workers walk the list; one founder's failure is logged and the others still get their loops.
   let next = 0;
   await Promise.all(
@@ -320,6 +342,7 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
       while (next < users.length) {
         const user = users[next++]!;
         await enqueueFor(user).catch((error) => console.error("[cron] cmo: loops not queued for", user, error));
+        await enqueueReddit(user).catch((error) => console.error("[cron] cmo: Reddit drafts not queued for", user, error));
       }
     }),
   );

@@ -22,9 +22,12 @@ export const AGENT_TAB_LABEL: Record<AgentTab, string> = {
   rules: "Rules",
 };
 
-/** Only Reddit has community rules to read, so only Reddit has the tab. */
+/**
+ * Only Reddit has community rules to read, so only Reddit has the tab. And Reddit has no Numbers (owner, 2026-12-20):
+ * Reddit closed its API, so there is nothing of the founder's posts to count there.
+ */
 export function agentTabs(channel: AgentChannel): readonly AgentTab[] {
-  return channel === "reddit" ? [...EVERY_CHANNEL, "rules"] : EVERY_CHANNEL;
+  return channel === "reddit" ? [...EVERY_CHANNEL.filter((tab) => tab !== "numbers"), "rules"] : EVERY_CHANNEL;
 }
 
 /** Drafts is the agent page itself, so it has no segment of its own. */

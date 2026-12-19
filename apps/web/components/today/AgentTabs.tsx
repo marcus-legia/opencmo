@@ -38,7 +38,7 @@ export function AgentTabs({ channel }: { channel: AgentChannel }) {
             ? "This agent could not be read. Refresh to try again."
             : agent.state === "off"
               ? channel === "facebook"
-                ? "Off: Facebook needs a Page. Drafts are kept and nothing goes out."
+                ? "Off: connect a Facebook Page in Settings and this agent starts writing."
                 : "Off: no account is connected yet."
               : `${agent.waiting} ${agent.waiting === 1 ? "draft waits" : "drafts wait"} on you · ${agent.account ?? "no account yet"}`
       }

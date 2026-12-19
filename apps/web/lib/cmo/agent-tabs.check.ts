@@ -16,10 +16,10 @@ function check(label: string, run: () => void): void {
   }
 }
 
-check("every channel has the five, Reddit has rules too", () => {
+check("every channel has the five; Reddit has rules and no numbers", () => {
   assert.deepEqual(agentTabs("x"), ["drafts", "composer", "calendar", "numbers", "settings"]);
   assert.deepEqual(agentTabs("facebook"), ["drafts", "composer", "calendar", "numbers", "settings"]);
-  assert.deepEqual(agentTabs("reddit"), ["drafts", "composer", "calendar", "numbers", "settings", "rules"]);
+  assert.deepEqual(agentTabs("reddit"), ["drafts", "composer", "calendar", "settings", "rules"]);
 });
 
 check("Drafts is the page itself", () => {
@@ -35,6 +35,8 @@ check("a segment names its tab, and nothing else does", () => {
   // Rules exists for Reddit only: on any other channel the segment is not a tab, so the route 404s.
   assert.equal(parseAgentTab("rules", "x"), null);
   assert.equal(parseAgentTab("rules", "reddit"), "rules");
+  // Reddit's API is closed, so there are no numbers to show: the segment is not a tab there.
+  assert.equal(parseAgentTab("numbers", "reddit"), null);
 });
 
 check("every tab has a label", () => {

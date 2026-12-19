@@ -90,7 +90,8 @@ function SourceList({ sources }: { sources: readonly Source[] }) {
   return (
     <section aria-label="What this post is based on" data-testid="writer-sources" className="pw-sources">
       <p className="ui-t-xs ui-muted">
-        Written from {sources.length === 1 ? "this conversation" : `these ${sources.length} conversations`} in your <Link href="/app/library">Library</Link>
+        {/* The Library is the hook library now (2026-12-20): an older draft's conversations are listed here only. */}
+        Written from {sources.length === 1 ? "this conversation" : `these ${sources.length} conversations`}
       </p>
       <ul>
         {sources.map((s) => (

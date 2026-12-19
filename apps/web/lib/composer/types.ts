@@ -14,7 +14,7 @@ export type SubredditContext = {
   verdict: "safe" | "requires_disclosure" | "no_product_mention" | "not_verified" | "skip";
   summary: string;
   megathread: boolean;
-  /** The community forbids AI-written posts (2026-12-17): the screen offers the points, not a draft. */
+  /** The community forbids AI-written posts: the draft is still written, with a warning to rewrite it (owner, 2026-12-18). */
   noAiPosts: boolean;
   guide: { avoid: string[]; use: string[] };   // ≤ 8 each, ≤ 120 chars each
   readAt: string;               // ISO

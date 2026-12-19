@@ -100,6 +100,22 @@ test("calendar and numbers tabs stay on their channel", async ({ page }) => {
   // Review Focus 5: a channel that never posted says so instead of drawing an empty chart.
   await page.goto("/app/agents/facebook/numbers");
   await expect(page.getByTestId("analytics-empty")).toBeVisible();
+
+  // Reddit has no Numbers (owner, 2026-12-20): its API is closed. No tab, and the address 404s.
+  await page.goto("/app/agents/reddit");
+  await expect(page.getByTestId("agent-tab-numbers")).toHaveCount(0);
+  expect((await page.goto("/app/agents/reddit/numbers"))?.status()).toBe(404);
+});
+
+test("the control panel sits beside every tab but Settings", async ({ page }) => {
+  await signIn(page, state().users.a);
+  for (const path of ["/app/agents/x", "/app/agents/x/composer", "/app/agents/x/calendar", "/app/agents/reddit/rules"]) {
+    await page.goto(path);
+    await expect(page.getByTestId("agent-panel"), path).toBeVisible();
+  }
+  await page.goto("/app/agents/x/settings");
+  await expect(page.getByTestId("agent-panel")).toHaveCount(0);
+  await expect(page.getByTestId("agent-settings")).toBeVisible();
 });
 
 test("rules is Reddit's tab, settings keeps only the switches", async ({ page }) => {
@@ -117,10 +133,15 @@ test("rules is Reddit's tab, settings keeps only the switches", async ({ page })
   for (const id of ["agent-active", "agent-cadence", "agent-own-posts", "agent-account"]) {
     await expect(page.getByTestId(id)).toBeVisible();
   }
-  // The links out are gone: their destinations are tabs of this page now.
+  // The links out are gone: their destinations are tabs of this page now. The post plan is the business's, shared by
+  // every agent, so it is the one link out (2026-12-20).
   await expect(page.getByTestId("agent-drafts")).toHaveCount(0);
-  await expect(page.getByTestId("agent-plan")).toHaveCount(0);
+  await expect(page.getByTestId("agent-plan")).toHaveAttribute("href", "/app/business?d=post_plan");
   await expect(page.getByTestId("agent-rules")).toHaveCount(0);
+  // Communities are Reddit's alone.
+  await expect(page.getByTestId("reddit-subs")).toHaveCount(0);
+  await page.goto("/app/agents/reddit/settings");
+  await expect(page.getByTestId("reddit-subs")).toBeVisible();
 });
 
 test("the feed leads with the agents and opens the week in place", async ({ page }) => {

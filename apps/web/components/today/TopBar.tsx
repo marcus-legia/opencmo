@@ -196,7 +196,7 @@ const MORE = (
     <Link href="/app/business">Your business</Link>
     <Link href="/app/research">Research: competitors</Link>
     <Link href="/app/business?d=post_plan">What to write</Link>
-    <Link href="/app?doc=voice">How you write</Link>
+    <Link href="/app/business#business-voice">How you write</Link>
     <Link href="/app/settings">Settings</Link>
   </>
 );

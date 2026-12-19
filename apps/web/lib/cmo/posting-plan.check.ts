@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 
-import { PostingPlanSchema, REDDIT_PER_WEEK_MAX, TEXT_PLATFORMS, VIDEO_PLATFORMS, activeOnly, chosenChannels, connectedOnly, dayTargets, defaultPostingPlan, monthlyCredits, planOrDefault, redditPerWeekPerSub, type PostingPlan } from "./posting-plan";
+import { PostingPlanSchema, REDDIT_PER_WEEK_MAX, TEXT_PLATFORMS, VIDEO_PLATFORMS, activeOnly, chosenChannels, connectedOnly, dayTargets, defaultPostingPlan, monthlyCredits, planOrDefault, redditPerWeekPerSub, redditSubs, redditWeek, subredditName, type PostingPlan } from "./posting-plan";
 
 const failures: string[] = [];
 function check(label: string, run: () => void): void {
@@ -121,6 +121,24 @@ check("Reddit: the schema takes 0 to 3 a week in one community", () => {
   assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: REDDIT_PER_WEEK_MAX + 1 } }).success, false);
   assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: 1.5 } }).success, false);
   assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeek: 1 } }).success, false, "the unit is per sub");
+  // The communities (owner, 2026-12-20): at most 5, names without "r/", no repeats.
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: 1, subs: ["saas", "indiehackers"] } }).success, true);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: 1, subs: ["a1", "b1", "c1", "d1", "e1", "f1"] } }).success, false);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: 1, subs: ["saas", "saas"] } }).success, false);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: 1, subs: ["r/SaaS"] } }).success, false);
+  assert.equal(subredditName(" r/SaaS/ "), "saas");
+  assert.equal(subredditName("Hacker News"), null);
+  assert.deepEqual(redditSubs(null, ["r/SaaS", "Hacker News", "Facebook group: Founders", "r/indiehackers", "r/SaaS", "r/a1", "r/b1", "r/c1", "r/d1"]), ["saas", "indiehackers", "a1", "b1", "c1"]);
+  assert.deepEqual(redditSubs({ ...base, reddit: { perWeekPerSub: 1, subs: ["startups"] } } as PostingPlan, ["r/SaaS"]), ["startups"]);
+  assert.deepEqual(redditSubs(null, "not a list"), []);
+  const two = { ...base, reddit: { perWeekPerSub: 2, subs: ["saas", "startups"] } } as PostingPlan;
+  assert.deepEqual(redditWeek(two, []).map((r) => r.slot), ["saas#1", "saas#2", "startups#1", "startups#2"]);
+  assert.deepEqual(redditWeek(two, [], [], 1).map((r) => r.slot), ["saas#1", "startups#1"], "Monday: post 1");
+  assert.deepEqual(redditWeek(two, [], [], 3).map((r) => r.slot), ["saas#2", "startups#2"], "Wednesday: post 2");
+  assert.deepEqual(redditWeek(two, [], [], 5), [], "Friday: only with three a week");
+  assert.deepEqual(redditWeek(two, [], ["reddit"]), [], "a paused Reddit agent writes nothing");
+  assert.deepEqual(redditWeek({ ...base, reddit: { perWeekPerSub: 0, subs: ["saas"] } } as PostingPlan, []), []);
+  assert.deepEqual(redditWeek(base, ["r/SaaS"]), [], "no Reddit section: none a week");
 });
 
 check("monthlyCredits counts Reddit per community, and nothing when none is on", () => {

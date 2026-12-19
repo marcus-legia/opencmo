@@ -20,6 +20,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { useDashboard } from "@/components/dashboard/useDashboard";
+import { RedditSubs } from "./RedditSubs";
 import { REDDIT_PER_WEEK_MAX, TEXT_MAX, type PostingPlan, type TextPlatform } from "@/lib/cmo/posting-plan";
 import type { AgentChannel } from "@/lib/cmo/agent-flags";
 import { agentTabHref } from "@/lib/cmo/agent-tabs";
@@ -32,11 +33,16 @@ const CEILING: Record<AgentChannel, string> = {
   x: "Two a day is about the most that still reads as a person rather than a feed.",
   threads: "A chain counts as one post, however many parts it goes out in.",
   linkedin: "LinkedIn refuses a post that repeats one you already published, even weeks later.",
-  facebook: "Nothing can go out until a Page is connected: Meta has no way to post to a personal profile.",
+  facebook: "Posts go out to the Facebook Page you connect. Meta lets nothing post to a personal profile or a group.",
   reddit: "A community's own rules can cap this lower — most allow one self-post a week.",
 };
 
-export function AgentPage({ channel }: { channel: AgentChannel }) {
+/**
+ * `compact` is the panel at the head of the right column on every tab of the agent (owner, 2026-12-20: "panel hiện ở
+ * mỗi page agent"), so the founder changes the cadence or pauses the agent while looking at its drafts. The same
+ * switches, without the sentences that explain them; the Settings tab is the full version.
+ */
+export function AgentPage({ channel, compact = false }: { channel: AgentChannel; compact?: boolean }) {
   const { state, reload } = useDashboard();
   const data = state.status === "ready" ? state.data : null;
   const agent: AgentCard | null = useMemo(() => data?.agents.find((a) => a.channel === channel) ?? null, [data, channel]);
@@ -71,7 +77,7 @@ export function AgentPage({ channel }: { channel: AgentChannel }) {
         const { plan } = await api<{ plan: PostingPlan }>("/cmo/posting-plan");
         const changed: PostingPlan =
           channel === "reddit"
-            ? { ...plan, reddit: { perWeekPerSub: next } }
+            ? { ...plan, reddit: { ...plan.reddit, perWeekPerSub: next } }
             : { ...plan, text: { ...plan.text, [channel as TextPlatform]: next } };
         await api("/cmo/posting-plan", jsonBody(changed, "PUT"));
       }),
@@ -91,12 +97,12 @@ export function AgentPage({ channel }: { channel: AgentChannel }) {
         </p>
       ) : null}
 
-      <div className="td-box" data-testid="agent-settings">
+      <div className={compact ? "td-box ag-panel" : "td-box"} data-testid={compact ? "agent-panel" : "agent-settings"}>
         <div className="item">
           <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
             <span>
               <b>This agent</b>
-              <span className="meta" style={{ display: "block" }}>
+              <span className="meta" style={{ display: compact ? "none" : "block" }}>
                 {agent?.state === "paused" ? "Paused: it drafts nothing and sends nothing." : "Active: it drafts on its plan, and you approve every post."}
               </span>
             </span>
@@ -140,7 +146,7 @@ export function AgentPage({ channel }: { channel: AgentChannel }) {
           <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
             <span>
               <b>Writes its own posts</b>
-              <span className="meta" style={{ display: "block" }}>
+              <span className="meta" style={{ display: compact ? "none" : "block" }}>
                 {agent?.ownPosts
                   ? "On: this channel is planned on its own, with its own subject each day, and costs its own draft."
                   : "Off: it writes this channel's version of the day's post, which is the same true thing said the way this place says it."}
@@ -159,6 +165,22 @@ export function AgentPage({ channel }: { channel: AgentChannel }) {
               <span className="ag-toggle-track"></span>
               <span className="meta">{agent?.ownPosts ? "On" : "Off"}</span>
             </button>
+          </div>
+        </div>
+
+        {channel === "reddit" && !compact ? <RedditSubs /> : null}
+
+        <div className="item">
+          <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
+            <span>
+              <b>Post plan and content plan</b>
+              <span className="meta" style={{ display: "block" }}>
+                {compact ? "Shared by every agent." : "Which days to post and the pillars to write from belong to the business, so every agent reads the same ones."}
+              </span>
+            </span>
+            <Link href="/app/business?d=post_plan" className="ui-btn ui-btn--quiet" data-testid="agent-plan">
+              Edit
+            </Link>
           </div>
         </div>
 

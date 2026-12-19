@@ -186,8 +186,8 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
   // The CMO chat handed out a "now" task with a brief (H3): write that brief, and leave the calendar's due item alone.
   const asked = typeof run.input.idea === "string" && run.input.idea ? run.input.idea : "";
   const wanted = typeof run.input.item_id === "string" ? run.input.item_id : undefined;
-  // The platform the founder asked for (Post page's Kind, or the chat): X, Threads or LinkedIn. X when absent.
-  const askedFor = asked && typeof run.input.platform === "string" && ["x", "threads", "linkedin"].includes(run.input.platform) ? run.input.platform : undefined;
+  // The platform the founder asked for (an agent page, or the chat): X, Threads, LinkedIn or Facebook. X when absent.
+  const askedFor = asked && typeof run.input.platform === "string" && ["x", "threads", "linkedin", "facebook"].includes(run.input.platform) ? run.input.platform : undefined;
   // The pillar the founder named in the chat ("write one from <pillar>", owner 2026-12-13). A brief is otherwise given
   // no pillar, since its facts are the founder's own; naming one says they want the pillar's evidence as well.
   const askedPillar = typeof run.input.pillar === "string" ? run.input.pillar.trim().slice(0, 200) : "";

@@ -199,6 +199,14 @@ async function main() {
     assert.equal(items.map((item) => item.content).join(" "), long);
     assert.deepEqual(items.map((item) => Boolean(item.mediaItems)), [true, false]);
     assert.equal(chain.mediaItems, undefined);
+    // A chain written box by box in the Composer (2026-12-20) goes out as those boxes, short as they are: not re-cut.
+    const boxes = ["First post, short.", "Second post replies to it."];
+    const boxed = postBody({ ...post, kind: "post", text: boxes.join("\n\n"), media: image, chain: boxes }, threadsSlot) as Chain;
+    assert.deepEqual(boxed.platforms[0]!.platformSpecificData!.threadItems.map((item) => item.content), boxes);
+    assert.deepEqual(boxed.platforms[0]!.platformSpecificData!.threadItems.map((item) => Boolean(item.mediaItems)), [true, false]);
+    // A chain on X is ignored: X takes its own `thread` only.
+    const xChain = postBody({ ...post, kind: "post", text: boxes.join("\n\n"), media: [], chain: boxes }, { ...slot, platform: "x", fields: { platform: "x", aiGenerated: false } }) as Chain;
+    assert.equal(xChain.platforms[0]!.platformSpecificData, undefined);
     const short = postBody({ ...post, kind: "post", text: "x".repeat(500), media: [] }, threadsSlot) as Chain;
     assert.equal(short.platforms[0]!.platformSpecificData, undefined);
     // X takes a long post as one (X Premium); a thread only when the founder asked for one after a refusal.

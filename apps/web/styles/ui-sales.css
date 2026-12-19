@@ -96,3 +96,23 @@
   border-radius: var(--r-sm); background: var(--warn-wash); color: var(--warn);
   font-weight: 500; font-size: var(--fs-xs); line-height: 1.4;
 }
+
+/* Rules library (2026-12-20): one folded card per community, its rules in the moderators' own words. */
+.k .ag-sub { padding: var(--sp-3) var(--sp-4); }
+.k .ag-sub > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); cursor: pointer; min-height: 44px; }
+.k .ag-sub__name { font-weight: 600; }
+.k .ag-sub__meta { margin-left: auto; }
+.k .ag-sub__meta .num[data-stale] { color: var(--warn); }
+.k .ag-sub__rules { margin: var(--sp-2) 0 0; padding-left: 1.4em; display: grid; gap: var(--sp-2); font-size: var(--fs-sm); }
+.k .ag-sub__body { white-space: pre-line; max-width: 76ch; }
+
+/* A channel agent's page (2026-12-20): the tab's work on the left, the agent's control panel on the right. */
+.k .fd-page:has(> .ag-work) { max-width: 1240px; container-type: inline-size; }
+.k .ag-work { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--sp-5); align-items: start; }
+.k .ag-work__main { min-width: 0; }
+.k .ag-side { position: sticky; top: 0; }
+.k .ag-panel .item { padding: var(--sp-3); }
+@container (max-width: 860px) {
+  .k .ag-work { grid-template-columns: minmax(0, 1fr); }
+  .k .ag-side { position: static; }
+}

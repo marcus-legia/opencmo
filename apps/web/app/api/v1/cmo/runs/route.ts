@@ -15,7 +15,7 @@ const body = z.object({
   // The Composer's Check (2026-11-25): the post the founder wrote and where it goes. Only for compose_check.
   input: z
     .object({
-      platform: z.enum(["reddit", "x", "threads", "linkedin"]),
+      platform: z.enum(["reddit", "x", "threads", "linkedin", "facebook"]),
       subreddit: z.string().trim().max(40).optional(),
       title: z.string().max(300).optional(),
       // `cmo_enqueue` keeps a run's input under 4096 bytes: about 3,000 characters of post (review 2026-11-25).

@@ -17,6 +17,7 @@ import {
   rulesBlock,
   subName,
   titleProblems,
+  topBlock,
 } from "./reddit-draft";
 import type { Documents, SubredditRule } from "./types";
 
@@ -108,12 +109,21 @@ async function main() {
   assert.match(String((runOff.output as { reason?: string } | null)?.reason ?? ""), /agent is paused/);
   assert.equal(memOff.items.length, 0, "and no card is raised");
 
-  // A community nobody has read: the run gives the credit back and says what to do.
+  // A community nobody has read (owner, 2026-12-20: the weekly run writes for it): its rules are read first, into the
+  // shared library, and then the post is written against them. Refunding left the weekly run with nothing.
   const memUnread = memoryStore(docs);
   const runUnread = memUnread.enqueue("reddit_draft", { sub: "microsaas" });
   await drainCmoQueue(memUnread.store);
   assert.equal(runUnread.status, "done");
-  assert.match(String((runUnread.output as { reason?: string } | null)?.reason ?? ""), /Nobody has read the rules/, "and it refunds rather than guessing");
+  assert.ok(await memUnread.store.subredditRule("microsaas"), "the rules are read and kept");
+  const unreadOut = runUnread.output as { item_id?: string; reason?: string } | null;
+  assert.ok(unreadOut?.item_id || /not a place to post/.test(unreadOut?.reason ?? ""), "then it writes, or says the community is not one to post in");
+
+  // The top posts are data in a tag, escaped: the writer learns the shape from them, never the words.
+  assert.equal(topBlock("SaaS", []), "", "no top posts, no block");
+  const top = topBlock("SaaS", ["How I got <b>10</b> users"]);
+  assert.match(top, /<top_posts community="r\/SaaS">/);
+  assert.ok(top.includes("&lt;b&gt;10&lt;/b&gt;") && !top.includes("<b>"), "a title cannot open a tag");
 
   console.log("reddit-draft: the name, the title, the rules block, the warning flag, and the unread community");
 }

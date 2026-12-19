@@ -120,13 +120,15 @@ export function postBody(deliverable: PublishDeliverable, slot: PublishSlot): Js
   const media = deliverable.media.map((m) => ({ url: m.url, type: m.contentType.startsWith("video/") ? "video" : "image" }));
   // An X thread (P6 W4): Zernio chains `threadItems` as replies, item 0 the root; the top-level content is then only
   // for display and search, so the media goes on the root post, once.
-  if (deliverable.thread && slot.platform === "x") {
+  // A Threads chain written box by box (owner, 2026-12-20) goes out the same way, one box per post.
+  const items = slot.platform === "x" ? deliverable.thread : slot.platform === "threads" ? deliverable.chain : undefined;
+  if (items?.length) {
     return {
       content: deliverable.text,
       platforms: [{
         platform: SLUG[slot.platform],
         accountId: slot.zernioAccountId,
-        platformSpecificData: { threadItems: deliverable.thread.map((content, i) => ({ content, ...(i === 0 && media.length ? { mediaItems: media } : {}) })) },
+        platformSpecificData: { threadItems: items.map((content, i) => ({ content, ...(i === 0 && media.length ? { mediaItems: media } : {}) })) },
       }],
       publishNow: true,
       metadata: { opencmoSlotId: slot.id, opencmoDeliverableId: deliverable.id },
