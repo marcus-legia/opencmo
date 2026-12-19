@@ -101,3 +101,24 @@ test("calendar and numbers tabs stay on their channel", async ({ page }) => {
   await page.goto("/app/agents/facebook/numbers");
   await expect(page.getByTestId("analytics-empty")).toBeVisible();
 });
+
+test("rules is Reddit's tab, settings keeps only the switches", async ({ page }) => {
+  const { users } = state();
+  await signIn(page, users.a);
+
+  await page.goto("/app/agents/reddit/rules");
+  await expect(page.getByTestId("rules-library")).toBeVisible();
+  await expect(page.getByTestId("agent-tab-rules")).toHaveAttribute("aria-current", "page");
+
+  // Review Focus 3: no other channel has communities, so no other channel has the page.
+  expect((await page.goto("/app/agents/x/rules"))?.status()).toBe(404);
+
+  await page.goto("/app/agents/x/settings");
+  for (const id of ["agent-active", "agent-cadence", "agent-own-posts", "agent-account"]) {
+    await expect(page.getByTestId(id)).toBeVisible();
+  }
+  // The links out are gone: their destinations are tabs of this page now.
+  await expect(page.getByTestId("agent-drafts")).toHaveCount(0);
+  await expect(page.getByTestId("agent-plan")).toHaveCount(0);
+  await expect(page.getByTestId("agent-rules")).toHaveCount(0);
+});

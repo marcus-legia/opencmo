@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { notFound } from "next/navigation";
 
-import { requireUiV2 } from "@/lib/screens/flag";
 import { createServerClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Rules library" };
+export const metadata: Metadata = { title: "Rules" };
 
 /** A community's rules go stale after a week, and the scan reads them again; past that the date is marked. */
 const FRESH_DAYS = 7;
@@ -44,8 +43,10 @@ function readAgo(readAt: string): { text: string; stale: boolean } {
  * Every line here was written by a community's moderators. It decides what the founder may post; it never decides
  * what Ferreto does next.
  */
-export default async function RulesLibraryPage() {
-  requireUiV2();
+export default async function RulesLibraryPage({ params }: { params: Promise<{ channel: string }> }) {
+  const { channel } = await params;
+  // Only Reddit has communities whose rules decide what may be posted, so only Reddit has this tab.
+  if (channel !== "reddit") notFound();
   const supabase = await createServerClient();
   const { data, error } = await supabase
     .from("subreddit_rules")
@@ -55,17 +56,7 @@ export default async function RulesLibraryPage() {
   const rows = (data ?? []) as RuleRow[];
 
   return (
-    <main className="mid" data-testid="rules-library">
-      <div className="fd-page">
-        <div className="sec">
-          <h2>Rules library</h2>
-          <span className="meta">
-            <Link href="/app/agents/reddit" data-testid="rules-back">
-              ← Reddit
-            </Link>
-          </span>
-        </div>
-
+    <div data-testid="rules-library">
         <p className="meta" style={{ marginBottom: "var(--sp-4)" }}>
           {error
             ? "The library could not be read. Refresh to try again."
@@ -143,7 +134,6 @@ export default async function RulesLibraryPage() {
             </div>
           </div>
         </div>
-      </div>
-    </main>
+    </div>
   );
 }
