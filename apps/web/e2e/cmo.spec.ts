@@ -74,30 +74,16 @@ test("AI CMO: lập lịch, soạn bài X, duyệt, đánh dấu đã đăng, qu
   await card.getByRole("button", { name: "I posted it" }).click();
   await expect(page.getByTestId("cmo-feed-post")).toHaveCount(0);
 
-  // W4: Reddit Agent → Run now → thẻ thread có điểm + bằng chứng + trả lời; KHÔNG có nút đăng.
-  await page.getByRole("button", { name: /^Reddit Agent/ }).click();
-  await agentRow(/^Reddit Agent/).getByRole("button", { name: "Run now" }).click();
-  const sales = page.getByTestId("cmo-feed-sales").first();
-  await expect(sales).toBeVisible({ timeout: 90_000 });
-  await sales.getByRole("button", { name: "View reply" }).click();
-  const drawer = page.getByTestId("cmo-card-sales");
-  await expect(drawer.getByRole("link", { name: /Open thread/ })).toHaveAttribute("href", /^https:\/\/www\.reddit\.com\//);
-  await drawer.getByRole("button", { name: /See why/ }).click();
-  await expect(drawer.locator(".cmo-parts li")).toHaveCount(5);
-  await expect(drawer.getByRole("button", { name: /^(Post|Publish|Reply)\b/ })).toHaveCount(0);
-  const before = await page.getByTestId("cmo-feed-sales").count();
-  await drawer.getByRole("button", { name: "I replied" }).click();
-  await expect(page.getByTestId("cmo-feed-sales")).toHaveCount(before - 1);
+  // W4 (the Reddit Agent's Run now, its thread cards with a score and a drafted reply) went with the Sales scan on
+  // 2026-12-18. The Reddit agent writes posts now, and `lib/cmo/jobs/reddit-draft.check.ts` covers it.
 
   // Video packs are gone with the clipping tool: no Video Agent in the departments.
   await expect(page.getByRole("button", { name: /^Video Agent/ })).toHaveCount(0);
 
-  // Activity: console mở ngay dưới thanh trên (không phải hộp thoại), ghi từng bước của W1, W2 và W4.
+  // Activity: console mở ngay dưới thanh trên (không phải hộp thoại), ghi từng bước của W1 và W2.
   await page.getByTestId("cmo-log-open").click();
   const consoleLog = page.getByTestId("cmo-log");
   await expect(consoleLog.getByText("next_due_item")).toBeVisible();
-  await expect(consoleLog.getByText("reddit_search")).toBeVisible();
-  await expect(page.getByTestId("cmo-feed-sales").first()).toBeVisible();
   await page.getByTestId("cmo-log-open").click();
   await expect(page.getByTestId("cmo-log-open")).toHaveAttribute("aria-expanded", "false");
 
@@ -134,23 +120,21 @@ test("AI CMO: lập lịch, soạn bài X, duyệt, đánh dấu đã đăng, qu
   const { data: memories } = await admin.from("cmo_memories").select("body").eq("user_id", userId);
   expect((memories ?? []).map((m) => m.body)).toContain("never mention pricing in posts.");
 
-  // H2/H3: CMO nghiên cứu bằng tool ScrapeCreators (giả) rồi GIAO VIỆC cho agent Sales có brief.
-  const { count: scansBefore } = await admin.from("cmo_runs").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("kind", "sales_scan");
-  await page.getByRole("textbox", { name: "Ask Ferreto" }).fill("Do some research on who needs this");
+  // H2/H3: the chat hands a PRICED task to an agent, and it stops at a confirm card first. The Sales scan was the
+  // other priced task until 2026-12-18; competitor research is the one left.
+  const kind = "competitor_research";
+  const countRuns = async () =>
+    (await admin.from("cmo_runs").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("kind", kind)).count ?? 0;
+  const before = await countRuns();
+  await page.getByRole("textbox", { name: "Ask Ferreto" }).fill("Research what my competitors post on X");
   await page.getByRole("button", { name: "Send" }).click();
-  // The scan stops at its confirm card, and nothing is queued before Approve. Scans are included in the plan, so the
-  // card names no credit price. Sales finder B2: it names every place it looks; Reddit is in the default.
+  // Nothing is queued before Approve, and the card names the price.
   const confirmCard = page.getByRole("group", { name: "Confirm" });
-  await expect(confirmCard).toContainText("Scan Reddit", { timeout: 60_000 });
-  const { count: scansAtCard } = await admin.from("cmo_runs").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("kind", "sales_scan");
-  expect(scansAtCard ?? 0).toBe(scansBefore ?? 0);
+  await expect(confirmCard).toContainText("Research competitors", { timeout: 60_000 });
+  expect(await countRuns()).toBe(before);
   await page.getByTestId("cmo-confirm-approve").click();
   await expect(page.locator(".cmo-msg.is-cmo").last()).toContainText("On it", { timeout: 60_000 });
-  await expect
-    .poll(async () => (await admin.from("cmo_runs").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("kind", "sales_scan")).count, { timeout: 30_000 })
-    .toBe((scansBefore ?? 0) + 1);
-  const { data: briefed } = await admin.from("cmo_runs").select("input").eq("user_id", userId).eq("kind", "sales_scan").order("created_at", { ascending: false }).limit(1);
-  expect(String((briefed?.[0]?.input as { brief?: string })?.brief)).toContain("reddit.com");
+  await expect.poll(countRuns, { timeout: 30_000 }).toBe(before + 1);
 
   // Video scripts left in wave 4b: the founder records their own video in the editor, and the chat orders no script.
 

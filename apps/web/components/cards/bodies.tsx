@@ -79,6 +79,19 @@ export function PostBody({
           items={body.platforms.map((p) => ({ id: p.platform, label: PLATFORM_LABEL[p.platform] }))}
         />
       ) : null}
+      {/* Reddit only (2026-12-17, revised 2026-12-18): the community's warning, then the title. On Reddit the title is
+          what the feed shows, so the card shows it above the post; the warning sits above both because it changes what
+          the founder does with the draft. */}
+      {current?.noAi ? (
+        <p className="pcx-noai" data-testid="post-no-ai">
+          This community does not allow AI-written posts. Rewrite it in your own words before you post it.
+        </p>
+      ) : null}
+      {current?.title ? (
+        <p className="pcx-title" data-testid="post-title">
+          {current.title}
+        </p>
+      ) : null}
       <div id={`${cardId}-platform-panel`} role={tabbed ? "tabpanel" : undefined} aria-labelledby={tabbed ? `${cardId}-platform-${platform}` : undefined}>
         {editing ? <PostEditor value={draft} fold={fold} onChange={onDraft} /> : <FoldedText text={text} fold={fold} />}
       </div>
@@ -398,14 +411,12 @@ export function ReplyBody({ body }: { body: Body<"reply"> }) {
       ) : null}
       {/* "You post it yourself" is on the card's meta line already. */}
       {body.draft.trim() && !isIdea(body.draft) ? (
-        // A drafted reply (2026-11-30): shown as written; it is edited and posted from Sales.
+        // A drafted reply (2026-11-30): shown as written. Put it in your own words before posting it yourself.
         <>
           <p className="v2-card-text" data-testid="reply-draft" style={{ whiteSpace: "pre-wrap" }}>
             {body.draft}
           </p>
-          <p className="v2-card-meta">
-            <Link href="/app/sales">Edit it in Sales</Link> before you post it from your own account.
-          </p>
+          <p className="v2-card-meta">Put it in your own words before you post it from your own account.</p>
         </>
       ) : body.draft.trim() ? (
         <>
@@ -420,10 +431,10 @@ export function ReplyBody({ body }: { body: Body<"reply"> }) {
           </p>
         </>
       ) : (
-        // A card raised before its reply was written (a free scan, or a draft that failed its checks): the reply is
-        // written and read in Sales, so this one points there instead of an empty box (E2E 2026-11-22).
+        // A card raised before its reply was written (a free scan, or a draft that failed its checks). Nothing writes
+        // one now, so the founder replies in their own words and marks it.
         <p className="v2-card-meta" data-testid="reply-not-written">
-          No reply on this card yet. <Link href="/app/sales">Open it in Sales</Link> to write it, or reply in your own words and mark it replied.
+          No reply on this card. Reply in your own words and mark it replied.
         </p>
       )}
     </>

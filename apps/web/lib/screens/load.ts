@@ -12,7 +12,8 @@ import { JOB_PRICES, classifyOrder, nextCheckAt, type OrderLedgerRow } from "@/l
 import { storedSources } from "@/lib/cmo/jobs/library-sources";
 import { connectedPlatforms, withConnected } from "./connected";
 import { mondayOf } from "@/lib/cmo/jobs/summarize-memory";
-import { chosenChannels, planOrDefault } from "@/lib/cmo/posting-plan";
+import { AGENT_CHANNELS, agentFlags, isPaused, writesOwnPosts } from "@/lib/cmo/agent-flags";
+import { chosenChannels, planOrDefault, redditPerWeekPerSub, type TextPlatform } from "@/lib/cmo/posting-plan";
 import { localDay, localMidnight, localMonday } from "@/lib/time-zone";
 import { CONNECTABLE_PLATFORMS, PUBLISH_PLATFORMS } from "@/lib/departments/publish/types";
 import { isPaidPlan } from "@/lib/pricing";
@@ -28,13 +29,12 @@ import { buildMeasures, type WeekCounts } from "./brain-measures";
 import { APPROVAL_COLUMNS, REACH_COLUMNS, approvalToCard, replyOpportunityIds, withReach, type ApprovalRow, type ReachRow } from "./cards";
 import { enrichScheduleCards } from "./schedule-enrich";
 import { signStudioCards } from "./studio-sign";
-import { DEPARTMENTS, TEAM, salesNeeds, salesRuleKind, type CmoState, type Department } from "./common";
+import { DEPARTMENTS, TEAM, type CmoState, type Department } from "./common";
 import type { DashboardScreen } from "./dashboard";
 import { SKILL_READERS, type LibraryScreen } from "./library";
 import type { RailStatus } from "./rail";
 import type { ResearchScreen } from "./research";
 import { numbersFromNewest, personNumbers, usedIn, type PersonRow, type PostRow } from "./numbering";
-import type { SalesScan, SalesScreen } from "./sales";
 import { SALES_PLATFORMS, type SalesPlatform } from "../cmo/social/conversations";
 import { LibraryEntrySchema } from "../cmo/library";
 import { PERSON_STATUSES, REACH_LEVELS, ReachCheckSchema } from "../cmo/reach";
@@ -71,7 +71,19 @@ function must<T>(r: { data: T | null; error: { message: string } | null }, what:
   return (r.data ?? ([] as unknown)) as T;
 }
 
-type Profile = { weekly_credit_budget: number; timezone: string; digest_hour: number | null; cmo_paused_at: string | null; plan: string };
+type Profile = {
+  weekly_credit_budget: number;
+  timezone: string;
+  digest_hour: number | null;
+  cmo_paused_at: string | null;
+  plan: string;
+  /** The posting plan and the per-channel switches, for the Feed's agent cards (2026-12-17). */
+  posting_plan: unknown;
+  agents_paused: unknown;
+  agents_own_posts: unknown;
+  /** The founder types their Reddit name in; it is not an account Ferreto connects. */
+  reddit_username: string | null;
+};
 
 /**
  * The profile row, read once per Supabase client and founder. Seven readers want it and `loadScreens` runs them
@@ -95,7 +107,11 @@ function profile(supabase: SupabaseClient, userId: string): Promise<Profile> {
 }
 
 async function readProfile(supabase: SupabaseClient, userId: string): Promise<Profile> {
-  const r = await supabase.from("profiles").select("weekly_credit_budget, timezone, digest_hour, cmo_paused_at, plan").eq("id", userId).maybeSingle();
+  const r = await supabase
+    .from("profiles")
+    .select("weekly_credit_budget, timezone, digest_hour, cmo_paused_at, plan, posting_plan, agents_paused, agents_own_posts, reddit_username")
+    .eq("id", userId)
+    .maybeSingle();
   if (r.error || !r.data) throw new Error(`profiles: ${r.error?.message ?? "missing"}`);
   return r.data as Profile;
 }
@@ -263,6 +279,46 @@ async function dashboard({ supabase, userId }: LoadContext): Promise<Partial<Das
         wordsDraftedToday: words,
         credits: { used: root?.spent_credits ?? 0, budget: root?.budget_credits ?? p.weekly_credit_budget },
       };
+    },
+    // The five channel agents (owner, 2026-12-17). Read only: every switch is on the agent's own page, so this
+    // says what each one is set to and how much is waiting, and nothing more.
+    agents: async () => {
+      const p = await prof;
+      const flags = agentFlags(p);
+      const plan = planOrDefault(p.posting_plan, []);
+      const [items, accounts] = await Promise.all([
+        // A draft waiting on the founder, counted per channel. One core post is one item carrying `body.targets` for
+        // every channel of its slot, so each target counts: Threads read "nothing waiting" while the day's card was
+        // waiting for it. The stored `platform` (the profile's label) is the fallback for an item with no targets.
+        supabase.from("content_items").select("platform, targets:body->targets").eq("department", "post").eq("status", "in_review").limit(500),
+        supabase.from("social_accounts").select("platform, handle, status").limit(20),
+      ]);
+      const waiting = new Map<string, number>();
+      for (const row of must(items, "content_items") as { platform: string; targets: unknown }[]) {
+        const targets = Array.isArray(row.targets) ? row.targets.filter((x): x is string => typeof x === "string") : [];
+        const channels = targets.length ? targets : [profileIdOf(row.platform)].filter((x): x is string => Boolean(x));
+        for (const channel of new Set(channels)) waiting.set(channel, (waiting.get(channel) ?? 0) + 1);
+      }
+      const connected = new Map(
+        (must(accounts, "social_accounts") as { platform: string; handle: string; status: string }[])
+          .filter((a) => a.status === "connected")
+          .map((a) => [a.platform, a.handle]),
+      );
+      const redditUser = p.reddit_username;
+      return AGENT_CHANNELS.map((channel) => {
+        const account = channel === "reddit" ? (redditUser ? `u/${redditUser}` : null) : (connected.get(channel) ?? null);
+        // Reddit needs no connected account — nothing posts it, the founder does — so only the four can be `off`.
+        const off = channel !== "reddit" && !account;
+        return {
+          channel,
+          waiting: waiting.get(channel) ?? 0,
+          account,
+          state: off ? ("off" as const) : isPaused(flags, channel) ? ("paused" as const) : ("active" as const),
+          perDay: channel === "reddit" ? null : (plan.text[channel as TextPlatform] ?? 0),
+          perWeekPerSub: channel === "reddit" ? redditPerWeekPerSub(plan) : null,
+          ownPosts: writesOwnPosts(flags, channel),
+        };
+      });
     },
     team: async () => {
       const [{ orders }, cards, p] = await Promise.all([tree, queue, prof]);
@@ -1146,7 +1202,7 @@ async function writer({ supabase, userId }: LoadContext): Promise<Partial<Writer
       const dayText = (day: string) => WEEKDAY[new Date(`${day}T00:00:00Z`).getUTCDay()]!;
       const batchOf = new Map((must(shorts, "shorts") as { short_clip_id: string; batch_id: string }[]).map((s) => [s.short_clip_id, s.batch_id]));
       const postRows = must(posts, "content_items") as ItemRow[];
-      const [connected, links, { people, posts: postNo }] = await Promise.all([
+      const [connected, links, { posts: postNo }] = await Promise.all([
         connectedSet(supabase),
         sourceLinks(supabase, postRows.flatMap((r) => storedSources(r.body as Record<string, unknown>).map((s) => s.opportunityId))),
         index,
@@ -1175,7 +1231,9 @@ async function writer({ supabase, userId }: LoadContext): Promise<Partial<Writer
           slotId: r.status === "approved" ? (slotOf.get(r.id) ?? null) : null,
           ref: { kind: "content_item" as const, id: r.id },
           text: (r.final_text ?? text).slice(0, 5000),
-          sources: storedSources(r.body as Record<string, unknown>).map((src) => ({ ...src, url: links.get(src.opportunityId) ?? null, ref: people.get(src.opportunityId) ?? null })),
+          targets: targetsOf.get(r.id) ?? [],
+          // `ref` was the person's number in the Sales index (Scan #n, person n.k), which went with the scan.
+          sources: storedSources(r.body as Record<string, unknown>).map((src) => ({ ...src, url: links.get(src.opportunityId) ?? null, ref: null })),
         };
       });
       type VideoSlot = { platform: string; status: string; publish_at: string; published_at: string | null; approval_id: string | null; error: { message?: string } | null; deliverable: { ref_kind: string; ref_id: string } };
@@ -1434,205 +1492,31 @@ async function studioScreen({ supabase }: LoadContext): Promise<Partial<StudioSc
   });
 }
 
-/** A finished scan's `output` (`SalesScanOutput`) as the screen reads it; scans from before the contract get defaults. */
-function toLastScan(output: unknown, at: string): SalesScan | null {
-  if (!output || typeof output !== "object") return null;
-  const o = output as Record<string, unknown>;
-  const count = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);
-  const places = (v: unknown) => SALES_PLATFORMS.filter((p) => Array.isArray(v) && v.includes(p));
-  const cards = count(o.cards);
-  return {
-    cards,
-    platforms: places(o.platforms),
-    failed: places(o.failed),
-    free: o.free === true,
-    queries: (Array.isArray(o.queries) ? o.queries : []).filter((q): q is string => typeof q === "string" && q.trim() !== "").slice(0, 20).map((q) => q.trim().slice(0, 200)),
-    scanned: count(o.scanned),
-    verdict: o.verdict === "found" || o.verdict === "none" ? o.verdict : cards > 0 ? "found" : "none",
-    at: new Date(at).toISOString(),
-  };
-}
-
 /**
- * The Sales ↔ Post index (owner, 2026-11-25), read under RLS: Scan #n, person n.k, Post #m and which posts each person
- * fed. Each read is the newest page (the newest is #1), with only the columns the numbers need. Any read that fails or throws gives an empty index: rows show without
- * numbers rather than failing the screen.
+ * The Post index (owner, 2026-11-25), read under RLS: Post #m, and which posts each conversation fed. The read is the
+ * newest page (the newest is #1), with only the columns the numbers need. A read that fails or throws gives an empty
+ * index: rows show without numbers rather than failing the screen. The Sales half (Scan #n, person n.k) went with the
+ * scan on 2026-12-18.
  */
-const EMPTY_INDEX = { scans: new Map<string, number>(), people: new Map<string, string>(), posts: new Map<string, number>(), usedIn: new Map<string, { no: number; id: string }[]>() };
+const EMPTY_INDEX = { posts: new Map<string, number>(), usedIn: new Map<string, { no: number; id: string }[]>() };
 async function indexOf(supabase: LoadContext["supabase"]): Promise<typeof EMPTY_INDEX> {
   try {
-    const [scanRes, postRes] = await Promise.all([
-      supabase.from("cmo_runs").select("id").eq("kind", "sales_scan").eq("status", "done").order("finished_at", { ascending: false, nullsFirst: false }).limit(100),
-      supabase.from("content_items").select("id, created_at, sources:body->sources").eq("department", "post").order("created_at", { ascending: false }).limit(1000),
-    ]);
-    if (scanRes.error || postRes.error) return EMPTY_INDEX;
-    const scanRows = (scanRes.data ?? []) as { id: string }[];
-    const scans = numbersFromNewest(scanRows);
-    const peopleRes = scanRows.length
-      ? await supabase.from("opportunities").select("id, run_id, score, created_at").in("run_id", scanRows.map((r) => r.id)).limit(2000)
-      : { data: [], error: null };
-    const people = personNumbers(peopleRes.error ? [] : ((peopleRes.data ?? []) as PersonRow[]), scans);
+    const postRes = await supabase
+      .from("content_items")
+      .select("id, created_at, sources:body->sources")
+      .eq("department", "post")
+      .order("created_at", { ascending: false })
+      .limit(1000);
+    if (postRes.error) return EMPTY_INDEX;
     const postRows = (postRes.data ?? []) as PostRow[];
     const posts = numbersFromNewest(postRows);
-    return { scans, people, posts, usedIn: usedIn(postRows, posts) };
+    return { posts, usedIn: usedIn(postRows, posts) };
   } catch (error) {
     console.error("[screens] index not read", error);
     return EMPTY_INDEX;
   }
 }
 
-async function sales({ supabase, userId }: LoadContext): Promise<Partial<SalesScreen>> {
-  const index = indexOf(supabase);
-  // SQL `cmo_paid`: a paid plan or credits left. Read once; the threads wait on it so an unpaid account's rows are read
-  // without the reply column, and a failed read fails the threads too rather than sending text that was not paid for.
-  const paid = (async () => {
-    const r = await supabase.from("profiles").select("plan, credit_balance").eq("id", userId).maybeSingle<{ plan: string | null; credit_balance: number | string | null }>();
-    if (r.error || !r.data) throw new Error(`profiles: ${r.error?.message ?? "missing"}`);
-    return isPaidPlan(r.data.plan) || Number(r.data.credit_balance ?? 0) > 0;
-  })();
-  return parts<SalesScreen>("sales", {
-    free: async () => !(await paid),
-    freeScansDone: async () => {
-      const r = await supabase.from("cmo_runs").select("id", { count: "exact", head: true }).eq("kind", "sales_scan").eq("status", "done").eq("output->>free", "true");
-      if (r.error) throw new Error(`cmo_runs: ${r.error.message}`);
-      return r.count ?? 0;
-    },
-    lastScan: async () => {
-      const r = await supabase.from("cmo_runs").select("output, finished_at, created_at").eq("kind", "sales_scan").eq("status", "done").order("created_at", { ascending: false }).limit(1).maybeSingle<{ output: unknown; finished_at: string | null; created_at: string }>();
-      if (r.error) throw new Error(`cmo_runs: ${r.error.message}`);
-      return r.data ? toLastScan(r.data.output, r.data.finished_at ?? r.data.created_at) : null;
-    },
-    threads: async () => {
-      const free = !(await paid);
-      const base = "id, run_id, platform, url, community, title, author, snippet, posted_at, comments, score, score_parts, status, rule, rule_why, min_karma, min_account_age_days, person_status, status_at, reply_url, replied_at, reach_level, reach";
-      const { scans, people, usedIn: fed } = await index;
-      // The DM and nudge drafts are written work, like the reply: an unpaid account's rows are read without them.
-      const columns = free ? base : `${base}, reply, dm_draft, nudge_draft`;
-      // Free: whether a reply exists is all the screen needs, and the reply itself stays in the database.
-      // The newest threads, and the people already replied to (Following up), who may be older than those.
-      const [newest, followed, cards, written] = await Promise.all([
-        supabase.from("opportunities").select(columns).order("created_at", { ascending: false }).limit(30),
-        supabase.from("opportunities").select(columns).eq("status", "replied").order("decided_at", { ascending: false }).limit(30),
-        waitingByRef(supabase, "opportunity"),
-        free
-          ? supabase.from("opportunities").select("id").neq("reply", "").order("created_at", { ascending: false }).limit(30).then((r) => new Set((must(r, "opportunities") as { id: string }[]).map((x) => x.id)))
-          : Promise.resolve(null),
-      ]);
-      type Part = { label?: string; score?: number; max?: number; evidence?: string };
-      const seen = new Set<string>();
-      const rows = [...(must(newest, "opportunities") as unknown as { id: string }[]), ...(must(followed, "opportunities") as unknown as { id: string }[])].filter((r) => !seen.has(r.id) && seen.add(r.id));
-      return (rows as unknown as { id: string; run_id: string | null; platform: string | null; url: string; community: string; title: string; author: string | null; snippet: string | null; posted_at: string | null; comments: number; score: number; score_parts: Part[] | null; reply?: string | null; status: "in_review" | "replied" | "dismissed"; rule: string | null; rule_why: string | null; min_karma: number | null; min_account_age_days: number | null; person_status: string; status_at: string | null; reply_url: string | null; replied_at: string | null; reach_level: string; reach: unknown; dm_draft?: string | null; nudge_draft?: string | null }[])
-        .map((r) => {
-          const kind = salesRuleKind(r.rule);
-          // A free account never holds reply text (free-scan plan): `reply` was not selected for it.
-          const reply = free ? null : r.reply || null;
-          const drafted = r.rule === "skip" || (free ? written!.has(r.id) : reply !== null);
-          const needs = salesNeeds(r.min_karma, r.min_account_age_days);
-          const parts = (r.score_parts ?? []).filter((p) => ["Pain", "Fit", "Timing", "Reach", "Evidence"].includes(p.label ?? "") && typeof p.score === "number" && typeof p.max === "number" && p.max > 0);
-          return {
-            id: r.id,
-            score: Math.max(0, Math.min(100, Math.round(r.score))),
-            platform: SALES_PLATFORMS.find((p) => p === r.platform) ?? "reddit",
-            community: (r.community || "Reddit").slice(0, 80),
-            postedAt: iso(r.posted_at),
-            comments: r.comments,
-            title: r.title.slice(0, 300),
-            // What the person wrote, so the founder reads it before replying (owner, 2026-11-23). Empty for a Reddit card
-            // saved from a trimmed search before posts were read.
-            body: (r.snippet ?? "").slice(0, 1500),
-            author: (r.author ?? "").slice(0, 100),
-            url: r.url,
-            ...(people.has(r.id) ? { no: people.get(r.id)! } : {}),
-            ...(r.run_id && scans.has(r.run_id) ? { scanNo: scans.get(r.run_id)! } : {}),
-            ...(fed.has(r.id) ? { usedIn: fed.get(r.id)!.slice(0, 10) } : {}),
-            // P5 R1: the rule the draft was written under. Threads from before it are help first, no product mention.
-            rule: {
-              kind,
-              text: (r.rule_why ?? (r.rule ? "" : "Rules not checked: help first")).slice(0, 200) || (kind === "skipped" ? "Skipped by the community's rules" : "Help only"),
-              ...(needs ? { needs } : {}),
-            },
-            parts: parts.map((p) => ({ label: p.label as "Pain", score: p.score!, max: p.max! })),
-            quotes: parts.filter((p) => typeof p.evidence === "string" && p.evidence).map((p) => ({ text: p.evidence!.slice(0, 400), from: p.label!.toLowerCase() })),
-            draft: r.rule === "skip" ? null : reply,
-            drafted,
-            draftChecks:
-              kind === "skipped" || !reply
-                ? null
-                : `No links · under 120 words · ${kind === "mention_allowed" || kind === "requires_disclosure" ? "product named at most once, saying it is yours" : "no product mention"}`,
-            status: r.status === "in_review" ? ("open" as const) : r.status,
-            approvalId: cards.get(r.id) ?? null,
-            person: {
-              status: PERSON_STATUSES.find((p) => p === r.person_status) ?? ("found" as const),
-              statusAt: iso(r.status_at),
-              replyUrl: r.reply_url && /^https?:\/\//.test(r.reply_url) ? r.reply_url : null,
-              repliedAt: iso(r.replied_at),
-              reachLevel: REACH_LEVELS.find((l) => l === r.reach_level) ?? ("reply_first" as const),
-              // Written by `cmo_save_reach`; a check that does not parse shows as no check rather than a broken one.
-              reach: ReachCheckSchema.safeParse(r.reach).data ?? null,
-              dmDraft: free ? null : (r.dm_draft || null),
-              nudgeDraft: free ? null : (r.nudge_draft || null),
-            },
-          };
-        })
-        .sort((a, b) => Number(b.status === "open") - Number(a.status === "open"));
-    },
-    scans: async () => {
-      const [{ scans }, r] = await Promise.all([
-        index,
-        supabase.from("cmo_runs").select("id, output, finished_at, created_at").eq("kind", "sales_scan").eq("status", "done").order("finished_at", { ascending: false, nullsFirst: false }).limit(50),
-      ]);
-      if (r.error) throw new Error(`cmo_runs: ${r.error.message}`);
-      return ((r.data ?? []) as { id: string; output: unknown; finished_at: string | null; created_at: string }[]).flatMap((row) => {
-        const no = scans.get(row.id);
-        const o = toLastScan(row.output, row.finished_at ?? row.created_at);
-        return no ? [{ no, at: new Date(row.finished_at ?? row.created_at).toISOString(), cards: o?.cards ?? 0, verdict: o?.verdict ?? ("none" as const) }] : [];
-      });
-    },
-    week: async () => {
-      const monday = `${mondayOf()}T00:00:00Z`;
-      const count = async (status: string) => {
-        const r = await supabase.from("opportunities").select("id", { count: "exact", head: true }).eq("status", status).gte("decided_at", monday);
-        if (r.error) throw new Error(`opportunities: ${r.error.message}`);
-        return r.count ?? 0;
-      };
-      const [replied, dismissed] = await Promise.all([count("replied"), count("dismissed")]);
-      return { replied, dismissed };
-    },
-    // P5 F3: product mentions in the last ten posted replies (at most one in ten).
-    mentions: async () => {
-      const r = await supabase.rpc("sales_mention_count");
-      if (r.error) throw new Error(`sales_mention_count: ${r.error.message}`);
-      return { used: Number(r.data ?? 0), window: 10 };
-    },
-    // P5 F6: the last two scans found nothing worth joining; the banner offers a scan with a new brief.
-    stuck: async () => {
-      const r = await supabase.from("cmo_runs").select("status, output").eq("kind", "sales_scan").in("status", ["done", "failed"]).order("created_at", { ascending: false }).limit(2);
-      if (r.error) throw new Error(`cmo_runs: ${r.error.message}`);
-      const runs = (r.data ?? []) as { status: string; output: { cards?: number } | null }[];
-      if (runs.length < 2 || runs.some((x) => x.status !== "done" || (x.output?.cards ?? 0) > 0)) return null;
-      return { text: "Your last two scans found no conversation worth joining. Try a different brief, or fewer excluded subreddits.", creditsToFinish: 5, found: 0 };
-    },
-    settings: async () => {
-      const r = await supabase.from("sales_settings").select("excluded_subreddits, co_occurrence, platforms").maybeSingle();
-      if (r.error) throw new Error(`sales_settings: ${r.error.message}`);
-      const row = r.data as { excluded_subreddits: string[]; co_occurrence: [string, string][]; platforms: string[] | null } | null;
-      // No row yet: every place is on (the column's default).
-      const platforms = SALES_PLATFORMS.filter((p) => (row?.platforms ?? SALES_PLATFORMS).includes(p));
-      return {
-        excludedSubreddits: (row?.excluded_subreddits ?? []).slice(0, 50),
-        pairs: (row?.co_occurrence ?? []).slice(0, 20),
-        platforms: platforms.length ? platforms : [...SALES_PLATFORMS],
-      };
-    },
-  });
-}
-
-/**
- * What Analytics and the Dashboard's results read (P6 A1): accounts, their days and the newest reading of each post
- * published in twice the range (the second half is the comparison), all under the founder's RLS session. Published
- * posts come from `my_published_items`: a video's caption item counts once a slot published its clip, though the
- * caption itself stays `approved` (the slot publishes the clip, not the caption).
- */
 /** A stored count as a number, or null when it was not reported (bigint columns can arrive as strings). */
 const orNull = (v: number | string | null): number | null => (v === null ? null : Number(v));
 
@@ -1737,4 +1621,4 @@ export async function loadRailStatus({ supabase, userId }: Omit<LoadContext, "pa
  * Live readers, one per screen, under the founder's RLS session (no service role). A loader returns only the
  * fields it reads for real; `registry.ts` `live` must list them too before they replace sample data.
  */
-export const LOADERS: { [N in ScreenName]?: Loader<N> } = { dashboard, analytics, brain, library, settings, schedule, research, writer, studio: studioScreen, sales };
+export const LOADERS: { [N in ScreenName]?: Loader<N> } = { dashboard, analytics, brain, library, settings, schedule, research, writer, studio: studioScreen };

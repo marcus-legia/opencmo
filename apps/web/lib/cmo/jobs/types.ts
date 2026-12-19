@@ -4,6 +4,7 @@
  */
 
 import type { PostingPlan } from "../posting-plan";
+import type { AgentFlags } from "../agent-flags";
 import type { DocumentKind } from "../documents";
 import type { VideoSource } from "../writer/types";
 import type { AccountMetricRow } from "./metrics-source";
@@ -14,7 +15,6 @@ import type { ReachSaveItem } from "../reach";
 export type CmoJobKind =
   | "plan_week"
   | "post_draft"
-  | "sales_scan"
   | "competitor_research"
   | "pull_metrics"
   | "summarize_memory"
@@ -25,10 +25,11 @@ export type CmoJobKind =
   | "distill_ratings"
   /** Daily core drafts D4: the founder's "Rewrite for <platform>" on a post card (`repurpose_post` in SQL queues it). */
   | "repurpose_post"
-  /** Free scan A5: the reply drafts of the cards a free scan saved without one, after the founder pays. */
-  | "sales_reply_drafts"
-  | "compose_check";
-export const CMO_JOB_KINDS: CmoJobKind[] = ["plan_week", "post_draft", "sales_scan", "competitor_research", "pull_metrics", "summarize_memory", "review_week", "write_caption", "publish_post", "distill_ratings", "repurpose_post", "sales_reply_drafts", "compose_check"];
+  | "compose_check"
+  /** The Reddit agent (2026-12-17): one post for one community, written against that community's rules. */
+  | "reddit_draft"
+  | "reddit_scan";
+export const CMO_JOB_KINDS: CmoJobKind[] = ["plan_week", "post_draft", "competitor_research", "pull_metrics", "summarize_memory", "review_week", "write_caption", "publish_post", "distill_ratings", "repurpose_post", "compose_check", "reddit_draft", "reddit_scan"];
 
 /** What a weekly goal counts. Only things the product can measure itself. */
 export type GoalMetric = "posts" | "replies" | "views";
@@ -292,11 +293,15 @@ export type SubredditRule = {
   verdict: SubredditVerdict;
   summary: string;
   read_at: string;
-  min_karma?: number | null;
-  min_account_age_days?: number | null;
   megathread?: boolean;
   /** Wave 3: the rules forbid DMs or soliciting, so nobody there is DM ready. */
   no_dms?: boolean;
+  /**
+   * The rules forbid AI-written posts (2026-12-17). Separate from `verdict`, which is about self-promotion: a
+   * community can allow a founder to name their product and still remove a generated post. Where this is true,
+   * Ferreto hands over the points and the founder writes the post; a draft reworded is still a draft.
+   */
+  no_ai_posts?: boolean;
   /** The Composer (2026-11-25): the rules as the sub publishes them, its posting guidance, and the avoid/use guide. */
   rules_text?: string | null;
   submit_text?: string | null;
@@ -462,6 +467,12 @@ export interface CmoStore {
   salesSettings(userId: string): Promise<SalesSettings>;
   /** The account has a plan or credits left (SQL `cmo_paid`): a free scan of an unpaid account writes no drafts. */
   paid(userId: string): Promise<boolean>;
+  /**
+   * The two switches on the agents' pages (`profiles.agents_paused`, `profiles.agents_own_posts`). The posting plan
+   * already reads a paused channel as 0 (`activeOnly`); a job needs these for what the plan does not carry: whether
+   * a Reddit post asked for by hand is refused, and which channels get slots of their own (`dayTargets`).
+   */
+  agentFlags(userId: string): Promise<AgentFlags>;
   /** Product mentions in the founder's last ten posted replies (SQL `sales_mention_count_for`). */
   recentMentions(userId: string): Promise<number>;
   /** Drafts already handed out that may name the product and still wait on the founder: they count toward the rule. */

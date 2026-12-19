@@ -39,7 +39,7 @@
           "type": ["integer", "null"],
           "minimum": 1,
           "maximum": 500,
-          "description": "Characters of the title; only the youtube kind has one."
+          "description": "Characters of the title; only YouTube and Reddit have one."
         },
         "visibleBeforeMore": {
           "type": ["integer", "null"],

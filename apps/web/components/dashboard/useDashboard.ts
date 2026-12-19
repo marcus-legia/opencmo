@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useId } from "react";
 
 import { ApiError, api } from "@/components/clipping/api";
 import { useLive } from "@/components/clipping/useLive";
@@ -9,6 +9,7 @@ import { isPlanRequired } from "@/lib/plan-offer";
 import { decide, decidedMessage, type Decision } from "@/components/cards/decide";
 import { approvedLine } from "@/components/cards/labels";
 import { useShellState } from "@/components/shell-v2/ShellState";
+import type { DepartmentName } from "@/components/shell-v2/nav";
 import type { ApprovalCard } from "@/lib/screens/approval-card";
 import type { Department } from "@/lib/screens/common";
 import type { ScreenResponse } from "@/lib/screens/registry";
@@ -65,8 +66,12 @@ export function useDashboard() {
 
   const realtime = state.status === "ready" && state.live.queue;
   const filter = userId ? `user_id=eq.${userId}` : null;
-  useLive("approvals", filter, () => void load(), realtime, false, "dashboard");
-  useLive("work_order_events", filter, () => void load(), realtime && state.live.log, false, "dashboard");
+  // One channel per caller (2026-12-20): an agent page reads the dashboard from its tabs, its panel and its page at
+  // once, and Supabase hands a same-named channel back already subscribed, so the second caller's `.on` threw and the
+  // whole screen fell to "Something went wrong".
+  const scope = `dashboard-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  useLive("approvals", filter, () => void load(), realtime, false, scope);
+  useLive("work_order_events", filter, () => void load(), realtime && state.live.log, false, scope);
 
   const ready = state.status === "ready" ? state : null;
   const queue = ready?.data.queue;
@@ -75,7 +80,11 @@ export function useDashboard() {
   // Every count on screen (rail badge, tab bar, headline, node chips) comes from this one queue.
   useEffect(() => {
     if (!queue || !nodes) return;
-    const stuck = nodes.filter((node) => node.state === "stuck").map((node) => node.department);
+    // The rail marks only the departments it draws; `sales` is still a stored department but no longer one of them.
+    const stuck = nodes
+      .filter((node) => node.state === "stuck")
+      .map((node) => node.department)
+      .filter((department): department is DepartmentName => department !== "sales");
     reportQueue(queue.filter((card) => card.status === "waiting").length, stuck);
   }, [queue, nodes, reportQueue]);
 

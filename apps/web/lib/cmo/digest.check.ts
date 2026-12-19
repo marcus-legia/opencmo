@@ -54,7 +54,6 @@ check("people first: at most three, strongest first, match, quote, card link", (
   assert.equal(lines[start + 3], "  “I lose two hours a week on invoices (4)”");
   assert.equal(lines[start + 4], "  https://ferreto.io/app/inbox/c4");
   assert.ok(d.text.includes("- Hacker News · Good match · new\n  Thread 1") === false, "the weakest two are not listed");
-  assert.ok(d.text.includes("2 more in Sales: https://ferreto.io/app/sales"));
   assert.equal(d.preview, "“I lose two hours a week on invoices (4)”", "the preview is the strongest quote");
   assert.equal(d.empty, false);
   assert.deepEqual(d.summary, { people: 3, followUps: 0, posts: 0 });

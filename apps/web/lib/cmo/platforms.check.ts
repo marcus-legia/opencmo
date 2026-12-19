@@ -39,10 +39,19 @@ check("the JSON schema has the zod schema's enums and fields", () => {
   assert.deepEqual(Object.keys(def.properties).sort(), [...fields].sort());
 });
 
-check("ids are unique and the six profiles are there", () => {
+check("ids are unique and the seven profiles are there", () => {
   const ids = PROFILES.map((p) => p.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.deepEqual([...ids].sort(), ["core", "facebook", "linkedin", "threads", "x", "youtube"]);
+  assert.deepEqual([...ids].sort(), ["core", "facebook", "linkedin", "reddit", "threads", "x", "youtube"]);
+});
+
+check("Reddit: its own profile, with the title the feed shows", () => {
+  const reddit = profileOf("reddit")!;
+  assert.deepEqual([reddit.platform, reddit.kind, reddit.title, reddit.hashtags, reddit.links], ["reddit", "post", 300, 0, false]);
+  // Reddit's own cap is 40,000, but an approved post is kept in 4,000 (`content_items.final_text`), as on X.
+  assert.equal(reddit.limit, 4000);
+  // It is never one of the day's fanned-out targets: with targets, `postProfile` returns the core post.
+  assert.equal(postProfile("Reddit").id, "reddit");
 });
 
 check("the core post names no platform, and only it", () => {
@@ -61,10 +70,13 @@ check("one post for 2+ targets is the core post; one target is written for its p
   assert.equal(postProfile("core").id, "core", "the MCP inbox reads the core profile back from its <platform> block");
 });
 
-check("product rules: no hashtags in posts, a title only for YouTube, the marker inside the limit", () => {
+// Reddit is the one post kind with a title: a community lists titles, not bodies, so the title is the post (2026-12-17).
+const TITLED = new Set(["youtube", "reddit"]);
+
+check("product rules: no hashtags in posts, a title only where the platform has one, the marker inside the limit", () => {
   for (const p of PROFILES) {
     if (p.kind === "post" || p.kind === "core") assert.equal(p.hashtags, 0, `${p.id}: hashtags only on videos`);
-    assert.equal(p.title !== null, p.kind === "youtube", `${p.id}: title`);
+    assert.equal(p.title !== null, TITLED.has(p.id), `${p.id}: title`);
     if (p.visibleBeforeMore !== null) assert.ok(p.visibleBeforeMore < p.limit, `${p.id}: visibleBeforeMore`);
   }
   const x = PROFILES.find((p) => p.id === "x")!;
@@ -120,7 +132,8 @@ check("SQL's platform_profile_id() maps the same labels to the same profiles", (
   for (const p of PROFILES) assert.equal(profileIdOf(p.id), p.kind === "core" ? null : p.id, `${p.id} maps to itself`);
   assert.equal(profileIdOf(" X "), "x");
   assert.equal(profileIdOf("LinkedIn"), "linkedin");
-  assert.equal(profileIdOf("Reddit"), null);
+  assert.equal(profileIdOf("Reddit"), "reddit", "a Reddit item reads its own profile back (2026-12-17)");
+  assert.equal(profileIdOf("Snapchat"), null);
 });
 
 if (failures.length) {

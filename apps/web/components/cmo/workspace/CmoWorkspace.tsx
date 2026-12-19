@@ -250,12 +250,11 @@ export function CmoWorkspace({ initial }: { initial: Workspace }) {
           {
             plan_week: "Planning your week. It takes about a minute.",
             post_draft: "Drafting a post for X. It shows up here in about a minute.",
-            sales_scan: "Scanning Reddit. Conversations worth joining show up here in a few minutes.",
           }[kind],
         );
         await refresh();
       } catch (error) {
-        fail(error, kind === "sales_scan" ? "scan for customers" : undefined);
+        fail(error);
       }
     },
     async calendar(id: string, act: CalendarAct) {

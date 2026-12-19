@@ -3,9 +3,10 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readAll } from "@/lib/cmo/jobs/progress-run";
-import { isoDay, SCAN_CADENCES, type CmoJobKind, type ScanCadence } from "@/lib/cmo/jobs/types";
+import { isoDay, type CmoJobKind } from "@/lib/cmo/jobs/types";
+import { agentFlags } from "@/lib/cmo/agent-flags";
 import { dueLoops, type LoopState } from "@/lib/cmo/loops";
-import { MAX_POSTS_A_DAY, chosenChannels, connectedOnly, dayTargets, planOrDefault } from "@/lib/cmo/posting-plan";
+import { MAX_POSTS_A_DAY, PostingPlanSchema, chosenChannels, connectedOnly, dayTargets, planOrDefault, redditWeek } from "@/lib/cmo/posting-plan";
 import { socialReaderReady } from "@/lib/cmo/social/reddit";
 
 /**
@@ -76,9 +77,6 @@ export function draftWave(slot: number | undefined, n: number, hour: number, loo
 export const DRAFT_LOOP = "daily-post-draft";
 /** The loop's name before 2026-11-12: a day in flight then is not drafted twice. Drop it after 2026-11-19. */
 const OLD_DRAFT_LOOP = "daily-x-draft";
-/** The scan loop's name before wave 3 (2026-11-20): a scan queued that day under it is not queued twice. */
-const OLD_SCAN_LOOP = "reddit-listening";
-const SCAN_LOOP = "sales-scan";
 
 type DueRow = { id: string; user_id: string; department: string; idea: string; day?: string; platform: string | null; slot?: unknown };
 
@@ -98,19 +96,24 @@ async function dueLinks(admin: SupabaseClient, items: (string | undefined)[]): P
 /** Founders enqueued side by side: each one is a few round trips, and one at a time ran past the route's 300 s. */
 const USERS_AT_ONCE = 8;
 
+/** The Reddit agent's weekly drafts: not in `LOOPS`, as it is one run per community and slot, not one a day. */
+const REDDIT_LOOP = "reddit-week";
+
 /** One loop, for one founder (and one calendar item, for a draft): at most one run a day. */
 export const loopKey = (user: string, loop: string, item?: string | null) => `${user}:${loop}:${item ?? ""}`;
 
 /** The loops that already have a run today (UTC), by `loopKey`. */
 async function queuedToday(admin: SupabaseClient, today: string): Promise<Set<string>> {
-  const rows = await readAll<{ user_id: string; input: { loop?: unknown; item_id?: unknown } | null }>((from, to) =>
+  const rows = await readAll<{ user_id: string; input: { loop?: unknown; item_id?: unknown; slot?: unknown } | null }>((from, to) =>
     admin.from("cmo_runs").select("user_id, input").eq("input->>source", "schedule").gte("created_at", `${today}T00:00:00Z`).order("id").range(from, to),
   );
   const out = new Set<string>();
   for (const row of rows) {
     if (typeof row.input?.loop !== "string") continue;
-    const loop = row.input.loop === OLD_DRAFT_LOOP ? DRAFT_LOOP : row.input.loop === OLD_SCAN_LOOP ? SCAN_LOOP : row.input.loop;
-    out.add(loopKey(row.user_id, loop, typeof row.input.item_id === "string" ? row.input.item_id : null));
+    const loop = row.input.loop === OLD_DRAFT_LOOP ? DRAFT_LOOP : row.input.loop;
+    // A Reddit draft has no calendar item; its `slot` ("saas#1") is what makes it one of the week's runs.
+    const item = typeof row.input.item_id === "string" ? row.input.item_id : typeof row.input.slot === "string" ? row.input.slot : null;
+    out.add(loopKey(row.user_id, loop, item));
   }
   return out;
 }
@@ -189,13 +192,15 @@ async function paidUsers(admin: SupabaseClient, users: string[]): Promise<Set<st
  * Each founder's timezone and saved posting plan (`profiles`), read in chunks: one filter with every id is a URL
  * PostgREST refuses.
  */
-async function profilesOf(admin: SupabaseClient, users: string[]): Promise<Map<string, { timezone: string; postingPlan: unknown }>> {
-  const out = new Map<string, { timezone: string; postingPlan: unknown }>();
+async function profilesOf(admin: SupabaseClient, users: string[]): Promise<Map<string, { timezone: string; postingPlan: unknown; ownPosts: readonly string[]; paused: readonly string[] }>> {
+  const out = new Map<string, { timezone: string; postingPlan: unknown; ownPosts: readonly string[]; paused: readonly string[] }>();
   for (let i = 0; i < users.length; i += 200) {
-    const { data, error } = await admin.from("profiles").select("id, timezone, posting_plan").in("id", users.slice(i, i + 200));
+    const { data, error } = await admin.from("profiles").select("id, timezone, posting_plan, agents_own_posts, agents_paused").in("id", users.slice(i, i + 200));
     if (error) throw new Error(`profiles: ${error.message}`);
-    for (const row of (data ?? []) as { id: string; timezone: string | null; posting_plan: unknown }[]) {
-      out.set(row.id, { timezone: row.timezone ?? "UTC", postingPlan: row.posting_plan });
+    for (const row of (data ?? []) as { id: string; timezone: string | null; posting_plan: unknown; agents_own_posts?: unknown; agents_paused?: unknown }[]) {
+      // A channel that writes its own posts has slots of its own, so the day's slots differ (`dayTargets`).
+      const flags = agentFlags(row);
+      out.set(row.id, { timezone: row.timezone ?? "UTC", postingPlan: row.posting_plan, ownPosts: flags.ownPosts, paused: flags.paused });
     }
   }
   return out;
@@ -205,8 +210,8 @@ async function profilesOf(admin: SupabaseClient, users: string[]): Promise<Map<s
  * Today's slots as `[{slot, targets}]` for `cmo_fill_day_slots` (A6): the plan as it really runs (the saved plan or the
  * default, with no post for a platform that has no connected account), as the week plan reads it.
  */
-export function daySlots(saved: unknown, connected: readonly string[], chosen: readonly string[]): { slot: number; targets: string[] }[] {
-  return dayTargets(connectedOnly(planOrDefault(saved, connected, chosen), connected)).map((targets, slot) => ({ slot, targets }));
+export function daySlots(saved: unknown, connected: readonly string[], chosen: readonly string[], own: readonly string[] = []): { slot: number; targets: string[] }[] {
+  return dayTargets(connectedOnly(planOrDefault(saved, connected, chosen), connected), own).map((targets, slot) => ({ slot, targets }));
 }
 
 /** `users`: the founders whose morning has come; `waiting`: those whose loops a later hour queues. */
@@ -216,7 +221,7 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
 
   // Every read is paged: PostgREST answers at most 1000 rows, and past that founders silently lost their loops.
   const rows = await readAll<{ user_id: string; kind: string; body: Record<string, unknown> }>((from, to) =>
-    admin.from("marketing_documents_latest").select("user_id, kind, body").in("kind", ["product", "competitors", "post_plan"]).order("user_id").order("kind").range(from, to),
+    admin.from("marketing_documents_latest").select("user_id, kind, body").in("kind", ["product", "competitors", "post_plan", "strategy"]).order("user_id").order("kind").range(from, to),
   );
   const everyone = [...new Set(rows.filter((r) => r.kind === "product").map((r) => r.user_id))];
   const profiles = await profilesOf(admin, everyone);
@@ -236,9 +241,10 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
     return by;
   };
   const channelsBy = new Map(rows.filter((r) => r.kind === "post_plan").map((r) => [r.user_id, chosenChannels(r.body)]));
+  const whereBy = new Map(rows.filter((r) => r.kind === "strategy").map((r) => [r.user_id, r.body.where_they_ask]));
   const dueBy = new Map<string, DueRow[]>();
   for (const row of await readAll<DueRow>((from, to) =>
-    admin.from("content_items").select("id, user_id, department, idea, day, platform, slot:body->slot").in("department", ["post", "sales"]).eq("status", "planned")
+    admin.from("content_items").select("id, user_id, department, idea, day, platform, slot:body->slot").eq("department", "post").eq("status", "planned")
       .lte("day", today).order("day").order("id").range(from, to),
   )) {
     dueBy.set(row.user_id, [...(dueBy.get(row.user_id) ?? []), row]);
@@ -264,13 +270,6 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
     admin.from("opportunities").select("user_id").eq("person_status", "replied").is("nudge_draft", null)
       .lte("replied_at", new Date(now.getTime() - 4 * 86_400_000).toISOString()).order("id").range(from, to),
   ));
-  // Wave 3: each founder's Sales scan days (Settings › Sales scans); a founder with no row scans Mon/Wed/Fri.
-  const cadenceBy = new Map<string, ScanCadence>();
-  for (const row of await readAll<{ user_id: string; cadence: string | null }>((from, to) =>
-    admin.from("sales_settings").select("user_id, cadence").order("user_id").range(from, to),
-  )) {
-    if ((SCAN_CADENCES as readonly string[]).includes(row.cadence ?? "")) cadenceBy.set(row.user_id, row.cadence as ScanCadence);
-  }
   const socialReader = socialReaderReady();
   // CMO review 3, 3.1: loops run for accounts with a plan or credits left, the same rule as `cmo_require_paid`.
   const paid = await paidUsers(admin, users);
@@ -280,7 +279,7 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
   const enqueueFor = async (user: string) => {
     const due = dueBy.get(user) ?? [];
     const duePosts = due.filter((d) => d.department === "post");
-    const slots = daySlots(profiles.get(user)?.postingPlan, platformsBy.get(user) ?? [], channelsBy.get(user) ?? []);
+    const slots = daySlots(profiles.get(user)?.postingPlan, platformsBy.get(user) ?? [], channelsBy.get(user) ?? [], profiles.get(user)?.ownPosts ?? []);
     // A6: today's slots the week plan did not fill (the founder raised a count mid-week) get a planned item before the
     // drafts are queued. Not on Monday: the week plan written today fills them, and an item made here would be drafted
     // beside the plan's own. Not for an unpaid account: it gets no draft.
@@ -291,17 +290,14 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
         if (typeof row.id === "string") duePosts.push({ id: row.id, user_id: user, department: "post", idea: "Today's post, from your content plan", day: today, platform: null, slot: row.slot });
       }
     }
-    const dueSales = due.find((d) => d.department === "sales");
     const state: LoopState = {
       weekday,
       duePost: duePosts[0] ? { idea: duePosts[0].idea, id: duePosts[0].id } : null,
-      dueSales: dueSales ? { idea: dueSales.idea, id: dueSales.id } : null,
       competitorHandles: handles.get(user) ?? 0,
       publishedRecently: publishedBy.get(user) ?? 0,
       connectedAccounts: connectedBy.get(user) ?? 0,
       repliesDue: repliesBy.get(user) ?? 0,
       nudgesDue: nudgesBy.get(user) ?? 0,
-      scanCadence: cadenceBy.get(user) ?? "mwf",
       socialReader,
       paid: paid.has(user),
     };
@@ -315,19 +311,30 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
         continue;
       }
       if (done.has(loopKey(user, run.loop))) continue;
-      const item = run.kind === "sales_scan" ? state.dueSales?.id : undefined;
-      const order = item ? (await dueLinks(admin, [item])).get(item) : undefined;
-      const input = {
-        ...run.input,
-        loop: run.loop,
-        ...(item ? { item_id: item, ...(order ? { order_id: order } : {}) } : {}),
-      };
+      // Only `post_draft` carries a calendar item, and it returned above; every other loop runs on its own cadence,
+      // with no item and no work order to link (the Sales scan was the other one, deleted 2026-12-18).
+      const input = { ...run.input, loop: run.loop };
       const { error: enqueueError } = await admin.rpc("enqueue_cmo_run_for", { p_user: user, p_kind: run.kind, p_input: input });
       // Out of credits or at the daily cap: skip this run, keep going for the others.
       if (enqueueError) console.warn("[cron] cmo: skipped", run.loop, enqueueError.message);
       else queued += 1;
     }
   };
+  // The Reddit agent's week (owner, 2026-12-20: "reddit vẫn soạn draft theo số lượng yêu cầu"): `perWeekPerSub` drafts
+  // in each of the founder's communities, the first on Monday, the second Wednesday, the third Friday (`REDDIT_DAYS`),
+  // from their morning. Each is its own run (`slot`), queued once; one that fails (rules not read, out of credits) is
+  // logged and the others still go.
+  const enqueueReddit = async (user: string) => {
+    if (!paid.has(user)) return;
+    const saved = PostingPlanSchema.safeParse(profiles.get(user)?.postingPlan);
+    for (const run of redditWeek(saved.success ? saved.data : null, whereBy.get(user), profiles.get(user)?.paused ?? [], weekday)) {
+      if (done.has(loopKey(user, REDDIT_LOOP, run.slot))) continue;
+      const { error } = await admin.rpc("enqueue_cmo_run_for", { p_user: user, p_kind: "reddit_draft", p_input: { source: "schedule", loop: REDDIT_LOOP, sub: run.sub, slot: run.slot } });
+      if (error) console.warn("[cron] cmo: Reddit draft skipped for", user, run.slot, error.message);
+      else queued += 1;
+    }
+  };
+
   // A fixed number of workers walk the list; one founder's failure is logged and the others still get their loops.
   let next = 0;
   await Promise.all(
@@ -335,6 +342,7 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
       while (next < users.length) {
         const user = users[next++]!;
         await enqueueFor(user).catch((error) => console.error("[cron] cmo: loops not queued for", user, error));
+        await enqueueReddit(user).catch((error) => console.error("[cron] cmo: Reddit drafts not queued for", user, error));
       }
     }),
   );

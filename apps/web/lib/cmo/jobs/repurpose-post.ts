@@ -14,7 +14,7 @@ import { POST_WRITERS } from "../agents/registry";
 import { profileOf, type PlatformProfile } from "../platforms";
 import { skillText } from "../skills";
 import { checkPostFor } from "../writer/checks";
-import { borrowedHook, HOOK_LIBRARY } from "../writer/hooks";
+import { borrowedHook, HOOK_FORMULAS_BLOCK, HOOK_LIBRARY } from "../writer/hooks";
 import { writerData, writerMemory } from "../writer/context";
 import { briefRules } from "./check-post";
 import { checkRules } from "./context";
@@ -26,6 +26,8 @@ export const REPURPOSE_SYSTEM = `You rewrite one post of a solo founder for one 
 
 ${skillText("post")}
 
+${HOOK_FORMULAS_BLOCK}
+
 ${HOOK_LIBRARY}
 
 ${skillText("no-ai-slop")}
@@ -34,6 +36,7 @@ Rules:
 - One version, ready to post as is, within the platform's limit.
 - Say the same true thing as the core post. Keep its facts, numbers and names exactly; add no new fact, number, customer or quote, and drop none that the point needs.
 - Change what the platform changes: the length, the first line (it lands before "more"), the paragraphs and the tone. Do not translate it sentence by sentence.
+- The first line is written again for this platform, from <hook_formulas> or <hook_library>, on the material the core post already has. Keeping the core post's opening word for word is not a rewrite.
 - The new first line takes a shape from <hook_library> that fits the material the core post already has: no new fact to carry a shape, and no shape the core post cannot pay off. Take the shape, never the words: a line reworded from one of the examples is reuse.
 - No links and no hashtags unless the platform block allows them.
 - The founder's rules (<founder_rules>) come first, then how they write (<founder_voice>). When their voice and the no-ai-slop guidance disagree, write it their way.

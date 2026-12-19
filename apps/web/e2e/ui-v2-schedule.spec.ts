@@ -120,7 +120,7 @@ test("a post card shows its time; approving it schedules the post then, with no 
   expect((await db.from("approvals").select("status").eq("id", slot.approval_id!).single()).data?.status).toBe("approved");
   expect((await db.from("approvals").select("id").eq("ref_kind", "schedule_slot").eq("ref_id", slot.id).eq("status", "waiting")).data).toEqual([]);
 
-  await page.goto(`/app/schedule?from=${mondayOf(slot.publish_at)}`);
+  await page.goto(`/app/agents/x/calendar?from=${mondayOf(slot.publish_at)}`);
   await expect(page.locator(`[data-slot-id="${slot.id}"]`)).toBeVisible();
   await page.screenshot({ path: "test-results/calendar-1440.png" });
   // The selected post's drawer: the logo, the account and the time in its head.
@@ -164,7 +164,7 @@ test("a schedule card is approved; dragging its slot to another day asks again w
   await card.getByRole("button", { name: "Approve time" }).click();
   await expect.poll(async () => (await db.from("schedule_slots").select("status").eq("id", slot.id).single()).data?.status).toBe("waiting");
 
-  await page.goto(`/app/schedule?from=${mondayOf(slot.publish_at)}`);
+  await page.goto(`/app/agents/x/calendar?from=${mondayOf(slot.publish_at)}`);
   // Month view, so the day after the slot is on screen even when the slot is on the week's Sunday: moving it back
   // instead could land on a time already past (a Sunday slot seen on a Saturday), which the server rightly refuses.
   await page.getByTestId("post-view-switch").getByRole("link", { name: "Month" }).click();
@@ -238,6 +238,6 @@ test("no LinkedIn account: an approved post is scheduled nowhere, and the plan s
 
   // And the founder is told where to fix it, on the page that connects accounts.
   await signIn(page, user);
-  await page.goto("/app/plan");
+  await page.goto("/app/business?d=post_plan");
   await expect(page.getByTestId("posting-plan")).toContainText("Not connected, so nothing is written for it.");
 });

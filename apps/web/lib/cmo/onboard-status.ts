@@ -83,12 +83,11 @@ export function setupFinished(status: OnboardingStatus, settledMs: number): bool
 }
 
 /**
- * Where Setup goes when it ends: Sales while the free scan runs or once it found threads, the Dashboard otherwise (no
- * scan, a failed one, or one that found no one: the posts are then the useful next thing).
+ * Where Setup goes when it ends: the Feed. It led to Sales while the free scan ran, but the scan was deleted on
+ * 2026-12-18 and the Feed is where the agent cards and the first drafts are.
  */
-export function setupDestination(status: OnboardingStatus): "/app/sales" | "/app" {
-  if (status.scan === "queued" || status.scan === "running") return "/app/sales";
-  return status.scan === "done" && (status.scanCards ?? 0) > 0 ? "/app/sales" : "/app";
+export function setupDestination(_status: OnboardingStatus): "/app" {
+  return "/app";
 }
 
 export const HEARD_FROM = [

@@ -5,12 +5,14 @@ create extension if not exists pgtap with schema extensions;
 begin;
 set search_path to public, extensions;
 
-select plan(23);
+select plan(24);
 
 select is(public.platform_profile('threads')->>'limit', '500', 'Threads: 500 characters');
 select is(public.platform_profile('linkedin')->>'hashtags', '0', 'no hashtags in posts');
 select is(public.platform_profile('youtube')->>'title', '100', 'a YouTube title has its own limit');
-select is(public.platform_profile('reddit'), null, 'a platform without a profile has none');
+-- Reddit got a profile of its own on 2026-12-17 (20270217020000): the one post kind with a title.
+select is(public.platform_profile('reddit')->>'title', '300', 'Reddit: a 300-character title');
+select is(public.platform_profile('tumblr'), null, 'a platform without a profile has none');
 
 insert into auth.users (id, email) values
   ('e2100000-0000-4000-8000-00000000000a', 'p3a0@test.local'),

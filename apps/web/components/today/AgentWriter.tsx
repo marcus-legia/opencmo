@@ -11,11 +11,13 @@ import { useShellState } from "@/components/shell-v2/ShellState";
 import { useScreen } from "@/components/screens/useScreen";
 import { PLATFORM_LABEL as SOURCE_LABEL } from "@/lib/cmo/social/conversations";
 import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
+import type { AgentChannel } from "@/lib/cmo/agent-flags";
+import { agentTabHref } from "@/lib/cmo/agent-tabs";
+import { alsoGoesTo } from "@/lib/cmo/shared-post";
 import { PLATFORM_LABEL } from "@/lib/screens/common";
 import type { WriterScreen } from "@/lib/screens/writer";
 import { formatWhen, fromLocalInput, localMonday, toLocalInput } from "@/lib/time-zone";
 
-import { PostTabs } from "./PostTabs";
 import { KIND_ICON, PLATFORM_ICON } from "./cards";
 import { PageHeader } from "./PageHeader";
 import { PlatformBadge, PlatformMark, hasLogo } from "./platform-logos";
@@ -24,7 +26,6 @@ import { useDecide } from "./useDecide";
 import { POST_SECTIONS, dayLabel, draftsLeftOver, draftsThisWeek, postSections } from "./week";
 
 type Draft = WriterScreen["drafts"][number];
-type Tab = "posts" | "voice";
 
 const KIND_LABEL: Record<Draft["kind"], string> = { post: "post", caption: "Caption" };
 /** A state's words and its chip tone (`.ui-chip[data-tone]`): the accent marks what waits on the founder. */
@@ -56,14 +57,14 @@ const badgeOf = (d: Draft): [string, Tone] =>
   // An approved post with no connected account never goes out on its own (owner, 2026-11-24).
   : d.column === "scheduled" && d.connected === false ? ["Post it yourself", "warn"]
   : BADGE[d.column];
-/** "Open in Composer" (2026-11-25): a post draft for X, Threads or LinkedIn opens there with its words, to rework by hand. */
-const COMPOSE_PLATFORMS = new Set(["x", "threads", "linkedin"]);
+/** "Open in Composer" (2026-11-25): a post draft opens there with its words, to rework by hand. Facebook joined 2026-12-17. */
+const COMPOSE_PLATFORMS = new Set(["x", "threads", "linkedin", "facebook"]);
 function composeHref(d: Draft, card: Card | undefined): string | null {
   if (d.kind !== "post" || !COMPOSE_PLATFORMS.has(d.platform)) return null;
   const tab = card?.body.kind === "post" ? (card.body.platforms.find((p) => p.platform === d.platform) ?? card.body.platforms[0]) : undefined;
   const text = tab?.versions[0] ?? d.text ?? "";
   if (!text.trim()) return null;
-  return `/app/compose?${new URLSearchParams({ platform: d.platform, text })}`;
+  return `${agentTabHref(d.platform as AgentChannel, "composer")}?${new URLSearchParams({ text })}`;
 }
 const kindOf = (d: Draft) => (d.kind === "post" ? `${PLATFORM_LABEL[d.platform]} post` : KIND_LABEL[d.kind]);
 const iconOf = (d: Draft) => (d.kind === "caption" ? KIND_ICON.price : (PLATFORM_ICON[d.platform] ?? KIND_ICON.post));
@@ -89,7 +90,8 @@ function SourceList({ sources }: { sources: readonly Source[] }) {
   return (
     <section aria-label="What this post is based on" data-testid="writer-sources" className="pw-sources">
       <p className="ui-t-xs ui-muted">
-        Written from {sources.length === 1 ? "this conversation" : `these ${sources.length} conversations`} in your <Link href="/app/library">Library</Link>
+        {/* The Library is the hook library now (2026-12-20): an older draft's conversations are listed here only. */}
+        Written from {sources.length === 1 ? "this conversation" : `these ${sources.length} conversations`}
       </p>
       <ul>
         {sources.map((s) => (
@@ -97,12 +99,6 @@ function SourceList({ sources }: { sources: readonly Source[] }) {
             {hasLogo(s.platform) ? <PlatformMark platform={s.platform} size={14} /> : null}
             <span className="pw-sources__text">
               {s.summary}{" "}
-              {/* The scan reference ("3.1") is the way back to the person on Sales; the words around it were noise. */}
-              {s.ref ? (
-                <a className="ui-muted" href={`/app/sales#thread-${s.opportunityId}`} data-testid="writer-source-sales" title={`From Scan #${s.ref.split(".")[0]}`}>
-                  #{s.ref}
-                </a>
-              ) : null}{" "}
               {s.url ? (
                 <a className="ui-muted" href={s.url} target="_blank" rel="noopener noreferrer" data-testid="writer-source-link" >
                   {whereSaid(s)} ↗
@@ -118,13 +114,12 @@ function SourceList({ sources }: { sources: readonly Source[] }) {
   );
 }
 
-export function AgentWriter() {
+export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
   const [state, reload] = useScreen("writer");
   const [dash, reloadCards] = useScreen("dashboard");
   const usageState = useUsageState();
   const { focusChat, toast } = useShellState();
   const [showing, setShowing] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("posts");
   const [open, setOpen] = useState<string | null>(null);
   // A link from Sales ("Used in Post #14", `#post-<id>`) opens that post once the list is in (2026-11-25).
   const linked = useRef(false);
@@ -135,7 +130,6 @@ export function AgentWriter() {
     const id = window.location.hash.match(/^#post-([0-9a-f-]{36})$/i)?.[1];
     if (!id) return;
     linked.current = true;
-    setTab("posts");
     // Writer lists the last two weeks: an older post linked from Sales says so instead of doing nothing.
     if (!loadedIds.split(",").includes(id)) {
       setLinkGone(true);
@@ -174,7 +168,10 @@ export function AgentWriter() {
   const thisWeek = draftsThisWeek(drafts);
   // A filter whose chips are gone (one platform left, or the chosen one no longer has drafts) no longer applies.
   const active = platform && platforms.length > 1 && platforms.includes(platform as Draft["platform"]) ? platform : null;
-  const byPlatform = (list: Draft[]) => (active ? list.filter((d) => d.platform === active) : list);
+  // On a channel agent's page the scope is that channel and nothing else. A core post belongs to every channel in
+  // its `targets`, so it shows on each of their pages — one post, one card, approved once (owner, 2026-12-19).
+  const onChannel = (d: Draft) => (d.targets?.length ? d.targets.includes(channel!) : d.platform === channel);
+  const byPlatform = (list: Draft[]) => (channel ? list.filter(onChannel) : active ? list.filter((d) => d.platform === active) : list);
   // The index (owner, 2026-11-25): New drafts, Approved, Posted, Planned, each post numbered.
   const sections = postSections(byPlatform(drafts));
   // Last week's drafts nobody decided sit in New drafts, marked, so the founder approves or skips them.
@@ -272,6 +269,11 @@ export function AgentWriter() {
                   From last week: approve or skip it
                 </span>
               ) : null}
+              {channel && alsoGoesTo(d.targets ?? [], channel) ? (
+                <span className="pw-row__meta" data-testid="writer-also">
+                  {alsoGoesTo(d.targets ?? [], channel)}
+                </span>
+              ) : null}
               {d.sources?.length ? (
                 <span className="pw-row__meta pw-row__sources" data-testid="writer-based-on" title={basedOn(d.sources)}>
                   {[...new Set(d.sources.map((s) => s.platform))].map((p) =>
@@ -311,7 +313,7 @@ export function AgentWriter() {
           </div>
         </div>
         {timingOpen ? (
-          <SchedulePanel draft={d} timezone={timezone} saving={saving === d.id} onMove={(at) => void move(d, at)} onClose={() => setTiming(null)} />
+          <SchedulePanel draft={d} timezone={timezone} saving={saving === d.id} onMove={(at) => void move(d, at)} onClose={() => setTiming(null)} channel={channel} />
         ) : null}
         {isOpen && card ? (
           <div className="pw-detail td-cardhost">
@@ -355,12 +357,14 @@ export function AgentWriter() {
     );
   };
 
+  // Inside a channel agent's page the layout is already the <main> landmark and already carries the page head.
+  const Frame = channel ? "div" : "main";
   return (
     <div className="ui-post pw" data-testid="v2-writer">
-      <main className="pw-main">
-        <PostTabs current="drafts" />
+      <Frame className="pw-main">
         <PageHeader
           title="Drafts"
+          level={channel ? "h2" : "h1"}
           status={statusLine}
           platforms={[
             { id: "x", label: "X" },
@@ -408,19 +412,7 @@ export function AgentWriter() {
         </form>
 
         <div className="pw-bar">
-          <div className="ui-tabs" role="tablist" aria-label="Writer">
-            {(
-              [
-                ["posts", "Posts"],
-                ["voice", "Voice"],
-              ] as const
-            ).map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
-                {label}
-              </button>
-            ))}
-          </div>
-          {tab !== "voice" && platforms.length > 1 ? (
+          {!channel && platforms.length > 1 ? (
             <div role="group" aria-label="Platform" className="ui-row pw-bar__filter">
               {[null, ...platforms].map((p) => (
                 <button
@@ -442,7 +434,7 @@ export function AgentWriter() {
 
         {state.status === "error" ? <p className="ui-t-sm ui-muted pw-gap">{state.message}</p> : null}
 
-        {tab !== "voice" && data ? (
+        {data ? (
           <div className="ui-stack ui-stack--lg pw-gap">
             {linkGone ? (
               <p className="ui-t-sm ui-muted" role="status" data-testid="writer-link-gone">
@@ -495,31 +487,17 @@ export function AgentWriter() {
           </div>
         ) : null}
 
-        {tab === "voice" && data ? (
-          <section className="ui-card pw-gap">
-            {data.voice.lines.length === 0 ? <p className="ui-t-sm ui-muted">Ferreto learns how you write from what you change in its drafts.</p> : null}
-            <ul className="pw-voice">
-              {data.voice.lines.map((line) => (
-                <li key={line.text}>
-                  <span>{line.text}</span>
-                  <span className="ui-t-xs ui-subtle">{line.source}</span>
-                </li>
-              ))}
-            </ul>
-            <Link href="/app?doc=voice" className="ui-btn ui-btn--ghost">
-              Edit your voice
-            </Link>
-          </section>
-        ) : null}
-      </main>
+      </Frame>
 
       <aside className="pw-side">
         <section className="ui-card" aria-labelledby="writer-week-title">
           <div className="ui-card__head">
             <h2 id="writer-week-title">This week</h2>
-            <Link href="/app/schedule" className="ui-t-xs">
-              Week view
-            </Link>
+            {channel ? (
+              <Link href={agentTabHref(channel, "calendar")} className="ui-t-xs">
+                Week view
+              </Link>
+            ) : null}
           </div>
           {week.length === 0 ? <p className="ui-t-sm ui-muted">Nothing this week.</p> : null}
           {week.length ? (
@@ -581,7 +559,7 @@ export function AgentWriter() {
  * An approved post's time, under its row: when it goes out in the founder's zone, a picker that moves it
  * (`change_time`, which asks again on a new card, as the Calendar does), and the week it sits in.
  */
-function SchedulePanel({ draft, timezone, saving, onMove, onClose }: { draft: Draft; timezone: string; saving: boolean; onMove: (at: string) => void; onClose: () => void }) {
+function SchedulePanel({ draft, timezone, saving, onMove, onClose, channel }: { draft: Draft; timezone: string; saving: boolean; onMove: (at: string) => void; onClose: () => void; channel?: AgentChannel }) {
   const initial = toLocalInput(draft.at!, timezone);
   const [value, setValue] = useState(initial);
   const at = fromLocalInput(value, timezone);
@@ -612,7 +590,7 @@ function SchedulePanel({ draft, timezone, saving, onMove, onClose }: { draft: Dr
             {saving ? "Saving…" : "Save the time"}
           </button>
         ) : null}
-        <Link className="ui-btn ui-btn--ghost" href={`/app/schedule?from=${localMonday(Date.parse(draft.at!), timezone)}`} data-testid="writer-in-calendar">
+        <Link className="ui-btn ui-btn--ghost" href={`${agentTabHref((channel ?? (draft.platform as AgentChannel)), "calendar")}?from=${localMonday(Date.parse(draft.at!), timezone)}`} data-testid="writer-in-calendar">
           See it in the calendar
         </Link>
         <button type="button" className="ui-btn ui-btn--quiet" onClick={onClose}>

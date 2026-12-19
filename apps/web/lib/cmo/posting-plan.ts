@@ -17,12 +17,31 @@ export type VideoPlatform = (typeof VIDEO_PLATFORMS)[number];
 export type PostingPlan = {
   text: Record<TextPlatform, number>; // posts a day, 0 to TEXT_MAX
   video: Record<VideoPlatform, number>; // videos a week, 0–7
+  /**
+   * Reddit's cadence (owner, 2026-12-17). Absent on every plan saved before the Reddit agent, and read as none.
+   *
+   * The unit is posts a week PER SUBREDDIT, not per week, because that is the unit the communities use: two a
+   * week across two subs is ordinary, two a week in one sub breaks "one self-post a week" in most of them. The
+   * community's own rule caps it lower at draft time (`subreddit_rules`), so this is the founder's ceiling, not
+   * a promise.
+   */
+  reddit?: {
+    perWeekPerSub: number;
+    /**
+     * The communities the Reddit agent writes for (owner, 2026-12-20), at most `REDDIT_SUBS_MAX`, names without "r/".
+     * Absent: the first ones of the strategy's "Where they ask" (`redditSubs`).
+     */
+    subs?: string[];
+  };
 };
 
 /** Posts a day each text platform takes: X up to 10 (owner, 2026-11-30; 5 before), the others up to 3. */
 export const TEXT_MAX: Record<TextPlatform, number> = { x: 10, threads: 3, linkedin: 3, facebook: 3 };
 /** The most core posts a day can have: the largest `TEXT_MAX`. */
 export const MAX_POSTS_A_DAY = Math.max(...Object.values(TEXT_MAX));
+
+/** Posts a week Reddit takes in ONE community. Three is already more than most communities allow. */
+export const REDDIT_PER_WEEK_MAX = 3;
 
 function counts<K extends string>(keys: readonly K[], max: (key: K) => number) {
   // A plan saved before Facebook joined has no `facebook`: it reads as 0, not as an unset plan.
@@ -33,7 +52,61 @@ function counts<K extends string>(keys: readonly K[], max: (key: K) => number) {
 export const PostingPlanSchema = z.object({
   text: counts(TEXT_PLATFORMS, (p) => TEXT_MAX[p]),
   video: counts(VIDEO_PLATFORMS, () => 7),
+  // Optional, so a plan saved before the Reddit agent still parses (SQL `save_posting_plan` takes it the same way).
+  reddit: z
+    .object({
+      perWeekPerSub: z.number().int().min(0).max(REDDIT_PER_WEEK_MAX),
+      subs: z.array(z.string().regex(/^[a-z0-9_]{2,21}$/)).max(5).refine((l) => new Set(l).size === l.length, "No repeats.").optional(),
+    })
+    .optional(),
 }) as z.ZodType<PostingPlan>;
+
+/** The most communities the Reddit agent writes for (owner, 2026-12-20: "5 subreddit mà chúng ta chọn cho user"). */
+export const REDDIT_SUBS_MAX = 5;
+
+/** A community name as stored: lower case, no "r/"; null when it is not one (SQL `save_posting_plan` holds the same rule). */
+export function subredditName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.trim().replace(/^\/?r\//i, "").replace(/\/$/, "").toLowerCase();
+  return /^[a-z0-9_]{2,21}$/.test(name) ? name : null;
+}
+
+/**
+ * The communities the Reddit agent writes for: the ones saved in the plan, else the first `REDDIT_SUBS_MAX`
+ * subreddits of the strategy's "Where they ask" (places that are not a subreddit are skipped).
+ */
+export function redditSubs(plan: PostingPlan | null | undefined, whereTheyAsk: unknown): string[] {
+  if (plan?.reddit?.subs) return plan.reddit.subs.slice(0, REDDIT_SUBS_MAX);
+  const places = Array.isArray(whereTheyAsk) ? whereTheyAsk : [];
+  const names = places.filter((p) => typeof p === "string" && /(^|\s|\/)r\//i.test(p)).map((p) => subredditName(String(p).match(/r\/([A-Za-z0-9_]+)/i)?.[0]));
+  return [...new Set(names.filter((n): n is string => n !== null))].slice(0, REDDIT_SUBS_MAX);
+}
+
+/** The weekday (0 = Sunday) each of a community's posts of the week is drafted: Monday, Wednesday, Friday. */
+export const REDDIT_DAYS = [1, 3, 5] as const;
+
+/**
+ * The week's Reddit drafts (owner, 2026-12-20): `perWeekPerSub` in each community, one run each, keyed so the cron
+ * queues each once. Nothing is measured: whether the founder posted the last one does not change the count.
+ *
+ * Post n of a community is drafted on `REDDIT_DAYS[n]`, so the drafts of one community never run side by side: each
+ * sees the one before (`already_drafted`) and takes another subject, and the posts come spread over the week.
+ * `weekday` omitted: the whole week.
+ */
+export function redditWeek(plan: PostingPlan | null | undefined, whereTheyAsk: unknown, paused: readonly string[] = [], weekday?: number): { sub: string; slot: string }[] {
+  if (!plan || paused.includes("reddit")) return [];
+  const n = Math.min(redditPerWeekPerSub(plan), REDDIT_DAYS.length);
+  return redditSubs(plan, whereTheyAsk).flatMap((sub) =>
+    Array.from({ length: n }, (_, i) => i)
+      .filter((i) => weekday === undefined || REDDIT_DAYS[i] === weekday)
+      .map((i) => ({ sub, slot: `${sub}#${i + 1}` })),
+  );
+}
+
+/** Reddit posts a week in one community; 0 for a plan that has no Reddit section. */
+export function redditPerWeekPerSub(plan: PostingPlan): number {
+  return plan.reddit?.perWeekPerSub ?? 0;
+}
 
 /**
  * Connected text platforms and the ones the founder chose in onboarding (the Post plan's `channels`) at 1 a day; X at 1
@@ -49,11 +122,30 @@ export function defaultPostingPlan(connected: readonly string[], chosen: readonl
   };
 }
 
-/** The core posts of one day: post i targets every platform whose count > i. [] when every count is 0. */
-export function dayTargets(plan: PostingPlan): string[][] {
-  const most = Math.max(0, ...TEXT_PLATFORMS.map((p) => plan.text[p]));
+/**
+ * The posts of one day, as slots. [] when every count is 0.
+ *
+ * A channel the founder has NOT set to write its own posts shares the day's story: slot i targets every such platform
+ * whose count is above i, so one draft, one approval, one true thing said each place's way.
+ *
+ * A channel in `own` (owner, 2026-12-17: "tự viết bài riêng") leaves that pool and takes slots of its own, one per
+ * post a day, each targeting only itself. `plan_week` writes one idea per slot, so its posts are its own subjects, not
+ * the day's story reworded — which is the whole point of the switch. It costs a draft per slot, and `monthlyCredits`
+ * counts them.
+ *
+ * The shared slots keep their numbers and come first: `save_posting_plan` re-targets planned items by their `body.slot`
+ * rank, and a slot that changed number would move a founder's planned posts around under them.
+ */
+export function dayTargets(plan: PostingPlan, own: readonly string[] = []): string[][] {
+  const owns = new Set(own);
+  const shared = TEXT_PLATFORMS.filter((p) => !owns.has(p));
+  const most = Math.max(0, ...shared.map((p) => plan.text[p]));
   const days: string[][] = [];
-  for (let i = 0; i < most; i++) days.push(TEXT_PLATFORMS.filter((p) => plan.text[p] > i));
+  for (let i = 0; i < most; i++) days.push(shared.filter((p) => plan.text[p] > i));
+  // In the platforms' own order, so two founders with the same plan get the same calendar.
+  for (const p of TEXT_PLATFORMS.filter((x) => owns.has(x))) {
+    for (let i = 0; i < plan.text[p]; i++) days.push([p]);
+  }
   return days;
 }
 
@@ -61,14 +153,18 @@ export function dayTargets(plan: PostingPlan): string[][] {
 const WEEK_PLANS_A_MONTH = 4;
 
 /**
- * About how many credits the plan's posts use in a month: one draft per core post a day for 30 days (one core post
- * goes to every platform of its slot, so it is the most posts a day, not their sum), plus the week plans. A plan with
+ * About how many credits the plan's posts use in a month: one draft per slot a day for 30 days (a shared slot goes to
+ * every platform of that slot, so the shared ones are the most posts a day, not their sum; a channel that writes its
+ * own posts adds its own slots), plus the week plans. A plan with
  * no posts uses none. An estimate for the panel, not a hold: refunds (no story fits, the backlog guard) make it lower.
  */
-export function monthlyCredits(plan: PostingPlan): number {
-  const posts = dayTargets(plan).length;
-  if (posts === 0) return 0;
-  return posts * 30 * (JOB_PRICES.post_draft ?? 1) + WEEK_PLANS_A_MONTH * (JOB_PRICES.plan_week ?? 1);
+export function monthlyCredits(plan: PostingPlan, redditSubs = 0, own: readonly string[] = []): number {
+  const posts = dayTargets(plan, own).length;
+  // Reddit is its own track: its drafts are counted per community, not per slot of the day's core post. The caller
+  // passes how many communities are on; with none, Reddit adds nothing.
+  const reddit = redditPerWeekPerSub(plan) * Math.max(0, redditSubs) * WEEK_PLANS_A_MONTH * (JOB_PRICES.reddit_draft ?? 1);
+  if (posts === 0) return reddit;
+  return posts * 30 * (JOB_PRICES.post_draft ?? 1) + WEEK_PLANS_A_MONTH * (JOB_PRICES.plan_week ?? 1) + reddit;
 }
 
 /**
@@ -96,6 +192,21 @@ export function connectedOnly(plan: PostingPlan, connected: readonly string[]): 
   return {
     ...plan,
     text: Object.fromEntries(TEXT_PLATFORMS.map((p) => [p, live.has(p) ? plan.text[p] : 0])) as PostingPlan["text"],
+  };
+}
+
+/**
+ * The plan with every paused channel at zero (owner, 2026-12-17: the switch on an agent's page). Same idea as
+ * `connectedOnly`: the running plan is what the founder's switches leave, and their saved counts stay saved, so
+ * turning a channel back on brings its posts back. Without this the switch only moved a chip on the screen.
+ */
+export function activeOnly(plan: PostingPlan, paused: readonly string[]): PostingPlan {
+  if (!paused.length) return plan;
+  const off = new Set(paused);
+  return {
+    ...plan,
+    text: Object.fromEntries(TEXT_PLATFORMS.map((p) => [p, off.has(p) ? 0 : plan.text[p]])) as PostingPlan["text"],
+    ...(plan.reddit && off.has("reddit") ? { reddit: { ...plan.reddit, perWeekPerSub: 0 } } : {}),
   };
 }
 

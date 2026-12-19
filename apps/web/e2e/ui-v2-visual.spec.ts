@@ -70,9 +70,9 @@ type Shot = { name: string; path: string; ready: string; founder?: "new"; open?:
 const LOOP: Shot[] = [
   { name: "setup", path: "/app/setup", ready: "v2-setup", founder: "new" },
   { name: "today", path: "/app?sample=1", ready: "v2-dashboard" },
-  { name: "writer", path: "/app/writer?sample=1", ready: "v2-writer" },
+  { name: "writer", path: "/app/agents/x?sample=1", ready: "v2-writer" },
   { name: "post-card", path: "/app/inbox/card-post", ready: "inbox-card-page" },
-  { name: "schedule", path: "/app/schedule?sample=1", ready: "v2-schedule" },
+  { name: "schedule", path: "/app/agents/x/calendar?sample=1", ready: "v2-schedule" },
 ];
 
 const VIEWPORTS = [

@@ -7,11 +7,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { PlanSheet, isPlanRequired } from "@/components/billing/PlanSheet";
 import { api, jsonBody } from "@/components/clipping/api";
 import { DocumentForm, type Body } from "@/components/cmo/DocumentFields";
+import { useScreen } from "@/components/screens/useScreen";
 import { useShellState } from "@/components/shell-v2/ShellState";
 import { DOCUMENTS, DOCUMENT_KINDS, type DocumentKind, type Field } from "@/lib/cmo/documents";
 import type { CmoState, DocumentRow } from "@/lib/cmo/state";
 
 import { PageHeader } from "./PageHeader";
+import { PlanView } from "./PlanView";
 import { siteLabel, useWorkspace } from "./workspace";
 
 /** What each document is for, in the order the founder reads them (canvas board Documents). */
@@ -229,6 +231,34 @@ function SamplesEditor({ value, onChange }: { value: string[]; onChange: (next: 
  * document's form in place and Save writes a new version. "Read my website again" first says which documents the
  * founder edited, since reading the site writes a new version of every document (the old ones stay in the history).
  */
+/**
+ * How the founder writes, as Ferreto learned it from the edits they made to its drafts. It belongs to the business,
+ * not to a channel, so it moved here from the Post page on 2026-12-19.
+ */
+function VoiceCard() {
+  const [state] = useScreen("writer");
+  const lines = state.status === "ready" ? state.data.voice.lines : [];
+  return (
+    <section className="ui-card" aria-labelledby="business-voice" data-testid="business-voice">
+      <div className="ui-card__head">
+        <h2 id="business-voice">How you write</h2>
+      </div>
+      {state.status === "loading" ? <p className="ui-t-sm ui-muted">Loading…</p> : null}
+      {state.status === "ready" && lines.length === 0 ? (
+        <p className="ui-t-sm ui-muted">Ferreto learns how you write from what you change in its drafts.</p>
+      ) : null}
+      <ul className="pw-voice">
+        {lines.map((line) => (
+          <li key={line.text}>
+            <span>{line.text}</span>
+            <span className="ui-t-xs ui-subtle">{line.source}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function BusinessView() {
   const params = useSearchParams();
   const router = useRouter();
@@ -236,9 +266,6 @@ export function BusinessView() {
   const { toast } = useShellState();
   const asked = params.get("d");
   const kind: DocumentKind = isKind(asked) ? asked : "product";
-  useEffect(() => {
-    if (asked === "post_plan") router.replace("/app/plan");
-  }, [asked, router]);
   const [state, setState] = useState<CmoState | null>(null);
   const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState<Body | null>(null);
@@ -360,6 +387,14 @@ export function BusinessView() {
         </div>
       ) : null}
 
+      {kind === "post_plan" ? (
+        <article aria-labelledby="business-title" className="uip-doc" data-testid="business-post-plan">
+          {/* What to write about and which days open from X News: the business's, not one channel's, so it lives
+              with the business documents (owner, 2026-12-19). How often each channel posts is on that agent's page. */}
+          <PlanView embedded cadence={false} />
+          <VoiceCard />
+        </article>
+      ) : (
       <article aria-labelledby="business-title" className="uip-doc">
         <PageHeader
           id="business-title"
@@ -414,6 +449,7 @@ export function BusinessView() {
           </div>
         )}
       </article>
+      )}
       <PlanSheet open={planSheet} onClose={() => setPlanSheet(false)} action="read your website again" />
     </div>
   );

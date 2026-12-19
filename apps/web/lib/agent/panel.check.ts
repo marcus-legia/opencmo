@@ -14,23 +14,22 @@ const RUN = "7f1e2d3c-4b5a-4968-8776-655443322110";
 
 async function main() {
   // Every rail screen can be opened, and opens the rail's own path.
-  assert.deepEqual([...PANEL_SCREENS].sort(), ["analytics", "brain", "dashboard", "library", "research", "sales", "schedule", "settings", "studio", "writer"]);
-  assert.equal(panelHref({ screen: "sales" }), "/app/sales");
+  assert.deepEqual([...PANEL_SCREENS].sort(), ["analytics", "brain", "dashboard", "library", "research", "settings", "studio", "writer"]);
+  assert.equal(panelHref({ screen: "writer" }), "/app");
   assert.equal(panelHref({ screen: "dashboard", ids: [RUN] }), "/app");
   // The tab goes in the key the screen reads; a screen without tabs ignores it.
-  assert.equal(panelHref({ screen: "schedule", tab: "month" }), "/app/schedule?view=month");
-  assert.equal(panelHref({ screen: "writer", tab: "thread" }), "/app/writer?kind=thread");
-  assert.equal(panelHref({ screen: "sales", tab: "leads" }), "/app/sales");
+  assert.equal(panelHref({ screen: "writer", tab: "thread" }), "/app?kind=thread");
+  assert.equal(panelHref({ screen: "analytics", tab: "leads" }), "/app/analytics");
 
   // Anything that does not validate never moves the panel: unknown screens, paths, odd tabs, non-uuid ids.
-  for (const bad of [undefined, null, "sales", { screen: "editor" }, { screen: "/admin" }, { screen: "sales", tab: "a&b=c" }, { screen: "sales", ids: ["x"] }, { screen: "sales", ids: Array(21).fill(RUN) }]) {
+  for (const bad of [undefined, null, "writer", { screen: "editor" }, { screen: "/admin" }, { screen: "writer", tab: "a&b=c" }, { screen: "writer", ids: ["x"] }, { screen: "writer", ids: Array(21).fill(RUN) }]) {
     assert.equal(panelHref(bad), null, JSON.stringify(bad));
   }
 
   // Paths back to screens, by the rail's segments.
   assert.equal(screenOfPath("/app"), "dashboard");
   assert.equal(screenOfPath("/app/inbox/abc"), "dashboard");
-  assert.equal(screenOfPath("/app/sales"), "sales");
+  assert.equal(screenOfPath("/app/agents/x"), "writer");
   assert.equal(screenOfPath("/app/billing"), "settings");
   assert.equal(screenOfPath("/app/projects/1/clips/2"), "studio");
   assert.equal(screenOfPath("/app/editor/123"), null, "the editor has its own Assistant");
@@ -39,8 +38,8 @@ async function main() {
 
   // The context line holds only the screen name and ids.
   assert.equal(screenContextText(undefined), "");
-  const line = screenContextText({ name: "sales", ids: [RUN] });
-  assert.ok(line.startsWith("<on_screen>") && line.includes("sales screen") && line.includes(RUN), line);
+  const line = screenContextText({ name: "research", ids: [RUN] });
+  assert.ok(line.startsWith("<on_screen>") && line.includes("research screen") && line.includes(RUN), line);
 
   // open_screen: a tool the model calls; it reads nothing, writes nothing, and its result carries `view.open`.
   assert.ok(CMO_TOOL_SPECS.some((spec) => spec.name === "open_screen"));
@@ -48,10 +47,10 @@ async function main() {
   const names = CMO_TOOL_SPECS.map((spec) => spec.name);
   assert.ok(names.indexOf("open_screen") > names.indexOf("update_document"), "open_screen after the older tools");
   const noDb = null as unknown as SupabaseClient;
-  const opened = await runCmoTool(noDb, "open_screen", { screen: "sales", ids: [RUN] });
+  const opened = await runCmoTool(noDb, "open_screen", { screen: "research", ids: [RUN] });
   assert.ok(opened.ok);
-  assert.deepEqual(opened.view, { open: { screen: "sales", ids: [RUN] } });
-  assert.equal(panelHref(opened.view?.open), "/app/sales");
+  assert.deepEqual(opened.view, { open: { screen: "research", ids: [RUN] } });
+  assert.equal(panelHref(opened.view?.open), "/app/research");
   const wrong = await runCmoTool(noDb, "open_screen", { screen: "editor" });
   assert.ok(!wrong.ok && wrong.content.includes("INVALID_INPUT"));
   assert.equal(wrong.view, undefined);
@@ -76,7 +75,7 @@ async function main() {
     assert.equal(panelHref(bad), null, JSON.stringify(bad).slice(0, 80));
   }
   assert.deepEqual(targetIds({ editor: { clip_id: CLIP } }), []);
-  assert.deepEqual(targetIds({ screen: "sales", ids: [RUN] }), [RUN]);
+  assert.deepEqual(targetIds({ screen: "writer", ids: [RUN] }), [RUN]);
 
   console.log("panel.check ok");
 }

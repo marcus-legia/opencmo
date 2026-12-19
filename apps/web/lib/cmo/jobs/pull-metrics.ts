@@ -15,7 +15,6 @@ import { xTopPosts, xTweet } from "../social/research";
 import { ScBudget, SocialReadError, socialReaderReady, type SocialPost } from "../social/scrapecreators";
 import { LlmError } from "./llm-error";
 import type { AccountMetricRow } from "./metrics-source";
-import { checkReplies, draftNudges } from "./reply-outcomes";
 import type { JobContext, JobOutput } from "./runner";
 import type { ConnectedAccountRow, ItemRow, MetricRow, ZernioPostRow } from "./types";
 
@@ -88,12 +87,8 @@ export async function pullMetrics(ctx: JobContext): Promise<JobOutput> {
   const analytics = ctx.analytics !== undefined ? ctx.analytics : publishAnalytics();
   const output: JobOutput = { measured: 0 };
 
-  // A3: what the founder's replies got, three days on. Free on Hacker News, a lookup each on Reddit.
-  const replies = await checkReplies(ctx);
-  if (replies.checked) output.replies_checked = replies.checked;
-  // Wave 3 B2: then one nudge for each reply still without an answer after four days.
-  const nudges = await draftNudges(ctx);
-  if (nudges.drafted) output.nudges_drafted = nudges.drafted;
+  // What the founder's replies got, and the follow-ups for the ones with no answer, went with the Sales scan
+  // (2026-12-18): nothing creates the conversations they read. The Email agent brings its own follow-ups.
 
   // Zernio: the founder's connected accounts and what went out through them.
   const measuredByZernio = new Set<string>();

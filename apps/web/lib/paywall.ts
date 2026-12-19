@@ -30,8 +30,6 @@ export type PaywallPerson = { platform: string; community: string; summary: stri
 export type PaywallPost = { platform: string; text: string; locked: boolean };
 export type PaywallData = {
   scan: "running" | "done" | "none";
-  /** The sample scan found no one: it may look once more, free (`cmo_first_run_free`). */
-  retry: boolean;
   people: { total: number; shown: PaywallPerson[] };
   posts: PaywallPost[];
 };
@@ -55,7 +53,6 @@ export function teaser(text: string): string {
 
 export function shapePaywall(input: {
   scanStatus: string | null;
-  scanCanRetry?: boolean;
   opportunities: OppRow[];
   /** How many there are in all; the rows are capped. */
   total?: number;
@@ -74,6 +71,5 @@ export function shapePaywall(input: {
     if (!text) return [];
     return [{ platform: p.platform, text: i === 0 ? text : teaser(text), locked: i !== 0 }];
   });
-  const retry = scan === "done" && input.opportunities.length === 0 && Boolean(input.scanCanRetry);
-  return { scan, retry, people: { total: Math.max(input.total ?? 0, input.opportunities.length), shown }, posts };
+  return { scan, people: { total: Math.max(input.total ?? 0, input.opportunities.length), shown }, posts };
 }

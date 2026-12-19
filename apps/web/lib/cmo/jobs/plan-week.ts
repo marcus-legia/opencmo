@@ -36,9 +36,9 @@ export const PlanSchema = z.object({
     .array(
       z.object({
         day_offset: z.number().int().describe("0 = today, 6 = six days from today"),
-        department: z.enum(["post", "sales"]),
+        department: z.literal("post"),
         slot: z.number().int().optional().describe("Posts only: the slot number from <post_slots> this idea fills"),
-        platform: z.string().describe("Post: the slot's first platform; Reddit for sales"),
+        platform: z.string().describe("The slot's first platform"),
         idea: z.string().describe("A topic note in one plain line (what happened, what was learned, what to show), specific to this product; not a headline"),
         reason: z.string().describe("One sentence: why this, why now, citing the strategy or last week"),
         image: z.boolean().optional().describe("Posts only: true when the post is stronger with an image (a launch, a product screen, a before and after); false otherwise"),
@@ -59,7 +59,6 @@ Rules:
 - Posts: exactly one post idea for each slot in <post_slots>, with that slot's day_offset and slot number. One post goes to every platform its slot lists, so write an idea that stands on its own on each of them.
 - Post topics come from <library>: the problems people raised in conversations the founder's Sales scans found. Each post takes one theme, says what the founder knows about it, and lists in sources the ids of the one to three conversations it is written from. Spread the week over the themes people raised most. Never name a person, quote a post's title, or say where the founder found them. When <library> is empty, plan from <content_plan>, the founder's brief if there is one, and the strategy, and leave sources empty.
 - Every post has a news mark. required: the post rides the day's tech news story, which is picked on the day it is written, so its idea is the angle only (for example "today's AI news, from how we find customers"). hook: it opens from a story only when one fits. none: never. Mark required where <content_plan> says a post rides the news, hook for the others, and none only where <content_plan> says no news.
-- Reddit (department "sales"): at most one a day, where the strategy says to help on Reddit.
 - At most two posts a week get an image (image true): a launch, a product screen, a before and after. The image is the post's title on the founder's brand, or a frame of their product; nothing is generated. Every other item has image false.
 - Every item is specific to this product and its customers, and every reason cites the strategy, a pain, or what happened last week.
 - An idea is a topic note for the writer, not a headline: "How we approve each draft by hand before it goes out", not "Why manual approval is the secret to AI marketing". No headline formulas ("the secret to", "the hidden cost of", "the danger of", "why X beats Y", "here's why"), no hype, no dashes.
@@ -92,9 +91,13 @@ export function postPlatform(label: string): string {
 /** One core post of the week: its day, its number within the day and the platforms it goes to. */
 export type PostSlot = { day_offset: number; slot: number; targets: string[] };
 
-/** The week's post slots, today first: each day has the same slots (`dayTargets`). */
-export function postSlots(posting: PostingPlan): PostSlot[] {
-  const day = dayTargets(posting);
+/**
+ * The week's post slots, today first: each day has the same slots (`dayTargets`). `own` are the channels the founder
+ * set to write their own posts, which `dayTargets` gives slots of their own, so the planner writes each of them an
+ * idea instead of sending them the day's story.
+ */
+export function postSlots(posting: PostingPlan, own: readonly string[] = []): PostSlot[] {
+  const day = dayTargets(posting, own);
   return Array.from({ length: 7 }, (_, d) => day.map((targets, slot) => ({ day_offset: d, slot, targets }))).flat();
 }
 
@@ -140,7 +143,7 @@ const clampDay = (offset: number) => Math.min(6, Math.max(0, Math.round(offset))
 export function toPlanItems(
   plan: Plan,
   posting: PostingPlan,
-  opts: { today?: Date; docs?: Documents; library?: LibraryTopTheme[]; fromBrief?: boolean; plannedFrom?: "brief" | "onboarding" } = {},
+  opts: { today?: Date; docs?: Documents; library?: LibraryTopTheme[]; fromBrief?: boolean; plannedFrom?: "brief" | "onboarding"; ownPosts?: readonly string[] } = {},
 ): SourcedPlanItem[] {
   const today = opts.today ?? new Date();
   // A founder with pillars plans from them; one with none keeps the Post plan's topics, as before.
@@ -169,7 +172,7 @@ export function toPlanItems(
   let images = 0;
   const out: SourcedPlanItem[] = [];
 
-  const slots = postsAllowed ? postSlots(posting) : [];
+  const slots = postsAllowed ? postSlots(posting, opts.ownPosts) : [];
   // The model's cta marks, in slot order, up to one post in five; every other post shares.
   let ctas = 0;
   const angleOf = (item: Answer | undefined): PostAngle => (item?.angle === "cta" && ctas < maxCta(slots.length) ? (ctas++, "cta") : "share");
@@ -235,14 +238,8 @@ export function toPlanItems(
   const picked = newsDays(opts.docs);
   for (const item of out) if (item.department === "post") item.news = newsDayMode(item.news ?? "hook", item.day, item.slot, Boolean(item.sources?.length), picked);
 
-  const salesDays = new Set<string>();
-  for (const item of plan.items) {
-    if (item.department !== "sales") continue;
-    const day = isoDay(clampDay(item.day_offset), today);
-    if (salesDays.has(day)) continue;
-    salesDays.add(day);
-    out.push({ department: "sales", platform: "Reddit", day, idea: text(item.idea) || "Reddit threads worth joining", reason: text(item.reason) });
-  }
+  // Reddit is no longer planned into the week (owner, 2026-12-18). It is its own track with its own cadence —
+  // posts a week per community — and its own agent, so the week plan holds posts only.
   return out;
 }
 
@@ -264,8 +261,8 @@ export function fitStage<T extends { idea: string; reason: string }>(items: T[],
 }
 
 /** The slots the week asks for, as the planner reads them. */
-function skeletonBlock(posting: PostingPlan): string {
-  const slots = postSlots(posting);
+function skeletonBlock(posting: PostingPlan, own: readonly string[] = []): string {
+  const slots = postSlots(posting, own);
   const posts = slots.length
     ? slots.map((s) => `- day_offset ${s.day_offset}, slot ${s.slot}: ${s.targets.map((t) => postPlatform(t)).join(", ")}`).join("\n")
     : "(no posts this week: the founder set every platform to 0)";
@@ -323,10 +320,10 @@ export function withoutOwnBlocks(docs: Documents): Documents {
 }
 
 /** The fake planner: one topic idea per slot, one Reddit item. */
-export function fakePlan(docs: Documents, posting: PostingPlan, brief?: unknown, library: LibraryTopTheme[] = []): Plan {
+export function fakePlan(docs: Documents, posting: PostingPlan, brief?: unknown, library: LibraryTopTheme[] = [], own: readonly string[] = []): Plan {
   const base = topicIdeas(docs);
   const refs = libraryRefs(library);
-  const items: Plan["items"] = postSlots(posting).map((s, i) => {
+  const items: Plan["items"] = postSlots(posting, own).map((s, i) => {
     const r = refs[i % Math.max(refs.length, 1)];
     return {
       day_offset: s.day_offset,
@@ -344,7 +341,6 @@ export function fakePlan(docs: Documents, posting: PostingPlan, brief?: unknown,
       ...(r ? { sources: [r.ref] } : {}),
     };
   });
-  items.push({ day_offset: 2, department: "sales", platform: "Reddit", idea: "Join threads where people describe the problem you solve", reason: "Your strategy says to help first on Reddit.", image: false });
   return { items };
 }
 
@@ -356,7 +352,7 @@ export async function planWeek(ctx: JobContext): Promise<JobOutput> {
   // Last week from its Monday 00:00 UTC, not "now minus 7 days": the weekly plan runs at nearly the same minute each
   // Monday, so a few seconds of queue delay used to drop all of last week's decided items.
   const since = `${isoDay(-7, new Date(`${mondayOf(ctx.now)}T00:00:00Z`))}T00:00:00.000Z`;
-  const { recent, memories, insight, goal, posting, library } = await ctx.step(
+  const { recent, memories, insight, goal, posting, library, flags } = await ctx.step(
     "get_results",
     "Looked at last week",
     async () => ({
@@ -365,6 +361,8 @@ export async function planWeek(ctx: JobContext): Promise<JobOutput> {
       goal: await store.goal(run.user_id, mondayOf()),
       insight: await store.latestInsight(run.user_id),
       posting: await store.postingPlan(run.user_id),
+      // Which channels write their own posts: `dayTargets` gives each of them slots of its own (2026-12-19).
+      flags: await store.agentFlags(run.user_id),
       // Wave 3 B3: the themes people raised in the last 14 days are the week's post topics.
       library: await store.libraryTopThemes(run.user_id, 14, 5),
     }),
@@ -373,6 +371,8 @@ export async function planWeek(ctx: JobContext): Promise<JobOutput> {
       return r.length ? `Last week: ${approved} approved, ${r.length - approved} skipped` : "No posts last week yet";
     },
   );
+  // The channels with slots of their own this week, in the platforms' order (`dayTargets`).
+  const ownPosts = flags.ownPosts;
 
   const plan = await ctx.step("plan_items", "Planning the week", async () => {
     const lastWeek = recent.length
@@ -380,10 +380,10 @@ export async function planWeek(ctx: JobContext): Promise<JobOutput> {
       : "(nothing yet)";
     return ctx.think({
       title: "Plan the founder's next seven days (one idea per post slot, Reddit)",
-      fake: () => fakePlan(docs, posting, run.input.brief, library),
+      fake: () => fakePlan(docs, posting, run.input.brief, library, ownPosts),
       agent: "planner",
       system: SYSTEM,
-      prompt: `${documentsBlock(withoutOwnBlocks(docs))}\n\n${contentPlanBlock(docs)}\n\n${memories}\n\n${goalBlock(goal)}${insightBlock(insight)}\n\n<last_week>\n${lastWeek}\n</last_week>\n\n${libraryBlock(library)}\n\n${skeletonBlock(posting)}\n\n${typeof run.input.brief === "string" && run.input.brief ? `The brief from the chat for this week: "${run.input.brief.slice(0, 300)}"\n\n` : ""}Today is ${isoDay()}. Plan the next seven days.`,
+      prompt: `${documentsBlock(withoutOwnBlocks(docs))}\n\n${contentPlanBlock(docs)}\n\n${memories}\n\n${goalBlock(goal)}${insightBlock(insight)}\n\n<last_week>\n${lastWeek}\n</last_week>\n\n${libraryBlock(library)}\n\n${skeletonBlock(posting, ownPosts)}\n\n${typeof run.input.brief === "string" && run.input.brief ? `The brief from the chat for this week: "${run.input.brief.slice(0, 300)}"\n\n` : ""}Today is ${isoDay()}. Plan the next seven days.`,
       schema: PlanSchema,
       label: "plan_week",
       failure: "We could not plan your week. Try again in a minute.",
@@ -399,8 +399,8 @@ export async function planWeek(ctx: JobContext): Promise<JobOutput> {
   const firstPosts = run.input.source === "onboarding" || run.input.source === "connect";
   const fromBrief = firstPosts || (run.input.source !== "schedule" && typeof run.input.brief === "string" && run.input.brief.trim().length > 0);
   const plannedFrom = firstPosts ? "onboarding" : fromBrief ? "brief" : undefined;
-  const items = toPlanItems({ items: fitStage(plan.items, docs) }, posting, { today: new Date(), docs, library, fromBrief, plannedFrom });
-  const noPosts = !items.some((i) => i.department === "post") && postSlots(posting).length > 0;
+  const items = toPlanItems({ items: fitStage(plan.items, docs) }, posting, { today: new Date(), docs, library, fromBrief, plannedFrom, ownPosts });
+  const noPosts = !items.some((i) => i.department === "post") && postSlots(posting, ownPosts).length > 0;
   if (noPosts) await ctx.step("library", NO_LIBRARY, async () => 0);
   const saved = await ctx.step("write_calendar", "Saving your calendar", () => store.planWeek(run.user_id, run.id, items), (n) =>
     `${n} items in your calendar`,

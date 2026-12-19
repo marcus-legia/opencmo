@@ -5,6 +5,8 @@
 
 import { z } from "zod";
 
+import { AGENT_CHANNELS } from "../cmo/agent-flags";
+
 import { TODAY_MAX_ROWS, TODAY_PLATFORMS, TODAY_REASONS } from "../cmo/today";
 
 import { ApprovalCardSchema } from "./approval-card";
@@ -60,6 +62,29 @@ export const TeamNodeSchema = z.object({
   waiting: z.number().int().min(0),
 });
 
+/**
+ * One channel agent's card on the Feed (owner, 2026-12-17: five cards, and the Feed only reads them — every switch
+ * is on the agent's own page). `cadence` is the number as that channel counts: posts a day for the four fast
+ * channels, posts a week PER COMMUNITY for Reddit, because that is the unit the communities' rules use.
+ */
+export const AgentCardSchema = z.object({
+  channel: z.enum(AGENT_CHANNELS),
+  /** Drafts of this channel waiting on the founder. */
+  waiting: z.number().int().min(0),
+  /** How the founder knows which account it is: "u/marcus_builds", "@marcusbuilds", "Marcus Le". Null when none. */
+  account: z.string().max(60).nullable(),
+  /** `off` means it cannot run at all (no account, and for Facebook no Page), whatever the switch says. */
+  state: z.enum(["active", "paused", "off"]),
+  /** Posts a day; null for Reddit, which counts by week. */
+  perDay: z.number().int().min(0).max(10).nullable(),
+  /** Posts a week in one community; null for every channel but Reddit. */
+  perWeekPerSub: z.number().int().min(0).max(3).nullable(),
+  /** This channel writes its own posts instead of a version of the day's core post. */
+  ownPosts: z.boolean(),
+});
+
+export type AgentCard = z.infer<typeof AgentCardSchema>;
+
 export const TeamSchema = z.object({
   brain: z.object({
     state: z.enum(["on_track", "stuck", "paused"]),
@@ -68,7 +93,8 @@ export const TeamSchema = z.object({
     nextCheckAt: iso.nullable(),
   }),
   /** Always the six departments in graph order. */
-  nodes: z.array(TeamNodeSchema).length(6),
+  // Five since 2026-12-18: Sales was the sixth (`TEAM` in common.ts).
+  nodes: z.array(TeamNodeSchema).length(5),
 });
 
 /** A row of "Results · last 7 days". A null number means "not reported", never zero. */
@@ -109,6 +135,8 @@ export const DashboardScreenSchema = z.object({
   today: TodaySchema,
   week: WeekStripSchema,
   team: TeamSchema,
+  /** The five channel agents, in the Feed's order (2026-12-17). */
+  agents: z.array(AgentCardSchema).max(5),
   /** Newest first; the Dashboard shows five. */
   log: z.array(LogLineSchema).max(50),
   results: z.object({

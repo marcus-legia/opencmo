@@ -114,10 +114,10 @@ function AgentRow({ agent, actions }: { agent: AgentSummary; actions: Actions })
             type="button"
             className="secondary-button"
             disabled={!agent.runnable || starting}
-            title={agent.runnable ? undefined : agent.department === "sales" ? "Reddit scanning is not set up yet" : "This agent is not connected yet"}
+            title={agent.runnable ? undefined : "This agent is not connected yet"}
             onClick={async () => {
               setStarting(true);
-              await actions.run(agent.department === "sales" ? "sales_scan" : "post_draft");
+              await actions.run("post_draft");
               setStarting(false);
             }}
           >

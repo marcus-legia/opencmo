@@ -126,12 +126,11 @@ export function buildWeekly(input: WeeklyInput): Weekly {
     "",
     "THIS WEEK",
     ...rows.map(([label, n]) => `- ${label}: ${n}`),
-    ...(input.bySource.length > 1 ? ["", "BY SOURCE", ...input.bySource.map((s) => `- ${PLATFORM_LABEL[s.platform]}: ${s.found} found, ${s.replied} replied, ${s.answeredBack} answered back`)] : []),
     ...(worked ? ["", "WHAT WORKED", worked] : []),
     ...(theme ? ["", "WHAT PEOPLE SAID MOST", theme, `${base}/app/library`] : []),
     ...(posts.length ? ["", "POSTS THAT WENT OUT", ...posts.map((p) => `- ${p.where}: ${p.title}`), ...(more > 0 ? [`and ${more} more`] : [])] : []),
     "",
-    `Open Sales: ${base}/app/sales`,
+    `Open Ferreto: ${base}/app`,
     "--",
     ...footer,
     `Change when it comes: ${settingsUrl}`,
@@ -146,20 +145,14 @@ export function buildWeekly(input: WeeklyInput): Weekly {
     body: [
       sectionTitle("This week"),
       stats(rows),
-      input.bySource.length > 1
-        ? sectionTitle("By source") +
-          input.bySource
-            .map((s, i) => item({ first: i === 0, meta: `${s.found} found · ${s.replied} replied · ${s.answeredBack} answered back`, title: PLATFORM_LABEL[s.platform], href: `${base}/app/sales` }))
-            .join("")
-        : "",
       worked ? sectionTitle("What worked") + paragraph(escapeHtml(worked), { margin: "0" }) : "",
       theme ? sectionTitle("What people said most") + paragraph(link(`${base}/app/library`, theme, EMAIL.ink), { margin: "0" }) : "",
       posts.length
         ? sectionTitle("Posts that went out") +
-          posts.map((p, i) => item({ first: i === 0, meta: p.where, title: p.title, href: `${base}/app/writer` })).join("") +
+          posts.map((p, i) => item({ first: i === 0, meta: p.where, title: p.title, href: `${base}/app` })).join("") +
           (more > 0 ? paragraph(`and ${more} more`, { muted: true, margin: "4px 0 0" }) : "")
         : "",
-      button(`${base}/app/sales`, "Open Sales"),
+      button(`${base}/app`, "Open Ferreto"),
     ].join(""),
     footer,
     links: [

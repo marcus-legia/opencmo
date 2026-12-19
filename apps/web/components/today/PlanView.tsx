@@ -11,7 +11,6 @@ import type { CmoState, DocumentRow } from "@/lib/cmo/state";
 import type { ScheduleScreen } from "@/lib/screens/schedule";
 
 import { PageHeader } from "./PageHeader";
-import { PostTabs } from "./PostTabs";
 import { PostingPlanPanel } from "./PostingPlanPanel";
 
 const DAYS = [
@@ -59,11 +58,11 @@ export function planSummary(plan: PostingPlan, accounts: ScheduleScreen["account
 }
 
 /**
- * Post › Plan (owner, 2026-11-29): the one place that decides what Ferreto writes. How often (the posting plan, saved
+ * The Post plan (owner, 2026-11-29; moved in with the business documents 2026-12-19). How often (the posting plan, saved
  * as it changes), which days open from X News, and what to write about (the Post plan document's content plan). The
  * Calendar and the Feed only point here.
  */
-export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
+export function PlanView({ embedded = false, cadence = true }: { embedded?: boolean; cadence?: boolean } = {}) {
   const [state, reload] = useScreen("schedule");
   const { toast } = useShellState();
   const data = state.status === "ready" ? state.data : null;
@@ -157,18 +156,19 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
 
   const toggle = (d: Day) => setDays((was) => DAYS.map(([x]) => x).filter((x) => (x === d ? !was.includes(d) : was.includes(x))));
 
+  const Frame = cadence ? "main" : "div";
   return (
     <div className="ui-post pc pl-plan" data-testid="v2-plan">
-      <main className="pc-main">
-        {embedded ? null : <PostTabs current="plan" />}
+      <Frame className="pc-main">
         <PageHeader
-          title="Plan"
+          title={cadence ? "Plan" : "What to write"}
+          level={cadence ? "h1" : "h2"}
           status={data ? <span data-testid="plan-summary">{cap(planSummary(data.postingPlan, data.accounts, savedDays))}</span> : state.status === "loading" ? "Loading your plan…" : null}
         />
 
-        {data ? (
+        {cadence && data ? (
           <PostingPlanPanel initial={data.postingPlan} accounts={data.accounts} live={live} onSaved={reload} />
-        ) : state.status === "error" ? (
+        ) : cadence && state.status === "error" ? (
           <p role="alert">Your posting plan could not be read. Reload the page to try again.</p>
         ) : null}
 
@@ -295,7 +295,7 @@ export function PlanView({ embedded = false }: { embedded?: boolean } = {}) {
             </>
           )}
         </section>
-      </main>
+      </Frame>
     </div>
   );
 }

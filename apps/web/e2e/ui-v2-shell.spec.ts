@@ -40,7 +40,7 @@ test("the top bars move between views and agent pages; the chat is open on the f
   await chat.getByRole("button", { name: "Fold the chat" }).click();
   await expect(rail).toBeVisible();
   await expect(views.getByRole("link", { name: "Post" })).toHaveAttribute("aria-current", "page");
-  await page.getByTestId("post-tabs").getByRole("link", { name: "Calendar" }).click();
+  await page.getByTestId("agent-tabs").getByRole("link", { name: "Calendar" }).click();
   await expect(page).toHaveURL(/\/app\/schedule/);
   await expect(views.getByRole("link", { name: "Post" })).toHaveAttribute("aria-current", "page");
   await views.getByRole("link", { name: "Analytics" }).click();
@@ -48,11 +48,7 @@ test("the top bars move between views and agent pages; the chat is open on the f
 
   await expect(rail).toBeVisible();
 
-  // Sales is the fourth view of the same bar, and Feed leads back.
-  await views.getByRole("link", { name: "Sales" }).click();
-  await expect(page).toHaveURL(/\/app\/sales/);
-  await expect(page.getByTestId("v2-sales")).toBeVisible();
-  await expect(views.getByRole("link", { name: "Sales" })).toHaveAttribute("aria-current", "page");
+  // Feed leads back from any view (Sales was the fourth until 2026-12-18).
   await expect(page.getByRole("complementary", { name: "Context" })).toBeVisible();
   await views.getByRole("link", { name: "Feed" }).click();
   await expect(page).toHaveURL(/\/app(\?|$)/);
@@ -134,8 +130,7 @@ test("look: the frame at 1440, 1280, 1024 and 390, with no serious axe violation
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const [name, path, ready] of [
     ["dashboard", "/app?sample=1", "v2-dashboard"],
-    ["writer", "/app/writer?sample=1", "v2-writer"],
-    ["sales", "/app/sales?sample=1", "v2-sales"],
+    ["writer", "/app/agents/x?sample=1", "v2-writer"],
   ] as const) {
     for (const width of [1440, 1280, 1024, 390]) {
       await page.setViewportSize({ width, height: width < 500 ? 844 : width === 1024 ? 768 : 900 });
@@ -149,7 +144,7 @@ test("look: the frame at 1440, 1280, 1024 and 390, with no serious axe violation
     }
   }
   await page.setViewportSize({ width: 1024, height: 768 });
-  await page.goto("/app/writer?sample=1");
+  await page.goto("/app/agents/x?sample=1");
   await page.locator("#v2-chat").getByRole("button", { name: "Open the chat" }).click();
   await expect(page.locator("#v2-chat").getByRole("textbox", { name: "Ask Ferreto" })).toBeVisible();
   await page.screenshot({ path: join(OUT, "writer-1024-chat.png") });

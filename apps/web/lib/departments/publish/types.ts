@@ -20,12 +20,14 @@ export type PublishPlatform = z.infer<typeof PublishPlatformSchema>;
 export const isPublishPlatform = (p: string): p is PublishPlatform => (PUBLISH_PLATFORMS as readonly string[]).includes(p);
 
 /**
- * What a founder can connect now: the three platforms Post plans for (owner, 2026-11-22). Every connected account is
+ * What a founder can connect now: the four platforms Post plans for. Facebook Pages came back on 2026-12-20 (owner:
+ * Zernio schedules to a Page, so a connected Page gets drafts and goes out like X), knowing each one is billed.
+ * Before that (owner, 2026-11-22): Every connected account is
  * billed on Zernio's pay-per-use plan, so nothing beyond them is offered. TikTok and Instagram left in wave 4b,
  * Facebook Pages and YouTube on 2026-11-22; they stay in `PUBLISH_PLATFORMS` only so an account or slot made before
  * reads back (and can be disconnected); nothing new can reach them.
  */
-export const CONNECTABLE_PLATFORMS = ["x", "threads", "linkedin"] as const satisfies readonly PublishPlatform[];
+export const CONNECTABLE_PLATFORMS = ["x", "threads", "linkedin", "facebook"] as const satisfies readonly PublishPlatform[];
 
 /** TikTok's privacy levels, as its creator info lists them; the card offers only the ones the account allows. */
 export const TIKTOK_PRIVACY = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const;
@@ -91,10 +93,20 @@ export const PublishDeliverableSchema = z
       .min(5)
       .max(8)
       .optional(),
+    /**
+     * A Threads chain written box by box in the Composer (owner, 2026-12-20): 2–25 posts of at most 500 characters,
+     * each going out as one post that replies to the one before. `text` is the posts joined by a blank line.
+     */
+    chain: z
+      .array(z.string().min(1).refine((t) => [...t].length <= 500, "A Threads post is at most 500 characters."))
+      .min(2)
+      .max(25)
+      .optional(),
   })
   .strict()
   .refine((d) => d.kind === "post" || d.media.length > 0, { message: "A video, short, slideshow or photo post needs its media." })
   .refine((d) => !d.thread || (d.kind === "post" && d.thread[0] === d.text), { message: "A thread is a post whose first post is its text." })
+  .refine((d) => !d.chain || (d.kind === "post" && d.chain.join("\n\n") === d.text), { message: "A chain is a post whose text is its posts, in order." })
   .refine((d) => d.text.trim().length > 0 || d.media.length > 0, { message: "Nothing to post." });
 export type PublishDeliverable = z.infer<typeof PublishDeliverableSchema>;
 

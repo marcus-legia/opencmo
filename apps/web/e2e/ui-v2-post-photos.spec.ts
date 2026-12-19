@@ -92,7 +92,7 @@ test("the old photo-post and prompter addresses land on the app (deleted in wave
 
   // Four views in the bar: on a phone the row fits, never the page scrolling sideways.
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const path of ["/app", "/app/schedule"]) {
+  for (const path of ["/app", "/app/agents/x/calendar"]) {
     await page.goto(path);
     await expect(page.locator(".td-views")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `no sideways scroll on ${path}`).toBeLessThanOrEqual(390);

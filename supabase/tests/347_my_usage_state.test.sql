@@ -63,8 +63,9 @@ select is(
      'resets_at', s->'resets_at') from pg_temp.state_of('e3470000-0000-4000-8000-00000000000a') s),
   '{"blocked": true, "reason": "free_scan_used", "free_scan": "used", "resets_at": null}'::jsonb,
   'after a free scan that found people, a free account is blocked and nothing resets');
-select ok(pg_temp.state_of('e3470000-0000-4000-8000-00000000000a') -> 'stopped' ?& array['sales_scan', 'reply_drafts', 'post_drafts'],
-  'scans, reply drafts and post drafts stop for a free account after its free run');
+-- 2026-12-18: the Sales scan and its reply drafts are gone; the Reddit scan is the run the free account spends.
+select ok(pg_temp.state_of('e3470000-0000-4000-8000-00000000000a') -> 'stopped' ?& array['reddit_scan', 'post_drafts'],
+  'reading new communities and post drafts stop for a free account after its free run');
 select is(pg_temp.state_of('e3470000-0000-4000-8000-00000000000a') -> 'still_works', '["read", "edit", "copy_drafts"]'::jsonb,
   'reading, editing and copying drafts still work');
 
@@ -83,7 +84,7 @@ select is(
      'stopped', s->'stopped', 'free_scan', s->'free_scan') from pg_temp.state_of('e3470000-0000-4000-8000-00000000000b') s),
   '{"plan": "pro", "interval": "month", "percent": 40, "blocked": false, "stopped": [], "free_scan": null}'::jsonb,
   'a paid account at 40% runs everything');
-select ok(pg_temp.state_of('e3470000-0000-4000-8000-00000000000b') -> 'still_works' ?& array['sales_scan', 'research', 'post_drafts', 'reply_drafts'],
+select ok(pg_temp.state_of('e3470000-0000-4000-8000-00000000000b') -> 'still_works' ?& array['reddit_scan', 'research', 'post_drafts'],
   'scans, research and drafts all work under the allowance');
 
 -- Paid, at 100%.
@@ -91,10 +92,10 @@ select public.credit_hold('e3470000-0000-4000-8000-00000000000b', 'cmo_run', 'e3
 select is(
   (select jsonb_build_object('percent', s->'percent', 'blocked', s->'blocked', 'reason', s->'reason', 'stopped', s->'stopped')
    from pg_temp.state_of('e3470000-0000-4000-8000-00000000000b') s),
-  '{"percent": 100, "blocked": true, "reason": "allowance_used", "stopped": ["sales_scan", "research"]}'::jsonb,
+  '{"percent": 100, "blocked": true, "reason": "allowance_used", "stopped": ["reddit_scan", "research"]}'::jsonb,
   'at 100% scans and research stop');
 select is(pg_temp.state_of('e3470000-0000-4000-8000-00000000000b') -> 'still_works',
-  '["read", "edit", "copy_drafts", "post_drafts", "reply_drafts"]'::jsonb, 'at 100% drafts still run');
+  '["read", "edit", "copy_drafts", "post_drafts"]'::jsonb, 'at 100% drafts still run');
 select is((pg_temp.state_of('e3470000-0000-4000-8000-00000000000b') ->> 'resets_at')::timestamptz,
   (select current_period_end from public.creem_subscriptions where subscription_id = 'sub_347_b'),
   'the reset is the end of the monthly period');

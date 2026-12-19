@@ -15,7 +15,7 @@ test.beforeAll(ensureOnboarded);
 test("Reddit: rules before writing, live flags, a confirmed check, Apply, and the draft kept", async ({ page }) => {
   await signIn(page, state().users.a);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/app/compose?sample=1&platform=reddit&sub=SaaS");
+  await page.goto("/app/agents/reddit/composer?sample=1&sub=SaaS");
   await expect(page.getByRole("heading", { level: 1, name: "Composer" })).toBeVisible();
 
   const before = page.getByTestId("composer-before");
@@ -54,7 +54,7 @@ test("Reddit: rules before writing, live flags, a confirmed check, Apply, and th
 test("X: a draft opened from Posts keeps its words; no title; the platform's length", async ({ page }) => {
   await signIn(page, state().users.a);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto(`/app/compose?sample=1&platform=x&text=${encodeURIComponent("We answered 40 threads this month. Two became customers.")}`);
+  await page.goto(`/app/agents/x/composer?sample=1&text=${encodeURIComponent("We answered 40 threads this month. Two became customers.")}`);
   await expect(page.getByTestId("composer-body")).toHaveValue("We answered 40 threads this month. Two became customers.");
   await expect(page).not.toHaveURL(/text=/);
   await expect(page.getByTestId("composer-title")).toHaveCount(0);
@@ -66,7 +66,7 @@ test("X: a draft opened from Posts keeps its words; no title; the platform's len
 test("the Composer has no sideways scroll at 390 px", async ({ page }) => {
   await signIn(page, state().users.a);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/app/compose?sample=1&platform=reddit&sub=SaaS");
+  await page.goto("/app/agents/reddit/composer?sample=1&sub=SaaS");
   await expect(page.getByTestId("composer-rules")).toBeVisible();
   const overflow = await sidewaysOverflow(page);
   expect(overflow.width, `sideways scroll from: ${overflow.culprits.join("; ")}`).toBeLessThanOrEqual(390);

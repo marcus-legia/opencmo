@@ -79,10 +79,10 @@ check("cards: a body of another kind is refused", () => {
   assert.equal(ApprovalCardSchema.safeParse({ ...post, body: reply.body }).success, false);
 });
 
-check("dashboard: queue holds only waiting cards, team has six nodes", () => {
+check("dashboard: queue holds only waiting cards, team has five nodes", () => {
   const { queue, team } = SCREENS.dashboard.fixture;
   assert.ok(queue.every((c) => c.status === "waiting"));
-  assert.equal(team.nodes.length, 6);
+  assert.equal(team.nodes.length, 5, "five departments since Sales was deleted (2026-12-18)");
 });
 
 const row = (kind: ApprovalRow["kind"], snapshot: Record<string, unknown>, extra: Partial<ApprovalRow> = {}): ApprovalRow => ({

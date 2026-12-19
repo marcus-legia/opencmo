@@ -2,7 +2,8 @@
  * The Composer's contracts (plan docs/superpowers/plans/2026-11-25-composer.md): what the context API serves, what a
  * check returns. The data part (local session) and the screen (cloud session) both code against these. Pure types.
  */
-export const COMPOSE_PLATFORMS = ["reddit", "x", "threads", "linkedin"] as const;
+// Facebook joined on 2026-12-17: it has an agent like the others, so a founder can write its post by hand too.
+export const COMPOSE_PLATFORMS = ["reddit", "x", "threads", "linkedin", "facebook"] as const;
 export type ComposePlatform = (typeof COMPOSE_PLATFORMS)[number];
 
 export type SubRule = { n: number; title: string; text: string };
@@ -12,9 +13,9 @@ export type SubredditContext = {
   submitText: string;           // the sub's posting guidance, plain text, ≤ 2000 chars
   verdict: "safe" | "requires_disclosure" | "no_product_mention" | "not_verified" | "skip";
   summary: string;
-  minKarma: number | null;
-  minAccountAgeDays: number | null;
   megathread: boolean;
+  /** The community forbids AI-written posts: the draft is still written, with a warning to rewrite it (owner, 2026-12-18). */
+  noAiPosts: boolean;
   guide: { avoid: string[]; use: string[] };   // ≤ 8 each, ≤ 120 chars each
   readAt: string;               // ISO
 };

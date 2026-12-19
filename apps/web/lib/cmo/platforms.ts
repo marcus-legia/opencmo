@@ -60,6 +60,7 @@ export const PLATFORM_LABELS: Readonly<Record<string, string>> = {
   youtube: "youtube",
   shorts: "youtube",
   "youtube shorts": "youtube",
+  reddit: "reddit",
 };
 
 export function profileIdOf(label: string | null | undefined): string | null {

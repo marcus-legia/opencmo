@@ -375,12 +375,9 @@ export function ApprovalCard({
         // No Edit button while the post itself is the editor: "Approve" sends whatever is on the card.
         return [primary("Approve"), ...(postEditing ? [] : [editAction()]), ...(postChangeTime ? [postChangeTime] : []), ...declineAction];
       case "reply":
-        return [
-          // The idea becomes the founder's reply in Sales, where they write it out and copy it (owner, 2026-11-23).
-          { label: PRIMARY_ACTION.reply, variant: "primary", href: "/app/sales" },
-          { label: "I replied", variant: "secondary", run: () => run({ action: "replied" }) },
-          ...declineAction,
-        ];
+        // Only a card left waiting from before the Sales scan was deleted (2026-12-18). There is nowhere to edit it
+        // now, so the founder copies the words off the card, replies in their own account, and marks it.
+        return [{ label: "I replied", variant: "primary", run: () => run({ action: "replied" }) }, ...declineAction];
       case "goal":
         return [primary(), { label: "Edit plan", variant: "secondary", href: "/app?doc=plan" }, ...declineAction];
       case "script":

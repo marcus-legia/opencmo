@@ -216,7 +216,47 @@ async function main() {
   await enqueueDueLoops(legacy, at(23));
   assert.equal(renamed.cmo_runs!.filter((run) => String(run.id).startsWith("run-") && run.kind === "post_draft").length, 0, "the old loop name's runs count");
 
-  console.log("schedule.check — paged reads, 1200 founders, each from their own morning, one run per loop a day, a retry resumes.");
+  // The Reddit agent's week (2026-12-20): on Monday, `perWeekPerSub` drafts in each community, each queued once; none
+  // when the agent is paused, none on another day, and the strategy's "Where they ask" when no list is saved.
+  const redditTables = (plan: unknown, paused: string[] = []): Record<string, Row[]> => ({
+    marketing_documents_latest: [
+      { user_id: "r", kind: "product", body: {} },
+      { user_id: "r", kind: "strategy", body: { where_they_ask: ["r/SaaS", "Hacker News", "r/indiehackers"] } },
+    ],
+    profiles: [{ id: "r", timezone: "UTC", posting_plan: plan, agents_own_posts: [], agents_paused: paused }],
+    content_items: [],
+    social_accounts: [],
+    cmo_draft_outcomes: [],
+    opportunities: [],
+    cmo_runs: [],
+  });
+  const base = { text: { x: 0, threads: 0, linkedin: 0, facebook: 0 }, video: { tiktok: 0, instagram: 0, youtube: 0 } };
+  const redditRuns = (t: Record<string, Row[]>) => t.cmo_runs!.filter((r) => r.kind === "reddit_draft").map((r) => [(r.input as Row).sub, (r.input as Row).slot]);
+  const mondayNoon = new Date("2026-12-21T12:00:00Z");
+  const saved = redditTables({ ...base, reddit: { perWeekPerSub: 2, subs: ["saas", "startups"] } });
+  await enqueueDueLoops(fakeAdmin(saved, new Set(["r"])).admin, mondayNoon);
+  assert.deepEqual(redditRuns(saved), [["saas", "saas#1"], ["startups", "startups#1"]], "Monday: the first post of each community");
+  for (const run of saved.cmo_runs!) run.created_at = mondayNoon.toISOString();
+  await enqueueDueLoops(fakeAdmin(saved, new Set(["r"])).admin, new Date("2026-12-21T13:00:00Z"));
+  assert.equal(redditRuns(saved).length, 2, "the next hour queues none again");
+  await enqueueDueLoops(fakeAdmin(saved, new Set(["r"])).admin, new Date("2026-12-23T12:00:00Z"));
+  assert.deepEqual(redditRuns(saved).slice(2), [["saas", "saas#2"], ["startups", "startups#2"]], "Wednesday: the second");
+  await enqueueDueLoops(fakeAdmin(saved, new Set(["r"])).admin, new Date("2026-12-25T12:00:00Z"));
+  assert.equal(redditRuns(saved).length, 4, "Friday: nothing, two a week were asked for");
+  const fromStrategy = redditTables({ ...base, reddit: { perWeekPerSub: 1 } });
+  await enqueueDueLoops(fakeAdmin(fromStrategy, new Set(["r"])).admin, mondayNoon);
+  assert.deepEqual(redditRuns(fromStrategy), [["saas", "saas#1"], ["indiehackers", "indiehackers#1"]], "no list saved: Where they ask");
+  const paused = redditTables({ ...base, reddit: { perWeekPerSub: 2, subs: ["saas"] } }, ["reddit"]);
+  await enqueueDueLoops(fakeAdmin(paused, new Set(["r"])).admin, mondayNoon);
+  assert.equal(redditRuns(paused).length, 0, "a paused Reddit agent queues nothing");
+  const tuesdayRuns = redditTables({ ...base, reddit: { perWeekPerSub: 2, subs: ["saas"] } });
+  await enqueueDueLoops(fakeAdmin(tuesdayRuns, new Set(["r"])).admin, new Date("2026-12-22T12:00:00Z"));
+  assert.equal(redditRuns(tuesdayRuns).length, 0, "nothing on Tuesday");
+  const unpaid = redditTables({ ...base, reddit: { perWeekPerSub: 2, subs: ["saas"] } });
+  await enqueueDueLoops(fakeAdmin(unpaid, new Set()).admin, mondayNoon);
+  assert.equal(redditRuns(unpaid).length, 0, "an unpaid account gets no loop");
+
+  console.log("schedule.check — paged reads, 1200 founders, each from their own morning, one run per loop a day, a retry resumes, the Reddit week.");
 }
 
 main().catch((error) => {

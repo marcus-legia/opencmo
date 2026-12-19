@@ -166,7 +166,6 @@ export const DEPARTMENT_LABEL: Record<Department, string> = { post: "Post", sale
 /** The default agents; each description is its department's goal, fixed by the product. */
 export const AGENTS: Omit<AgentSummary, "ready" | "nextRun" | "runnable">[] = [
   { department: "post", name: "X Agent", channels: "X", goal: "A post on X every day, in your voice.", unit: ["post", "posts"] },
-  { department: "sales", name: "Reddit Agent", channels: "Reddit", goal: "Conversations worth joining, with a reply drafted.", unit: ["conversation", "conversations"] },
 ];
 
 export const JOB_TITLE: Record<JobId, string> = {

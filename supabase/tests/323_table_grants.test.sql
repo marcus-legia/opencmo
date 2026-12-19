@@ -77,6 +77,7 @@ insert into expected values
     ('short_batches', 'authenticated', 'SELECT'),
     ('shorts', 'authenticated', 'SELECT'),
     ('social_accounts', 'authenticated', 'SELECT'),
+    ('subreddit_rules', 'authenticated', 'SELECT'),
     ('studio_steps', 'authenticated', 'SELECT'),
     ('tasks', 'authenticated', 'SELECT'),
     ('work_order_events', 'authenticated', 'SELECT'),
