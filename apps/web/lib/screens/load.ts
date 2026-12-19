@@ -1231,6 +1231,7 @@ async function writer({ supabase, userId }: LoadContext): Promise<Partial<Writer
           slotId: r.status === "approved" ? (slotOf.get(r.id) ?? null) : null,
           ref: { kind: "content_item" as const, id: r.id },
           text: (r.final_text ?? text).slice(0, 5000),
+          targets: targetsOf.get(r.id) ?? [],
           // `ref` was the person's number in the Sales index (Scan #n, person n.k), which went with the scan.
           sources: storedSources(r.body as Record<string, unknown>).map((src) => ({ ...src, url: links.get(src.opportunityId) ?? null, ref: null })),
         };

@@ -58,6 +58,9 @@ export const DraftSchema = z.object({
   connected: z.boolean().optional(),
   /** Platforms of a core post with no connected account while others have one: the founder posts it there by hand. */
   postYourself: z.array(z.string().max(20)).max(4).optional(),
+  /** Every channel this one post goes to (`body.targets`). A channel agent's page claims a post whose targets
+   *  name it, and says in a line where else the same post goes. Empty for a post with one channel only. */
+  targets: z.array(z.string().max(20)).max(5).optional(),
   /** The schedule slot an approved post goes out on: what the row's "Scheduled" button changes the time of. */
   slotId: z.string().nullable().optional(),
 });

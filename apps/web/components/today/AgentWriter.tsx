@@ -11,6 +11,8 @@ import { useShellState } from "@/components/shell-v2/ShellState";
 import { useScreen } from "@/components/screens/useScreen";
 import { PLATFORM_LABEL as SOURCE_LABEL } from "@/lib/cmo/social/conversations";
 import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
+import type { AgentChannel } from "@/lib/cmo/agent-flags";
+import { alsoGoesTo } from "@/lib/cmo/shared-post";
 import { PLATFORM_LABEL } from "@/lib/screens/common";
 import type { WriterScreen } from "@/lib/screens/writer";
 import { formatWhen, fromLocalInput, localMonday, toLocalInput } from "@/lib/time-zone";
@@ -112,7 +114,7 @@ function SourceList({ sources }: { sources: readonly Source[] }) {
   );
 }
 
-export function AgentWriter() {
+export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
   const [state, reload] = useScreen("writer");
   const [dash, reloadCards] = useScreen("dashboard");
   const usageState = useUsageState();
@@ -168,7 +170,10 @@ export function AgentWriter() {
   const thisWeek = draftsThisWeek(drafts);
   // A filter whose chips are gone (one platform left, or the chosen one no longer has drafts) no longer applies.
   const active = platform && platforms.length > 1 && platforms.includes(platform as Draft["platform"]) ? platform : null;
-  const byPlatform = (list: Draft[]) => (active ? list.filter((d) => d.platform === active) : list);
+  // On a channel agent's page the scope is that channel and nothing else. A core post belongs to every channel in
+  // its `targets`, so it shows on each of their pages — one post, one card, approved once (owner, 2026-12-19).
+  const onChannel = (d: Draft) => (d.targets?.length ? d.targets.includes(channel!) : d.platform === channel);
+  const byPlatform = (list: Draft[]) => (channel ? list.filter(onChannel) : active ? list.filter((d) => d.platform === active) : list);
   // The index (owner, 2026-11-25): New drafts, Approved, Posted, Planned, each post numbered.
   const sections = postSections(byPlatform(drafts));
   // Last week's drafts nobody decided sit in New drafts, marked, so the founder approves or skips them.
@@ -264,6 +269,11 @@ export function AgentWriter() {
               {lastWeek.has(d.id) && d.column === "waiting" ? (
                 <span className="pw-row__meta" data-testid="writer-left-over">
                   From last week: approve or skip it
+                </span>
+              ) : null}
+              {channel && alsoGoesTo(d.targets ?? [], channel) ? (
+                <span className="pw-row__meta" data-testid="writer-also">
+                  {alsoGoesTo(d.targets ?? [], channel)}
                 </span>
               ) : null}
               {d.sources?.length ? (
@@ -414,7 +424,7 @@ export function AgentWriter() {
               </button>
             ))}
           </div>
-          {tab !== "voice" && platforms.length > 1 ? (
+          {!channel && tab !== "voice" && platforms.length > 1 ? (
             <div role="group" aria-label="Platform" className="ui-row pw-bar__filter">
               {[null, ...platforms].map((p) => (
                 <button

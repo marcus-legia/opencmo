@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { signIn, state } from "./helpers";
-import { ensureOnboarded, givePlan } from "./ui-v2-seed";
+import { ensureOnboarded, givePlan, seedCoreDraft } from "./ui-v2-seed";
 
 /**
  * One channel agent's workspace (owner, 2026-12-19: every feature of a channel lives on that channel's page).
@@ -39,4 +39,32 @@ test("a channel we do not have, and a tab we do not have, are not pages", async 
     const response = await page.goto(path);
     expect(response?.status(), path).toBe(404);
   }
+});
+
+test("one core post is one card on every channel it goes to", async ({ page }) => {
+  const { url, service } = state();
+  const { createClient } = await import("@supabase/supabase-js");
+  const db = createClient(url, service, { auth: { persistSession: false } });
+  // X 1 + Threads 1 + LinkedIn 1, one post targeting all three.
+  const { user, itemId } = await seedCoreDraft();
+  await signIn(page, user);
+
+  await page.goto("/app/agents/x");
+  const row = page.locator(`#post-${itemId}`);
+  await expect(row).toBeVisible();
+  await expect(row.getByTestId("writer-also")).toHaveText("The same post also goes to Threads and LinkedIn.");
+
+  // The same one post, claimed by another of its channels — not a second draft.
+  await page.goto("/app/agents/threads");
+  await expect(page.getByTestId("writer-row")).toHaveCount(1);
+  await expect(page.locator(`#post-${itemId}`).getByTestId("writer-also")).toHaveText("The same post also goes to X and LinkedIn.");
+
+  // Review Focus 2: approving it on one channel's page clears it on the others.
+  await page.goto("/app/agents/x");
+  await page.locator(`#post-${itemId}`).getByTestId("approval-card").getByRole("button", { name: "Approve", exact: true }).click();
+  await expect.poll(async () => (await db.from("content_items").select("status").eq("id", itemId).single()).data?.status).toBe("approved");
+
+  await page.goto("/app/agents/threads");
+  await expect(page.locator(`#post-${itemId}`)).not.toHaveAttribute("data-open", "true");
+  await expect(page.getByTestId("writer-row").filter({ hasText: "Approve" })).toHaveCount(0);
 });
