@@ -143,3 +143,16 @@ test("the feed leads with the agents and opens the week in place", async ({ page
   await expect(page.getByTestId("v2-schedule")).toBeVisible();
   expect(page.url()).toBe(url);
 });
+
+test("what to write and how you write live with the business documents", async ({ page }) => {
+  const { user } = await seedCoreDraft();
+  await signIn(page, user);
+
+  await page.goto("/app/business?d=post_plan");
+  await expect(page.getByTestId("business-post-plan")).toBeVisible();
+  // The content plan and the news days, where the Post tab used to keep them.
+  await expect(page.getByTestId("plan-news-days")).toBeVisible();
+  await expect(page.getByTestId("business-voice")).toBeVisible();
+  // How often each channel posts is its agent's business, not this page's.
+  await expect(page.getByTestId("posting-plan")).toHaveCount(0);
+});

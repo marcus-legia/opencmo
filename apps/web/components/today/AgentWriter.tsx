@@ -26,7 +26,6 @@ import { useDecide } from "./useDecide";
 import { POST_SECTIONS, dayLabel, draftsLeftOver, draftsThisWeek, postSections } from "./week";
 
 type Draft = WriterScreen["drafts"][number];
-type Tab = "posts" | "voice";
 
 const KIND_LABEL: Record<Draft["kind"], string> = { post: "post", caption: "Caption" };
 /** A state's words and its chip tone (`.ui-chip[data-tone]`): the accent marks what waits on the founder. */
@@ -120,7 +119,6 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
   const usageState = useUsageState();
   const { focusChat, toast } = useShellState();
   const [showing, setShowing] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("posts");
   const [open, setOpen] = useState<string | null>(null);
   // A link from Sales ("Used in Post #14", `#post-<id>`) opens that post once the list is in (2026-11-25).
   const linked = useRef(false);
@@ -131,7 +129,6 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
     const id = window.location.hash.match(/^#post-([0-9a-f-]{36})$/i)?.[1];
     if (!id) return;
     linked.current = true;
-    setTab("posts");
     // Writer lists the last two weeks: an older post linked from Sales says so instead of doing nothing.
     if (!loadedIds.split(",").includes(id)) {
       setLinkGone(true);
@@ -412,19 +409,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
         </form>
 
         <div className="pw-bar">
-          <div className="ui-tabs" role="tablist" aria-label="Writer">
-            {(
-              [
-                ["posts", "Posts"],
-                ["voice", "Voice"],
-              ] as const
-            ).map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
-                {label}
-              </button>
-            ))}
-          </div>
-          {!channel && tab !== "voice" && platforms.length > 1 ? (
+          {!channel && platforms.length > 1 ? (
             <div role="group" aria-label="Platform" className="ui-row pw-bar__filter">
               {[null, ...platforms].map((p) => (
                 <button
@@ -446,7 +431,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
 
         {state.status === "error" ? <p className="ui-t-sm ui-muted pw-gap">{state.message}</p> : null}
 
-        {tab !== "voice" && data ? (
+        {data ? (
           <div className="ui-stack ui-stack--lg pw-gap">
             {linkGone ? (
               <p className="ui-t-sm ui-muted" role="status" data-testid="writer-link-gone">
@@ -499,22 +484,6 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
           </div>
         ) : null}
 
-        {tab === "voice" && data ? (
-          <section className="ui-card pw-gap">
-            {data.voice.lines.length === 0 ? <p className="ui-t-sm ui-muted">Ferreto learns how you write from what you change in its drafts.</p> : null}
-            <ul className="pw-voice">
-              {data.voice.lines.map((line) => (
-                <li key={line.text}>
-                  <span>{line.text}</span>
-                  <span className="ui-t-xs ui-subtle">{line.source}</span>
-                </li>
-              ))}
-            </ul>
-            <Link href="/app?doc=voice" className="ui-btn ui-btn--ghost">
-              Edit your voice
-            </Link>
-          </section>
-        ) : null}
       </main>
 
       <aside className="pw-side">
