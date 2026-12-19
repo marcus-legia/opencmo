@@ -11,7 +11,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Children, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Children, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { AllowanceBanner, FreeLockedCard, useUsageState } from "@/components/billing/UsageNotice";
@@ -34,6 +34,7 @@ import type { AgentCard, TodayRowData } from "@/lib/screens/dashboard";
 
 import { KIND_ICON, PLATFORM_ICON, cardIcon, kindLabel, whenLabel } from "./cards";
 import { PlatformBadge } from "./platform-logos";
+import { CalendarView } from "./CalendarView";
 import { PageHeader } from "./PageHeader";
 import { dayLabel, draftsLeftOver, draftsThisWeek } from "./week";
 
@@ -313,6 +314,8 @@ export function Feed({ email }: { email?: string | null }) {
   const { userId } = useShellAccount();
   const search = useSearchParams();
   const [step, setStep] = useState<Step>("waiting");
+  // The whole week, every channel at once: the one view a single channel's page cannot give (owner, 2026-12-19).
+  const [weekView, setWeekView] = useState<"list" | "week">("list");
   const [open, setOpen] = useState<string | null>(null);
   const [later, setLater] = useState<ReadonlySet<string>>(new Set());
 
@@ -557,6 +560,41 @@ export function Feed({ email }: { email?: string | null }) {
             </div>
           ) : null}
 
+          {/* The five channel agents (owner, 2026-12-17): what each is set to and what waits. Read only — every
+              switch is on the agent's own page, so a card is a link, never a control. They lead the feed (owner,
+              2026-12-19: "ở trang feed, mấy agent phải nằm đầu tiên rồi mới tới mấy draft dưới") and stay put
+              whatever the flow filter is set to. */}
+          {agents.length ? (
+            <>
+              <div className="sec">
+                <h2>Agents</h2>
+                <span className="meta" data-testid="feed-agents-count">
+                  {agentsWaiting} {agentsWaiting === 1 ? "draft waits" : "drafts wait"} · {agentsActive} of {agents.length} active
+                </span>
+              </div>
+              <div className="fd-agents" data-testid="feed-agents">
+                {agents.map((a) => (
+                  <Link key={a.channel} className="fd-agent" href={`/app/agents/${a.channel}`} data-state={a.state} data-testid={`feed-agent-${a.channel}`}>
+                    <span className="fd-agent-top">
+                      <PlatformBadge platform={a.channel} size={28} label={PLATFORM_LABEL[a.channel]} dim={a.state !== "active"} />
+                      <span className="ui-chip" data-tone={a.state === "active" ? undefined : "warn"}>
+                        {a.state === "off" ? (a.channel === "facebook" ? "Needs a Page" : "Not connected") : a.state === "paused" ? "Paused" : "Active"}
+                      </span>
+                    </span>
+                    <span>
+                      <span className="fd-agent-count" data-waiting={a.waiting}>
+                        {a.waiting}
+                      </span>{" "}
+                      <span className="fd-agent-line">{a.waiting === 1 ? "draft waiting" : "drafts waiting"}</span>
+                    </span>
+                    <span className="fd-agent-name">{a.account ?? (a.channel === "facebook" ? "A personal profile cannot post" : "No account yet")}</span>
+                    <span className="fd-agent-line">{cadenceLine(a)}</span>
+                  </Link>
+                ))}
+              </div>
+            </>
+          ) : null}
+
           <AllowanceBanner state={usageState} />
           <FreeLockedCard state={usageState} where="feed" />
           <div className="fd-flow" role="group" aria-label="This week's workflow">
@@ -637,52 +675,30 @@ export function Feed({ email }: { email?: string | null }) {
               : null}
           </Box>
 
-          {/* The five channel agents (owner, 2026-12-17): what each is set to and what waits. Read only — every
-              switch is on the agent's own page, so a card is a link, never a control. */}
-          {step === "waiting" && agents.length ? (
-            <>
-              <div className="sec">
-                <h2>Agents</h2>
-                <span className="meta" data-testid="feed-agents-count">
-                  {agentsWaiting} {agentsWaiting === 1 ? "draft waits" : "drafts wait"} · {agentsActive} of {agents.length} active
-                </span>
-              </div>
-              <div className="fd-agents" data-testid="feed-agents">
-                {agents.map((a) => (
-                  <Link key={a.channel} className="fd-agent" href={`/app/agents/${a.channel}`} data-state={a.state} data-testid={`feed-agent-${a.channel}`}>
-                    <span className="fd-agent-top">
-                      <PlatformBadge platform={a.channel} size={28} label={PLATFORM_LABEL[a.channel]} dim={a.state !== "active"} />
-                      <span className="ui-chip" data-tone={a.state === "active" ? undefined : "warn"}>
-                        {a.state === "off" ? (a.channel === "facebook" ? "Needs a Page" : "Not connected") : a.state === "paused" ? "Paused" : "Active"}
-                      </span>
-                    </span>
-                    <span>
-                      <span className="fd-agent-count" data-waiting={a.waiting}>
-                        {a.waiting}
-                      </span>{" "}
-                      <span className="fd-agent-line">{a.waiting === 1 ? "draft waiting" : "drafts waiting"}</span>
-                    </span>
-                    <span className="fd-agent-name">{a.account ?? (a.channel === "facebook" ? "A personal profile cannot post" : "No account yet")}</span>
-                    <span className="fd-agent-line">{cadenceLine(a)}</span>
-                  </Link>
-                ))}
-              </div>
-            </>
-          ) : null}
-
           {/* The week, every piece with where it stands: what the founder approved stays on the feed. */}
           {step === "waiting" && (drafts.length > 0 || writer.status === "error") ? (
             <>
               <div className="sec">
                 <h2>This week</h2>
                 <span className="meta">
-                  {drafts.filter((d) => d.column === "scheduled" || d.column === "posted").length} of {drafts.length} approved ·{" "}
-                  <Link href="/app/schedule" data-testid="feed-open-calendar">
-                    Open calendar →
-                  </Link>
+                  {drafts.filter((d) => d.column === "scheduled" || d.column === "posted").length} of {drafts.length} approved
+                  <span className="ui-seg" role="group" aria-label="This week" data-testid="week-switch" style={{ marginLeft: "var(--sp-3)" }}>
+                    <button type="button" aria-pressed={weekView === "list"} onClick={() => setWeekView("list")} data-testid="week-switch-list">
+                      List
+                    </button>
+                    <button type="button" aria-pressed={weekView === "week"} onClick={() => setWeekView("week")} data-testid="week-switch-week">
+                      Week
+                    </button>
+                  </span>
                 </span>
               </div>
-              <Box testId="feed-week">{writer.status === "error" ? emptyRow("This week could not be read. Refresh to try again.") : drafts.map(weekRow)}</Box>
+              {weekView === "week" ? (
+                <Suspense fallback={<div className="td-box" />}>
+                  <CalendarView />
+                </Suspense>
+              ) : (
+                <Box testId="feed-week">{writer.status === "error" ? emptyRow("This week could not be read. Refresh to try again.") : drafts.map(weekRow)}</Box>
+              )}
             </>
           ) : null}
 

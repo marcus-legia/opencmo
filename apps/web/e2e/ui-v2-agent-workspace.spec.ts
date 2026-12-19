@@ -93,7 +93,7 @@ test("calendar and numbers tabs stay on their channel", async ({ page }) => {
   await signIn(page, user);
 
   await page.goto("/app/agents/x/calendar");
-  await expect(page.getByRole("heading", { name: "This week" })).toBeVisible();
+  await expect(page.getByTestId("v2-schedule")).toBeVisible();
   // The all-channel chips belong to the Feed's week, not to a channel's own.
   await expect(page.getByRole("group", { name: "Platform" })).toHaveCount(0);
 
@@ -121,4 +121,25 @@ test("rules is Reddit's tab, settings keeps only the switches", async ({ page })
   await expect(page.getByTestId("agent-drafts")).toHaveCount(0);
   await expect(page.getByTestId("agent-plan")).toHaveCount(0);
   await expect(page.getByTestId("agent-rules")).toHaveCount(0);
+});
+
+test("the feed leads with the agents and opens the week in place", async ({ page }) => {
+  const { user } = await seedCoreDraft();
+  await signIn(page, user);
+  await page.goto("/app");
+
+  await expect(page.getByTestId("feed-agents")).toBeVisible();
+  // Agents first, then the drafts below them.
+  const order = await page.evaluate(() => {
+    const agents = document.querySelector('[data-testid="feed-agents"]');
+    const queue = document.querySelector('[data-testid="approval-queue"]');
+    if (!agents || !queue) return "missing";
+    return agents.compareDocumentPosition(queue) & Node.DOCUMENT_POSITION_FOLLOWING ? "agents first" : "queue first";
+  });
+  expect(order).toBe("agents first");
+
+  const url = page.url();
+  await page.getByTestId("week-switch-week").click();
+  await expect(page.getByTestId("v2-schedule")).toBeVisible();
+  expect(page.url()).toBe(url);
 });
