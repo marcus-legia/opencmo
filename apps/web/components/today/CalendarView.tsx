@@ -130,7 +130,7 @@ function sameTimeOn(at: string, fromKey: string, toKey: string, minutesOf: (t: n
  * time. SQL checks the posting rules and says why when it refuses. Drafts still waiting for the founder's OK show at
  * their proposed time, dashed, and open their card.
  */
-export function CalendarView({ channel }: { channel?: string } = {}) {
+export function CalendarView({ channel, embedded = false }: { channel?: string; embedded?: boolean } = {}) {
   // `?from=YYYY-MM-DD` opens that week (a card's "See it in the calendar", the old Schedule screen's links);
   // `?range=month` the four weeks from it (Post's view switch).
   const params = useSearchParams();
@@ -214,9 +214,11 @@ export function CalendarView({ channel }: { channel?: string } = {}) {
       ? "Loading the week…"
       : null;
 
+  // The calendar is a tab or a block on another page now, never the page itself (2026-12-19).
+  const Frame = channel || embedded ? "div" : "main";
   return (
     <div className="ui-post pc" data-testid="v2-schedule" data-range={range}>
-      <main className="pc-main">
+      <Frame className="pc-main">
         <PageHeader title={channel ? "This week" : "Calendar"} level={channel ? "h2" : "h1"} status={status}>
           <div className="pc-bar">
             <div className="pc-nav">
@@ -335,7 +337,7 @@ export function CalendarView({ channel }: { channel?: string } = {}) {
             Plan: {planSummary(data.postingPlan, data.accounts)} · <Link href="/app/business?d=post_plan">Edit plan →</Link>
           </p>
         ) : null}
-      </main>
+      </Frame>
 
       <aside className="drawer pc-drawer" aria-label="Selected item" hidden={!sel}>
         {sel ? (

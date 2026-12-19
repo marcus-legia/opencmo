@@ -695,7 +695,7 @@ export function Feed({ email }: { email?: string | null }) {
               </div>
               {weekView === "week" ? (
                 <Suspense fallback={<div className="td-box" />}>
-                  <CalendarView />
+                  <CalendarView embedded />
                 </Suspense>
               ) : (
                 <Box testId="feed-week">{writer.status === "error" ? emptyRow("This week could not be read. Refresh to try again.") : drafts.map(weekRow)}</Box>

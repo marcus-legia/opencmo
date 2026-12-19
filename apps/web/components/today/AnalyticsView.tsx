@@ -104,6 +104,7 @@ export function AnalyticsView({ platform: only }: { platform?: string } = {}) {
   const unmeasured = published !== null && measuredPosts?.value != null ? published - measuredPosts.value : 0;
   const goalPct = goal && goal.deliverables.total ? Math.round((goal.deliverables.done / goal.deliverables.total) * 100) : 0;
 
+  const Frame = only ? "div" : "main";
   if (noNumbers) {
     return (
       <div className="uip uip-analytics" data-testid="v2-analytics">
@@ -120,7 +121,7 @@ export function AnalyticsView({ platform: only }: { platform?: string } = {}) {
   }
 
   return (
-    <main className="uip uip-analytics" data-testid="v2-analytics">
+    <Frame className="uip uip-analytics" data-testid="v2-analytics">
       <PageHeader
         title={meta.title}
         status={`${days.length ? `${rangeText(days[0]!.day, days[days.length - 1]!.day)} · ` : ""}${meta.compare}`}
@@ -282,6 +283,6 @@ export function AnalyticsView({ platform: only }: { platform?: string } = {}) {
           </ul>
         </section>
       </div>
-    </main>
+    </Frame>
   );
 }

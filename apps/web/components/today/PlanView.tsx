@@ -156,9 +156,10 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
 
   const toggle = (d: Day) => setDays((was) => DAYS.map(([x]) => x).filter((x) => (x === d ? !was.includes(d) : was.includes(x))));
 
+  const Frame = cadence ? "main" : "div";
   return (
     <div className="ui-post pc pl-plan" data-testid="v2-plan">
-      <main className="pc-main">
+      <Frame className="pc-main">
         <PageHeader
           title={cadence ? "Plan" : "What to write"}
           level={cadence ? "h1" : "h2"}
@@ -294,7 +295,7 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
             </>
           )}
         </section>
-      </main>
+      </Frame>
     </div>
   );
 }

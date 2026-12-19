@@ -356,11 +356,14 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
     );
   };
 
+  // Inside a channel agent's page the layout is already the <main> landmark and already carries the page head.
+  const Frame = channel ? "div" : "main";
   return (
     <div className="ui-post pw" data-testid="v2-writer">
-      <main className="pw-main">
+      <Frame className="pw-main">
         <PageHeader
           title="Drafts"
+          level={channel ? "h2" : "h1"}
           status={statusLine}
           platforms={[
             { id: "x", label: "X" },
@@ -483,7 +486,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
           </div>
         ) : null}
 
-      </main>
+      </Frame>
 
       <aside className="pw-side">
         <section className="ui-card" aria-labelledby="writer-week-title">

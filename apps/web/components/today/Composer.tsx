@@ -634,9 +634,10 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
   const offline = platform !== "reddit" && dashboardAgents.find((a) => a.channel === platform)?.state === "off";
   const canOpen = body.trim().length > 0 && (platform !== "reddit" || (sub !== "" && title.trim().length > 0));
 
+  const Frame = embedded ? "div" : "main";
   return (
     <div className="ui-post pcm" data-testid="v2-composer">
-      <main className="pcm-main">
+      <Frame className="pcm-main">
         {/* On its own page it is one of Post's tabs; with `onClose` it sits over another page and has its own Close. */}
         <PageHeader
           title={embedded ? `Write a ${LABEL[platform]} post` : "Composer"}
@@ -735,7 +736,7 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
             {checkError}
           </p>
         ) : null}
-      </main>
+      </Frame>
 
       <aside className="pcm-side" aria-label="Checks">
         <section className="ui-card">
