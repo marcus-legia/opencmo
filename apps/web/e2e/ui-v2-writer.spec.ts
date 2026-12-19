@@ -205,7 +205,7 @@ test("Library → Voice: notes with platform, source and weight; delete asks fir
 
 test("Writer filters drafts per platform", async ({ page }) => {
   await signIn(page, state().users.a);
-  await page.goto("/app/writer?sample=1");
+  await page.goto("/app/agents/x?sample=1");
   // One row per draft (AgentWriter.dc.html); a chip per platform the week's drafts are for.
   const rows = page.getByTestId("writer-row");
   await expect(rows.first()).toBeVisible();
@@ -227,11 +227,11 @@ test("Writer filters drafts per platform", async ({ page }) => {
   await expect(rows).toHaveCount(all);
   await page.screenshot({ path: "test-results/writer-filters-1440.png" });
   // Composer is one of Post's tabs, in the same row as Drafts and Calendar; it opens on X.
-  await page.getByTestId("post-tabs").getByRole("link", { name: "Composer" }).click();
+  await page.getByTestId("agent-tabs").getByRole("link", { name: "Composer" }).click();
   await expect(page).toHaveURL(/\/app\/compose$/);
   await expect(page.getByTestId("v2-composer")).toBeVisible();
   await expect(page.getByTestId("composer-platform-x")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("post-tabs").getByRole("link", { name: "Composer" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("agent-tabs").getByRole("link", { name: "Composer" })).toHaveAttribute("aria-current", "page");
 });
 
 // ------------------------------------------------------------------ C3: posts and captions on live rows
@@ -379,7 +379,7 @@ test("a voice note learned from a decision shows live in Writer and Library, and
   const note = notes![0] as { id: string; body: string };
 
   await signIn(page, user);
-  await page.goto("/app/writer");
+  await page.goto("/app/agents/x");
   await expect(page.getByRole("region", { name: "Your voice" })).toContainText(note.body);
 
   await page.goto("/app/library?tab=voice");

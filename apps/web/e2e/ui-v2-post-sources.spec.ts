@@ -44,7 +44,7 @@ test("a draft from the Library: Based on N conversations in the list, each sourc
 
   await signIn(page, { email, password, id: userId });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/app/writer");
+  await page.goto("/app/agents/x");
   const row = page.getByTestId("writer-row").filter({ hasText: "Most late invoices" });
   // The row shows the sources' logos and a count; the full line stays its tooltip and its screen-reader text.
   await expect(row.getByTestId("writer-based-on")).toHaveAttribute("title", "Based on 2 conversations · Reddit, Hacker News");

@@ -76,7 +76,7 @@ test("the sample run: website → documents and drafts with no payment, the tour
   await expect(page.getByTestId("paywall-post")).toHaveCount(1);
   for (const locked of shown.posts.filter((p) => p.locked)) expect(locked.text.length).toBeLessThanOrEqual(71);
   // Every page of the app is the paywall until a plan is on.
-  await page.goto("/app/writer");
+  await page.goto("/app/agents/x");
   await expect(page.getByTestId("paywall")).toBeVisible();
 });
 

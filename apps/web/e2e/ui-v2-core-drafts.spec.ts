@@ -24,7 +24,7 @@ test("the planner shows the three connectable post platforms, a logo each, and s
 }) => {
   const { user } = await seedCoreDraft();
   await signIn(page, user);
-  await page.goto("/app/plan");
+  await page.goto("/app/business?d=post_plan");
   const planner = page.getByTestId("posting-plan");
   await expect(planner).toBeVisible();
   const rows = planner.locator(".pp-row");
@@ -166,11 +166,11 @@ test("Post › Plan is the one place for the plan: news days and the content pla
   // The Feed no longer has its own way into the plan; the Calendar says what the plan is and links to it.
   await page.goto("/app");
   await expect(page.getByTestId("feed-posting-plan")).toHaveCount(0);
-  await page.goto("/app/schedule");
+  await page.goto("/app/agents/x/calendar");
   await expect(page.getByTestId("posting-plan")).toHaveCount(0);
   await page.getByTestId("calendar-plan-line").getByRole("link", { name: "Edit plan →" }).click();
   await expect(page).toHaveURL(/\/app\/plan$/);
-  await expect(page.getByTestId("post-tabs").getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
+  // The plan link left the calendar with the Post tabs; what to write is a business document now.
 
   const days = page.getByTestId("plan-news-days");
   await days.getByRole("button", { name: "Mon" }).click();

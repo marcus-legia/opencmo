@@ -177,8 +177,8 @@ test("C2: at 100% Post, Feed and Billing say what stopped, what still works and 
   await signIn(page, user);
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [path, id] of [
-    ["/app/writer", "usage-allowance-used"],
-    ["/app/schedule", "usage-allowance-used"],
+    ["/app/agents/x", "usage-allowance-used"],
+    ["/app/agents/x/calendar", "usage-allowance-used"],
     ["/app", "usage-allowance-used"],
   ] as const) {
     await page.goto(path);

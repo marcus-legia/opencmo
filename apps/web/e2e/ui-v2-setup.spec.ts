@@ -72,7 +72,7 @@ for (const width of [1280, 390]) {
     await expect(page.getByTestId("paywall")).toBeVisible();
     await expect(page.getByRole("button", { name: "Start 3-day free trial" }).first()).toBeVisible();
     await page.screenshot({ path: `test-results/paywall-${width}-${theme}.png`, fullPage: true });
-    await page.goto("/app/writer");
+    await page.goto("/app/agents/x");
     await expect(page.getByTestId("paywall")).toBeVisible();
     const { data: done } = await admin().from("profiles").select("setup_done_at").eq("id", user.id).single();
     expect(done!.setup_done_at).not.toBeNull();
@@ -109,7 +109,7 @@ test("on the tour, any other page sends the founder back to Setup", async ({ pag
   await signIn(page, user);
   // Documents exist (the run ended), the tour is not finished, and there is no plan.
   expect((await admin().from("marketing_documents").insert({ user_id: user.id, kind: "product", version: 1, created_by: "agent", body: { name: "Paylane", one_liner: "Invoices that chase themselves." } })).error).toBeNull();
-  await page.goto("/app/writer");
+  await page.goto("/app/agents/x");
   await expect(page).toHaveURL(/\/app\/setup$/);
   await expect(page.getByTestId("setup-tour")).toBeVisible();
   await expect(page.getByTestId("tour-one_liner")).toHaveValue("Invoices that chase themselves.");
