@@ -5,9 +5,9 @@ from __future__ import annotations
 from opencmo import platforms
 
 
-def test_six_profiles_with_unique_ids():
+def test_seven_profiles_with_unique_ids():
     ids = [p.id for p in platforms.profiles()]
-    assert sorted(ids) == ["core", "facebook", "linkedin", "threads", "x", "youtube"]
+    assert sorted(ids) == ["core", "facebook", "linkedin", "reddit", "threads", "x", "youtube"]
 
 
 def test_only_the_core_post_names_no_platform():
@@ -27,4 +27,6 @@ def test_limits_match_the_contract():
     assert platforms.profile("threads").limit == 500
     assert platforms.profile("linkedin").visible_before_more == 140
     assert platforms.profile("youtube").title == 100
-    assert platforms.profile("reddit") is None
+    assert platforms.profile("reddit").limit == 4000
+    assert platforms.profile("reddit").title == 300
+    assert platforms.profile("reddit").visible_before_more is None

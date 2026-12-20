@@ -9,14 +9,15 @@ import { useLive } from "@/components/clipping/useLive";
 import { costLine } from "@/lib/cmo/jobs/price-card";
 import { JOB_PRICES } from "@/lib/cmo/jobs/progress";
 import { profileOf } from "@/lib/cmo/platforms";
-import { LINKEDIN_SHARE, threadsIntent, xIntent } from "@/lib/departments/publish/intent";
+import { FACEBOOK_HOME, LINKEDIN_SHARE, threadsIntent, xIntent } from "@/lib/departments/publish/intent";
 import { liveCheck, REDDIT_TITLE_MAX } from "@/lib/composer/live-check";
 import { sampleCheck, sampleContext } from "@/lib/composer/sample";
 import { COMPOSE_PLATFORMS, type AccountContext, type ComposeCheckOutput, type ComposeIssue, type ComposePlatform, type ComposerContext, type SubredditContext } from "@/lib/composer/types";
 import { createClient } from "@/lib/supabase/client";
 
+import { useDashboard } from "@/components/dashboard/useDashboard";
+
 import { PageHeader } from "./PageHeader";
-import { PostTabs } from "./PostTabs";
 import { PlatformBadge } from "./platform-logos";
 
 /**
@@ -29,7 +30,7 @@ import { PlatformBadge } from "./platform-logos";
  * `?sample=1` uses `lib/composer/sample.ts` instead, so the screen works before they are live.
  */
 
-const LABEL: Record<ComposePlatform, string> = { reddit: "Reddit", x: "X", threads: "Threads", linkedin: "LinkedIn" };
+const LABEL: Record<ComposePlatform, string> = { reddit: "Reddit", x: "X", threads: "Threads", linkedin: "LinkedIn", facebook: "Facebook" };
 const SUB_NAME = /^[A-Za-z0-9_]{2,21}$/;
 const USERNAME = /^[A-Za-z0-9_-]{3,20}$/;
 // The check's price until the data part adds `compose_check` to `JOB_PRICES` (plan: `cmo_job_price('compose_check') = 1`).
@@ -87,6 +88,10 @@ function openTarget(platform: ComposePlatform, sub: string, title: string, body:
       return { url: threadsIntent(body), label: "Copy and open Threads" };
     case "linkedin":
       return { url: LINKEDIN_SHARE, label: "Copy and open LinkedIn" };
+    // Facebook has no share intent that prefills a Page post, so this opens Facebook and the text is on the
+    // clipboard. A Page the founder connected posts through Zernio instead, from the card.
+    case "facebook":
+      return { url: FACEBOOK_HOME, label: "Copy and open Facebook" };
   }
 }
 
@@ -145,6 +150,75 @@ function Editor({ id, label, value, onChange, issues, rows, maxLength, single }:
   );
 }
 
+/** A Threads chain's boxes, kept on this device next to the draft (its text is the boxes joined by a blank line). */
+const THREADS_POST_MAX = 500;
+const CHAIN_MAX = 25;
+function loadChain(key: string, body: string): string[] {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(`${key}.chain`) ?? "null") as unknown;
+    if (Array.isArray(v) && v.length && v.every((p) => typeof p === "string") && (v as string[]).join("\n\n") === body) return v as string[];
+  } catch {
+    // Storage blocked or a bad value: one box with the draft.
+  }
+  return [body];
+}
+function saveChain(key: string, chain: string[]) {
+  try {
+    if (chain.length < 2) window.localStorage.removeItem(`${key}.chain`);
+    else window.localStorage.setItem(`${key}.chain`, JSON.stringify(chain));
+  } catch {
+    // The draft text is still saved; only the boxes are lost on a reload.
+  }
+}
+
+/**
+ * A Threads chain, box by box (owner, 2026-12-20; canvas artboard 9): each box is one post of at most 500 characters,
+ * the first goes out as the root and each next one replies to the one before. No numbering: that is an X habit.
+ */
+function ChainEditor({ parts, onChange }: { parts: string[]; onChange: (next: string[]) => void }) {
+  return (
+    <div className="cmp-field pcm-chain" data-testid="composer-chain">
+      <span className="cmp-label">Chain</span>
+      {parts.map((part, i) => {
+        const over = [...part].length > THREADS_POST_MAX;
+        return (
+          <div key={i} className="pcm-chain__post" data-testid="composer-chain-post">
+            <span className="pcm-chain__dot ui-num" aria-hidden="true">
+              {i + 1}
+            </span>
+            <div className="pcm-chain__box">
+              <label htmlFor={`composer-chain-${i}`} className="ui-t-xs ui-muted">
+                {i === 0 ? "First post" : `Reply ${i}`}
+              </label>
+              <textarea
+                id={`composer-chain-${i}`}
+                className="cmp-input pcm-chain__input"
+                rows={3}
+                value={part}
+                spellCheck
+                onChange={(e) => onChange(parts.map((p, j) => (j === i ? e.target.value : p)))}
+              />
+              <span className="pcm-chain__meta">
+                <span className="ui-t-xs ui-num" data-over={over || undefined}>
+                  {[...part].length}/{THREADS_POST_MAX}
+                </span>
+                {parts.length > 1 ? (
+                  <button type="button" className="ui-btn ui-btn--quiet ui-btn--sm" onClick={() => onChange(parts.filter((_, j) => j !== i))} aria-label={`Remove post ${i + 1}`}>
+                    Remove
+                  </button>
+                ) : null}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+      <button type="button" className="ui-btn ui-btn--ghost" disabled={parts.length >= CHAIN_MAX} onClick={() => onChange([...parts, ""])} data-testid="composer-chain-add">
+        Add a post
+      </button>
+    </div>
+  );
+}
+
 const LEVEL: Record<ComposerContext["readiness"]["level"], [string, "ok" | "warn" | undefined]> = {
   ready: ["Account ready", "ok"],
   caution: ["Go carefully", "warn"],
@@ -161,9 +235,8 @@ const VERDICT: Partial<Record<SubredditContext["verdict"], string>> = {
 /** The rules' summary line, so they can stay folded: "11 rules · 100 karma · accounts 30+ days · promotion in a weekly thread". */
 function rulesSummary(s: SubredditContext): string {
   const parts = [`${s.rules.length} ${s.rules.length === 1 ? "rule" : "rules"}`];
-  if (s.minKarma) parts.push(`${s.minKarma.toLocaleString("en-US")}+ karma`);
-  if (s.minAccountAgeDays) parts.push(`accounts ${s.minAccountAgeDays}+ days old`);
   if (s.megathread) parts.push("promotion in a weekly thread");
+  if (s.noAiPosts) parts.push("no AI-written posts");
   if (VERDICT[s.verdict]) parts.push(VERDICT[s.verdict]!);
   return parts.join(" · ");
 }
@@ -215,6 +288,12 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
                 <li key={r}>{r}</li>
               ))}
             </ul>
+          ) : null}
+          {s.noAiPosts ? (
+            <p className="ui-t-sm" data-testid="composer-no-ai" role="status">
+              <b>r/{s.name} does not allow AI-drafted posts.</b> Write it in your own words. Ferreto checks what you
+              wrote against the rules, and never writes the post for you here.
+            </p>
           ) : null}
           {s.summary ? <p className="ui-t-sm">{s.summary}</p> : null}
           {/* Folded, so Title and Body stay on screen (2026-11-28: eleven rules pushed them below the fold). The summary
@@ -332,14 +411,25 @@ function checkOutput(output: unknown): ComposeCheckOutput | null {
 /**
  * The composer page, or the same composer in a sheet over Posts (owner, 2026-11-29: "a button that opens the composer").
  * In a sheet (`onClose`) it starts on `startPlatform` and does not read or rewrite the page's address.
+ * `embedded` is the channel agent's tab (owner, 2026-12-19): the page already says which channel this is, so the
+ * platform picker and the Post tabs go, and the founder cannot write for a channel they did not open.
  */
-export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () => void; startPlatform?: ComposePlatform } = {}) {
+export function Composer({ onClose, startPlatform = "reddit", embedded = false }: { onClose?: () => void; startPlatform?: ComposePlatform; embedded?: boolean } = {}) {
+  const { state: dashState } = useDashboard();
+  const dashboardAgents = dashState.status === "ready" ? dashState.data.agents : [];
   const [sample, setSample] = useState(false);
   const [platform, setPlatform] = useState<ComposePlatform>("reddit");
   const [subInput, setSubInput] = useState("");
   const [sub, setSub] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  // Threads only: the chain's boxes; `body` is always them joined by a blank line, so the checks read one text.
+  const [chain, setChain] = useState<string[]>([""]);
+  // Posting through Zernio (owner, 2026-12-20): a time the founder picks, or the next free one of the plan.
+  const [when, setWhen] = useState("");
+  const [scheduling, setScheduling] = useState<"" | "picked" | "auto">("");
+  const [scheduled, setScheduled] = useState<string | null>(null);
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [products, setProducts] = useState<string[]>([]);
   const [context, setContext] = useState<ComposerContext>(() => localContext("reddit"));
   const [loading, setLoading] = useState(false);
@@ -370,7 +460,7 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
     const q = new URLSearchParams(window.location.search);
     const isSample = q.get("sample") === "1";
     setSample(isSample);
-    const p = onClose ? null : q.get("platform");
+    const p = onClose || embedded ? null : q.get("platform");
     const start: ComposePlatform = (COMPOSE_PLATFORMS as readonly string[]).includes(p ?? "") ? (p as ComposePlatform) : startPlatform;
     const s = onClose ? "" : cleanSub(q.get("sub") ?? "");
     const startSub = SUB_NAME.test(s) ? s : "";
@@ -427,6 +517,18 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
     const t = setTimeout(() => saveDraft(key, title, body), 400);
     return () => clearTimeout(t);
   }, [booted, key, title, body]);
+
+  // Threads: the boxes come back from this device once the draft is in, and every change of a box is the text.
+  // Typing in a box keeps the two equal (`changeChain`); anything else that sets the text (a saved draft, a draft card's
+  // "Open in Composer", an applied suggestion) rebuilds the boxes, so what shows is always what would be sent.
+  useEffect(() => {
+    if (booted && platform === "threads" && chain.join("\n\n") !== body) setChain(loadChain(key, body));
+  }, [booted, platform, key, body, chain]);
+  function changeChain(next: string[]) {
+    setChain(next);
+    setBody(next.join("\n\n"));
+    saveChain(key, next);
+  }
 
   // The sub is read when the founder pauses typing (900 ms), leaves the field or presses Enter: not on every key, as
   // each new sub may cost a provider read (review 2026-11-25), and not only on blur, which left the rules unread while
@@ -519,9 +621,14 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
   }
 
   // Live checks, every change, in code: no credits, no network.
-  const codeIssues = useMemo(() => liveCheck({ platform, title, body, context, products }), [platform, title, body, context, products]);
+  // Threads is written box by box: each box has its own 500 count (`ChainEditor`), so the whole text's length is not a
+  // problem there — counted as one post, a two-box chain read as "over 500" and locked scheduling.
+  const codeIssues = useMemo(
+    () => liveCheck({ platform, title, body, context, products }).filter((i) => !(platform === "threads" && i.rule === "Length")),
+    [platform, title, body, context, products],
+  );
   // AI issues stay only while their sentence is still in the post: an edited or applied sentence drops its issue.
-  const shownAi = aiIssues.filter((i) => !ignored.has(issueKey(i)) && (i.field === "title" ? title : body).includes(i.quote));
+  const shownAi = aiIssues.filter((i) => !ignored.has(issueKey(i)) && (i.field === "title" ? title : body).includes(i.quote) && !(platform === "threads" && i.rule === "Length"));
   const issues = [...shownAi, ...codeIssues];
   const blocks = issues.filter((i) => i.severity === "block").length;
 
@@ -587,12 +694,53 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
     if (!i.suggestion || !i.quote) return;
     // A function, so "$" in a suggestion is text, not a replacement pattern.
     if (i.field === "title") setTitle((t) => t.replace(i.quote, () => i.suggestion!).slice(0, REDDIT_TITLE_MAX));
-    else setBody((b) => b.replace(i.quote, () => i.suggestion!));
+    else if (platform === "threads") {
+      const at = chain.findIndex((p) => p.includes(i.quote));
+      if (at >= 0) changeChain(chain.map((p, j) => (j === at ? p.replace(i.quote, () => i.suggestion!) : p)));
+    } else setBody((b) => b.replace(i.quote, () => i.suggestion!));
     // Applied is decided: a suggestion that keeps the sentence in it must not leave the issue standing.
     ignore(i);
   }
   function ignore(i: ComposeIssue) {
     setIgnored((s) => new Set(s).add(issueKey(i)));
+  }
+
+  const parts = chain.map((p) => p.trim()).filter(Boolean);
+  async function schedule(mode: "picked" | "auto") {
+    setScheduling(mode);
+    setScheduleError(null);
+    setScheduled(null);
+    try {
+      if (sample) {
+        setScheduled("Sample data: nothing was scheduled.");
+        return;
+      }
+      const out = await api<{ publish_at: string; status: string; note: string | null }>(
+        "/composer/schedule",
+        jsonBody({
+          platform,
+          text: body,
+          ...(platform === "threads" && parts.length > 1 ? { chain: parts } : {}),
+          ...(mode === "picked" ? { at: new Date(when).toISOString() } : {}),
+        }),
+      );
+      const at = new Date(out.publish_at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      setScheduled(
+        out.status === "waiting"
+          ? `Scheduled for ${at} on ${LABEL[platform]}. It goes out from your connected account.`
+          : `${out.note ?? "That time was not free."} It waits on a card for ${at}: approve it on the Feed.`,
+      );
+      setBody("");
+      setChain([""]);
+      saveDraft(key, "", "");
+      saveChain(key, []);
+      setWhen("");
+    } catch (err) {
+      if (isPlanRequired(err)) setPlanFor("schedule your post");
+      else setScheduleError(err instanceof Error ? err.message : "That did not schedule. Try again in a moment.");
+    } finally {
+      setScheduling("");
+    }
   }
 
   async function copyAndOpen() {
@@ -614,15 +762,28 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
   const profile = platform === "reddit" ? null : profileOf(platform);
   const where = platform === "reddit" ? (sub ? `r/${sub}` : "the sub") : LABEL[platform];
   const target = openTarget(platform, sub || "", title, body);
+  // Reddit never has an account to connect — the founder always posts it by hand — so it is never "offline".
+  const offline = platform !== "reddit" && dashboardAgents.find((a) => a.channel === platform)?.state === "off";
   const canOpen = body.trim().length > 0 && (platform !== "reddit" || (sub !== "" && title.trim().length > 0));
+  // X, Threads, LinkedIn and a Facebook Page go out through Zernio from the connected account; Reddit, and a channel
+  // with nothing connected, are copied and posted by hand.
+  const viaZernio = platform !== "reddit" && !offline;
+  const fits =
+    platform === "threads"
+      ? parts.length > 0 && parts.length === chain.filter((p) => p.trim()).length && parts.every((p) => [...p].length <= THREADS_POST_MAX)
+      : profile !== null && body.trim().length > 0 && body.length <= profile.limit;
+  const pickedAt = when ? Date.parse(when) : NaN;
+  const canSchedule = viaZernio && fits && blocks === 0 && scheduling === "";
 
+  const Frame = embedded ? "div" : "main";
   return (
     <div className="ui-post pcm" data-testid="v2-composer">
-      <main className="pcm-main">
+      <Frame className="pcm-main">
         {/* On its own page it is one of Post's tabs; with `onClose` it sits over another page and has its own Close. */}
-        {onClose ? null : <PostTabs current="composer" />}
         <PageHeader
-          title="Composer"
+          title={embedded ? `Write a ${LABEL[platform]} post` : "Composer"}
+          level={embedded ? "h2" : "h1"}
+          status={embedded && offline ? `${LABEL[platform]} has no account connected, so nothing goes out on its own. You can still open it and post this by hand.` : undefined}
           actions={
             <>
               {sample ? <span className="ui-chip">Sample data</span> : null}
@@ -638,6 +799,7 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
         />
 
         <div className="pcm-toolbar">
+          {embedded ? null : (
           <span role="group" aria-label="Write for" className="ui-seg pcm-platforms">
             {COMPOSE_PLATFORMS.map((p) => (
               <button key={p} type="button" aria-pressed={platform === p} onClick={() => setPlatform(p)} data-testid={`composer-platform-${p}`} aria-label={LABEL[p]} title={LABEL[p]}>
@@ -645,6 +807,7 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
               </button>
             ))}
           </span>
+          )}
           {platform === "reddit" ? (
             <span className="pcm-who">
               <label className="pcm-inline">
@@ -669,11 +832,16 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
         {platform === "reddit" ? (
           <Editor id="composer-title" label="Title" value={title} onChange={setTitle} issues={issues.filter((i) => i.field === "title")} rows={1} maxLength={REDDIT_TITLE_MAX + 50} single />
         ) : null}
-        <Editor id="composer-body" label={platform === "reddit" ? "Body" : "Post"} value={body} onChange={setBody} issues={issues.filter((i) => i.field === "body")} rows={platform === "reddit" ? 14 : 9} />
+        {platform === "threads" ? (
+          <ChainEditor parts={chain} onChange={changeChain} />
+        ) : (
+          <Editor id="composer-body" label={platform === "reddit" ? "Body" : "Post"} value={body} onChange={setBody} issues={issues.filter((i) => i.field === "body")} rows={platform === "reddit" ? 14 : 9} />
+        )}
         <div className="pcm-count ui-t-xs ui-muted ui-num" data-testid="composer-count">
           {platform === "reddit" ? `Title ${title.length}/${REDDIT_TITLE_MAX} · ` : ""}
-          {body.length.toLocaleString("en-US")}
-          {profile ? `/${profile.limit.toLocaleString("en-US")}` : ""} characters
+          {platform === "threads"
+            ? `${chain.length} ${chain.length === 1 ? "post" : "posts"} · up to ${THREADS_POST_MAX} characters each`
+            : `${body.length.toLocaleString("en-US")}${profile ? `/${profile.limit.toLocaleString("en-US")}` : ""} characters`}
           {issues.length ? ` · ${issues.length} to look at${blocks ? `, ${blocks} to fix` : ""}` : body ? " · nothing flagged" : ""}
         </div>
 
@@ -699,10 +867,39 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
               </button>
             </span>
           )}
-          <button type="button" className="ui-btn ui-btn--primary" disabled={!canOpen} onClick={() => void copyAndOpen()} data-testid="composer-open">
-            {copied ? "Copied · page opened" : target.label}
-          </button>
+          {viaZernio ? null : (
+            <button type="button" className="ui-btn ui-btn--primary" disabled={!canOpen} onClick={() => void copyAndOpen()} data-testid="composer-open">
+              {copied ? "Copied · page opened" : target.label}
+            </button>
+          )}
         </div>
+        {viaZernio ? (
+          <div className="pcm-schedule" role="group" aria-label="When it goes out" data-testid="composer-schedule">
+            <label htmlFor="composer-when" className="ui-t-xs ui-muted">
+              Post on
+            </label>
+            <input id="composer-when" type="datetime-local" className="ui-input pcm-when" value={when} onChange={(e) => setWhen(e.target.value)} data-testid="composer-when" />
+            <button type="button" className="ui-btn ui-btn--ghost" disabled={!canSchedule || !Number.isFinite(pickedAt) || pickedAt < Date.now() + 60_000} onClick={() => void schedule("picked")} data-testid="composer-schedule-at">
+              {scheduling === "picked" ? "Scheduling…" : "Schedule for this time"}
+            </button>
+            <button type="button" className="ui-btn ui-btn--primary" disabled={!canSchedule} onClick={() => void schedule("auto")} data-testid="composer-auto-schedule">
+              {scheduling === "auto" ? "Scheduling…" : "Auto-schedule"}
+            </button>
+            <p className="ui-t-xs ui-muted pcm-schedule__note">
+              Goes out from your connected {LABEL[platform]} account{platform === "threads" ? ", as one chain" : ""}. Auto-schedule puts it in the next free slot of your plan.
+            </p>
+          </div>
+        ) : null}
+        {scheduled ? (
+          <p className="ui-t-sm" role="status" data-testid="composer-scheduled">
+            {scheduled}
+          </p>
+        ) : null}
+        {scheduleError ? (
+          <p className="ui-t-sm pcm-warn" role="alert" data-testid="composer-schedule-error">
+            {scheduleError}
+          </p>
+        ) : null}
         {inputBytes > CHECK_INPUT_MAX || body.trim().length > CHECK_BODY_MAX ? <p className="ui-t-xs ui-muted">The AI check reads posts up to 3,000 characters. The code checks above still run.</p> : null}
         {copyFailed ? (
           <p className="ui-t-sm pcm-warn" role="alert" data-testid="composer-copy-failed">
@@ -714,7 +911,7 @@ export function Composer({ onClose, startPlatform = "reddit" }: { onClose?: () =
             {checkError}
           </p>
         ) : null}
-      </main>
+      </Frame>
 
       <aside className="pcm-side" aria-label="Checks">
         <section className="ui-card">

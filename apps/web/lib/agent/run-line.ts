@@ -38,7 +38,6 @@ const KINDS: Record<string, { done: string; noun: string; open: PanelOpen | null
   write_caption: { done: "Caption ready to review", noun: "The caption", open: { screen: "writer" } },
   write_video_brief: { done: "Video brief ready", noun: "The video brief", open: { screen: "schedule" } },
   plan_week: { done: "Your week is planned", noun: "The week plan", open: { screen: "dashboard" } },
-  sales_scan: { done: "Sales scan finished. New threads are in Sales", noun: "The Sales scan", open: { screen: "sales" } },
   competitor_research: { done: "Research finished", noun: "The research", open: { screen: "research" } },
   niche_video_research: { done: "Video research finished", noun: "The video research", open: { screen: "research" } },
 };

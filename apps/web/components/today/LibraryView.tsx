@@ -148,8 +148,8 @@ export function LibraryView() {
         <div className="ui-card ui-empty" data-testid="library-empty">
           <p className="ui-empty__title">{source ? `Nothing from ${PLATFORM_LABEL[source]} yet.` : "Nothing saved yet."}</p>
           <div className="ui-row">
-            <Link href="/app/sales" className="ui-btn ui-btn--ghost">
-              Open Sales
+            <Link href="/app/agents/reddit" className="ui-btn ui-btn--ghost">
+              Open Reddit
             </Link>
           </div>
         </div>

@@ -213,7 +213,9 @@ async function postChecks() {
   }
   assert.deepEqual([postProfile("threads").id, postProfile("linkedin").id, postProfile("x").id], ["threads", "linkedin", "x"]);
   assert.deepEqual([postProfile("Threads").id, postProfile("LinkedIn").id, postProfile("X").id, postProfile("Twitter").id], ["threads", "linkedin", "x", "x"], "the calendar's labels");
-  assert.deepEqual([postProfile(null).id, postProfile("reddit").id, postProfile("youtube").id], ["x", "x", "x"], "no item, an unknown or a video platform: X");
+  assert.deepEqual([postProfile(null).id, postProfile("youtube").id], ["x", "x"], "no item, or a video platform: X");
+  // Reddit has had its own profile since 2026-12-17, so it is no longer an unknown platform falling back to X.
+  assert.deepEqual([postProfile("reddit").id, postProfile("Reddit").id], ["reddit", "reddit"], "Reddit writes as Reddit");
   const linkedin = profile("linkedin");
   const x = profile("x");
   const long = `${"Late invoices are a process problem. ".repeat(11).trim()}`;

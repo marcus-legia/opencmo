@@ -12,7 +12,7 @@ import { DIRECTOR } from "@/lib/agent/create-video";
 import { WRITER } from "@/lib/agent/motion-guide";
 import { SYSTEM_PROMPT } from "@/lib/agent/prompt";
 import { REPURPOSE_SYSTEM } from "@/lib/cmo/jobs/repurpose-post";
-import { DM_SYSTEM, NUDGE_SYSTEM, REPLY_REVIEW_SYSTEM, SCORE_SYSTEM } from "@/lib/cmo/jobs/sales-scan";
+import { REDDIT_SYSTEM } from "@/lib/cmo/jobs/reddit-draft";
 import { COMPETITORS_SYSTEM } from "@/lib/agent/cmo-competitors";
 import { CAPTION_SYSTEM, YOUTUBE_SYSTEM } from "@/lib/cmo/writer/prompts";
 import { CLIP_EDITOR } from "@/lib/departments/studio/shorts/squad";
@@ -30,10 +30,7 @@ const prompts: Record<string, string> = {
   "Caption writer": CAPTION_SYSTEM,
   "YouTube writer": YOUTUBE_SYSTEM,
   "Repurpose writer": REPURPOSE_SYSTEM,
-  "Sales scorer (Library summary and theme)": SCORE_SYSTEM,
-  "DM writer (wave 3 B2)": DM_SYSTEM,
-  "Nudge writer (wave 3 B2)": NUDGE_SYSTEM,
-  "Reply checker (2026-12-01)": REPLY_REVIEW_SYSTEM,
+  "Reddit writer (2026-12-17)": REDDIT_SYSTEM,
   "Research chat competitor finder (wave 3 B7)": COMPETITORS_SYSTEM,
 };
 for (const [name, prompt] of Object.entries(prompts)) assert.ok(prompt.includes(guide), `${name} carries no-ai-slop`);
@@ -47,7 +44,6 @@ const sources = [
   "lib/cmo/jobs/competitor-research.ts",
   "lib/cmo/jobs/draft-post.ts",
   "lib/cmo/jobs/draft-thread.ts",
-  "lib/cmo/jobs/sales-scan.ts",
   "lib/cmo/jobs/judge.ts",
   "lib/cmo/jobs/distill-ratings.ts", // rules from the founder's ratings (cmo-review-3 2.2)
 ];

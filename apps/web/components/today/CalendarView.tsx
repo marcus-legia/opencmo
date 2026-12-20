@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { DragEvent } from "react";
 
@@ -16,7 +16,6 @@ import type { ScheduleScreen } from "@/lib/screens/schedule";
 
 import { PageHeader } from "./PageHeader";
 import { planSummary } from "./PlanView";
-import { PostTabs } from "./PostTabs";
 import { SamplePosts } from "./SamplePosts";
 import { useDecide } from "./useDecide";
 import { PlatformMark, hasLogo } from "./platform-logos";
@@ -65,8 +64,11 @@ const movable = (s: Slot) => !s.ghost && MOVABLE.has(s.status);
  * picks the span). Links, so each span has its address (`?range=month`) and Back works.
  */
 function RangeSwitch({ current, from }: { current: "week" | "month"; from?: string | null }) {
-  const week = from ? `/app/schedule?from=${from}` : "/app/schedule";
-  const month = `/app/schedule?${new URLSearchParams({ ...(from ? { from } : {}), range: "month" })}`;
+  // The calendar has no page of its own any more: it is a tab of a channel agent and a block on the Feed, so the
+  // span switch keeps whatever path is showing it and changes only the query (owner, 2026-12-19).
+  const here = usePathname();
+  const week = from ? `${here}?from=${from}` : here;
+  const month = `${here}?${new URLSearchParams({ ...(from ? { from } : {}), range: "month" })}`;
   return (
     <nav aria-label="Calendar span" className="ui-seg" data-testid="post-view-switch">
       <Link href={week} aria-current={current === "week" ? "page" : undefined} scroll={false}>
@@ -128,7 +130,7 @@ function sameTimeOn(at: string, fromKey: string, toKey: string, minutesOf: (t: n
  * time. SQL checks the posting rules and says why when it refuses. Drafts still waiting for the founder's OK show at
  * their proposed time, dashed, and open their card.
  */
-export function CalendarView() {
+export function CalendarView({ channel, embedded = false }: { channel?: string; embedded?: boolean } = {}) {
   // `?from=YYYY-MM-DD` opens that week (a card's "See it in the calendar", the old Schedule screen's links);
   // `?range=month` the four weeks from it (Post's view switch).
   const params = useSearchParams();
@@ -157,7 +159,9 @@ export function CalendarView() {
   const end = data ? addDays(zone.dayKey(data.to), -1) : null;
   const days = start ? Array.from({ length: range === "month" ? 28 : 7 }, (_, i) => addDays(start, i)) : [];
   const today = zone.dayKey(Date.now());
-  const only = CHANS.find((c) => c.id === chan)?.platforms ?? null;
+  // A channel agent's own week (owner, 2026-12-19). Not through CHANS: those chips only ever listed X,
+  // LinkedIn and Threads, and Facebook and Reddit have agent pages too.
+  const only = channel ? [channel] : (CHANS.find((c) => c.id === chan)?.platforms ?? null);
   const queue = dash.status === "ready" ? ((dash.data as { queue: Card[] }).queue ?? []) : [];
   const sampleCards = !(dash.status === "ready" && (dash.live as { queue?: boolean }).queue);
   const allSlots: Slot[] = data ? [...data.slots, ...waitingDrafts(queue, data.slots, data.from, data.to)] : [];
@@ -210,11 +214,12 @@ export function CalendarView() {
       ? "Loading the week…"
       : null;
 
+  // The calendar is a tab or a block on another page now, never the page itself (2026-12-19).
+  const Frame = channel || embedded ? "div" : "main";
   return (
     <div className="ui-post pc" data-testid="v2-schedule" data-range={range}>
-      <main className="pc-main">
-        <PostTabs current="calendar" />
-        <PageHeader title="Calendar" status={status}>
+      <Frame className="pc-main">
+        <PageHeader title={channel ? "This week" : "Calendar"} level={channel ? "h2" : "h1"} status={status}>
           <div className="pc-bar">
             <div className="pc-nav">
               <RangeSwitch current={range} from={from} />
@@ -233,6 +238,7 @@ export function CalendarView() {
               </button>
               {span ? <span className="pc-span ui-num">{span}</span> : null}
             </div>
+            {channel ? null : (
             <div role="group" aria-label="Platform" className="ui-row">
               {CHANS.map((c) => (
                 <button
@@ -248,6 +254,7 @@ export function CalendarView() {
                 </button>
               ))}
             </div>
+            )}
           </div>
         </PageHeader>
 
@@ -327,10 +334,10 @@ export function CalendarView() {
         {data ? (
           // The plan is set on Post › Plan only (owner, 2026-11-29); the Calendar says what it is and links there.
           <p className="ui-t-sm ui-muted pc-plan" data-testid="calendar-plan-line">
-            Plan: {planSummary(data.postingPlan, data.accounts)} · <Link href="/app/plan">Edit plan →</Link>
+            Plan: {planSummary(data.postingPlan, data.accounts)} · <Link href="/app/business?d=post_plan">Edit plan →</Link>
           </p>
         ) : null}
-      </main>
+      </Frame>
 
       <aside className="drawer pc-drawer" aria-label="Selected item" hidden={!sel}>
         {sel ? (

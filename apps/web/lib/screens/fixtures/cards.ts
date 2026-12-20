@@ -164,6 +164,10 @@ export const SHORTS_CARD: ApprovalCard = {
   },
 };
 
+/**
+ * A reply card. Nothing raises one since the Sales scan was deleted (2026-12-18), but the kind and its body are
+ * still in the contract for the cards a founder may have left waiting, so the sample stays with the others.
+ */
 export const REPLY_CARD: ApprovalCard = {
   ...base,
   id: "card-reply",
@@ -293,7 +297,6 @@ export const GOAL_CARD: ApprovalCard = {
       { what: "5 posts · X, Threads, LinkedIn", department: "writer" },
       { what: "1 long video + 3 shorts", department: "studio" },
       { what: "1 slideshow", department: "studio" },
-      { what: "2 Reddit replies", department: "sales" },
     ],
     budgetCredits: 80,
   },

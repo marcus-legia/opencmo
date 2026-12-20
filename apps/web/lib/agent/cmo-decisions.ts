@@ -15,7 +15,6 @@ import { ApiError } from "@/lib/api/errors";
 import { firstRow, rpcOrThrow, type SupabaseClient } from "@/lib/api/handler";
 import { APPROVAL_COLUMNS, approvalToCard, type ApprovalRow } from "@/lib/screens/cards";
 import { PLATFORM_LABEL } from "@/lib/screens/common";
-import { PLATFORM_LABEL as SALES_LABEL, SALES_PLATFORMS, type SalesPlatform } from "@/lib/cmo/social/conversations";
 import { BUDGET_MAX, BUDGET_MIN } from "@/lib/screens/settings";
 
 import type { PanelOpen } from "./panel";
@@ -62,23 +61,6 @@ export const DECISION_TOOL_SPECS: ToolSpec[] = [
     schema: {
       type: "object",
       properties: { card_id: { type: "string" }, item_id: { type: "string" }, url: { type: "string" } },
-      additionalProperties: false,
-    },
-    strict: false,
-  },
-  {
-    name: "set_sales_settings",
-    description:
-      "Change what Sales scans, when the founder asks: add or remove subreddits it never reads (\"stop showing r/memes\"), pairs of terms a thread must both contain, and the places it looks (platforms: the whole list to keep on, at least one of reddit, hn, facebook, threads). Only the changes; the rest stays. Confirmed on a card.",
-    schema: {
-      type: "object",
-      properties: {
-        exclude: { type: "array", items: { type: "string" } },
-        include: { type: "array", items: { type: "string" }, description: "Subreddits to read again." },
-        add_pairs: { type: "array", items: { type: "array", items: { type: "string" } } },
-        remove_pairs: { type: "array", items: { type: "array", items: { type: "string" } } },
-        platforms: { type: "array", items: { type: "string", enum: [...SALES_PLATFORMS] }, description: "Every place Sales should look from now on." },
-      },
       additionalProperties: false,
     },
     strict: false,
@@ -135,13 +117,6 @@ const cardInput = z.object({
 const postedInput = z
   .object({ card_id: uuid.optional(), item_id: uuid.optional(), url: z.string().trim().url().max(500).optional() })
   .refine((v) => Boolean(v.card_id) !== Boolean(v.item_id), "Give card_id or item_id.");
-const salesInput = z.object({
-  exclude: z.array(subreddit).max(50).optional(),
-  include: z.array(subreddit).max(50).optional(),
-  add_pairs: z.array(pair).max(20).optional(),
-  remove_pairs: z.array(pair).max(20).optional(),
-  platforms: z.array(z.enum(SALES_PLATFORMS)).min(1).max(4).optional(),
-});
 const pauseInput = z.object({ paused: z.boolean() });
 const settingsInput = z
   .object({
@@ -155,7 +130,6 @@ const settingsInput = z
 export type Prepared =
   | { tool: "decide_card"; cardId: string; action: string; payload: Record<string, unknown>; contentHash: string; screen: PanelOpen }
   | { tool: "mark_done"; itemId: string; url: string | null }
-  | { tool: "set_sales_settings"; excluded: string[]; pairs: [string, string][]; platforms?: SalesPlatform[] }
   | { tool: "set_cmo_paused"; paused: boolean }
   | { tool: "update_cmo_settings"; budget: number; timezone: string; digestHour: number | null };
 
@@ -168,11 +142,6 @@ const refused = (message: string, summary = "Could not prepare this"): PreparedD
 });
 
 const clip = (text: string, n: number) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
-const subredditName = (s: string) => s.trim().replace(/^\/?r\//i, "").toLowerCase();
-const samePair = (a: [string, string], b: [string, string]) =>
-  (a[0].toLowerCase() === b[0].toLowerCase() && a[1].toLowerCase() === b[1].toLowerCase()) ||
-  (a[0].toLowerCase() === b[1].toLowerCase() && a[1].toLowerCase() === b[0].toLowerCase());
-
 /** `YYYY-MM-DDTHH:MM` in `timeZone` → an ISO instant with offset (no library: two passes of Intl are exact). */
 export function localToIso(local: string, timeZone: string): string {
   const [date, time] = local.split("T") as [string, string];
@@ -203,7 +172,8 @@ async function founderTimezone(supabase: SupabaseClient): Promise<string> {
 
 const SCREEN_OF_KIND: Record<string, PanelOpen> = {
   post: { screen: "dashboard" },
-  reply: { screen: "sales" },
+  // A reply card can only be one left waiting from before 2026-12-18; the Feed is where it is read now.
+  reply: { screen: "dashboard" },
   goal: { screen: "dashboard" },
   schedule: { screen: "schedule" },
   finished_video: { screen: "studio" },
@@ -324,36 +294,6 @@ async function preparePosted(supabase: SupabaseClient, raw: unknown): Promise<Pr
   };
 }
 
-async function prepareSales(supabase: SupabaseClient, raw: unknown): Promise<PreparedDecision> {
-  const parsed = salesInput.safeParse(raw);
-  if (!parsed.success) return refused("exclude and include are subreddit names; add_pairs and remove_pairs are pairs of terms; platforms is at least one of reddit, hn, facebook, threads.");
-  const { data, error } = await supabase
-    .from("sales_settings")
-    .select("excluded_subreddits, co_occurrence, platforms")
-    .maybeSingle<{ excluded_subreddits: string[]; co_occurrence: [string, string][]; platforms?: string[] | null }>();
-  if (error) return refused("Could not read your Sales settings right now.", "Could not read settings");
-  const excluded = new Set((data?.excluded_subreddits ?? []).map(subredditName));
-  let pairs = [...(data?.co_occurrence ?? [])];
-  const changes: string[] = [];
-  for (const s of parsed.data.exclude ?? []) if (!excluded.has(subredditName(s))) (excluded.add(subredditName(s)), changes.push(`Never read r/${subredditName(s)}`));
-  for (const s of parsed.data.include ?? []) if (excluded.delete(subredditName(s))) changes.push(`Read r/${subredditName(s)} again`);
-  for (const p of parsed.data.add_pairs ?? []) if (!pairs.some((q) => samePair(q, p))) (pairs.push(p), changes.push(`Only threads with both "${p[0]}" and "${p[1]}"`));
-  for (const p of parsed.data.remove_pairs ?? []) {
-    const before = pairs.length;
-    pairs = pairs.filter((q) => !samePair(q, p));
-    if (pairs.length < before) changes.push(`Drop the pair "${p[0]}" + "${p[1]}"`);
-  }
-  // Sales finder C1: the places Sales looks, saved whole (the founder names where to look, not a change to a list).
-  const platforms = parsed.data.platforms ? SALES_PLATFORMS.filter((p) => parsed.data.platforms!.includes(p)) : undefined;
-  if (platforms) {
-    const current = SALES_PLATFORMS.filter((p) => (data?.platforms ?? SALES_PLATFORMS).includes(p));
-    if (platforms.join() !== current.join()) changes.push(`Look on: ${platforms.map((p) => SALES_LABEL[p]).join(", ")}`);
-  }
-  if (!changes.length) return refused("Nothing would change: those settings are already in place.", "Nothing to change");
-  if (excluded.size > 50 || pairs.length > 20) return refused("Sales takes at most 50 excluded subreddits and 20 term pairs.");
-  return { ok: true, prepared: { tool: "set_sales_settings", excluded: [...excluded], pairs, ...(platforms ? { platforms } : {}) }, card: { changes } };
-}
-
 async function prepareSettings(supabase: SupabaseClient, raw: unknown): Promise<PreparedDecision> {
   const parsed = settingsInput.safeParse(raw);
   if (!parsed.success) return refused(`weekly_credit_budget ${BUDGET_MIN}-${BUDGET_MAX}, timezone like Europe/Berlin, digest_hour 0-23 or null.`);
@@ -384,8 +324,6 @@ export async function prepareDecision(supabase: SupabaseClient, name: string, in
       return prepareCard(supabase, input);
     case "mark_done":
       return preparePosted(supabase, input);
-    case "set_sales_settings":
-      return prepareSales(supabase, input);
     case "set_cmo_paused": {
       const parsed = pauseInput.safeParse(input);
       if (!parsed.success) return refused("paused must be true or false.");
@@ -435,9 +373,6 @@ export async function runDecision(supabase: SupabaseClient, prepared: Prepared):
       case "mark_done":
         await rpcOrThrow(supabase, "cmo_mark_posted", { p_id: prepared.itemId, p_url: prepared.url });
         return done("Marked as posted", { screen: "dashboard" });
-      case "set_sales_settings":
-        await rpcOrThrow(supabase, "sales_settings_save", { p_excluded: prepared.excluded, p_pairs: prepared.pairs, p_platforms: prepared.platforms ?? null });
-        return done("Sales settings saved", { screen: "sales" });
       case "set_cmo_paused":
         await rpcOrThrow(supabase, prepared.paused ? "cmo_pause" : "cmo_resume", {});
         return done(prepared.paused ? "Ferreto is paused" : "Ferreto is running again", { screen: "settings" });

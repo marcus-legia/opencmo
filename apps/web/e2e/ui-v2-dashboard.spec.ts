@@ -31,9 +31,10 @@ test("on the fixture, approving drops every count and empties the feed", async (
   const rows = cardRows(page);
   const waiting = page.getByTestId("flow-waiting");
   const feed = page.getByTestId("v2-dashboard");
-  await expect(rows).toHaveCount(5);
-  await expect(waiting).toContainText("5");
-  await expect(feed).toContainText("5 items need your attention today.");
+  // Four since the Sales scan and its reply card were deleted (2026-12-18).
+  await expect(rows).toHaveCount(4);
+  await expect(waiting).toContainText("4");
+  await expect(feed).toContainText("4 items need your attention today.");
   // The first row is the open one, marked data-active (redesign 2026-11-28: no inverted card).
   await expect(rows.first()).toHaveAttribute("data-active", "");
   await expect(rows.first().getByTestId("approval-card")).toBeVisible();
@@ -42,16 +43,9 @@ test("on the fixture, approving drops every count and empties the feed", async (
   // The X post card itself; after 1.2 a post you post yourself reads "Approve for this time", others "Approve".
   const post = await openRow(page.getByTestId("approval-queue").locator('[data-card-id="card-post"]'));
   await post.getByRole("button", { name: /^Approve( for this time)?$/ }).click();
-  await expect(rows).toHaveCount(4);
-  await expect(waiting).toContainText("4");
-  await expect(feed).toContainText("4 items need your attention today.");
-
-  // Not a fit asks for an optional reason before the card leaves.
-  const reply = await openRow(page.getByTestId("approval-queue").locator('[data-card-id="card-reply"]'));
-  await reply.getByRole("button", { name: "Not a fit" }).click();
-  await reply.getByLabel(/Why\?/).fill("Not my audience");
-  await reply.locator(".v2-card-decline").getByRole("button", { name: "Not a fit" }).click();
   await expect(rows).toHaveCount(3);
+  await expect(waiting).toContainText("3");
+  await expect(feed).toContainText("3 items need your attention today.");
 
   while ((await rows.count()) > 0) {
     const card = await openRow(rows.first());
@@ -121,8 +115,8 @@ test("the phone shows the feed without sideways scroll, and one card per page", 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/app?sample=1");
 
-  await expect(cardRows(page)).toHaveCount(5);
-  await expect(page.getByTestId("flow-waiting")).toContainText("5");
+  await expect(cardRows(page)).toHaveCount(4);
+  await expect(page.getByTestId("flow-waiting")).toContainText("4");
   await page.screenshot({ path: "test-results/feed-390.png", fullPage: true });
   const overflow = await sidewaysOverflow(page);
   expect(overflow.width, `sideways scroll from: ${overflow.culprits.join("; ")}`).toBeLessThanOrEqual(390);

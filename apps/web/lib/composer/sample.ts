@@ -21,9 +21,8 @@ export function sampleContext(platform: ComposePlatform, subreddit: string | nul
       submitText: "Share what you learned, with numbers if you have them. Promotion goes in the weekly thread.",
       verdict: "requires_disclosure",
       summary: "Self-promotion only with disclosure, at most once every 60 days.",
-      minKarma: null,
-      minAccountAgeDays: null,
       megathread: true,
+      noAiPosts: false,
       guide: {
         avoid: ['"my tool", "check out", "DM me"', "Links in the post", "Generic business advice with no SaaS angle"],
         use: ["A concrete SaaS problem you had", "Numbers you have", "A question the sub can answer"],

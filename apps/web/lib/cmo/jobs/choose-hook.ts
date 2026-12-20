@@ -15,8 +15,7 @@ import { z } from "zod";
 
 import type { PlatformProfile } from "../platforms";
 import { checkPostFor } from "../writer/checks";
-import { borrowedHook, hookIssues, hookSpecificity, HOOK_LIBRARY } from "../writer/hooks";
-import { HOOK_FORMULAS_BLOCK, MEASURED_SHAPES, type MeasuredShape } from "../writer/formulas";
+import { borrowedHook, hookIssues, hookSpecificity, HOOK_FORMULAS_BLOCK, HOOK_LIBRARY, MEASURED_SHAPES, type MeasuredShape } from "../writer/hooks";
 import type { CheckRules } from "./check-post";
 import { tooAlike } from "./pillar-sources";
 

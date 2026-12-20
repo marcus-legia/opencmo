@@ -20,8 +20,7 @@ import { siteLabel, useWorkspace } from "./workspace";
 const VIEW_SCREENS: Record<string, ScreenName[]> = {
   feed: ["schedule"],
   post: ["writer", "schedule"],
-  sales: ["sales"],
-  analytics: ["analytics", "dashboard", "research", "sales"],
+  analytics: ["analytics", "dashboard", "research"],
 };
 const readAhead = (view: string) => () => VIEW_SCREENS[view]?.forEach((name) => prefetchScreen(name));
 
@@ -94,7 +93,7 @@ function AutopilotSwitch() {
  */
 export type TopVariant =
   | { kind: "home" }
-  | { kind: "views"; current: "feed" | "post" | "sales" | "analytics" | null }
+  | { kind: "views"; current: "feed" | "post" | "analytics" | null }
   | { kind: "crumbs"; trail: { label: string; href?: string }[]; logs?: boolean; chat?: boolean; credits?: boolean; back?: boolean };
 
 const Chevron = () => (
@@ -196,8 +195,8 @@ const MORE = (
   <>
     <Link href="/app/business">Your business</Link>
     <Link href="/app/research">Research: competitors</Link>
-    <Link href="/app?doc=plan">This week's plan</Link>
-    <Link href="/app?doc=voice">How you write</Link>
+    <Link href="/app/business?d=post_plan">What to write</Link>
+    <Link href="/app/business#business-voice">How you write</Link>
     <Link href="/app/settings">Settings</Link>
   </>
 );
@@ -225,7 +224,7 @@ export function TopBar({
   contextOpen?: boolean;
   onContext?: () => void;
 }) {
-  // Feed, Calendar and Analytics share one bar (owner, 2026-11-10): the business and its accounts on the left, the three
+  // Feed and Analytics share one bar (owner, 2026-11-10; Post folded into the agent pages 2026-12-19): the business and its accounts on the left, the three
   // views in the middle as links (prefetched, so a switch is instant), credits, Logs and the chat on the right. On the
   // feed the chat is a column, so its button is not needed there.
   if (variant.kind === "home" || variant.kind === "views") {
@@ -239,30 +238,6 @@ export function TopBar({
           <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
             <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
             <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
-          </svg>
-        ),
-      },
-      {
-        id: "sales",
-        label: "Sales",
-        href: "/app/sales",
-        icon: (
-          <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
-          </svg>
-        ),
-      },
-      {
-        id: "post",
-        label: "Post",
-        // The list of posts; its List / Week switch leads to the week view (the old Calendar).
-        href: "/app/writer",
-        icon: (
-          <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
-            <rect width="18" height="18" x="3" y="4" rx="2" />
-            <path d="M16 2v4" />
-            <path d="M8 2v4" />
-            <path d="M3 10h18" />
           </svg>
         ),
       },
@@ -354,17 +329,3 @@ export function TopBar({
   );
 }
 
-/** Post's two views (owner, 2026-11-19): the list of drafts and posts, and the week. A `.ui-seg` segmented control. */
-export function PostViewSwitch({ current }: { current: "list" | "week" }) {
-  const item = (id: "list" | "week", label: string, href: string) => (
-    <Link href={href} aria-current={current === id ? "page" : undefined}>
-      {label}
-    </Link>
-  );
-  return (
-    <nav aria-label="Post view" className="ui-seg" data-testid="post-view-switch">
-      {item("list", "List", "/app/writer")}
-      {item("week", "Week", "/app/schedule")}
-    </nav>
-  );
-}

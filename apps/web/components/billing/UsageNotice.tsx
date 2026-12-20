@@ -35,8 +35,7 @@ const STOPPED_WORDS: Record<UsageWork, string> = {
   edit: "editing",
   copy_drafts: "copying your drafts",
   post_drafts: "new post drafts",
-  reply_drafts: "reply drafts",
-  sales_scan: "new scans",
+  reddit_scan: "reading new communities",
   research: "competitor research",
 };
 

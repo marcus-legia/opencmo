@@ -11,6 +11,12 @@ export const iso = z.iso.datetime({ offset: true });
 /** A calendar day, `YYYY-MM-DD`. */
 export const day = z.iso.date();
 
+/**
+ * Every department a stored row can name. `sales` stays in the list although the Sales scan was deleted on
+ * 2026-12-18 (owner): `content_items.department`, `work_orders.department` and `approvals.department` still hold it
+ * on rows written before then, and a card that cannot be parsed is a card the founder cannot decide. What changed is
+ * `TEAM` below — the Brain no longer draws a Sales department, because nothing works there any more.
+ */
 export const DEPARTMENTS = ["brain", "research", "writer", "studio", "sales", "schedule", "publish"] as const;
 export const DepartmentSchema = z.enum(DEPARTMENTS);
 export type Department = z.infer<typeof DepartmentSchema>;
@@ -25,8 +31,8 @@ export const DEPARTMENT_LABEL: Record<Department, string> = {
   publish: "Publish",
 };
 
-/** The six departments the team graph draws around the Brain, in the frame's order (I to VI). */
-export const TEAM: Exclude<Department, "brain">[] = ["research", "writer", "studio", "sales", "schedule", "publish"];
+/** The departments the team graph draws around the Brain, in the frame's order. */
+export const TEAM: Exclude<Department, "brain">[] = ["research", "writer", "studio", "schedule", "publish"];
 
 export const PLATFORMS = ["x", "threads", "linkedin", "facebook", "tiktok", "youtube", "instagram", "reddit"] as const;
 export const PlatformSchema = z.enum(PLATFORMS);

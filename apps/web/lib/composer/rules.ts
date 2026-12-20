@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 
-import { RULES_FRESH_MS, readCommunityRules, type RulesContext } from "../cmo/jobs/sales-scan";
+import { RULES_FRESH_MS, readCommunityRules, type RulesContext } from "../cmo/jobs/subreddit-rules";
 import { cleanUntrusted, escapeAttribute, escapeForTag } from "../cmo/untrusted";
 
 import type { SubRule, SubredditContext } from "./types";
@@ -124,9 +124,8 @@ export async function readSubreddit(ctx: RulesContext & { store: RulesContext["s
     submitText: (row?.submit_text ?? "").slice(0, 2000),
     verdict: verdict === "safe" || verdict === "requires_disclosure" || verdict === "no_product_mention" || verdict === "skip" ? verdict : "not_verified",
     summary: (read?.summary ?? row?.summary ?? "").slice(0, 200),
-    minKarma: read?.minKarma ?? row?.min_karma ?? null,
-    minAccountAgeDays: read?.minAccountAgeDays ?? row?.min_account_age_days ?? null,
     megathread: read?.megathread ?? row?.megathread ?? false,
+    noAiPosts: row?.no_ai_posts ?? false,
     guide: guide ?? { avoid: [], use: [] },
     readAt: row?.read_at ?? ctx.now.toISOString(),
   };

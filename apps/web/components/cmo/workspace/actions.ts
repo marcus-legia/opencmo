@@ -14,7 +14,7 @@ export type CardAct =
   | { type: "replied" }
   | { type: "dismiss"; reason?: string };
 
-export type RunKind = "plan_week" | "post_draft" | "sales_scan";
+export type RunKind = "plan_week" | "post_draft";
 
 export type GoalAct = { action: "approve"; target?: number } | { action: "reject" };
 

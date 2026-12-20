@@ -5,35 +5,15 @@ import { useEffect, useState } from "react";
 
 import { api } from "@/components/clipping/api";
 import { useShellState } from "@/components/shell-v2/ShellState";
-import type { FunnelRow } from "@/lib/cmo/funnel-view";
 
 import { DOCUMENT_KINDS, type DocumentKind } from "@/lib/cmo/documents";
+import { BODY_SHAPES, HOOK_FORMULAS, MEASURED_SHAPES } from "@/lib/cmo/writer/hooks";
 
 import { ContextDrawer, DOC_ROWS, isDocId, missingDocument, type DocId } from "./ContextDrawer";
-import { useLibraryCounts } from "./LibraryView";
 import { CompanyLogo } from "./company-logo";
 import { siteLabel, useWorkspace } from "./workspace";
 
 const isToday = (iso: string | undefined) => (iso ? new Date(iso).toDateString() === new Date().toDateString() : false);
-
-/** Found, replied, answered back and signed up over the last 7 days, all sources; null until read. */
-function useFunnelWeek(): FunnelRow | null {
-  const [row, setRow] = useState<FunnelRow | null>(null);
-  const { workVersion } = useShellState();
-  const pathname = usePathname();
-  useEffect(() => {
-    let alive = true;
-    api<{ rows: FunnelRow[] }>("/sales/funnel?days=7")
-      .then((r) => alive && setRow(r.rows.find((x) => x.source === "all") ?? null))
-      .catch(() => {
-        // The tiles show a dash until a read works.
-      });
-    return () => {
-      alive = false;
-    };
-  }, [workVersion, pathname]);
-  return row;
-}
 
 /** The competitors kept in Research, read once per change of work (an Add in Research reloads the shell's version). */
 function useKeptCompetitors(): { id: string; name: string; site: string }[] | null {
@@ -59,6 +39,8 @@ function useKeptCompetitors(): { id: string; name: string; site: string }[] | nu
  * week's goal and the competitors. A document opens the Context drawer (`?doc=`), which lists all of them.
  */
 /** `onClose`: on a phone the column is a sheet opened from the top bar (wave 4 C1); the button that folds it again. */
+const HOOK_COUNT = MEASURED_SHAPES.length + HOOK_FORMULAS.length + BODY_SHAPES.length;
+
 export function ContextColumn({ goal, onClose }: { goal: { text: string | null; done: number; total: number } | null; onClose?: () => void }) {
   const ws = useWorkspace();
   const router = useRouter();
@@ -72,9 +54,7 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
   const missing = ws.ready ? missingDocument(ws.documents) : null;
   const site = siteLabel(ws.site);
   const docCount = DOC_ROWS.length;
-  const library = useLibraryCounts();
   const kept = useKeptCompetitors();
-  const week = useFunnelWeek();
   // The competitors the founder keeps in Research (wave 3); before any, the ones the Competitors document names.
   const rivals = kept?.length
     ? kept.map((c) => ({ key: c.id, name: c.name, site: c.site }))
@@ -84,14 +64,6 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
   // Blank until the workspace loads: a placeholder name and letter would flash before the real product.
   const name = ws.ready ? (ws.name ?? site ?? "Your business") : "";
   const ICON = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
-  // Each number with its word (redesign 2026-11-28: a first-time founder could not tell four coloured numbers apart).
-  const steps = [
-    { label: "Found", n: week?.found },
-    { label: "Replied", n: week?.replied },
-    { label: "Answered back", n: week?.answeredBack },
-    { label: "Signed up", n: week?.signedUp },
-  ] as const;
-
   return (
     <aside className="left" id="td-context" aria-label="Context">
       {onClose ? (
@@ -139,28 +111,24 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
           </span>
           {DOC_ROWS.some((row) => (DOCUMENT_KINDS as readonly string[]).includes(row.id) && isToday(ws.documents[row.id as DocumentKind]?.at)) ? <span className="live" title="Updated today" style={{ marginLeft: "auto" }}></span> : null}
         </button>
-        <a href="/app/library" className="td-ctx-link" data-testid="context-library" aria-current={pathname === "/app/library" ? "page" : undefined} title="Library: what people said">
+        <a href="/app/library" className="td-ctx-link" data-testid="context-library" aria-current={pathname === "/app/library" ? "page" : undefined} title="Library: the hooks your agents write from">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14ZM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
           </svg>
           <span>
             <b>Library</b>
+            {/* The hooks every agent writes from (2026-12-20); it counted the Sales conversations until Sales was deleted. */}
             <span className="meta">
-              {library ? library.total : "–"}
-              {library ? <span className="sr-only">{library.total === 1 ? " conversation" : " conversations"}</span> : null}
-              {library && library.thisWeek > 0 ? (
-                <span style={{ color: "var(--ok)", fontWeight: "600" }}>
-                  {" "}+{library.thisWeek}
-                  <span className="sr-only"> this week</span>
-                </span>
-              ) : null}
+              {HOOK_COUNT}
+              <span className="sr-only"> hooks and post shapes</span>
             </span>
           </span>
         </a>
       </div>
 
-      {/* The funnel of the week: each step's number with its word. */}
-      <div className="td-ctx-sec" data-testid="context-funnel">
+      {/* The week: its goal and how far along it is. The funnel above it (found, replied, answered back, signed up)
+          went with the Sales scan on 2026-12-18: nothing counts those steps now. */}
+      <div className="td-ctx-sec" data-testid="context-week">
         <div className="sec">
           <h2>This week</h2>
           <a href="/app/analytics" aria-label="Analytics" title="Analytics">
@@ -168,14 +136,6 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
               <path d="M3 3v18h18M7 15l4-4 3 3 5-6" />
             </svg>
           </a>
-        </div>
-        <div className="td-week">
-          {steps.map((step) => (
-            <div key={step.label} className="td-week-step" data-testid="context-funnel-step">
-              <b>{step.n ?? "–"}</b>
-              <span>{step.label}</span>
-            </div>
-          ))}
         </div>
         <div className="td-goal" title={goal?.text ? `Goal: ${goal.text}` : "No goal yet. It comes with the week's plan."}>
           <svg viewBox="0 0 24 24" aria-hidden="true" style={{ width: "14px", height: "14px", flex: "0 0 auto", ...ICON }}>

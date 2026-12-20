@@ -56,8 +56,7 @@ export type UsageWork =
   | "edit"
   | "copy_drafts"
   | "post_drafts"
-  | "reply_drafts"
-  | "sales_scan"
+  | "reddit_scan"
   | "research";
 
 const USAGE_WORK: readonly UsageWork[] = [
@@ -65,15 +64,14 @@ const USAGE_WORK: readonly UsageWork[] = [
   "edit",
   "copy_drafts",
   "post_drafts",
-  "reply_drafts",
-  "sales_scan",
+  "reddit_scan",
   "research",
 ];
 
 /**
  * The state the "100% used" and "free scan used" screens read, from `my_usage_state()` (wave 4 A1). `blocked` means
  * included work is stopped: at 100% of a paid plan (`allowance_used`, until `resetsAt`), or after a free account's
- * free scan (`free_scan_used`, until it takes a plan). The refusals stay in SQL; this only says what they will say.
+ * free run (`free_scan_used`, until it takes a plan). The refusals stay in SQL; this only says what they will say.
  */
 export type UsageState = PlanUsage & {
   blocked: boolean;

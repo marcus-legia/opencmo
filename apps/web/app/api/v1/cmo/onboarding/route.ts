@@ -47,17 +47,18 @@ export const GET = withApi({}, async ({ supabase, user }) => {
     const { data: after } = await supabase
       .from("cmo_runs")
       .select("kind, status, output, created_at")
-      .in("kind", ["plan_week", "post_draft", "sales_scan"])
+      .in("kind", ["plan_week", "post_draft", "reddit_scan"])
       .gte("created_at", onboard.created_at)
       .order("created_at", { ascending: true })
       .limit(10);
-    const rows = (after ?? []) as { kind: string; status: RunState; output: { cards?: unknown } | null }[];
+    const rows = (after ?? []) as { kind: string; status: RunState; output: { communities?: unknown } | null }[];
     plan = rows.find((row) => row.kind === "plan_week")?.status ?? null;
     draft = rows.find((row) => row.kind === "post_draft")?.status ?? null;
-    // The free scan onboarding queued (free-scan plan, A4): Setup ends on Sales when it runs or found people.
-    const first = rows.find((row) => row.kind === "sales_scan");
+    // The free run onboarding queued (free-scan plan, A4; a Reddit scan since 2026-12-18): Setup waits on it.
+    const first = rows.find((row) => row.kind === "reddit_scan");
     scan = first?.status ?? null;
-    scanCards = typeof first?.output?.cards === "number" ? first.output.cards : null;
+    // What it found, for the screens: communities read, not cards raised (a scan raises none).
+    scanCards = Array.isArray(first?.output?.communities) ? first.output.communities.length : null;
   }
   const handle = typeof product?.body.x_handle === "string" ? product.body.x_handle.replace(/^@/, "").trim() : "";
   const status: OnboardingStatus = {

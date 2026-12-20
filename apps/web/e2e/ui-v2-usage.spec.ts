@@ -11,7 +11,7 @@ import { ONBOARDING_DOCUMENT } from "./ui-v2-seed";
 
 /**
  * The fair-use bar (wave 2, plan 2026-11-19 §1): the top bar shows the plan and the share of this month's allowance
- * used, never a balance; Billing shows the bar and the reset date; at 100% Sales says new scans wait for the reset.
+ * used, never a balance; Billing shows the bar and the reset date; at 100% it says new work waits for the reset.
  * The numbers come from `plan_usage()`; the pause itself is `cmo_enqueue`'s (pgTAP 329).
  */
 test.skip(process.env.NEXT_PUBLIC_OPENCMO_UI !== "v2", "v2 UI only: run with npm run test:e2e:v2");
@@ -75,17 +75,9 @@ test("a paid founder sees Pro and the share used, Billing shows the bar and the 
   const user = await proFounder(200, 120);
   await signIn(page, user);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/app/sales");
+  await page.goto("/app");
   const chip = page.getByRole("banner").getByTestId("usage-chip");
   await expect(chip).toHaveText(/Pro · 60% used/);
-  await expect(page.getByTestId("sales-paused")).toHaveCount(0);
-  // Included work shows no price per click (wave 2 C2): the scan's button and its confirm card name no credits.
-  const scan = page.getByTestId("v2-sales").getByRole("button", { name: "Scan now", exact: true });
-  await scan.click();
-  const confirm = page.getByRole("group", { name: "Scan now" });
-  await expect(confirm.getByRole("button", { name: "Start the scan" })).toBeVisible();
-  await expect(confirm).not.toContainText("credit");
-  await confirm.getByRole("button", { name: "Cancel" }).click();
 
   await chip.click();
   await expect(page).toHaveURL(/\/app\/billing/);
@@ -104,19 +96,13 @@ test("a paid founder sees Pro and the share used, Billing shows the bar and the 
   await page.screenshot({ path: join(OUT, "billing-390.png"), fullPage: true });
 });
 
-test("at 100% the chip and Sales say new scans wait for the reset", async ({ page }) => {
+test("at 100% the chip and Billing say new work waits for the reset", async ({ page }) => {
   mkdirSync(OUT, { recursive: true });
   const user = await proFounder(100, 100);
   await signIn(page, user);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/app/sales");
+  await page.goto("/app");
   await expect(page.getByRole("banner").getByTestId("usage-chip")).toHaveText(/Pro · 100% used/);
-  const banner = page.getByTestId("sales-paused");
-  await expect(banner).toContainText("You used 100% of this month's allowance");
-  await expect(banner).toContainText(/New scans and competitor research stop until \d{1,2} \w+\./);
-  await expect(banner).toContainText("The people already found, your drafts and your posts keep working.");
-  await expect(page.getByTestId("v2-sales").getByRole("button", { name: "Scan now", exact: true })).toBeDisabled();
-  await page.screenshot({ path: join(OUT, "sales-paused-1440.png") });
 
   await page.goto("/app/billing");
   await expect(page.getByTestId("billing-usage-full")).toHaveText(/New scans and competitor research stop until \d{1,2} \w{3}\. The people already found, your drafts and your posts keep working\./);
@@ -125,7 +111,7 @@ test("at 100% the chip and Sales say new scans wait for the reset", async ({ pag
 test("a free founder's chip leads to the plans", async ({ page }) => {
   await signIn(page, await founder());
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/app/sales");
+  await page.goto("/app");
   const chip = page.getByRole("banner").getByTestId("usage-chip");
   await expect(chip).toHaveText(/Free · Upgrade/);
   await chip.click();

@@ -24,7 +24,7 @@ import { readSite, SiteError } from "./site";
 
 type RunRow = { id: string };
 
-/** `firstScan`: the free Sales scan was queued (free scan plan, A4); Setup waits on it to lead to `/app/sales`. */
+/** `firstScan`: the free Reddit scan was queued (free scan plan, A4; the community comes from the strategy). */
 export type Onboarded = { runId: string; firstWeek: boolean; firstScan: boolean };
 
 /** `started`: when the route began, so the first week's deadline counts everything before the model work. */
@@ -75,7 +75,8 @@ export async function runOnboarding(supabase: SupabaseClient, userId: string, si
     if (error instanceof ApiError) throw error;
     throw new ApiError(known && error instanceof SiteError ? 422 : 502, message);
   }
-  // The people asking come first (free scan plan, A4): the scan is queued and kicked before the week's plan.
+  // The free run comes first (free scan plan, A4; since 2026-12-18 it reads a community rather than hunting for
+  // people): queued and kicked before the week's plan.
   const firstScan = await startFirstScan(supabase, started);
   // Only a founder whose first week never got going gets one at once; reading the website again otherwise rewrites the
   // documents only. A failed first plan or draft does not count, so reading the site again retries it (free once for an
@@ -197,13 +198,14 @@ const SCAN_MS = 150_000;
 /**
  * Queues the founder's first Sales scan, once: none that is queued, running or done yet (a failed one is tried again,
  * as `cmo_first_run_free` gives the free scan back). It goes through the queue, never inline: the documents are saved
- * and the route answers at once. False when it was not queued: Sales not set up on this server (503), paused, capped,
- * or no plan after the free one. Onboarding goes on either way; Sales then shows what is missing.
+ * and the route answers at once. False when it was not queued: the reader is not set up on this server (503),
+ * paused, capped, no plan after the free one, or the strategy names no community to read. Onboarding goes on either
+ * way.
  */
 async function startFirstScan(supabase: SupabaseClient, started: number): Promise<boolean> {
-  const { data, error } = await supabase.from("cmo_runs").select("id").eq("kind", "sales_scan").neq("status", "failed").limit(1);
+  const { data, error } = await supabase.from("cmo_runs").select("id").eq("kind", "reddit_scan").neq("status", "failed").limit(1);
   if (error) {
-    console.error("[cmo] could not read the Sales runs", error.message);
+    console.error("[cmo] could not read the Reddit runs", error.message);
     return false;
   }
   if ((data ?? []).length > 0) return false;
@@ -216,11 +218,25 @@ async function startFirstScan(supabase: SupabaseClient, started: number): Promis
   }
   const row = (Array.isArray(usage.data) ? usage.data[0] : usage.data) as { plan?: string } | null;
   if (row?.plan !== "free") return false;
+  // Which community: the first place the strategy says this founder's people ask. Without one there is nothing to
+  // read, and a scan of a community nobody named would spend the free run on a guess.
+  const { data: strategy } = await supabase
+    .from("marketing_documents")
+    .select("body")
+    .eq("kind", "strategy")
+    .order("version", { ascending: false })
+    .limit(1)
+    .maybeSingle<{ body: { where_they_ask?: unknown } }>();
+  const places = Array.isArray(strategy?.body?.where_they_ask) ? (strategy.body.where_they_ask as unknown[]) : [];
+  const sub = places
+    .map((place) => (typeof place === "string" ? place.trim().replace(/^\/?r\//i, "").toLowerCase() : ""))
+    .find((name) => /^[a-z0-9_]{2,21}$/.test(name));
+  if (!sub) return false;
   let scan: StartedRun;
   try {
-    scan = await startCmoRun(supabase, "sales_scan", { source: "onboarding" }, { kick: false });
+    scan = await startCmoRun(supabase, "reddit_scan", { source: "onboarding", subs: [sub], window: "three_days" }, { kick: false });
   } catch (error) {
-    console.error("[cmo] could not queue the first Sales scan", error);
+    console.error("[cmo] could not queue the first Reddit scan", error);
     return false;
   }
   const left = started + ROUTE_MS - Date.now();

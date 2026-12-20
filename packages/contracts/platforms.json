@@ -51,6 +51,18 @@
       "tone": "Warmer than LinkedIn, a story told to people who know you; short paragraphs. The first lines before \"See more\" carry it."
     },
     {
+      "id": "reddit",
+      "label": "Reddit",
+      "platform": "reddit",
+      "kind": "post",
+      "limit": 4000,
+      "title": 300,
+      "visibleBeforeMore": null,
+      "hashtags": 0,
+      "links": false,
+      "tone": "Written for a community that removes anything reading as marketing. The title says what happened, in plain words, and is the only thing most people see in the feed. The body gives the detail behind it, numbers included, and says outright that the thing is yours. No sign-off, no call to action."
+    },
+    {
       "id": "core",
       "label": "Post",
       "platform": null,

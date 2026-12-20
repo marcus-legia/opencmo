@@ -160,6 +160,8 @@ export function adapterInput(slot: FiredSlot, mediaUrl: string | null, mediaType
       media: photos.length ? photos : mediaUrl ? [{ url: mediaUrl, contentType: mediaType }] : [],
       // P6 W4: a thread is in the approved content's hash (`schedule_content`), so it goes out as approved.
       ...(slot.platform === "x" && slot.current?.thread?.length ? { thread: slot.current.thread } : {}),
+      // A Threads chain from the Composer, box by box (owner, 2026-12-20): `schedule_content` sends it as `thread` too.
+      ...(slot.platform === "threads" && slot.current?.thread?.length ? { chain: slot.current.thread } : {}),
     },
     slot: {
       id: slot.id,

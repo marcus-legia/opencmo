@@ -203,35 +203,25 @@ test("Library → Voice: notes with platform, source and weight; delete asks fir
   }
 });
 
-test("Writer filters drafts per platform", async ({ page }) => {
+test("each agent's Drafts tab shows only its own channel, and Composer is one of its tabs", async ({ page }) => {
   await signIn(page, state().users.a);
-  await page.goto("/app/writer?sample=1");
-  // One row per draft (AgentWriter.dc.html); a chip per platform the week's drafts are for.
-  const rows = page.getByTestId("writer-row");
-  await expect(rows.first()).toBeVisible();
-  const all = await rows.count();
-  expect(all).toBeGreaterThan(1);
-  const filter = page.getByRole("group", { name: "Platform" });
-  for (const name of ["LinkedIn", "X"]) {
-    await filter.getByRole("button", { name, exact: true }).click();
-    await expect(filter.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect.poll(() => rows.count()).toBeLessThan(all);
-    const shown = await rows.count();
-    expect(shown).toBeGreaterThan(0);
-    expect(shown).toBeLessThan(all);
+  // One agent per channel (2026-12-19): the agent page is the filter, so there is no Platform chip row any more.
+  for (const channel of ["linkedin", "x"]) {
+    await page.goto(`/app/agents/${channel}?sample=1`);
+    const rows = page.getByTestId("writer-row");
+    await expect(rows.first()).toBeVisible();
+    await expect(page.getByRole("group", { name: "Platform" })).toHaveCount(0);
     for (const platform of await rows.evaluateAll((els) => els.map((el) => el.getAttribute("data-platform")))) {
-      expect(platform?.toLowerCase()).toBe(name === "X" ? "x" : "linkedin");
+      expect(platform?.toLowerCase()).toBe(channel);
     }
   }
-  await filter.getByRole("button", { name: "All", exact: true }).click();
-  await expect(rows).toHaveCount(all);
-  await page.screenshot({ path: "test-results/writer-filters-1440.png" });
-  // Composer is one of Post's tabs, in the same row as Drafts and Calendar; it opens on X.
-  await page.getByTestId("post-tabs").getByRole("link", { name: "Composer" }).click();
-  await expect(page).toHaveURL(/\/app\/compose$/);
+  await page.screenshot({ path: "test-results/writer-agent-x-1440.png" });
+  // Composer is a tab of the agent, beside Drafts and Calendar, and writes for that channel only.
+  await page.getByTestId("agent-tabs").getByRole("link", { name: "Composer" }).click();
+  await expect(page).toHaveURL(/\/app\/agents\/x\/composer$/);
   await expect(page.getByTestId("v2-composer")).toBeVisible();
-  await expect(page.getByTestId("composer-platform-x")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("post-tabs").getByRole("link", { name: "Composer" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("group", { name: "Write for" })).toHaveCount(0);
+  await expect(page.getByTestId("agent-tabs").getByRole("link", { name: "Composer" })).toHaveAttribute("aria-current", "page");
 });
 
 // ------------------------------------------------------------------ C3: posts and captions on live rows
@@ -379,7 +369,7 @@ test("a voice note learned from a decision shows live in Writer and Library, and
   const note = notes![0] as { id: string; body: string };
 
   await signIn(page, user);
-  await page.goto("/app/writer");
+  await page.goto("/app/agents/x");
   await expect(page.getByRole("region", { name: "Your voice" })).toContainText(note.body);
 
   await page.goto("/app/library?tab=voice");

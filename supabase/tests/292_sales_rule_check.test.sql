@@ -5,7 +5,7 @@ create extension if not exists pgtap with schema extensions;
 begin;
 set search_path to public, extensions;
 
-select plan(12);
+select plan(11);
 
 insert into auth.users (id, email) values ('e2920000-0000-4000-8000-00000000000a', 'rules292@test.local');
 
@@ -26,7 +26,6 @@ select is(public.sales_rules_backfill(), 0, 'a second run changes nothing');
 select ok(not has_function_privilege('authenticated', 'public.sales_rules_backfill()', 'execute'), 'only the service role runs it');
 
 select throws_ok($$ insert into public.subreddit_rules (subreddit, verdict) values ('bad292', 'maybe') $$, '23514', null, 'an unknown state is refused');
-select throws_ok($$ update public.subreddit_rules set min_karma = -1 where subreddit = 'saas292' $$, '23514', null, 'a karma floor is not negative');
 
 -- The scan saves the new states with the requirement; an old value from a replay is mapped.
 select is(public.cmo_save_opportunities('e2920000-0000-4000-8000-00000000000a', null, jsonb_build_array(

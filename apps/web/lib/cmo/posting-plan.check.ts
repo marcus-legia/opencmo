@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 
-import { PostingPlanSchema, TEXT_PLATFORMS, VIDEO_PLATFORMS, chosenChannels, connectedOnly, dayTargets, defaultPostingPlan, monthlyCredits, planOrDefault, type PostingPlan } from "./posting-plan";
+import { PostingPlanSchema, REDDIT_PER_WEEK_MAX, TEXT_PLATFORMS, VIDEO_PLATFORMS, activeOnly, chosenChannels, connectedOnly, dayTargets, defaultPostingPlan, monthlyCredits, planOrDefault, redditPerWeekPerSub, redditSubs, redditWeek, subredditName, type PostingPlan } from "./posting-plan";
 
 const failures: string[] = [];
 function check(label: string, run: () => void): void {
@@ -102,6 +102,82 @@ check("connectedOnly: the day's targets drop the platforms that cannot receive t
   assert.deepEqual(dayTargets(plan), [["x", "threads"]]);
   assert.deepEqual(dayTargets(connectedOnly(plan, ["x"])), [["x"]]);
   assert.deepEqual(dayTargets(connectedOnly(plan, [])), []);
+});
+
+check("Reddit: a plan without the section reads as none, and it is not one of the day's targets", () => {
+  const plan: PostingPlan = { text: { x: 1, threads: 0, linkedin: 0, facebook: 0 }, video: zeroVideo };
+  assert.equal(redditPerWeekPerSub(plan), 0);
+  assert.deepEqual(dayTargets(plan), [["x"]], "Reddit never joins the core post's slots");
+  assert.deepEqual(dayTargets({ ...plan, reddit: { perWeekPerSub: 3 } }), [["x"]]);
+  // The platform list the day is built from stays the four fast channels.
+  assert.deepEqual([...TEXT_PLATFORMS], ["x", "threads", "linkedin", "facebook"]);
+});
+
+check("Reddit: the schema takes 0 to 3 a week in one community", () => {
+  const base = defaultPostingPlan([]);
+  assert.equal(PostingPlanSchema.safeParse(base).success, true, "no Reddit section is valid");
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: 0 } }).success, true);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: REDDIT_PER_WEEK_MAX } }).success, true);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: REDDIT_PER_WEEK_MAX + 1 } }).success, false);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: 1.5 } }).success, false);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeek: 1 } }).success, false, "the unit is per sub");
+  // The communities (owner, 2026-12-20): at most 5, names without "r/", no repeats.
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: 1, subs: ["saas", "indiehackers"] } }).success, true);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: 1, subs: ["a1", "b1", "c1", "d1", "e1", "f1"] } }).success, false);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: 1, subs: ["saas", "saas"] } }).success, false);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, reddit: { perWeekPerSub: 1, subs: ["r/SaaS"] } }).success, false);
+  assert.equal(subredditName(" r/SaaS/ "), "saas");
+  assert.equal(subredditName("Hacker News"), null);
+  assert.deepEqual(redditSubs(null, ["r/SaaS", "Hacker News", "Facebook group: Founders", "r/indiehackers", "r/SaaS", "r/a1", "r/b1", "r/c1", "r/d1"]), ["saas", "indiehackers", "a1", "b1", "c1"]);
+  assert.deepEqual(redditSubs({ ...base, reddit: { perWeekPerSub: 1, subs: ["startups"] } } as PostingPlan, ["r/SaaS"]), ["startups"]);
+  assert.deepEqual(redditSubs(null, "not a list"), []);
+  const two = { ...base, reddit: { perWeekPerSub: 2, subs: ["saas", "startups"] } } as PostingPlan;
+  assert.deepEqual(redditWeek(two, []).map((r) => r.slot), ["saas#1", "saas#2", "startups#1", "startups#2"]);
+  assert.deepEqual(redditWeek(two, [], [], 1).map((r) => r.slot), ["saas#1", "startups#1"], "Monday: post 1");
+  assert.deepEqual(redditWeek(two, [], [], 3).map((r) => r.slot), ["saas#2", "startups#2"], "Wednesday: post 2");
+  assert.deepEqual(redditWeek(two, [], [], 5), [], "Friday: only with three a week");
+  assert.deepEqual(redditWeek(two, [], ["reddit"]), [], "a paused Reddit agent writes nothing");
+  assert.deepEqual(redditWeek({ ...base, reddit: { perWeekPerSub: 0, subs: ["saas"] } } as PostingPlan, []), []);
+  assert.deepEqual(redditWeek(base, ["r/SaaS"]), [], "no Reddit section: none a week");
+});
+
+check("monthlyCredits counts Reddit per community, and nothing when none is on", () => {
+  const plan: PostingPlan = { text: { x: 1, threads: 0, linkedin: 0, facebook: 0 }, video: zeroVideo, reddit: { perWeekPerSub: 2 } };
+  assert.equal(monthlyCredits(plan), 30 + 4, "no communities on: Reddit adds nothing");
+  assert.equal(monthlyCredits(plan, 2), 30 + 4 + 2 * 2 * 4, "two a week in each of two communities, four weeks");
+  const redditOnly: PostingPlan = { text: { x: 0, threads: 0, linkedin: 0, facebook: 0 }, video: zeroVideo, reddit: { perWeekPerSub: 1 } };
+  assert.equal(monthlyCredits(redditOnly, 1), 4, "Reddit alone still costs its drafts");
+  assert.equal(monthlyCredits(redditOnly, 0), 0);
+});
+
+check("a paused agent's channel reads as 0 in the running plan (review 2026-12-18)", () => {
+  const plan: PostingPlan = { text: { x: 2, threads: 1, linkedin: 1, facebook: 0 }, video: zeroVideo, reddit: { perWeekPerSub: 2 } };
+  assert.deepEqual(activeOnly(plan, []), plan, "nothing paused changes nothing");
+  const noThreads = activeOnly(plan, ["threads"]);
+  assert.equal(noThreads.text.threads, 0, "a paused channel posts nothing");
+  assert.equal(noThreads.text.x, 2, "and the others keep their counts");
+  assert.equal(plan.text.threads, 1, "the saved plan is not touched: turning it back on brings its posts back");
+  assert.deepEqual(dayTargets(noThreads)[0], ["x", "linkedin"], "so it is not one of the day's targets either");
+  assert.equal(redditPerWeekPerSub(activeOnly(plan, ["reddit"])), 0, "Reddit's own cadence too");
+  assert.equal(activeOnly({ text: plan.text, video: zeroVideo }, ["reddit"]).reddit, undefined, "a plan with no Reddit section stays without one");
+});
+
+check("a channel that writes its own posts takes slots of its own (2026-12-19)", () => {
+  const plan: PostingPlan = { text: { x: 2, threads: 1, linkedin: 1, facebook: 0 }, video: zeroVideo };
+  assert.deepEqual(dayTargets(plan), [["x", "threads", "linkedin"], ["x"]], "shared: one story, said each place's way");
+  assert.deepEqual(
+    dayTargets(plan, ["threads"]),
+    [["x", "linkedin"], ["x"], ["threads"]],
+    "Threads leaves the shared slots and takes its own, after them",
+  );
+  assert.deepEqual(dayTargets(plan, ["x"]), [["threads", "linkedin"], ["x"], ["x"]], "two a day is two slots of its own");
+  assert.deepEqual(dayTargets(plan, ["x", "threads", "linkedin", "facebook"]), [["x"], ["x"], ["threads"], ["linkedin"]],
+    "every channel on its own: no shared slot at all");
+  assert.deepEqual(dayTargets(plan, ["facebook"]), [["x", "threads", "linkedin"], ["x"]], "a channel at 0 adds no slot");
+  // The shared slots keep their numbers, which is what `retarget_planned_posts` ranks planned items by.
+  assert.deepEqual(dayTargets(plan, ["threads"]).slice(0, 2), [["x", "linkedin"], ["x"]]);
+  // And the estimate counts the extra drafts.
+  assert.ok(monthlyCredits(plan, 0, ["threads"]) > monthlyCredits(plan), "its own slots cost their own drafts");
 });
 
 if (failures.length) {

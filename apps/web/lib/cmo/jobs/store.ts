@@ -9,7 +9,8 @@ import type { CmoStore, NudgeDue, DraftRating, CompetitorInsight, ConnectedAccou
 import { SCAN_CADENCES, isoDay, toVerdict } from "./types";
 import { enqueueDueDrafts } from "../schedule";
 import { recentFrom } from "./recent-scans";
-import { chosenChannels, connectedOnly, planOrDefault } from "../posting-plan";
+import { activeOnly, chosenChannels, connectedOnly, planOrDefault } from "../posting-plan";
+import { agentFlags as readAgentFlags } from "../agent-flags";
 import { personKey } from "../reach";
 import { SALES_PLATFORMS, parsePlatforms, type SalesPlatform } from "../social/conversations";
 
@@ -176,7 +177,7 @@ export function supabaseStore(admin: BaseClient): CmoStore {
     planWeek: (userId, runId, items) => rpc<number>("cmo_plan_week", { p_user: userId, p_run: runId, p_items: items }),
     async postingPlan(userId) {
       const [profile, accounts, postPlan] = await Promise.all([
-        admin.from("profiles").select("posting_plan").eq("id", userId).maybeSingle(),
+        admin.from("profiles").select("posting_plan, agents_paused").eq("id", userId).maybeSingle(),
         admin.from("social_accounts").select("platform").eq("user_id", userId).eq("status", "connected"),
         admin.from("marketing_documents_latest").select("body").eq("user_id", userId).eq("kind", "post_plan").maybeSingle(),
       ]);
@@ -187,13 +188,19 @@ export function supabaseStore(admin: BaseClient): CmoStore {
       const live = ((accounts.data ?? []) as { platform: string }[]).map((a) => a.platform);
       // The running plan, not the saved one: a platform with no connected account writes nothing (owner,
       // 2026-11-26). Their counts stay saved, so connecting it again brings its posts back.
-      return connectedOnly(
-        planOrDefault(
-          (profile.data as { posting_plan: unknown } | null)?.posting_plan,
+      // And the founder's own switches: a paused agent's count reads as 0, so nothing is planned, drafted or posted
+      // for it (`activeOnly`). Their saved counts stay saved.
+      const paused = readAgentFlags(profile.data as { agents_paused?: unknown } | null).paused;
+      return activeOnly(
+        connectedOnly(
+          planOrDefault(
+            (profile.data as { posting_plan: unknown } | null)?.posting_plan,
+            live,
+            chosenChannels(postPlan.error ? undefined : (postPlan.data as { body: unknown } | null)?.body),
+          ),
           live,
-          chosenChannels(postPlan.error ? undefined : (postPlan.data as { body: unknown } | null)?.body),
         ),
-        live,
+        paused,
       );
     },
     async queueDueDrafts(run) {
@@ -255,6 +262,15 @@ export function supabaseStore(admin: BaseClient): CmoStore {
       return new Set((rows ?? []).flatMap((r) => (known(r.platform) ? [personKey(r.platform, r.author)] : [])).filter((k): k is string => k !== null));
     },
     paid: (userId) => rpc<boolean>("cmo_paid", { p_user: userId }),
+    async agentFlags(userId) {
+      const { data, error } = await admin.from("profiles").select("agents_paused, agents_own_posts").eq("id", userId).maybeSingle();
+      // A read that fails is not a pause and not a channel writing its own: the founder's work goes on as it was.
+      if (error) {
+        console.error("[cmo] agent flags not read", error.message);
+        return { paused: [], ownPosts: [] };
+      }
+      return readAgentFlags(data as { agents_paused?: unknown; agents_own_posts?: unknown } | null);
+    },
     async undraftedOpportunities(userId, limit) {
       const { data, error } = await admin
         .from("opportunities")
@@ -334,7 +350,7 @@ export function supabaseStore(admin: BaseClient): CmoStore {
     async subredditRule(subreddit) {
       const { data, error } = await admin
         .from("subreddit_rules")
-        .select("subreddit, verdict, summary, read_at, min_karma, min_account_age_days, megathread, no_dms, rules_text, submit_text, guide")
+        .select("subreddit, verdict, summary, read_at, megathread, no_dms, no_ai_posts, rules_text, submit_text, guide")
         .eq("subreddit", subreddit.toLowerCase())
         .maybeSingle();
       if (error) throw new Error(`subreddit_rules: ${error.message}`);
@@ -348,10 +364,9 @@ export function supabaseStore(admin: BaseClient): CmoStore {
           subreddit: rule.subreddit.toLowerCase(),
           verdict: rule.verdict,
           summary: rule.summary.slice(0, 200),
-          min_karma: rule.min_karma ?? null,
-          min_account_age_days: rule.min_account_age_days ?? null,
           megathread: rule.megathread ?? false,
           no_dms: rule.no_dms ?? false,
+          no_ai_posts: rule.no_ai_posts ?? false,
           // A save that brings no text keeps what is there (a scan never clears the Composer's guide).
           ...(rule.rules_text !== undefined ? { rules_text: rule.rules_text?.slice(0, 6000) ?? null } : {}),
           ...(rule.submit_text !== undefined ? { submit_text: rule.submit_text?.slice(0, 2000) ?? null } : {}),

@@ -22,7 +22,6 @@ import { PlatformBadge } from "@/components/today/platform-logos";
 import { ACCOUNTS_PANEL_ID, AccountsPanel } from "./AccountsPanel";
 import { DeleteAccount } from "./DeleteAccount";
 import { NotifyPanel } from "./NotifyPanel";
-import { SalesScansPanel } from "./SalesScansPanel";
 import { TrackingPanel } from "./TrackingPanel";
 
 
@@ -206,7 +205,6 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
   return (
     <>
       <AccountsPanel accounts={data.accounts} live={live.accounts} />
-      <SalesScansPanel />
       <TrackingPanel />
 
       <div className="scr-settings-grid">

@@ -10,13 +10,13 @@ import "server-only";
  *   CMO_AGENT_<ID>_API_KEY  = the agent's own Anthropic key; defaults to ANTHROPIC_API_KEY
  *
  * `<ID>` in capitals: CMO, ONBOARDING, PLANNER, X_WRITER, THREADS_WRITER, LINKEDIN_WRITER, FACEBOOK_WRITER,
- * YOUTUBE_WRITER, SALES, RESEARCH, CHECKER, CAPTIONS, WRITER, MOTION,
+ * REDDIT_WRITER, YOUTUBE_WRITER, SALES, RESEARCH, CHECKER, CAPTIONS, WRITER, MOTION,
  * DIRECTOR, MODERATION, SHORTS, NEWS_PICKER.
  * Two tiers: drafting agents (copy, scripts, plans) use Sonnet, small tasks (checks, translation, picks) use Haiku.
  * The checker runs in a separate context, so it is not persuaded by the draft it grades.
  */
 
-export type AgentId = "cmo" | "onboarding" | "planner" | "x_writer" | "threads_writer" | "linkedin_writer" | "facebook_writer" | "youtube_writer" | "sales" | "research" | "checker" | "captions" | "writer" | "motion" | "director" | "moderation" | "shorts" | "news_picker";
+export type AgentId = "cmo" | "onboarding" | "planner" | "x_writer" | "threads_writer" | "linkedin_writer" | "facebook_writer" | "reddit_writer" | "youtube_writer" | "sales" | "research" | "checker" | "captions" | "writer" | "motion" | "director" | "moderation" | "shorts" | "news_picker";
 export type ProviderKind = "anthropic";
 
 export type AgentSpec = {
@@ -36,6 +36,9 @@ export const AGENT_SPECS: Record<AgentId, AgentSpec> = {
   threads_writer: { id: "threads_writer", label: "Threads writer", role: "Drafts Threads posts for the founder to approve and post.", tier: "draft" },
   linkedin_writer: { id: "linkedin_writer", label: "LinkedIn writer", role: "Drafts LinkedIn posts for the founder to approve and post.", tier: "draft" },
   facebook_writer: { id: "facebook_writer", label: "Facebook writer", role: "Drafts Facebook Page posts for the founder to approve and post.", tier: "draft" },
+  // Reddit's own writer (owner, 2026-12-17): a community's rules decide what it may write, and in a community that
+  // forbids AI-written posts it writes nothing — it hands over the points and the founder writes the post.
+  reddit_writer: { id: "reddit_writer", label: "Reddit writer", role: "Drafts a Reddit post, title and body, against one community's rules, for the founder to post themselves.", tier: "draft" },
   youtube_writer: { id: "youtube_writer", label: "YouTube writer", role: "Writes the YouTube title and description of the founder's finished video.", tier: "draft" },
   sales: { id: "sales", label: "Sales", role: "Finds conversations on Reddit, Hacker News, Facebook groups and Threads where people need the product, and drafts helpful replies.", tier: "draft" },
   research: { id: "research", label: "Research", role: "Finds competitor and niche posts that outperform, and why they worked.", tier: "draft" },
@@ -55,7 +58,7 @@ export const AGENT_IDS = Object.keys(AGENT_SPECS) as AgentId[];
  * The writer agent for each post profile of `packages/contracts/platforms.json` (P3 W1). Each can run on its own
  * model and key; all of them send the same system prompt, so the prompt cache serves every platform.
  */
-export const POST_WRITERS: Readonly<Record<string, AgentId>> = { x: "x_writer", threads: "threads_writer", linkedin: "linkedin_writer", facebook: "facebook_writer" };
+export const POST_WRITERS: Readonly<Record<string, AgentId>> = { x: "x_writer", threads: "threads_writer", linkedin: "linkedin_writer", facebook: "facebook_writer", reddit: "reddit_writer" };
 
 /** The writer agent for each caption profile (P3 W3); same idea as `POST_WRITERS`: one prefix per kind, many agents. */
 export const CAPTION_WRITERS: Readonly<Record<string, AgentId>> = { youtube: "youtube_writer" };

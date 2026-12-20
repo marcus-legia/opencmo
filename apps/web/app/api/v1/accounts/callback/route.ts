@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
  */
 const BACK_TO: Record<string, { path: string; tab?: string }> = {
   settings: { path: "/app/settings", tab: "accounts" },
-  post: { path: "/app/schedule" },
+  post: { path: "/app" },
 };
 
 /**

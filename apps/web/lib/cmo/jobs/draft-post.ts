@@ -186,8 +186,8 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
   // The CMO chat handed out a "now" task with a brief (H3): write that brief, and leave the calendar's due item alone.
   const asked = typeof run.input.idea === "string" && run.input.idea ? run.input.idea : "";
   const wanted = typeof run.input.item_id === "string" ? run.input.item_id : undefined;
-  // The platform the founder asked for (Post page's Kind, or the chat): X, Threads or LinkedIn. X when absent.
-  const askedFor = asked && typeof run.input.platform === "string" && ["x", "threads", "linkedin"].includes(run.input.platform) ? run.input.platform : undefined;
+  // The platform the founder asked for (an agent page, or the chat): X, Threads, LinkedIn or Facebook. X when absent.
+  const askedFor = asked && typeof run.input.platform === "string" && ["x", "threads", "linkedin", "facebook"].includes(run.input.platform) ? run.input.platform : undefined;
   // The pillar the founder named in the chat ("write one from <pillar>", owner 2026-12-13). A brief is otherwise given
   // no pillar, since its facts are the founder's own; naming one says they want the pillar's evidence as well.
   const askedPillar = typeof run.input.pillar === "string" ? run.input.pillar.trim().slice(0, 200) : "";
@@ -454,7 +454,15 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
 
   // P6 W4: an X thread instead of three versions, when the founder asked for one ("write a thread about…").
   if (run.input.thread === true) {
-    if (profile.id !== "x") throw new LlmError("Threads are for X only. Ask for a post on this platform instead.");
+    if (profile.id !== "x")
+      // Threads chains itself at publish time (`chainFor`: a post over 500 characters goes out as a chain, in
+      // order), so a Threads chain is written as one post. X is the one platform that needs an explicit thread,
+      // because a free account refuses anything over 280 (owner, 2026-12-17).
+      throw new LlmError(
+        profile.id === "threads"
+          ? "Threads posts chain themselves: write it as one post and anything over 500 characters goes out as a chain, in order."
+          : `${profile.label} has no threads. Ask for a post on this platform instead.`,
+      );
     const body = await writeThread(ctx, { idea, product, docs, context, profile, agent });
     const threadPriority: ItemRow["priority"] = due ? (due.day < today ? "high" : "medium") : "low";
     const saved = await ctx.step(

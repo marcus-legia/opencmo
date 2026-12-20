@@ -76,7 +76,7 @@ test("the sample run: website → documents and drafts with no payment, the tour
   await expect(page.getByTestId("paywall-post")).toHaveCount(1);
   for (const locked of shown.posts.filter((p) => p.locked)) expect(locked.text.length).toBeLessThanOrEqual(71);
   // Every page of the app is the paywall until a plan is on.
-  await page.goto("/app/writer");
+  await page.goto("/app/agents/x");
   await expect(page.getByTestId("paywall")).toBeVisible();
 });
 
@@ -117,7 +117,10 @@ test("the first week: website → plan card and a first draft, then I posted it 
 
   // No Agents block on the feed (owner, 2026-11-18): the views live in the bar.
   await expect(page.getByRole("region", { name: "Your team" })).toHaveCount(0);
-  await expect(page.getByRole("banner").getByRole("navigation", { name: "View" }).getByRole("link", { name: "Sales" })).toBeVisible();
+  // Sales left the bar with the Sales scan (2026-12-18); Feed and Analytics stay.
+  const views = page.getByRole("banner").getByRole("navigation", { name: "View" });
+  await expect(views.getByRole("link", { name: "Feed" })).toBeVisible();
+  await expect(views.getByRole("link", { name: "Sales" })).toHaveCount(0);
 
   // The plan and today's draft arrive without waiting for Monday.
   const db = admin();

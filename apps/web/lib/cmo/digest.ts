@@ -169,7 +169,6 @@ export function buildDigest(input: DigestInput): Digest {
             ...(p.quote ? [`  “${p.quote}”`] : []),
             `  ${card(p.approvalId)}`,
           ]),
-          ...(input.people.length > people.length ? [`${input.people.length - people.length} more in Sales: ${base}/app/sales`] : []),
           "",
         ]
       : []),
@@ -180,7 +179,7 @@ export function buildDigest(input: DigestInput): Digest {
           "",
         ]
       : []),
-    ...(postsLine ? ["POSTS", `${postsLine} ${posts.firstId ? card(posts.firstId) : `${base}/app/writer`}`, ""] : []),
+    ...(postsLine ? ["POSTS", `${postsLine} ${posts.firstId ? card(posts.firstId) : `${base}/app`}`, ""] : []),
     "--",
     ...footerLines,
     `Change when it comes: ${settingsUrl}`,
@@ -188,7 +187,7 @@ export function buildDigest(input: DigestInput): Digest {
     `Questions: ${SUPPORT}`,
   ].join("\n");
 
-  const postsHref = posts.firstId ? card(posts.firstId) : `${base}/app/writer`;
+  const postsHref = posts.firstId ? card(posts.firstId) : `${base}/app`;
   // The one button opens the strongest card: the top person, else the follow-up, else the posts.
   const cta = people.length ? { href: card(people[0]!.approvalId), label: "Open in Ferreto" } : postsLine ? { href: postsHref, label: "Review your posts" } : null;
   const html = emailLayout({
@@ -202,7 +201,7 @@ export function buildDigest(input: DigestInput): Digest {
           people
             .map((p, i) => item({ first: i === 0, meta: `${p.source} · ${matchLabel(p.score)}`, badge: p.isNew ? "New" : null, title: p.title, href: card(p.approvalId), quote: p.quote }))
             .join("") +
-          (input.people.length > people.length ? paragraph(link(`${base}/app/sales`, `${input.people.length - people.length} more in Sales`), { margin: "6px 0 0" }) : "")
+          ""
         : "",
       followUps.length
         ? sectionTitle("Follow up") +
