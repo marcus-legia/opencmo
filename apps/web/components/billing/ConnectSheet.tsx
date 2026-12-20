@@ -48,7 +48,7 @@ export function ConnectSheet({ open, onClose }: { open: boolean; onClose: () => 
   return (
     <dialog
       ref={ref}
-      className="v2-dialog plan-sheet up-sheet"
+      className="m-auto text-foreground up-sheet"
       aria-labelledby="connect-sheet-title"
       data-testid="connect-sheet"
       onClose={onClose}
@@ -68,11 +68,11 @@ export function ConnectSheet({ open, onClose }: { open: boolean; onClose: () => 
         </button>
       </div>
       <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", justifyContent: "flex-end", padding: "4px 0 0" }}>
-        <button type="button" className="skip" onClick={() => ref.current?.close()}>
+        <button type="button" className="h-7 cursor-pointer rounded-sm border-0 bg-transparent px-2.5 text-[13.5px] text-muted-foreground hover:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none disabled:cursor-default disabled:opacity-50" onClick={() => ref.current?.close()}>
           Later
         </button>
         {/* Drops `connect` first, so Back from Settings does not ask again. */}
-        <Link className="primary up-cta" href="/app/settings#settings-connected-accounts" data-testid="connect-sheet-go" onClick={onClose}>
+        <Link className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[7px] border-0 bg-primary px-3.5 text-sm font-semibold text-primary-foreground no-underline hover:bg-[var(--accent-hover)] hover:text-primary-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-primary" href="/app/settings#settings-connected-accounts" data-testid="connect-sheet-go" onClick={onClose}>
           Connect accounts →
         </Link>
       </div>

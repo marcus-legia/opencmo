@@ -8,6 +8,9 @@ import { HEARD_FROM, POST_PLATFORMS, type OnboardingStatus } from "@/lib/cmo/onb
 
 import { ErrorNote } from "../parts";
 
+import { inputClassName } from "@/components/shadcn/input";
+import { cn } from "@/lib/utils";
+
 /**
  * Optional questions while onboarding runs (CMO review 3, 3.2): who the founder sells to (wave 3, the fit test: it
  * becomes the Strategy's ideal customer and steers the first scan), the X handle, the platforms the founder posts
@@ -36,8 +39,8 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
   if (state === "skipped") return null;
   if (state === "saved") {
     return (
-      <aside className="v2-panel td-setup-next" data-testid="setup-questions-saved">
-        <div className="v2-panel-body">
+      <aside className="flex min-w-0 flex-col rounded-xl border bg-card text-card-foreground shadow-sm max-w-[400px] flex-[1_1_300px]" data-testid="setup-questions-saved">
+        <div className="px-[18px] py-4">
           <p role="status">Saved. Ferreto plans with these answers.</p>
         </div>
       </aside>
@@ -70,18 +73,18 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
   }
 
   return (
-    <aside className="v2-panel td-setup-next" aria-labelledby="setup-questions-title" data-testid="setup-questions">
+    <aside className="flex min-w-0 flex-col rounded-xl border bg-card text-card-foreground shadow-sm max-w-[400px] flex-[1_1_300px]" aria-labelledby="setup-questions-title" data-testid="setup-questions">
       <form
-        className="v2-panel-body td-setup-questions"
+        className="px-[18px] py-4 flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           void save();
         }}
       >
-        <h2 id="setup-questions-title" className="v2-panel-title">
+        <h2 id="setup-questions-title" className="m-0 flex flex-wrap items-center gap-2.5 text-[15px] leading-normal font-semibold text-foreground">
           While you wait (optional)
         </h2>
-        <fieldset className="td-setup-fieldset" data-testid="setup-buyers">
+        <fieldset className="m-0 flex flex-wrap gap-x-3.5 gap-y-1.5 border-0 p-0 [&_legend]:pb-1.5 [&_legend]:text-[13px]" data-testid="setup-buyers">
           <legend>Who do you sell to?</legend>
           {chips.map((chip) => {
             const on = buyers.includes(chip);
@@ -89,7 +92,7 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
               <button
                 key={chip}
                 type="button"
-                className={`td-setup-chip${on ? " is-on" : ""}`}
+                className="h-7 cursor-pointer rounded-full border bg-transparent px-3 text-[13px] text-inherit [font:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
                 aria-pressed={on}
                 onClick={() => setBuyers((list) => (on ? list.filter((b) => b !== chip) : [...list, chip]))}
               >
@@ -98,7 +101,7 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
             );
           })}
           <input
-            className="v2-input td-setup-buyer-input"
+            className={cn(inputClassName, "min-w-0 flex-[1_1_220px]")}
             type="text"
             aria-label="Who you sell to, in your words"
             placeholder={chips.length ? "Or say it in your words" : "Freelance designers, small agencies…"}
@@ -107,11 +110,11 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
             onChange={(event) => setBuyerText(event.target.value)}
           />
         </fieldset>
-        <label className="v2-field" htmlFor="setup-handle">
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor="setup-handle">
           Your X handle
           <input
             id="setup-handle"
-            className="v2-input"
+            className={inputClassName}
             type="text"
             placeholder="@yourhandle"
             autoComplete="off"
@@ -122,10 +125,10 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
             }}
           />
         </label>
-        <fieldset className="td-setup-fieldset">
+        <fieldset className="m-0 flex flex-wrap gap-x-3.5 gap-y-1.5 border-0 p-0 [&_legend]:pb-1.5 [&_legend]:text-[13px]">
           <legend>Where do you post?</legend>
           {POST_PLATFORMS.map((platform) => (
-            <label key={platform.id} className="td-setup-check">
+            <label key={platform.id} className="inline-flex items-center gap-1.5 text-sm">
               <input
                 type="checkbox"
                 checked={platforms.includes(platform.id)}
@@ -137,9 +140,9 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
             </label>
           ))}
         </fieldset>
-        <label className="v2-field" htmlFor="setup-heard">
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor="setup-heard">
           How did you hear about Ferreto?
-          <select id="setup-heard" className="v2-input" value={heard} onChange={(event) => setHeard(event.target.value)}>
+          <select id="setup-heard" className={inputClassName} value={heard} onChange={(event) => setHeard(event.target.value)}>
             <option value="">Pick one</option>
             {HEARD_FROM.map((option) => (
               <option key={option.id} value={option.id}>
@@ -149,13 +152,13 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
           </select>
         </label>
         {heard === "other" ? (
-          <label className="v2-field" htmlFor="setup-heard-note">
+          <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor="setup-heard-note">
             Where?
-            <input id="setup-heard-note" className="v2-input" type="text" maxLength={100} value={note} onChange={(event) => setNote(event.target.value)} />
+            <input id="setup-heard-note" className={inputClassName} type="text" maxLength={100} value={note} onChange={(event) => setNote(event.target.value)} />
           </label>
         ) : null}
         {error && <ErrorNote>{error}</ErrorNote>}
-        <span className="v2-actions">
+        <span className="flex flex-wrap justify-end gap-2">
           <Button type="submit" variant="primary" disabled={state === "saving"}>
             {state === "saving" ? "Saving…" : "Save"}
           </Button>

@@ -12,6 +12,10 @@ import type { ScheduleScreen } from "@/lib/screens/schedule";
 
 import { PlatformLogo, type LogoPlatform } from "./platform-logos";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip, surface } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+
 const TEXT_LABEL: Record<(typeof TEXT_PLATFORMS)[number], string> = { x: "X", threads: "Threads", linkedin: "LinkedIn", facebook: "Facebook Page" };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -161,20 +165,20 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
   const waiting = TEXT_PLATFORMS.filter((id) => plan.text[id] > 0 && !connected(id)).map((id) => TEXT_LABEL[id]);
 
   return (
-    <section aria-label="Posting plan" id="posting-plan" data-testid="posting-plan" className="ui-card pp">
+    <section aria-label="Posting plan" id="posting-plan" data-testid="posting-plan" className={cn(surface, "m-0 flex flex-col gap-4")}>
       {/* A <div>, not <header>: inside a section it would still read as a banner to some checkers. */}
-      <div className="pp-head">
+      <div className="flex flex-wrap items-start justify-between gap-3 [&_h2]:m-0 [&_h2]:text-[15.5px] [&_h2]:font-semibold [&_p]:mt-0.5 [&_p]:text-sm [&_p]:text-muted-foreground">
         <div>
           <h2>How often</h2>
         </div>
-        <span className="ui-chip" data-tone={live ? "ok" : undefined}>
+        <span className={chip} data-tone={live ? "ok" : undefined}>
           {live ? "Saved as you change it" : "Sample plan: changes stay on this page"}
         </span>
       </div>
 
-      <div className="pp-groups">
-        <div className="pp-group" role="group" aria-labelledby="pp-posts">
-          <h3 id="pp-posts" className="v2-visually-hidden">
+      <div className="block">
+        <div className="flex flex-col border-0 bg-transparent p-0" role="group" aria-labelledby="pp-posts">
+          <h3 id="pp-posts" className="sr-only">
             Posts
           </h3>
           {/* Facebook Pages are not connectable since 2026-11-22: its row stays only for a plan that still has it on. */}
@@ -201,7 +205,7 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
         </div>
       </div>
 
-      <div className="pp-sum">
+      <div className="rounded-md bg-muted p-3 [&_p]:text-[13.5px] [&_p]:leading-normal [&_p]:text-foreground [&_b]:font-semibold [&_span]:text-muted-foreground">
         <p>
           <b data-testid="posting-plan-line">{planLine(running)}</b>{" "}
           {posts > 0 ? <span>{posts === 1 ? "It goes" : "They go"} to {listOf(on)}.</span> : <span>Connect a platform above to get a post every day.</span>}{" "}
@@ -213,12 +217,12 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
           ) : null}
         </p>
       </div>
-      <div className="pp-credits" data-testid="posting-plan-credits">
+      <div className="grid gap-1 [&_p]:text-xs [&_p]:leading-normal [&_p]:text-muted-foreground" data-testid="posting-plan-credits">
         {credits > 0 ? (
           <p>
             Posts use about {credits} credits a month.{allowance !== null ? ` Your plan includes ${allowance}.` : null}
             {allowance !== null && credits > allowance ? (
-              <span className="pp-over" data-testid="posting-plan-over">
+              <span className="text-warning" data-testid="posting-plan-over">
                 {" "}That is more than your plan includes, so some drafts would wait until it resets.
               </span>
             ) : null}
@@ -226,23 +230,23 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
         ) : null}
       </div>
       {confirmOff ? (
-        <div role="alertdialog" aria-label={`Disconnect ${confirmOff.name}`} className="pp-confirm">
+        <div role="alertdialog" aria-label={`Disconnect ${confirmOff.name}`} className="rounded-md border border-[color-mix(in_srgb,var(--danger)_35%,var(--line))] bg-destructive-wash p-3 [&_p]:!mb-3 [&_p]:text-[13.5px] [&_p]:leading-normal [&_p]:text-foreground">
           <p>
             Disconnect {confirmOff.name}? The posts already waiting to go out on it are cancelled, and nothing is
             written for it until you connect it again.
           </p>
-          <div className="pp-confirm-acts">
-            <button type="button" className="ui-btn ui-btn--danger" disabled={busy === confirmOff.platform} onClick={() => void disconnect(confirmOff)}>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={buttonVariants({ variant: "destructive" })} disabled={busy === confirmOff.platform} onClick={() => void disconnect(confirmOff)}>
               {busy === confirmOff.platform ? "Disconnecting…" : `Disconnect ${confirmOff.name}`}
             </button>
-            <button type="button" className="ui-btn ui-btn--ghost" disabled={busy === confirmOff.platform} onClick={() => setConfirmOff(null)}>
+            <button type="button" className={buttonVariants({ variant: "outline" })} disabled={busy === confirmOff.platform} onClick={() => setConfirmOff(null)}>
               Keep it
             </button>
           </div>
         </div>
       ) : null}
       {error ? (
-        <p role="alert" className="pp-error">
+        <p role="alert" className="text-[13px] text-destructive">
           {error}
         </p>
       ) : null}
@@ -283,26 +287,26 @@ function Row({
   const unit = per === "day" ? "posts a day" : "videos a week";
   const off = value === 0;
   return (
-    <div className="pp-row" data-off={off || undefined}>
+    <div className="group/row flex min-h-14 items-center gap-3 border-b py-2 last:border-b-0 max-sm:grid max-sm:grid-cols-[28px_minmax(0,1fr)] max-sm:items-start max-sm:gap-x-3 max-sm:gap-y-2" data-off={off || undefined}>
       <PlatformLogo platform={platform} dim={off} />
-      <div className="pp-who">
-        <span className="pp-name">{name}</span>
+      <div className="flex min-w-0 flex-auto flex-col gap-px">
+        <span className="text-sm font-semibold text-foreground group-data-[off]/row:text-muted-foreground">{name}</span>
         {connected ? (
-          <span className="pp-state is-on">
+          <span className="inline-flex flex-wrap items-center gap-1.5 text-xs leading-[1.45] text-success [&_i]:size-1.5 [&_i]:rounded-full [&_i]:bg-success [&_a]:text-primary-text [&_.pp-link]:text-muted-foreground">
             <i aria-hidden="true"></i>Connected{" "}
             {onDisconnect ? (
-              <button type="button" className="pp-link" disabled={busy} onClick={onDisconnect}>
+              <button type="button" className="pp-link cursor-pointer border-0 bg-transparent p-0 text-primary-text underline underline-offset-2 outline-none hover:enabled:text-foreground disabled:cursor-default disabled:opacity-55 focus-visible:rounded-[3px] focus-visible:ring-[3px] focus-visible:ring-ring/50" disabled={busy} onClick={onDisconnect}>
                 Disconnect
               </button>
             ) : null}
           </span>
         ) : (
-          <span className="pp-state">
+          <span className="text-xs leading-[1.45] text-muted-foreground [&_a]:text-primary-text">
             {/* Nothing is written for a platform with no account (`connectedOnly`), so the row says that, not that
                 the post arrives to copy by hand. */}
             Not connected, so nothing is written for it.{" "}
             {onConnect ? (
-              <button type="button" className="pp-link" disabled={busy} onClick={onConnect}>
+              <button type="button" className="pp-link cursor-pointer border-0 bg-transparent p-0 text-primary-text underline underline-offset-2 outline-none hover:enabled:text-foreground disabled:cursor-default disabled:opacity-55 focus-visible:rounded-[3px] focus-visible:ring-[3px] focus-visible:ring-ring/50" disabled={busy} onClick={onConnect}>
                 {busy ? "Opening…" : "Connect"}
               </button>
             ) : (
@@ -311,14 +315,14 @@ function Row({
           </span>
         )}
       </div>
-      <div className="pp-step">
-        <button type="button" className="ui-btn ui-btn--quiet ui-btn--icon ui-btn--sm" aria-label={`Fewer ${unit} on ${name}`} disabled={value <= 0} onClick={() => onChange(value - 1)}>
+      <div className="inline-flex flex-none items-center gap-0.5 rounded-md border bg-background p-0.5 max-sm:col-start-2 max-sm:justify-self-start [&_output]:min-w-[76px] [&_output]:text-center [&_output]:text-[13.5px] [&_output]:font-semibold [&_output]:text-foreground [&_output]:tabular-nums group-data-[off]/row:[&_output]:font-medium group-data-[off]/row:[&_output]:text-subtle">
+        <button type="button" className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label={`Fewer ${unit} on ${name}`} disabled={value <= 0} onClick={() => onChange(value - 1)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M5 12h14" />
           </svg>
         </button>
         <output aria-label={`${name}: ${unit}`}>{off ? "Off" : `${value} a ${per}`}</output>
-        <button type="button" className="ui-btn ui-btn--quiet ui-btn--icon ui-btn--sm" aria-label={`More ${unit} on ${name}`} disabled={value >= max} onClick={() => onChange(value + 1)}>
+        <button type="button" className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label={`More ${unit} on ${name}`} disabled={value >= max} onClick={() => onChange(value + 1)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M5 12h14" />
             <path d="M12 5v14" />

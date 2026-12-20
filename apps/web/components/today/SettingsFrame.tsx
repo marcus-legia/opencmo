@@ -45,8 +45,8 @@ export function SettingsFrame({ current, keys = false, children }: { current: Se
     document.querySelector<HTMLElement>('nav[aria-label="Settings"] [aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [marked]);
   return (
-    <div className="uip-settings">
-      <nav className="nav uip-settings__nav" aria-label="Settings">
+    <div className="mx-auto flex max-w-[1200px] min-w-0 max-[760px]:flex-col">
+      <nav className="nav sticky top-0 box-border flex max-w-[220px] flex-[0_0_220px] flex-col gap-0.5 self-start px-3 py-6 [&>button]:flex [&>button]:min-h-[34px] [&>button]:cursor-pointer [&>button]:items-center [&>button]:rounded-sm [&>button]:border-0 [&>button]:bg-transparent [&>button]:px-2.5 [&>button]:text-left [&>button]:text-sm [&>button]:text-muted-foreground [&>button]:outline-none [&>button:hover]:bg-accent [&>button:hover]:text-foreground [&>button:focus-visible]:ring-[3px] [&>button:focus-visible]:ring-ring/50 [&>button[aria-current=page]]:bg-muted [&>button[aria-current=page]]:font-semibold [&>button[aria-current=page]]:text-foreground [&>button[aria-current=page]]:shadow-[inset_2px_0_0_var(--accent)] pointer-coarse:[&>button]:min-h-11 max-[760px]:static max-[760px]:w-full max-[760px]:max-w-none max-[760px]:flex-none max-[760px]:flex-row max-[760px]:gap-1 max-[760px]:overflow-x-auto max-[760px]:border-b max-[760px]:px-4 max-[760px]:pt-3 max-[760px]:pb-0 max-[760px]:[scrollbar-width:none] max-[760px]:[&>button]:flex-none max-[760px]:[&>button]:rounded-none max-[760px]:[&>button]:border-b-2 max-[760px]:[&>button]:border-transparent max-[760px]:[&>button]:whitespace-nowrap max-[760px]:[&>button[aria-current=page]]:border-primary max-[760px]:[&>button[aria-current=page]]:bg-transparent max-[760px]:[&>button[aria-current=page]]:shadow-none" aria-label="Settings">
         {NAV.filter((n) => keys || n.id !== "keys").map((n) => (
           <button key={n.id} type="button" aria-current={n.id === marked ? "page" : undefined} onClick={() => {
               // A push to another #part of the same page fires no hashchange.
@@ -57,7 +57,7 @@ export function SettingsFrame({ current, keys = false, children }: { current: Se
           </button>
         ))}
       </nav>
-      <main className="uip-settings__main">{children}</main>
+      <main className="@container/uip box-border flex max-w-[860px] min-w-0 flex-auto flex-col gap-4 px-6 pt-6 pb-12 max-[760px]:px-4 max-[760px]:pt-4 max-[760px]:pb-10 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text">{children}</main>
     </div>
   );
 }

@@ -16,11 +16,11 @@ export default async function AgentLayout({ children, params }: { children: Reac
   const { channel } = await params;
   if (!(AGENT_CHANNELS as readonly string[]).includes(channel)) notFound();
   return (
-    <main className="mid" data-testid={`agent-${channel}`}>
-      <div className="fd-page">
+    <main className="flex min-w-0 flex-[999_1_520px] flex-col" data-testid={`agent-${channel}`}>
+      <div className="relative mx-auto min-h-0 w-full max-w-[920px] flex-auto overflow-auto px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8 has-[>.ag-work]:max-w-[1240px] has-[>.ag-work]:[container-type:inline-size]">
         <AgentTabs channel={channel as AgentChannel} />
-        <div className="ag-work">
-          <div className="ag-work__main">{children}</div>
+        <div className="ag-work grid grid-cols-[minmax(0,1fr)_280px] items-start gap-5 @max-[860px]:grid-cols-1">
+          <div className="min-w-0">{children}</div>
           <AgentSide channel={channel as AgentChannel} />
         </div>
       </div>

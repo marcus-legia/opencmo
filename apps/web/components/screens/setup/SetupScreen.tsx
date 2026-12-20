@@ -13,6 +13,9 @@ import type { CmoState } from "@/lib/cmo/state";
 
 import { SetupQuestions } from "./SetupQuestions";
 import { SetupTour, TOUR_STEPS } from "./SetupTour";
+import { icon, iconSm } from "@/components/shadcn/classes";
+import { SCREEN_HOST } from "@/components/today/frame";
+import { cn } from "@/lib/utils";
 
 const POLL_MS = 2_000;
 
@@ -137,10 +140,10 @@ export function SetupScreen() {
         <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: "24px", height: "24px", borderRadius: "6px", background: "var(--text)", color: "var(--bg)", fontWeight: "700", fontSize: "13px" }}>F</span>
         <span style={{ fontWeight: "600" }}>Ferreto</span>
         <div style={{ flex: "1 1 auto" }}></div>
-        <nav className="stepper" aria-label="Setup steps">
+        <nav className="flex flex-wrap gap-1.5 [&>button]:inline-flex [&>button]:h-[30px] [&>button]:items-center [&>button]:gap-2 [&>button]:rounded-full [&>button]:border [&>button]:bg-card [&>button]:pr-2.5 [&>button]:pl-1.5 [&>button]:text-[13.5px] [&>button]:text-muted-foreground [&>button[aria-current=step]]:border-input [&>button[aria-current=step]]:text-foreground [&>button[aria-current=step]]:shadow-[0_0_0_1px_var(--line-2)] max-sm:flex-nowrap max-sm:[&>button:not([aria-current=step])]:gap-0 max-sm:[&>button:not([aria-current=step])]:px-1 max-sm:[&>button:not([aria-current=step])]:text-[0px]" aria-label="Setup steps">
           {stepper.map((x) => (
             <button key={x.n} type="button" aria-current={x.cur ? "step" : undefined} data-done={x.done ? "true" : "false"} tabIndex={-1}>
-              <span className="n">{x.done ? <Icon name="check" size={12} /> : x.n}</span>
+              <span className="inline-flex size-5 items-center justify-center rounded-full bg-muted text-xs font-semibold in-data-[done=true]:bg-success-wash in-data-[done=true]:text-success in-aria-[current=step]:bg-primary in-aria-[current=step]:text-primary-foreground">{x.done ? <Icon name="check" size={12} /> : x.n}</span>
               {x.label}
             </button>
           ))}
@@ -149,50 +152,50 @@ export function SetupScreen() {
 
       <div style={{ maxWidth: "1080px", margin: "0 auto", padding: "56px 24px 48px" }} data-testid="v2-setup">
         {params.get("paid") === "1" && (
-          <p role="status" className="meta" data-testid="setup-paid" style={{ marginBottom: "16px" }}>
+          <p role="status" className="text-[12.5px] text-subtle" data-testid="setup-paid" style={{ marginBottom: "16px" }}>
             Payment received. Your plan turns on within a minute.
           </p>
         )}
         {params.get("paid") === "pending" && (
-          <p role="status" className="meta" data-testid="setup-paid-pending" style={{ marginBottom: "16px" }}>
+          <p role="status" className="text-[12.5px] text-subtle" data-testid="setup-paid-pending" style={{ marginBottom: "16px" }}>
             Your payment has not arrived yet. It usually takes under a minute after checkout.
           </p>
         )}
-        {error ? <p className="meta">{error}</p> : null}
-        {phase === "loading" && !error ? <p className="meta">Loading…</p> : null}
+        {error ? <p className="text-[12.5px] text-subtle">{error}</p> : null}
+        {phase === "loading" && !error ? <p className="text-[12.5px] text-subtle">Loading…</p> : null}
         {phase === "form" && docs ? <WebsiteStep initial={site || docs.site || docs.lastRun?.input.site || ""} error={submitError} onStart={(value) => void start(value)} /> : null}
         {onTour ? <SetupTour step={tourStep} onStep={setTourStep} paid={paid} /> : null}
         {phase === "working" ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: "32px", alignItems: "flex-start" }}>
             <div style={{ flex: "1 1 420px", minWidth: "0" }}>
-              <div className="meta" style={{ marginBottom: "10px" }}>
+              <div className="text-[12.5px] text-subtle" style={{ marginBottom: "10px" }}>
                 Step 1 of {TOUR_STEPS.length + 1}{status?.suggestedHandle ? ` · @${status.suggestedHandle}` : ""}
               </div>
               <h1>{scanStarted ? "Sales is looking for people who need you." : "Ferreto is reading your website."}</h1>
-              <p className="lead">It writes down what you sell and who buys it. Then you check it, pick what to post and where Sales looks, while Sales searches and Post drafts your first posts. Nothing is posted: every draft waits for your approval.</p>
+              <p className="mt-2 mb-0 max-w-[520px] text-[15px] leading-[1.55] text-muted-foreground">It writes down what you sell and who buys it. Then you check it, pick what to post and where Sales looks, while Sales searches and Post drafts your first posts. Nothing is posted: every draft waits for your approval.</p>
               {status ? (
-                <div className="card v2" style={{ marginTop: "24px" }}>
+                <div className={cn(SCREEN_HOST, "mt-6 rounded-lg border bg-card p-5")}>
                   <SetupQuestions status={status} />
                 </div>
               ) : null}
             </div>
-            <div className="card" style={{ flex: "1 1 320px", maxWidth: "400px" }} data-testid="setup-progress">
+            <div className="rounded-lg border bg-card p-5" style={{ flex: "1 1 320px", maxWidth: "400px" }} data-testid="setup-progress">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "8px" }}>
                 <span style={{ fontWeight: "600" }}>Your first run</span>
-                <span className="meta">
+                <span className="text-[12.5px] text-subtle">
                   {doneCount} of {steps.length}
                 </span>
               </div>
               <div aria-live="polite">
                 {steps.map((step) => (
-                  <div key={step.id} className="task" data-state={step.state} data-testid="setup-step">
-                    <span className={step.state === "done" ? "dot d-ok" : step.state === "running" ? "dot d-run" : "dot d-wait"}>
+                  <div key={step.id} className="flex items-center gap-2.5 border-b py-[9px] last:border-0" data-state={step.state} data-testid="setup-step">
+                    <span className={step.state === "done" ? "inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-success-wash text-success" : step.state === "running" ? "inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-primary-wash text-primary" : "inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-subtle"}>
                       {step.state === "done" ? (
-                        <svg className="i s" viewBox="0 0 24 24" aria-hidden="true" style={{ width: "12px", height: "12px" }}>
+                        <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true" style={{ width: "12px", height: "12px" }}>
                           <path d="M20 6 9 17l-5-5" />
                         </svg>
                       ) : step.state === "running" ? (
-                        <svg className="i s spin" viewBox="0 0 24 24" aria-hidden="true" style={{ width: "12px", height: "12px" }}>
+                        <svg className="size-3.5 shrink-0 fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.75] origin-center animate-spin [animation-duration:1.2s]" viewBox="0 0 24 24" aria-hidden="true" style={{ width: "12px", height: "12px" }}>
                           <path d="M21 12a9 9 0 1 1-6.219-8.56" />
                         </svg>
                       ) : step.state === "failed" ? (
@@ -200,7 +203,7 @@ export function SetupScreen() {
                       ) : null}
                     </span>
                     <span style={{ flex: "1", color: step.state === "waiting" ? "var(--muted)" : undefined }}>{step.label}</span>
-                    <span className="meta">{step.state === "done" ? "done" : step.state === "running" ? (step.id === "scan" ? "looking" : "writing") : step.state === "failed" ? "did not finish" : "next"}</span>
+                    <span className="text-[12.5px] text-subtle">{step.state === "done" ? "done" : step.state === "running" ? (step.id === "scan" ? "looking" : "writing") : step.state === "failed" ? "did not finish" : "next"}</span>
                   </div>
                 ))}
               </div>
@@ -226,52 +229,52 @@ function WebsiteStep({ initial, error, onStart }: { initial: string; error: stri
           if (value.trim()) onStart(value.trim());
         }}
       >
-        <div className="meta" style={{ marginBottom: "10px" }}>
+        <div className="text-[12.5px] text-subtle" style={{ marginBottom: "10px" }}>
           Step 1 of {TOUR_STEPS.length + 1}
         </div>
         <h1>Start with your website.</h1>
-        <p className="lead">Ferreto reads it and writes the five documents every agent works from: Product, Strategy, Competitors, Post plan and Brand. You can change any of them later.</p>
+        <p className="mt-2 mb-0 max-w-[520px] text-[15px] leading-[1.55] text-muted-foreground">Ferreto reads it and writes the five documents every agent works from: Product, Strategy, Competitors, Post plan and Brand. You can change any of them later.</p>
         <div style={{ marginTop: "28px", display: "flex", flexDirection: "column", gap: "10px", maxWidth: "520px" }}>
           <label htmlFor="setup-site" style={{ fontSize: "13.5px", fontWeight: "500" }}>
             Your website
           </label>
-          <div className="field">
-            <svg className="i" viewBox="0 0 24 24" aria-hidden="true" style={{ color: "var(--subtle)" }}>
+          <div className="flex h-12 items-center gap-2 rounded-[10px] border border-input bg-card pr-1.5 pl-3.5 [&>input]:h-11 [&>input]:min-w-0 [&>input]:flex-auto [&>input]:border-0 [&>input]:bg-transparent [&>input]:text-base [&>input]:text-foreground [&>input]:outline-none">
+            <svg className={icon} viewBox="0 0 24 24" aria-hidden="true" style={{ color: "var(--subtle)" }}>
               <circle cx="12" cy="12" r="10" />
               <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
               <path d="M2 12h20" />
             </svg>
             <input id="setup-site" type="text" inputMode="url" placeholder="yourproduct.com" value={value} onChange={(e) => setValue(e.target.value)} />
-            <button type="submit" className="primary" disabled={!value.trim()}>
+            <button type="submit" className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-primary px-4 text-[14.5px] font-semibold text-primary-foreground no-underline hover:bg-[var(--accent-hover)] hover:text-primary-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-primary" disabled={!value.trim()}>
               Read my website
-              <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+              <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M5 12h14" />
                 <path d="m12 5 7 7-7 7" />
               </svg>
             </button>
           </div>
-          <span className="meta">It reads public pages only and takes about a minute.</span>
-          {error ? <span className="meta" role="alert" style={{ color: "var(--warn)" }}>{error}</span> : null}
+          <span className="text-[12.5px] text-subtle">It reads public pages only and takes about a minute.</span>
+          {error ? <span className="text-[12.5px] text-subtle" role="alert" style={{ color: "var(--warn)" }}>{error}</span> : null}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "28px", color: "var(--muted)" }}>
-          <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+          <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
             <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
           </svg>
           <span style={{ fontSize: "14px" }}>Nothing is posted. Every draft waits for your approval.</span>
         </div>
       </form>
-      <div className="card" style={{ flex: "1 1 340px", maxWidth: "420px" }}>
+      <div className="rounded-lg border bg-card p-5" style={{ flex: "1 1 340px", maxWidth: "420px" }}>
         <div style={{ fontWeight: "600", marginBottom: "12px" }}>What happens next</div>
-        <div className="task">
-          <span className="dot d-wait mono" style={{ fontSize: "12px" }}>1</span>
+        <div className="flex items-center gap-2.5 border-b py-[9px] last:border-0">
+          <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-subtle font-mono" style={{ fontSize: "12px" }}>1</span>
           <span style={{ flex: "1" }}>Ferreto reads the site and writes down what you sell. You check it and pick what to post.</span>
         </div>
-        <div className="task">
-          <span className="dot d-wait mono" style={{ fontSize: "12px" }}>2</span>
+        <div className="flex items-center gap-2.5 border-b py-[9px] last:border-0">
+          <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-subtle font-mono" style={{ fontSize: "12px" }}>2</span>
           <span style={{ flex: "1" }}>Meanwhile Sales looks for people describing the problem you solve, and Post drafts your first three posts.</span>
         </div>
-        <div className="task">
-          <span className="dot d-wait mono" style={{ fontSize: "12px" }}>3</span>
+        <div className="flex items-center gap-2.5 border-b py-[9px] last:border-0">
+          <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-subtle font-mono" style={{ fontSize: "12px" }}>3</span>
           <span style={{ flex: "1" }}>Then you see what it found. To open all of it, start a 3-day free trial: $0 today, cancel anytime before it ends.</span>
         </div>
       </div>

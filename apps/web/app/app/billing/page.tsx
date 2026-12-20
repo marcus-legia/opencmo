@@ -82,7 +82,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         </p>
       )}
 
-      <div className="acct">
+      <div className="">
         <div className="settings-card">
           <h2>Balance</h2>
           <AccountUsageLoader emphasizeCredits />

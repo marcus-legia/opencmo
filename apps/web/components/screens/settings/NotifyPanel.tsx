@@ -10,6 +10,8 @@ import type { EmailLogEntry } from "@/lib/screens/settings";
 
 import { ErrorNote, Panel } from "../parts";
 
+import { inputClassName } from "@/components/shadcn/input";
+
 type Notify = { emailDigest: boolean; push: boolean; vapidPublicKey: string | null };
 type PushState = "unsupported" | "needs_home_screen" | "denied" | "off" | "on" | "busy";
 
@@ -167,11 +169,11 @@ export function NotifyPanel({ digestDays, digestHour, emailLog, timezone, live }
     <Panel id="settings-notify" title="Notifications">
       {/* The morning email's footer links here ("Change when it comes"). */}
       <span id="notifications" aria-hidden="true" />
-      <div className="v2-panel-body scr-form">
+      <div className="px-[18px] py-4 flex flex-col gap-4">
         {settings ? (
           <>
             <form
-              className="v2-field"
+              className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground"
               data-testid="digest-schedule"
               onSubmit={(event) => {
                 event.preventDefault();
@@ -179,13 +181,13 @@ export function NotifyPanel({ digestDays, digestHour, emailLog, timezone, live }
               }}
             >
               <span>Morning email</span>
-              <span className="scr-inline-field" style={{ flexWrap: "wrap" }}>
-                <label className="scr-small" htmlFor="digest-days">
+              <span className="flex flex-wrap items-center gap-2.5 text-foreground" style={{ flexWrap: "wrap" }}>
+                <label className="text-[13px]" htmlFor="digest-days">
                   When
                 </label>
                 <select
                   id="digest-days"
-                  className="v2-input"
+                  className={inputClassName}
                   value={days}
                   onChange={(e) => {
                     setDays(e.target.value as DigestDays);
@@ -200,10 +202,10 @@ export function NotifyPanel({ digestDays, digestHour, emailLog, timezone, live }
                 </select>
                 {days !== "off" ? (
                   <>
-                    <label className="scr-small" htmlFor="digest-hour">
+                    <label className="text-[13px]" htmlFor="digest-hour">
                       at
                     </label>
-                    <select id="digest-hour" className="v2-input" value={hour} onChange={(e) => (setHour(Number(e.target.value)), setNote(null))}>
+                    <select id="digest-hour" className={inputClassName} value={hour} onChange={(e) => (setHour(Number(e.target.value)), setNote(null))}>
                       {[...new Set([...HOURS, hour])]
                         .sort((x, y) => x - y)
                         .map((h) => (
@@ -219,62 +221,62 @@ export function NotifyPanel({ digestDays, digestHour, emailLog, timezone, live }
                 </Button>
               </span>
               {note ? (
-                <span role="status" className="scr-small scr-ok-text">
+                <span role="status" className="text-[13px] text-success">
                   {note}
                 </span>
               ) : null}
             </form>
-            <div className="v2-field" data-testid="push-setting">
+            <div className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" data-testid="push-setting">
               <span>Push on this device</span>
               {push === "on" ? (
-                <span className="scr-inline-field">
-                  <span className="scr-small">On: a push when new cards wait, and before an autopilot post goes out.</span>
+                <span className="flex flex-wrap items-center gap-2.5 text-foreground">
+                  <span className="text-[13px]">On: a push when new cards wait, and before an autopilot post goes out.</span>
                   <Button compact variant="secondary" onClick={() => void turnPushOff()}>
                     Turn off
                   </Button>
                 </span>
               ) : push === "off" ? (
-                <span className="scr-inline-field">
-                  <span className="scr-small">Your browser asks you first.</span>
+                <span className="flex flex-wrap items-center gap-2.5 text-foreground">
+                  <span className="text-[13px]">Your browser asks you first.</span>
                   <Button compact variant="secondary" onClick={() => void turnPushOn()}>
                     Turn on
                   </Button>
                 </span>
               ) : push === "busy" ? (
-                <span className="scr-small scr-muted">Checking…</span>
+                <span className="text-[13px] text-muted-foreground">Checking…</span>
               ) : push === "denied" ? (
-                <span className="scr-small">This browser blocks notifications from Ferreto. Allow them in the browser&apos;s site settings, then come back.</span>
+                <span className="text-[13px]">This browser blocks notifications from Ferreto. Allow them in the browser&apos;s site settings, then come back.</span>
               ) : push === "needs_home_screen" ? (
-                <span className="scr-small">
+                <span className="text-[13px]">
                   On iPhone and iPad, add Ferreto to your Home Screen first (Share, then Add to Home Screen), open it from there, and turn push on in Settings. Email works everywhere.
                 </span>
               ) : (
-                <span className="scr-small">This browser cannot get push from Ferreto. Email works everywhere.</span>
+                <span className="text-[13px]">This browser cannot get push from Ferreto. Email works everywhere.</span>
               )}
             </div>
           </>
         ) : !error ? (
-          <span className="scr-small scr-muted">Loading…</span>
+          <span className="text-[13px] text-muted-foreground">Loading…</span>
         ) : null}
         {error && <ErrorNote>{error}</ErrorNote>}
-        <div className="v2-field" data-testid="email-log">
+        <div className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" data-testid="email-log">
           <span>Sent and skipped, last 14 days</span>
           {emailLog.length === 0 ? (
-            <span className="scr-small scr-muted">Nothing yet.</span>
+            <span className="text-[13px] text-muted-foreground">Nothing yet.</span>
           ) : (
             // A list, not a table: at phone width four columns squeeze the subject into one word a line.
-            <ul className="td-emaillog">
+            <ul className="m-0 flex list-none flex-col border-t p-0 [&>li]:flex [&>li]:min-w-0 [&>li]:flex-col [&>li]:gap-0.5 [&>li]:border-b [&>li]:py-2.5 [&>li]:[overflow-wrap:anywhere]">
               {emailLog.map((entry) => {
                 const line = summaryLine(entry);
                 return (
                   <li key={entry.id} data-status={entry.status}>
-                    <span className="td-emaillog-head">
-                      <span className="scr-num">{when(entry.at, timezone)}</span>
+                    <span className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
+                      <span className="font-mono tabular-nums">{when(entry.at, timezone)}</span>
                       <span>{KIND[entry.kind]}</span>
-                      <span className="td-emaillog-status">{entry.status === "sent" ? "Sent" : "Skipped"}</span>
+                      <span className="ml-auto [li[data-status=sent]_&]:text-success">{entry.status === "sent" ? "Sent" : "Skipped"}</span>
                     </span>
-                    <span>{entry.subject ?? <span className="scr-muted">No email</span>}</span>
-                    {line ? <span className="scr-tiny scr-muted">{line}</span> : null}
+                    <span>{entry.subject ?? <span className="text-muted-foreground">No email</span>}</span>
+                    {line ? <span className="text-[12px] text-muted-foreground">{line}</span> : null}
                   </li>
                 );
               })}

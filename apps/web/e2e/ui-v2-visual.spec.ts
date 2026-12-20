@@ -95,7 +95,7 @@ async function shoot(page: Page, shot: Shot, file: string): Promise<void> {
   await shot.open?.(page);
   // Above 900 px the shell's three columns scroll on their own (styles/today-app.css), so the document is one window
   // tall and a full-page shot would stop at the fold. Unrolled, every row of the screen is compared.
-  await page.addStyleTag({ content: ".pg-main .cols { height: auto !important; } .pg-main .cols > * { overflow: visible !important; max-height: none !important; }" });
+  await page.addStyleTag({ content: ":has(> #td-context) { height: auto !important; } :has(> #td-context) > * { overflow: visible !important; max-height: none !important; }" });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await expect(page).toHaveScreenshot(file, {
     fullPage: true,

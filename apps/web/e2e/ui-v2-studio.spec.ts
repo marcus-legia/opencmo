@@ -265,7 +265,7 @@ test("Mark finished on Studio shows the badge; an edit after it clears it", asyn
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/app/studio?kind=video");
   // Projects.dc.html: a project opens its drawer, where Mark finished and Cut shorts live.
-  await page.locator("button.proj").filter({ hasText: "Editor launch" }).click();
+  await page.getByTestId("studio-item").filter({ hasText: "Editor launch" }).click();
   const drawer = page.getByRole("dialog");
   await drawer.getByTestId("studio-mark-finished").click();
   await expect(drawer.getByTestId("studio-cut-shorts")).toBeVisible();
@@ -319,7 +319,7 @@ test("approving a shorts batch puts the three shorts in Studio", async ({ page }
   await expect.poll(async () => (await db.from("deliverables").select("id").eq("user_id", user.id).eq("kind", "short")).data?.length).toBe(3);
 
   await page.goto("/app/studio?kind=short");
-  const item = page.locator("button.proj").filter({ hasText: "3 shorts" });
+  const item = page.getByTestId("studio-item").filter({ hasText: "3 shorts" });
   await expect(item).toBeVisible();
   await expect(item).toContainText("Finished");
 });

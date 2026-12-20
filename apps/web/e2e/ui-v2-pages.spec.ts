@@ -94,7 +94,7 @@ const project: Project = {
 
 /** Projects.dc.html: a project opens its drawer, where Delete takes two taps. */
 async function deleteFromMenu(page: import("@playwright/test").Page) {
-  await page.locator("button.proj").filter({ hasText: "Remove me" }).click();
+  await page.getByTestId("studio-item").filter({ hasText: "Remove me" }).click();
   const drawer = page.getByRole("dialog");
   await drawer.getByRole("button", { name: "Delete", exact: true }).click();
   await drawer.getByRole("button", { name: "Delete? Tap again" }).click();

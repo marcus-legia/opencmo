@@ -36,7 +36,7 @@ export function DeleteAccount({ email, paid }: { email: string | null; paid: boo
   }
 
   return (
-    <div className="v2-panel-body scr-small scr-delete" data-testid="settings-delete-account">
+    <div className="px-[18px] py-4 text-[13px] flex flex-col gap-2.5 border-t" data-testid="settings-delete-account">
       <p style={{ margin: "0" }}>
         To get a copy of your data, email <a href={`mailto:${SUPPORT_EMAIL}?subject=Export%20my%20data`}>{SUPPORT_EMAIL}</a> from this address before you
         delete the account.
@@ -56,12 +56,12 @@ export function DeleteAccount({ email, paid }: { email: string | null; paid: boo
           }}
         >
           {paid ? (
-            <div className="scr-delete-plan" style={{ display: "flex", flexDirection: "column", gap: "6px", alignItems: "flex-start" }}>
+            <div className="flex flex-col items-start gap-1.5">
               <p style={{ margin: "0" }}>
                 Step 1: cancel your plan. It ends right away and you are not charged again. Billing records we must keep for tax stay with our
                 payment provider.
               </p>
-              <BillingButton path="/api/v1/billing/portal" label="Cancel plan" className="ghost" />
+              <BillingButton path="/api/v1/billing/portal" label="Cancel plan" className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[7px] border border-input bg-transparent px-3 text-sm text-foreground no-underline hover:bg-accent hover:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none disabled:cursor-default disabled:opacity-50" />
               <p style={{ margin: "0" }}>Step 2: come back here and delete the account.</p>
             </div>
           ) : null}
@@ -80,7 +80,7 @@ export function DeleteAccount({ email, paid }: { email: string | null; paid: boo
             onChange={(e) => setTyped(e.target.value)}
           />
           {error ? (
-            <p role="alert" className="scr-delete-error" style={{ margin: "0" }}>
+            <p role="alert" className="text-warning" style={{ margin: "0" }}>
               {error}
               {error === CANCEL_FIRST ? (
                 <>

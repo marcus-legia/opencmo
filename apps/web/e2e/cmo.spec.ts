@@ -116,7 +116,7 @@ test("AI CMO: lập lịch, soạn bài X, duyệt, đánh dấu đã đăng, qu
   // Chat CMO (agent duy nhất): nhớ một điều người dùng dặn.
   await page.getByRole("textbox", { name: "Ask Ferreto" }).fill("Remember: never mention pricing in posts.");
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.locator(".cmo-msg.is-cmo").last()).toContainText("Noted", { timeout: 30_000 });
+  await expect(page.locator("[data-role=cmo]").last()).toContainText("Noted", { timeout: 30_000 });
   const { data: memories } = await admin.from("cmo_memories").select("body").eq("user_id", userId);
   expect((memories ?? []).map((m) => m.body)).toContain("never mention pricing in posts.");
 
@@ -133,17 +133,17 @@ test("AI CMO: lập lịch, soạn bài X, duyệt, đánh dấu đã đăng, qu
   await expect(confirmCard).toContainText("Research competitors", { timeout: 60_000 });
   expect(await countRuns()).toBe(before);
   await page.getByTestId("cmo-confirm-approve").click();
-  await expect(page.locator(".cmo-msg.is-cmo").last()).toContainText("On it", { timeout: 60_000 });
+  await expect(page.locator("[data-role=cmo]").last()).toContainText("On it", { timeout: 60_000 });
   await expect.poll(countRuns, { timeout: 30_000 }).toBe(before + 1);
 
   // Video scripts left in wave 4b: the founder records their own video in the editor, and the chat orders no script.
 
   // Chat mới + lịch sử: cuộc vừa rồi nằm trong danh sách và mở lại được.
   await page.getByRole("button", { name: "New conversation" }).click();
-  await expect(page.locator(".cmo-msg.is-user")).toHaveCount(0);
+  await expect(page.locator("[data-role=user]")).toHaveCount(0);
   await page.getByRole("button", { name: "Past conversations" }).click();
   await page.getByRole("menuitem", { name: /Remember: never mention pricing/ }).click();
-  await expect(page.locator(".cmo-msg.is-user").first()).toContainText("never mention pricing");
+  await expect(page.locator("[data-role=user]").first()).toContainText("never mention pricing");
 
   // H5: cột Results đọc số thật (post_metrics của bài đã "I posted it") và "What works now" của W7.
   const { data: posted } = await admin.from("content_items").select("id").eq("user_id", userId).eq("status", "published").limit(1);

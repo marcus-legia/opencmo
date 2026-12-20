@@ -43,7 +43,7 @@ export default async function FailuresPage({ searchParams }: { searchParams: Pro
             : "Owner accounts are left out. Stuck work (running past its lease or time limit) counts whatever the window."
         }
       />
-      <p className="v2-panel-body">
+      <p className="px-[18px] py-4">
         {WINDOWS.map((window, i) => (
           <span key={window}>
             {i ? " · " : ""}
@@ -59,17 +59,17 @@ export default async function FailuresPage({ searchParams }: { searchParams: Pro
             id={`failure-${i}`}
             title={`${sourceLabel(group.source)} · ${group.kind}`}
           >
-            <p className="v2-panel-body">
+            <p className="px-[18px] py-4">
               <b>{displayKey(group.key)}</b>
             </p>
-            <p className="v2-panel-body scr-muted">
+            <p className="px-[18px] py-4 text-muted-foreground">
               {group.accounts} {group.accounts === 1 ? "founder" : "founders"}, {group.failures}{" "}
               {group.failures === 1 ? "time" : "times"}
               {group.stuck ? " (stuck)" : ""}. First {ago(group.first_seen, now)}, last {ago(group.last_seen, now)}.{" "}
               <code>{group.source}</code>
             </p>
             <TableWrap label={`Latest of ${displayKey(group.key)}`}>
-              <table className="v2-table scr-table-compact">
+              <table className="w-full border-collapse text-[13px] [&_th]:text-left [&_th]:align-bottom [&_th]:text-[12.5px] [&_th]:font-medium [&_th]:text-subtle [&_td]:border-t [&_td]:align-top [&_tr[data-stuck]_td]:bg-destructive-wash [&_:is(th,td):first-child]:pl-5 [&_:is(th,td):last-child]:pr-5 min-w-0 [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-3">
                 <thead>
                   <tr>
                     <th>When</th>
@@ -80,14 +80,14 @@ export default async function FailuresPage({ searchParams }: { searchParams: Pro
                 <tbody>
                   {group.latest.map((row) => (
                     <tr key={row.id}>
-                      <td className="scr-num" title={row.at}>
+                      <td className="font-mono tabular-nums" title={row.at}>
                         {ago(row.at, now)}
                       </td>
                       {/* Both ids in one cell, full and breakable: the owner copies them into Supabase, and a phone keeps room for the error. */}
                       <td style={{ wordBreak: "break-all" }}>
                         <code>{row.id}</code>
                         <br />
-                        <code className="scr-muted">{row.user_id}</code>
+                        <code className="text-muted-foreground">{row.user_id}</code>
                       </td>
                       <td>{row.error}</td>
                     </tr>
@@ -99,7 +99,7 @@ export default async function FailuresPage({ searchParams }: { searchParams: Pro
         ))
       ) : (
         <Panel id="failures-none" title="Groups">
-          <p className="v2-panel-body scr-muted">Nothing failed for founders in this window, and nothing is stuck.</p>
+          <p className="px-[18px] py-4 text-muted-foreground">Nothing failed for founders in this window, and nothing is stuck.</p>
         </Panel>
       )}
 
@@ -107,15 +107,15 @@ export default async function FailuresPage({ searchParams }: { searchParams: Pro
       {warnings.length ? (
         warnings.map((warning, i) => (
           <Panel key={warning.code} id={`warning-${i}`} title={`Warning · ${warning.code}`}>
-            <p className="v2-panel-body">
+            <p className="px-[18px] py-4">
               <b>{warningLabel(warning.code)}</b>
             </p>
-            <p className="v2-panel-body scr-muted">
+            <p className="px-[18px] py-4 text-muted-foreground">
               {warning.accounts} {warning.accounts === 1 ? "founder" : "founders"}, {warning.jobs}{" "}
               {warning.jobs === 1 ? "upload" : "uploads"}. First {ago(warning.first_seen, now)}, last{" "}
               {ago(warning.last_seen, now)}. <code>jobs.media_manifest.warnings</code>
             </p>
-            <p className="v2-panel-body" style={{ wordBreak: "break-all" }}>
+            <p className="px-[18px] py-4" style={{ wordBreak: "break-all" }}>
               {/* One id per line: the owner copies them into Supabase. */}
               {warning.latest.map((id, j) => (
                 <span key={id}>
@@ -128,7 +128,7 @@ export default async function FailuresPage({ searchParams }: { searchParams: Pro
         ))
       ) : (
         <Panel id="warnings-none" title="Warnings">
-          <p className="v2-panel-body scr-muted">No warnings</p>
+          <p className="px-[18px] py-4 text-muted-foreground">No warnings</p>
         </Panel>
       )}
     </Screen>

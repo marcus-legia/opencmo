@@ -41,6 +41,11 @@ import { CalendarView } from "./CalendarView";
 import { PageHeader } from "./PageHeader";
 import { dayLabel, draftsLeftOver, draftsThisWeek } from "./week";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip, icon, iconSm, segment, surface } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+import { MID_COLUMN } from "./frame";
+
 type Draft = WriterScreen["drafts"][number];
 
 /**
@@ -64,6 +69,20 @@ const dayLine = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numer
 const timeLine = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
 
 /** Where a piece of the week stands, in the founder's words. The feed keeps a row for it at every step. */
+const ROW = "flex min-h-[52px] w-full items-center gap-3 border-0 bg-transparent py-2 pr-2.5 pl-3 text-left";
+const EMPTY_BOX = "overflow-hidden rounded-[10px] border bg-card";
+const ROW_DO = "inline-flex h-7 shrink-0 cursor-pointer items-center rounded-sm border border-input bg-card px-3 text-[13.5px] font-medium whitespace-nowrap text-foreground no-underline hover:bg-accent focus-visible:shadow-[var(--focus)] focus-visible:outline-none max-sm:min-h-11 max-sm:px-3.5 max-sm:last:ml-auto";
+const ROW_SKIP = "h-7 cursor-pointer rounded-sm border-0 bg-transparent px-2.5 text-[13.5px] text-muted-foreground hover:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none disabled:cursor-default disabled:opacity-50 shrink-0 whitespace-nowrap max-sm:min-h-11 max-sm:px-3.5";
+const SKIP = "h-7 cursor-pointer rounded-sm border-0 bg-transparent px-2.5 text-[13.5px] text-muted-foreground hover:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none disabled:cursor-default disabled:opacity-50";
+const SEC = "mb-2 flex items-center justify-between [&>h2]:m-0 [&>h2]:text-sm [&>h2]:font-semibold [&>h2]:tracking-[-0.1px] max-sm:[&>:is(a,button)]:inline-flex max-sm:[&>:is(a,button)]:min-h-11 max-sm:[&>:is(a,button)]:items-center";
+const STAGE_BASE = "inline-flex h-[22px] shrink-0 items-center rounded-sm px-2 text-[12.5px] font-medium whitespace-nowrap";
+const STAGE_TONE: Record<"plan" | "new" | "wait" | "ok", string> = {
+  plan: cn(STAGE_BASE, "border bg-muted text-muted-foreground"),
+  new: cn(STAGE_BASE, "bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-primary"),
+  wait: cn(STAGE_BASE, "bg-[color-mix(in_srgb,var(--warn)_16%,transparent)] text-warning"),
+  ok: cn(STAGE_BASE, "bg-[color-mix(in_srgb,var(--ok)_14%,transparent)] text-success"),
+};
+
 const STAGE: Record<Draft["column"], { label: string; tone: "plan" | "new" | "wait" | "ok" }> = {
   planned: { label: "Planned", tone: "plan" },
   drafting: { label: "Being written", tone: "new" },
@@ -128,7 +147,7 @@ function firstName(email: string | null | undefined): string | null {
 }
 
 const Chevron = ({ up, color }: { up?: boolean; color?: string }) => (
-  <svg className="i s" viewBox="0 0 24 24" aria-hidden="true" style={color ? { color } : undefined}>
+  <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true" style={color ? { color } : undefined}>
     <path d={up ? "m18 15-6-6-6 6" : "m6 9 6 6 6-6"} />
   </svg>
 );
@@ -164,17 +183,18 @@ function Row({
   /** The approval card behind the row, for tests and the row's own lookups. */
   cardId?: string;
 }) {
+  const inRow = !(onToggle && !actions);
   const line = (
     <>
-      <span className="tile">{icon}</span>
-      <span className="ttl">
+      <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-[7px] border bg-muted text-foreground">{icon}</span>
+      <span className={cn("min-w-0 flex-auto truncate text-sm font-medium max-sm:line-clamp-2 max-sm:whitespace-normal", inRow && "max-sm:basis-[calc(100%-48px)]")}>
         {shortKind === undefined ? (
-          <span className="kind">{kind} · </span>
+          <span className="font-normal text-muted-foreground">{kind} · </span>
         ) : (
           <>
-            <span className="v2-visually-hidden">{kind} · </span>
+            <span className="sr-only">{kind} · </span>
             {shortKind ? (
-              <span className="kind" aria-hidden="true">
+              <span className="font-normal text-muted-foreground" aria-hidden="true">
                 {shortKind} ·{" "}
               </span>
             ) : null}
@@ -182,23 +202,33 @@ function Row({
         )}
         {title}
       </span>
-      {meta ? <span className="meta">{meta}</span> : null}
+      {meta ? (
+        <span
+          className={cn(
+            "inline-flex items-center gap-1.5 text-[12.5px] text-subtle tabular-nums",
+            inRow && "max-sm:ml-[38px] max-sm:min-w-0 max-sm:flex-[1_1_0] max-sm:overflow-hidden max-sm:text-ellipsis max-sm:whitespace-nowrap",
+            testId === "week-row" && "shrink-0 whitespace-nowrap max-sm:hidden",
+          )}
+        >
+          {meta}
+        </span>
+      ) : null}
     </>
   );
   return (
-    <div className="item ui-card ui-card--flush fd-item" data-active={open && children ? "" : undefined} data-testid={testId} data-card-id={cardId}>
+    <div className={cn(surface, "overflow-hidden rounded-lg p-0 text-foreground")} data-active={open && children ? "" : undefined} data-testid={testId} data-card-id={cardId}>
       {onToggle && !actions ? (
-        <button type="button" className="row" onClick={onToggle} aria-expanded={open}>
+        <button type="button" className={cn(ROW, "cursor-pointer focus-visible:rounded-lg focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none")} onClick={onToggle} aria-expanded={open}>
           {line}
           <Chevron up={open} color="var(--subtle)" />
         </button>
       ) : (
-        <div className="row">
+        <div className={cn(ROW, "max-sm:flex-wrap max-sm:gap-y-1 max-sm:px-2.5 max-sm:py-2")}>
           {line}
           {actions}
         </div>
       )}
-      {open && children ? <div className="detail td-cardhost">{children}</div> : null}
+      {open && children ? <div className="border-t bg-transparent p-4 pl-[52px] max-sm:pl-4">{children}</div> : null}
     </div>
   );
 }
@@ -210,7 +240,7 @@ function CardRow({ card, open, onToggle, onLater, onDecide, sample }: { card: Ca
   const reach = card.body.kind === "reply" ? (card.body.reach ?? null) : null;
   const meta = reach ? (
     <>
-      <span className="ui-chip td-reach" data-tone={reach.level === "reply_first" ? undefined : "ok"} data-testid="feed-reach-level">
+      <span className={cn(chip, "mr-1 flex-none whitespace-nowrap")} data-tone={reach.level === "reply_first" ? undefined : "ok"} data-testid="feed-reach-level">
         {REACH_LEVEL_LABEL[reach.level]}
       </span>
       {when ? ` ${when}` : null}
@@ -231,10 +261,10 @@ function CardRow({ card, open, onToggle, onLater, onDecide, sample }: { card: Ca
       actions={
         open ? undefined : (
           <>
-            <button type="button" className="skip" onClick={onLater}>
+            <button type="button" className={ROW_SKIP} onClick={onLater}>
               Not now
             </button>
-            <button type="button" className="do" onClick={onToggle}>
+            <button type="button" className={ROW_DO} onClick={onToggle}>
               Review
             </button>
           </>
@@ -242,7 +272,7 @@ function CardRow({ card, open, onToggle, onLater, onDecide, sample }: { card: Ca
       }
     >
       {reach ? (
-        <p className="fd-reason" data-testid="feed-reach-reason">
+        <p className="mb-3 text-xs leading-normal text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground" data-testid="feed-reach-reason">
           <b>{REACH_LEVEL_LABEL[reach.level]}</b> · {reach.reason}
         </p>
       ) : null}
@@ -258,7 +288,7 @@ function TodayAction({ row, onAsk }: { row: TodayRowData; onAsk: () => void }) {
     return (
       <button
         type="button"
-        className="do"
+        className={ROW_DO}
         onClick={() => {
           onAsk();
           fillChat(prompt);
@@ -270,7 +300,7 @@ function TodayAction({ row, onAsk }: { row: TodayRowData; onAsk: () => void }) {
   }
   if (row.action.type === "link") {
     return (
-      <Link className="do" href={row.action.href} style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>
+      <Link className={ROW_DO} href={row.action.href} style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>
         {row.action.label}
       </Link>
     );
@@ -279,7 +309,7 @@ function TodayAction({ row, onAsk }: { row: TodayRowData; onAsk: () => void }) {
 }
 
 const ICON_SPARK = (
-  <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+  <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
     <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" />
   </svg>
 );
@@ -297,10 +327,10 @@ function Box({ children, testId, keep = false }: { children: ReactNode; testId: 
   const open = all || keep;
   const more = rows.length - BOX_ROWS;
   return (
-    <div className="td-box" data-testid={testId}>
+    <div className="mb-[26px] flex flex-col gap-1.5 rounded-lg border bg-card p-2" data-testid={testId}>
       {open ? rows : rows.slice(0, BOX_ROWS)}
       {more > 0 && !keep ? (
-        <button type="button" className="td-box-more" aria-expanded={all} onClick={() => setAll(!all)} data-testid={`${testId}-more`}>
+        <button type="button" className="mt-0.5 cursor-pointer self-center rounded-sm border-0 bg-transparent px-3 py-1 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground max-sm:min-h-11 max-sm:min-w-11" aria-expanded={all} onClick={() => setAll(!all)} data-testid={`${testId}-more`}>
           {all ? "Show less" : `Show ${more} more`}
         </button>
       ) : null}
@@ -459,16 +489,16 @@ export function Feed({ email }: { email?: string | null }) {
         meta={d.column === "scheduled" && when ? `Goes out ${when}` : d.column === "posted" && when ? when : (when ?? undefined)}
         actions={
           <>
-            <span className={`stage ${stage.tone}`} data-stage={d.column}>
+            <span className={STAGE_TONE[stage.tone]} data-stage={d.column}>
               {stage.label}
             </span>
             {d.column === "waiting" ? (
               d.approvalId && queued.has(d.approvalId) ? (
-                <button type="button" className="do" onClick={() => review(d.approvalId!)}>
+                <button type="button" className={ROW_DO} onClick={() => review(d.approvalId!)}>
                   Review
                 </button>
               ) : (
-                <Link className="do td-rowlink" href={agentTabHref(d.platform as AgentChannel, "drafts")}>
+                <Link className={ROW_DO} href={agentTabHref(d.platform as AgentChannel, "drafts")}>
                   Open in {PLATFORM_LABEL[d.platform] ?? "its channel"}
                 </Link>
               )
@@ -479,8 +509,8 @@ export function Feed({ email }: { email?: string | null }) {
     );
   };
   const emptyRow = (text: ReactNode) => (
-    <div className="item">
-      <div className="row" style={{ justifyContent: "center", color: "var(--muted)" }}>
+    <div className={EMPTY_BOX}>
+      <div className={cn(ROW, "justify-center text-muted-foreground")}>
         {text}
       </div>
     </div>
@@ -506,7 +536,7 @@ export function Feed({ email }: { email?: string | null }) {
           meta={s.note ?? timeLine.format(new Date(s.at))}
           actions={
             <>
-              <span className="stage ok">{wanted === "posted" ? "Posted" : "Approved"}</span>
+              <span className={STAGE_TONE.ok}>{wanted === "posted" ? "Posted" : "Approved"}</span>
             </>
           }
         />
@@ -524,8 +554,8 @@ export function Feed({ email }: { email?: string | null }) {
       <ConnectSheet open={connecting} onClose={closeConnect} />
       <RatingSheet open={rating} onClose={closeRating} />
 
-      <main className="mid" data-testid="v2-dashboard">
-        <div className="fd-page">
+      <main className={MID_COLUMN} data-testid="v2-dashboard">
+        <div className="relative mx-auto min-h-0 w-full max-w-[920px] flex-auto overflow-auto px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8 has-[>.ag-work]:max-w-[1240px] has-[>.ag-work]:[container-type:inline-size]">
           <PageHeader
             title={<span data-testid="dash-headline">{name ? `Hi, ${name}.` : "Hi."}</span>}
             status={
@@ -539,8 +569,8 @@ export function Feed({ email }: { email?: string | null }) {
             }
             actions={
               <>
-                <button type="button" className="ui-btn ui-btn--quiet ui-btn--icon" aria-label="Refresh" title="Refresh" onClick={() => void reload()}>
-                  <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
+                <button type="button" className={buttonVariants({ variant: "ghost", size: "icon" })} aria-label="Refresh" title="Refresh" onClick={() => void reload()}>
+                  <svg className={icon} viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
                     <path d="M21 3v5h-5" />
                     <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
@@ -552,11 +582,11 @@ export function Feed({ email }: { email?: string | null }) {
           />
 
           {state.status === "error" ? (
-            <div className="item" role="alert">
-              <div className="row" style={{ color: "var(--muted)" }}>
+            <div className={EMPTY_BOX} role="alert">
+              <div className={cn(ROW, "text-muted-foreground")}>
                 {state.message}
                 <div style={{ flex: "1 1 auto" }}></div>
-                <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => void reload()}>
+                <button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} onClick={() => void reload()}>
                   Try again
                 </button>
               </div>
@@ -569,29 +599,29 @@ export function Feed({ email }: { email?: string | null }) {
               whatever the flow filter is set to. */}
           {agents.length ? (
             <>
-              <div className="sec">
+              <div className={SEC}>
                 <h2>Agents</h2>
-                <span className="meta" data-testid="feed-agents-count">
+                <span className="text-[12.5px] text-subtle" data-testid="feed-agents-count">
                   {agentsWaiting} {agentsWaiting === 1 ? "draft waits" : "drafts wait"} · {agentsActive} of {agents.length} active
                 </span>
               </div>
-              <div className="fd-agents" data-testid="feed-agents">
+              <div className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(min(170px,100%),1fr))] gap-3" data-testid="feed-agents">
                 {agents.map((a) => (
-                  <Link key={a.channel} className="fd-agent" href={`/app/agents/${a.channel}`} data-state={a.state} data-testid={`feed-agent-${a.channel}`}>
-                    <span className="fd-agent-top">
+                  <Link key={a.channel} className="flex min-w-0 flex-col gap-2 rounded-md border bg-card p-4 text-foreground no-underline hover:border-input hover:bg-accent data-[state=off]:bg-muted" href={`/app/agents/${a.channel}`} data-state={a.state} data-testid={`feed-agent-${a.channel}`}>
+                    <span className="flex items-center justify-between gap-2">
                       <PlatformBadge platform={a.channel} size={28} label={PLATFORM_LABEL[a.channel]} dim={a.state !== "active"} />
-                      <span className="ui-chip" data-tone={a.state === "active" ? undefined : "warn"}>
+                      <span className={chip} data-tone={a.state === "active" ? undefined : "warn"}>
                         {a.state === "off" ? (a.channel === "facebook" ? "Needs a Page" : "Not connected") : a.state === "paused" ? "Paused" : "Active"}
                       </span>
                     </span>
                     <span>
-                      <span className="fd-agent-count" data-waiting={a.waiting}>
+                      <span className="text-[22px] leading-none font-semibold tabular-nums data-[waiting='0']:text-muted-foreground" data-waiting={a.waiting}>
                         {a.waiting}
                       </span>{" "}
-                      <span className="fd-agent-line">{a.waiting === 1 ? "draft waiting" : "drafts waiting"}</span>
+                      <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{a.waiting === 1 ? "draft waiting" : "drafts waiting"}</span>
                     </span>
-                    <span className="fd-agent-name">{a.account ?? (a.channel === "facebook" ? "A personal profile cannot post" : "No account yet")}</span>
-                    <span className="fd-agent-line">{cadenceLine(a)}</span>
+                    <span className="text-xs text-foreground [overflow-wrap:anywhere]">{a.account ?? (a.channel === "facebook" ? "A personal profile cannot post" : "No account yet")}</span>
+                    <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{cadenceLine(a)}</span>
                   </Link>
                 ))}
               </div>
@@ -600,23 +630,23 @@ export function Feed({ email }: { email?: string | null }) {
 
           <AllowanceBanner state={usageState} />
           <FreeLockedCard state={usageState} where="feed" />
-          <div className="fd-flow" role="group" aria-label="This week's workflow">
+          <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="This week's workflow">
             {steps.map((s) => (
-              <button key={s.id} type="button" className="fd-step" aria-pressed={step === s.id} onClick={() => setStep(s.id)} data-testid={`flow-${s.id}`}>
+              <button key={s.id} type="button" className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border bg-card py-1 pr-3 pl-2.5 text-sm leading-[1.3] whitespace-nowrap text-muted-foreground [font-family:inherit] outline-none hover:border-input hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-primary-wash aria-pressed:text-primary-text pointer-coarse:min-h-11 max-sm:pr-2.5 max-sm:pl-2 [&_svg]:size-[15px] [&_svg]:flex-none [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-width:1.8] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&_b]:font-semibold [&_b]:text-foreground aria-pressed:[&_b]:text-inherit" aria-pressed={step === s.id} onClick={() => setStep(s.id)} data-testid={`flow-${s.id}`}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d={s.d} />
                 </svg>
-                <b className="ui-num">{counts[s.id]}</b>
+                <b className="tabular-nums">{counts[s.id]}</b>
                 <span className="fd-step-label">{s.label}</span>
               </button>
             ))}
           </div>
 
-          <div className="sec">
+          <div className={SEC}>
             <h2>{step === "waiting" ? "Today" : steps.find((s) => s.id === step)!.label.replace(/^./, (c) => c.toUpperCase())}</h2>
             {step === "waiting" ? (
-              <span className="meta" data-testid="today-count">
-                <span className="prog" aria-hidden="true">
+              <span className="text-[12.5px] text-subtle" data-testid="today-count">
+                <span className="mr-2 inline-block h-1 w-14 overflow-hidden rounded-[4px] bg-input align-middle [&>i]:block [&>i]:h-full [&>i]:bg-success" aria-hidden="true">
                   <i style={{ width: progress }}></i>
                 </span>
                 {done} of {total} done
@@ -627,8 +657,8 @@ export function Feed({ email }: { email?: string | null }) {
           <Box testId="approval-queue" keep={openBeyond}>
             {step === "waiting" && data && live ? (
               ordered.length === 0 ? (
-                <div className="item">
-                  <div className="row" style={{ justifyContent: "center", color: "var(--muted)" }}>
+                <div className={EMPTY_BOX}>
+                  <div className={cn(ROW, "justify-center text-muted-foreground")}>
                     {ICON_SPARK}
                     {held > 0 ? (
                       <span>
@@ -669,7 +699,7 @@ export function Feed({ email }: { email?: string | null }) {
                       icon={KIND_ICON.post}
                       kind={n.department.charAt(0).toUpperCase() + n.department.slice(1)}
                       title={n.line}
-                      meta={<span className="live"></span>}
+                      meta={<span className="relative inline-block size-1.5 rounded-full bg-success after:absolute after:-inset-[3px] after:animate-live after:rounded-full after:bg-success after:opacity-35 after:content-[''] motion-reduce:after:animate-none"></span>}
                     />
                   ))
                 : emptyRow("Nobody is making anything right now.")
@@ -679,11 +709,11 @@ export function Feed({ email }: { email?: string | null }) {
           {/* The week, every piece with where it stands: what the founder approved stays on the feed. */}
           {step === "waiting" && (drafts.length > 0 || writer.status === "error") ? (
             <>
-              <div className="sec">
+              <div className={SEC}>
                 <h2>This week</h2>
-                <span className="meta">
+                <span className="text-[12.5px] text-subtle">
                   {drafts.filter((d) => d.column === "scheduled" || d.column === "posted").length} of {drafts.length} approved
-                  <span className="ui-seg" role="group" aria-label="This week" data-testid="week-switch" style={{ marginLeft: "var(--sp-3)" }}>
+                  <span className={segment} role="group" aria-label="This week" data-testid="week-switch" style={{ marginLeft: "var(--sp-3)" }}>
                     <button type="button" aria-pressed={weekView === "list"} onClick={() => setWeekView("list")} data-testid="week-switch-list">
                       List
                     </button>
@@ -694,7 +724,7 @@ export function Feed({ email }: { email?: string | null }) {
                 </span>
               </div>
               {weekView === "week" ? (
-                <Suspense fallback={<div className="td-box" />}>
+                <Suspense fallback={<div className="mb-[26px] flex flex-col gap-1.5 rounded-lg border bg-card p-2" />}>
                   <CalendarView embedded />
                 </Suspense>
               ) : (
@@ -705,9 +735,9 @@ export function Feed({ email }: { email?: string | null }) {
 
           {step === "waiting" && leftOver.length > 0 ? (
             <>
-              <div className="sec">
+              <div className={SEC}>
                 <h2>From last week</h2>
-                <span className="meta">{leftOver.length} not approved yet</span>
+                <span className="text-[12.5px] text-subtle">{leftOver.length} not approved yet</span>
               </div>
               <Box testId="feed-left-over">{leftOver.map(weekRow)}</Box>
             </>
@@ -715,13 +745,13 @@ export function Feed({ email }: { email?: string | null }) {
 
           {step === "waiting" && data && data.log.length > 0 ? (
             <>
-              <div className="sec">
+              <div className={SEC}>
                 <h2>Activity</h2>
-                <button type="button" className="skip" onClick={openLogs}>
+                <button type="button" className={SKIP} onClick={openLogs}>
                   All activity
                 </button>
               </div>
-              <ul className="td-activity" data-testid="feed-activity">
+              <ul className="m-0 mb-[26px] list-none rounded-[10px] border bg-card px-3 py-1 [&>li]:flex [&>li]:items-center [&>li]:gap-2.5 [&>li]:py-2 [&>li]:text-[13.5px] [&>li+li]:border-t [&_.who]:inline-grid [&_.who]:size-[26px] [&_.who]:flex-[0_0_26px] [&_.who]:place-items-center [&_.who]:rounded-full [&_.who]:bg-muted [&_.who]:text-muted-foreground [&_.who_svg]:size-3.5 [&_.who.you]:bg-primary-wash [&_.who.you]:text-primary-text [&_.what]:min-w-0 [&_.what]:flex-auto [&_time]:shrink-0 [&_time]:text-[12.5px] [&_time]:text-subtle" data-testid="feed-activity">
                 {data.log.slice(0, 6).map((line) => {
                   // A decision is logged under the department it was for; the line itself starts with "You".
                   const you = line.who === "you" || line.text.startsWith("You ");
@@ -730,10 +760,10 @@ export function Feed({ email }: { email?: string | null }) {
                   return (
                   <li key={line.id}>
                     <span className={you ? "who you" : "who"} title={who}>
-                      <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+                      <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
                         <path d={icon} />
                       </svg>
-                      <span className="v2-visually-hidden">{who}</span>
+                      <span className="sr-only">{who}</span>
                     </span>
                     <span className="what">{line.text}</span>
                     <time dateTime={line.at}>{ago(line.at, now)}</time>

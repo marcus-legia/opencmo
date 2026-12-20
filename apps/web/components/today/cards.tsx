@@ -5,6 +5,7 @@ import { PLATFORM_LABEL } from "@/lib/screens/common";
 import { PLATFORM_LABEL as SALES_LABEL } from "@/lib/cmo/social/conversations";
 
 import { PlatformBadge } from "./platform-logos";
+import { iconSm } from "@/components/shadcn/classes";
 
 /** A row's tile by platform: the platform's own mark, so a founder sees where it goes before reading. */
 export const PLATFORM_ICON: Record<string, ReactNode> = {
@@ -21,7 +22,7 @@ export const PLATFORM_ICON: Record<string, ReactNode> = {
 
 /** One post written for several platforms: a pen, not one platform's mark. */
 const CORE_POST_ICON = (
-  <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+  <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
     <path d="M12 20h9" />
     <path d="M16.4 3.6a2 2 0 0 1 2.9 2.9L7 18.8l-4 1 1-4Z" />
   </svg>
@@ -42,24 +43,24 @@ export function cardIcon(card: Card): ReactNode {
 /** The artboards' row tiles (Main.dc.html), by card kind. */
 export const KIND_ICON: Record<CardKind, ReactNode> = {
   post: (
-    <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
       <path d="M17.5 3h3l-6.6 7.5L21.6 21h-6l-4.7-6.1L5.5 21h-3l7.1-8.1L2.4 3h6.1l4.2 5.6z" />
     </svg>
   ),
   reply: (
-    <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
       <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
     </svg>
   ),
   goal: (
-    <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="10" />
       <circle cx="12" cy="12" r="6" />
       <circle cx="12" cy="12" r="2" />
     </svg>
   ),
   script: (
-    <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
       <path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z" />
       <path d="m6.2 5.3 3.1 3.9" />
       <path d="m12.4 3.4 3.1 4" />
@@ -67,19 +68,19 @@ export const KIND_ICON: Record<CardKind, ReactNode> = {
     </svg>
   ),
   price: (
-    <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
       <path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
       <rect x="2" y="6" width="14" height="12" rx="2" />
     </svg>
   ),
   finished_video: (
-    <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
       <path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
       <rect x="2" y="6" width="14" height="12" rx="2" />
     </svg>
   ),
   shorts_batch: (
-    <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="6" cy="6" r="3" />
       <path d="M8.12 8.12 12 12" />
       <path d="M20 4 8.12 15.88" />
@@ -88,7 +89,7 @@ export const KIND_ICON: Record<CardKind, ReactNode> = {
     </svg>
   ),
   schedule: (
-    <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
       <rect width="18" height="18" x="3" y="4" rx="2" />
       <path d="M16 2v4" />
       <path d="M8 2v4" />
@@ -96,12 +97,12 @@ export const KIND_ICON: Record<CardKind, ReactNode> = {
     </svg>
   ),
   correction: (
-    <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
       <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
     </svg>
   ),
   plan: (
-    <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
       <path d="M8 6h13" />
       <path d="M8 12h13" />
       <path d="M8 18h13" />

@@ -60,7 +60,7 @@ test("one Feed card for three platforms; approving it gives the three schedule c
   await openFeedCard(page, "Post for 3 platforms");
   const targets = row.getByTestId("post-targets");
   await expect(targets).toContainText("One post, goes out on");
-  await expect(targets.locator(".v2-card-goes li")).toHaveText([
+  await expect(targets.locator("ul > li")).toHaveText([
     "X",
     "Threads",
     "LinkedIn",

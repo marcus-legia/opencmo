@@ -1,0 +1,13 @@
+/*
+ * The sheets the root layout loads for every page, in the order they always loaded, inside the `legacy` cascade layer
+ * (app/globals.css orders it after Tailwind's reset and before its utilities). The app's own sheets
+ * (styles/app-legacy.css) load after these in the same layer, so every old rule still wins where it won before; the
+ * only change is that a Tailwind or shadcn/ui class now wins over all of them. The public pages use no Tailwind
+ * class but `sr-only`, so they render as before.
+ */
+@import "./design-system.css" layer(legacy);
+@import "./marketing.css" layer(legacy);
+@import "./landing.css" layer(legacy);
+@import "./blog.css" layer(legacy);
+@import "./app.css" layer(legacy);
+@import "./cmo.css" layer(legacy);

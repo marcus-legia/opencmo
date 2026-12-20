@@ -11,6 +11,10 @@ import { PLATFORM_LABEL } from "@/lib/screens/common";
 import { PageHeader } from "./PageHeader";
 import { hasLogo, PlatformMark } from "./platform-logos";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip, meter, segment, surface, surfaceHead } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+
 const RANGES: { id: Range; label: string; title: string; compare: string }[] = [
   { id: 7, label: "Week", title: "This week", compare: "compared with the same days last week" },
   { id: 30, label: "Month", title: "This month", compare: "compared with the 30 days before" },
@@ -42,19 +46,19 @@ function DayBars({ points, platformLabel }: { points: Point[]; platformLabel: st
   const best = points.reduce<Point | null>((b, p) => ((p.value ?? -1) > (b?.value ?? -1) ? p : b), null);
   const dense = points.length > 14;
   return (
-    <div className="uip-bars" data-dense={dense ? "" : undefined} role="img" aria-label={`Views per day on ${platformLabel}: ${points.filter((p) => !p.future).map((p) => `${dayName(p.day)} ${dayShort(p.day)} ${p.value === null ? "no data" : n.format(p.value)}`).join(", ")}`}>
-      <div className="uip-bars__plot">
+    <div className="group/bars mt-2" data-dense={dense ? "" : undefined} role="img" aria-label={`Views per day on ${platformLabel}: ${points.filter((p) => !p.future).map((p) => `${dayName(p.day)} ${dayShort(p.day)} ${p.value === null ? "no data" : n.format(p.value)}`).join(", ")}`}>
+      <div className="grid h-[168px] auto-cols-[minmax(0,1fr)] grid-flow-col items-end gap-2.5 border-b border-input pt-5 group-data-[dense]/bars:gap-[3px]">
         {points.map((p) => {
           const tip = p.future ? `${dayName(p.day)} ${dayShort(p.day)}: still to come` : `${dayName(p.day)} ${dayShort(p.day)}: ${p.value === null ? "no reading" : `${n.format(p.value)} views`}`;
           return (
-            <span key={p.day} className="uip-bars__col" title={tip} data-state={p.future ? "future" : p.value === null ? "missing" : p === best && p.value ? "best" : undefined}>
-              {!dense && p === best && p.value ? <span className="uip-bars__label ui-num">{n.format(p.value)}</span> : null}
-              <span className="uip-bars__bar" style={{ height: p.value ? `${Math.max(2, Math.round((p.value / max) * 100))}%` : undefined }} />
+            <span key={p.day} className="group/col relative flex h-full min-w-0 flex-col items-center justify-end" title={tip} data-state={p.future ? "future" : p.value === null ? "missing" : p === best && p.value ? "best" : undefined}>
+              {!dense && p === best && p.value ? <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-xs font-medium whitespace-nowrap text-foreground tabular-nums">{n.format(p.value)}</span> : null}
+              <span className="block min-h-0 w-[min(100%,36px)] rounded-t bg-[color-mix(in_srgb,var(--accent)_55%,var(--panel))] group-hover/col:bg-[var(--accent-hover)] group-data-[state=best]/col:bg-primary group-data-[state=missing]/col:h-[3px] group-data-[state=missing]/col:rounded-none group-data-[state=missing]/col:border-t-2 group-data-[state=missing]/col:border-dashed group-data-[state=missing]/col:border-input group-data-[state=missing]/col:bg-transparent group-data-[state=future]/col:h-0" style={{ height: p.value ? `${Math.max(2, Math.round((p.value / max) * 100))}%` : undefined }} />
             </span>
           );
         })}
       </div>
-      <div className="uip-bars__axis" aria-hidden="true">
+      <div className="mt-1.5 grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-2.5 text-center text-xs text-subtle group-data-[dense]/bars:gap-[3px] group-data-[dense]/bars:whitespace-nowrap" aria-hidden="true">
         {points.map((p, i) => (
           <span key={p.day}>{dense ? (i === 0 || i === points.length - 1 || i % 7 === 0 ? dayShort(p.day) : "") : dayName(p.day)}</span>
         ))}
@@ -107,11 +111,11 @@ export function AnalyticsView({ platform: only }: { platform?: string } = {}) {
   const Frame = only ? "div" : "main";
   if (noNumbers) {
     return (
-      <div className="uip uip-analytics" data-testid="v2-analytics">
+      <div className="@container/uip mx-auto box-border flex w-full min-w-0 flex-col gap-4 px-6 pt-6 pb-12 max-sm:px-4 max-sm:pt-4 max-sm:pb-10 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text max-w-[1180px]" data-testid="v2-analytics">
         <PageHeader title="Numbers" level="h2" status={`No numbers for ${PLATFORM_LABEL[platform as keyof typeof PLATFORM_LABEL] ?? only} yet.`} />
-        <div className="td-box">
-          <div className="item">
-            <div className="row" style={{ color: "var(--muted)" }} data-testid="analytics-empty">
+        <div className="mb-[26px] flex flex-col gap-1.5 rounded-lg border bg-card p-2">
+          <div className="overflow-hidden rounded-[10px] border bg-card">
+            <div className="flex min-h-[46px] w-full items-center gap-2.5 border-0 bg-transparent py-1.5 pr-2 pl-2.5 text-left" style={{ color: "var(--muted)" }} data-testid="analytics-empty">
               Numbers appear here after the first post goes out on this channel.
             </div>
           </div>
@@ -121,12 +125,12 @@ export function AnalyticsView({ platform: only }: { platform?: string } = {}) {
   }
 
   return (
-    <Frame className="uip uip-analytics" data-testid="v2-analytics">
+    <Frame className="@container/uip mx-auto box-border flex w-full min-w-0 flex-col gap-4 px-6 pt-6 pb-12 max-sm:px-4 max-sm:pt-4 max-sm:pb-10 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text max-w-[1180px]" data-testid="v2-analytics">
       <PageHeader
         title={meta.title}
         status={`${days.length ? `${rangeText(days[0]!.day, days[days.length - 1]!.day)} · ` : ""}${meta.compare}`}
         actions={
-          <div className="ui-seg" role="tablist" aria-label="Range">
+          <div className={segment} role="tablist" aria-label="Range">
             {RANGES.map((r) => (
               <button key={r.id} type="button" role="tab" aria-selected={range === r.id} onClick={() => setRange(r.id)}>
                 {r.label}
@@ -136,111 +140,111 @@ export function AnalyticsView({ platform: only }: { platform?: string } = {}) {
         }
       />
 
-      <div className="uip-kpis" role="region" aria-label="Totals">
-        <div className="ui-card uip-kpi">
-          <span className="uip-kpi__label">{goal?.goal ? `Goal: ${goal.goal}` : "Goal this week"}</span>
-          <span className="uip-kpi__value ui-num">
-            {goal?.deliverables.done ?? "–"} <span className="uip-kpi__of">/ {goal?.deliverables.total ?? "–"}</span>
+      <div className="grid grid-cols-4 gap-3 @max-[760px]/uip:grid-cols-2" role="region" aria-label="Totals">
+        <div className={cn(surface, "flex flex-col gap-1.5 [&>[role=meter]]:mt-auto [&>[role=meter]]:h-1")}>
+          <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{goal?.goal ? `Goal: ${goal.goal}` : "Goal this week"}</span>
+          <span className="text-[26px] leading-[1.1] font-semibold tracking-[-0.02em] text-foreground tabular-nums">
+            {goal?.deliverables.done ?? "–"} <span className="text-[15.5px] font-medium text-subtle">/ {goal?.deliverables.total ?? "–"}</span>
           </span>
-          <span className="ui-meter" role="meter" aria-label="Goal done" aria-valuemin={0} aria-valuemax={100} aria-valuenow={goalPct}>
+          <span className={meter} role="meter" aria-label="Goal done" aria-valuemin={0} aria-valuemax={100} aria-valuenow={goalPct}>
             <span style={{ width: `${goalPct}%` }} />
           </span>
         </div>
-        <div className="ui-card uip-kpi">
-          <span className="uip-kpi__label">{platform ? `Views on ${PLATFORM_LABEL[platform]}` : "Views"}</span>
-          <span className="uip-kpi__value ui-num">{impressions?.value != null ? n.format(impressions.value) : "–"}</span>
+        <div className={cn(surface, "flex flex-col gap-1.5 [&>[role=meter]]:mt-auto [&>[role=meter]]:h-1")}>
+          <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{platform ? `Views on ${PLATFORM_LABEL[platform]}` : "Views"}</span>
+          <span className="text-[26px] leading-[1.1] font-semibold tracking-[-0.02em] text-foreground tabular-nums">{impressions?.value != null ? n.format(impressions.value) : "–"}</span>
           {impressions?.change != null ? (
-            <span className="uip-kpi__note ui-num" data-tone={impressions.change >= 0 ? "ok" : undefined}>
+            <span className="text-xs text-muted-foreground data-[tone=ok]:font-medium data-[tone=ok]:text-success tabular-nums" data-tone={impressions.change >= 0 ? "ok" : undefined}>
               {impressions.change >= 0 ? "+" : "−"}
               {Math.abs(Math.round(impressions.change))}% {range === 7 ? "vs the same days last week" : "vs the period before"}
             </span>
           ) : (
-            <span className="uip-kpi__note">Nothing to compare yet</span>
+            <span className="text-xs text-muted-foreground data-[tone=ok]:font-medium data-[tone=ok]:text-success">Nothing to compare yet</span>
           )}
         </div>
-        <div className="ui-card uip-kpi">
-          <span className="uip-kpi__label">Posts published</span>
-          <span className="uip-kpi__value ui-num">{published ?? "–"}</span>
-          <span className="uip-kpi__note">{unmeasured > 0 ? `${unmeasured} still waiting for numbers` : published ? "All measured" : " "}</span>
+        <div className={cn(surface, "flex flex-col gap-1.5 [&>[role=meter]]:mt-auto [&>[role=meter]]:h-1")}>
+          <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">Posts published</span>
+          <span className="text-[26px] leading-[1.1] font-semibold tracking-[-0.02em] text-foreground tabular-nums">{published ?? "–"}</span>
+          <span className="text-xs text-muted-foreground data-[tone=ok]:font-medium data-[tone=ok]:text-success">{unmeasured > 0 ? `${unmeasured} still waiting for numbers` : published ? "All measured" : " "}</span>
         </div>
       </div>
 
 
-      <div className="uip-grid uip-grid--wide">
-        <section className="ui-card" aria-labelledby="views-title">
-          <div className="ui-card__head">
+      <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 @max-[760px]/uip:grid-cols-1">
+        <section className={surface} aria-labelledby="views-title">
+          <div className={surfaceHead}>
             <h2 id="views-title">Views per day</h2>
-            <span className="ui-t-xs ui-muted">{platform ? `${PLATFORM_LABEL[platform]} · all posts` : "No account reports yet"}</span>
+            <span className="text-xs leading-snug text-muted-foreground">{platform ? `${PLATFORM_LABEL[platform]} · all posts` : "No account reports yet"}</span>
           </div>
           {platform ? (
             <DayBars points={points} platformLabel={PLATFORM_LABEL[platform]} />
           ) : (
-            <p className="ui-t-sm ui-muted uip-flat">No views yet.</p>
+            <p className="text-sm leading-normal text-muted-foreground m-0">No views yet.</p>
           )}
           {best?.value && posts[0] ? (
-            <p className="ui-t-sm ui-muted uip-flat" style={{ marginTop: "var(--sp-3)" }}>
+            <p className="text-sm leading-normal text-muted-foreground m-0" style={{ marginTop: "var(--sp-3)" }}>
               {dayName(best.day)} was the best day of the {range === 7 ? "week" : "range"}. Top post: “{unquote(posts[0].title)}”
               {posts[0].impressions != null ? `, ${n.format(posts[0].impressions)} views` : ""}.
             </p>
           ) : null}
         </section>
-        <section className="ui-card" aria-labelledby="times-title">
-          <div className="ui-card__head">
+        <section className={surface} aria-labelledby="times-title">
+          <div className={surfaceHead}>
             <h2 id="times-title">Best times to post</h2>
           </div>
           {data?.bestTimes ? (
             <>
-              <div className="uip-heat" role="img" aria-label="Best posting times by day and hour. Darker means more views per post than your median.">
+              <div className="grid grid-cols-[44px_repeat(7,minmax(0,1fr))] gap-[3px] text-xs text-subtle" role="img" aria-label="Best posting times by day and hour. Darker means more views per post than your median.">
                 <span />
                 {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-                  <span key={d} className="uip-heat__day">
+                  <span key={d} className="text-center">
                     {d.slice(0, 1)}
                   </span>
                 ))}
                 {BEST_HOURS.map((h, row) => (
                   <span key={h} style={{ display: "contents" }}>
-                    <span className="uip-heat__hour ui-num">{String(h).padStart(2, "0")}:00</span>
+                    <span className="self-center tabular-nums">{String(h).padStart(2, "0")}:00</span>
                     {data.bestTimes![row]!.map((level, col) => (
-                      <span key={col} className="uip-heat__cell" data-level={level} title={`${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][col]} ${String(h).padStart(2, "0")}:00: ${["no post", "below your median", "about your median", "well above your median"][level]}`} />
+                      <span key={col} className="block h-[22px] rounded-[3px] bg-muted data-[level='1']:bg-[color-mix(in_srgb,var(--accent)_22%,var(--panel))] data-[level='2']:bg-[color-mix(in_srgb,var(--accent)_52%,var(--panel))] data-[level='3']:bg-primary" data-level={level} title={`${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][col]} ${String(h).padStart(2, "0")}:00: ${["no post", "below your median", "about your median", "well above your median"][level]}`} />
                     ))}
                   </span>
                 ))}
               </div>
-              <div className="uip-heat__legend ui-t-xs ui-muted" aria-hidden="true">
+              <div className="mt-3 flex items-center gap-1 [&>span]:h-2.5 [&>span]:w-3.5 text-xs leading-snug text-muted-foreground" aria-hidden="true">
                 Fewer views
                 {[1, 2, 3].map((l) => (
-                  <span key={l} className="uip-heat__cell" data-level={l} />
+                  <span key={l} className="block h-[22px] rounded-[3px] bg-muted data-[level='1']:bg-[color-mix(in_srgb,var(--accent)_22%,var(--panel))] data-[level='2']:bg-[color-mix(in_srgb,var(--accent)_52%,var(--panel))] data-[level='3']:bg-primary" data-level={l} />
                 ))}
                 More
               </div>
             </>
           ) : (
-            <p className="ui-t-sm ui-muted uip-flat">Not enough posts yet.</p>
+            <p className="text-sm leading-normal text-muted-foreground m-0">Not enough posts yet.</p>
           )}
         </section>
       </div>
 
-      <div className="uip-grid">
-        <section className="ui-card" aria-labelledby="worked-title">
-          <div className="ui-card__head">
+      <div className="grid grid-cols-2 gap-4 @max-[760px]/uip:grid-cols-1">
+        <section className={surface} aria-labelledby="worked-title">
+          <div className={surfaceHead}>
             <h2 id="worked-title">What worked</h2>
           </div>
-          {posts.length === 0 ? <p className="ui-t-sm ui-muted uip-flat">No posts yet.</p> : null}
-          <ul className="uip-list">
+          {posts.length === 0 ? <p className="text-sm leading-normal text-muted-foreground m-0">No posts yet.</p> : null}
+          <ul className="m-0 list-none p-0">
             {posts.slice(0, 3).map((p) => {
               const worse = p.vsMedian !== null && p.vsMedian < 1;
               return (
-                <li key={p.id} className="uip-list__row">
-                  <span className="ui-chip ui-num" data-tone={worse ? undefined : "ok"}>
+                <li key={p.id} className="flex items-center gap-3 border-t py-2.5 first:border-t-0 first:pt-0 @max-[560px]/uip:flex-wrap">
+                  <span className={cn(chip, "tabular-nums")} data-tone={worse ? undefined : "ok"}>
                     {p.vsMedian !== null ? `${p.vsMedian}×` : "–"}
                   </span>
-                  <span className="uip-list__main">
-                    <span className="uip-list__title">{unquote(p.title)}</span>
-                    <span className="ui-t-xs ui-muted">{[PLATFORM_LABEL[p.platform], postDay(p.publishedAt), p.impressions != null ? `${n.format(p.impressions)} views` : null].filter(Boolean).join(" · ")}</span>
+                  <span className="flex min-w-0 flex-auto flex-col gap-0.5">
+                    <span className="text-sm font-medium text-foreground no-underline [overflow-wrap:anywhere] [a&]:hover:underline">{unquote(p.title)}</span>
+                    <span className="text-xs leading-snug text-muted-foreground">{[PLATFORM_LABEL[p.platform], postDay(p.publishedAt), p.impressions != null ? `${n.format(p.impressions)} views` : null].filter(Boolean).join(" · ")}</span>
                   </span>
                   <button
                     type="button"
-                    className="ui-btn ui-btn--ghost ui-btn--sm"
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
                     onClick={() => {
                       focusChat();
                       fillChat(worse ? `Why did "${p.title}" do worse than usual?` : `Plan more posts like "${p.title}".`);
@@ -253,24 +257,24 @@ export function AnalyticsView({ platform: only }: { platform?: string } = {}) {
             })}
           </ul>
         </section>
-        <section className="ui-card" aria-labelledby="outliers-title">
-          <div className="ui-card__head">
+        <section className={surface} aria-labelledby="outliers-title">
+          <div className={surfaceHead}>
             <h2 id="outliers-title">Competitors&apos; outliers</h2>
           </div>
-          {outliers.length === 0 ? <p className="ui-t-sm ui-muted uip-flat">None yet.</p> : null}
-          <ul className="uip-list">
+          {outliers.length === 0 ? <p className="text-sm leading-normal text-muted-foreground m-0">None yet.</p> : null}
+          <ul className="m-0 list-none p-0">
             {outliers.map((o) => (
-              <li key={o.id} className="uip-list__row">
-                <span className="ui-chip ui-num">{o.video?.outlier ? `${o.video.outlier}×` : o.type}</span>
-                <span className="uip-list__main">
-                  <a href={o.sources[0]} target="_blank" rel="noopener noreferrer" className="uip-list__title">
+              <li key={o.id} className="flex items-center gap-3 border-t py-2.5 first:border-t-0 first:pt-0 @max-[560px]/uip:flex-wrap">
+                <span className={cn(chip, "tabular-nums")}>{o.video?.outlier ? `${o.video.outlier}×` : o.type}</span>
+                <span className="flex min-w-0 flex-auto flex-col gap-0.5">
+                  <a href={o.sources[0]} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-foreground no-underline [overflow-wrap:anywhere] [a&]:hover:underline">
                     {o.text}
                   </a>
-                  <span className="ui-t-xs ui-muted">{o.evidence}</span>
+                  <span className="text-xs leading-snug text-muted-foreground">{o.evidence}</span>
                 </span>
                 <button
                   type="button"
-                  className="ui-btn ui-btn--ghost ui-btn--sm"
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
                   onClick={() => {
                     focusChat();
                     fillChat(`Write a post using this ${o.type}: ${o.text}`);

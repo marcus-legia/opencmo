@@ -6,6 +6,10 @@ import { PlanSheet } from "@/components/billing/PlanSheet";
 
 import { PlatformLogo, type LogoPlatform } from "./platform-logos";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip, surface } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+
 /**
  * What a day of posts looks like, for an account without a plan (owner 2026-11-26). A free account cannot connect a
  * posting account (Zernio bills each one by the day, 20270206060000), and posts are written only for connected
@@ -36,22 +40,22 @@ const SAMPLES: { platform: LogoPlatform; name: string; text: string }[] = [
 export function SamplePosts() {
   const [plans, setPlans] = useState(false);
   return (
-    <section className="ui-card ps" data-testid="sample-posts" aria-labelledby="sample-posts-title">
-      <div className="ps-head">
+    <section className={cn(surface, "flex flex-col gap-3")} data-testid="sample-posts" aria-labelledby="sample-posts-title">
+      <div className="flex flex-wrap items-start gap-3 [&>div]:flex [&>div]:min-w-0 [&>div]:flex-[1_1_260px] [&>div]:flex-col [&>div]:gap-0.5 [&_h2]:m-0 [&_h2]:text-[15.5px] [&_h2]:font-semibold">
         <div>
           <h2 id="sample-posts-title">Sample posts</h2>
         </div>
-        <button type="button" className="ui-btn ui-btn--primary" onClick={() => setPlans(true)}>
+        <button type="button" className={buttonVariants({ variant: "default" })} onClick={() => setPlans(true)}>
           See plans
         </button>
       </div>
-      <div className="ps-grid">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
         {SAMPLES.map((s) => (
-          <article key={s.platform} data-platform={s.platform} className="ps-post">
-            <div className="ps-post__head">
+          <article key={s.platform} data-platform={s.platform} className="rounded-md border bg-background p-3 [&_p]:text-sm [&_p]:leading-normal [&_p]:whitespace-pre-line">
+            <div className="mb-2 flex items-center gap-2 [&>span:last-child]:ml-auto">
               <PlatformLogo platform={s.platform} size={22} />
               <b>{s.name}</b>
-              <span className="ui-chip">Sample</span>
+              <span className={chip}>Sample</span>
             </div>
             <p>{s.text}</p>
           </article>

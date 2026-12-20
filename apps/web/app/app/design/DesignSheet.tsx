@@ -20,21 +20,22 @@ import {
   Toggle,
 } from "@/components/ui";
 
+/** The `.k` palette the shadcn colours map onto (app/globals.css `@theme inline`). */
 const COLOURS: [string, string, string][] = [
-  ["paper", "--v2-paper", "#f3f3ee · ground"],
-  ["paper2", "--v2-paper2", "#fafaf8 · panels"],
-  ["paper3", "--v2-paper3", "#e8e8de · wash, idle"],
-  ["ink", "--v2-ink", "#2b2723 · text, running"],
-  ["ink2", "--v2-ink2", "#69695d · labels 5.0:1"],
-  ["line", "--v2-line", "#d6d6c9 · rules; line2 #b9b9aa"],
-  ["char", "--v2-char", "#26282c · Brain, media"],
-  ["brand", "--v2-brand", "#ef4a1a · marks only"],
-  ["brand-deep", "--v2-brand-deep", "#c93a0f · buttons, links"],
-  ["brand-soft", "--v2-brand-soft", "#ffd8c6 · waiting on you"],
-  ["waiting text", "--v2-waiting", "#a9420f on soft"],
-  ["ok", "--v2-ok", "#2b7550 on #e6f1eb"],
-  ["stuck", "--v2-stuck", "#b23a2e on #fbeeea"],
-  ["card", "--v2-card", "#ffffff · approval cards"],
+  ["background", "--bg", "ground"],
+  ["card", "--panel", "panels, cards"],
+  ["muted", "--raised", "wash, idle"],
+  ["accent", "--hover", "hover"],
+  ["foreground", "--text", "text"],
+  ["muted-foreground", "--muted", "secondary text"],
+  ["subtle", "--subtle", "labels, meta"],
+  ["border", "--line", "rules"],
+  ["input", "--line-2", "field borders"],
+  ["primary", "--accent", "buttons, links, marks"],
+  ["primary-wash", "--accent-wash", "selected, waiting on you"],
+  ["success", "--ok", "posted, connected"],
+  ["warning", "--warn", "waiting, allowance"],
+  ["destructive", "--bad", "stuck, delete"],
 ];
 
 export function DesignSheet() {
@@ -43,46 +44,46 @@ export function DesignSheet() {
   const [on, setOn] = useState(true);
 
   return (
-    <div className="v2-design" data-testid="v2-design">
-      <header style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: 900 }}>
-        <MonoLabel muted mark>Landing v4 tokens, used in the app</MonoLabel>
-        <h1 className="v2-title">Paper, ink and one brand orange.</h1>
-        <p style={{ fontSize: 16 }} className="v2-muted">
-          Flat surfaces, thin rules, square corners, pill buttons. The orange is a mark, not a text colour: text and
-          filled buttons use the deep orange so they pass 4.5:1.
+    <div className="flex flex-col gap-9 px-[clamp(16px,3vw,40px)] pt-7 pb-12" data-testid="v2-design">
+      <header className="flex max-w-[900px] flex-col gap-2.5">
+        <MonoLabel muted mark>The app&apos;s tokens</MonoLabel>
+        <h1 className="text-[22px] leading-normal font-semibold tracking-[-0.4px]">Warm paper, ink and one indigo accent.</h1>
+        <p className="text-base text-muted-foreground">
+          shadcn/ui components on the `.k` palette, light and dark. Flat surfaces, thin rules, 10 px corners. The accent
+          passes 4.5:1 as text and on filled buttons.
         </p>
       </header>
 
-      <section aria-label="Colours" className="v2-swatches">
+      <section aria-label="Colours" className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
         {COLOURS.map(([name, token, note]) => (
-          <div key={name} className="v2-swatch">
-            <span style={{ background: `var(${token})` }} />
+          <div key={name} className="flex flex-col gap-1.5 [&_b]:font-semibold">
+            <span className="h-[72px] border" style={{ background: `var(${token})` }} />
             <b>{name}</b>
-            <span className="v2-num v2-muted" style={{ fontSize: 12 }}>{note}</span>
+            <span className="font-mono text-[12px] text-subtle">{`${token} · ${note}`}</span>
           </div>
         ))}
       </section>
 
-      <section aria-label="Type" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        <MonoLabel muted>Type · Inter + Source Code Pro</MonoLabel>
-        <span className="v2-title">Page title 44 / 500</span>
-        <span className="v2-figure">Figure 22 / 500</span>
-        <span style={{ fontSize: 17, fontWeight: 500 }}>Card title 17 / 500</span>
-        <span>Body 14 / 400, line height 1.5. Copy describes software: drafts you approve and publish.</span>
-        <MonoLabel>Label 11–12 mono, uppercase, 0.12em</MonoLabel>
-        <span className="v2-numeral">I II III IV V VI · department numerals</span>
+      <section aria-label="Type" className="flex flex-col gap-3.5">
+        <MonoLabel muted>Type · Geist + Geist Mono</MonoLabel>
+        <span className="text-[22px] font-semibold tracking-[-0.4px]">Page title 22 / 600</span>
+        <span className="text-[20px] font-semibold tracking-[-0.01em]">Figure 20 / 600</span>
+        <span className="text-[15px] font-semibold">Card title 15 / 600</span>
+        <span className="text-sm">Body 14 / 400, line height 1.45. Copy describes software: drafts you approve and publish.</span>
+        <MonoLabel>Label 12.5, sentence case</MonoLabel>
+        <span className="font-mono text-[12.5px] text-subtle">12 · 3.4k · 64% · numbers in mono</span>
       </section>
 
-      <section aria-label="Buttons" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <section aria-label="Buttons" className="flex flex-col gap-3">
         <MonoLabel muted>Buttons</MonoLabel>
-        <div className="v2-design-row">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="primary">Primary</Button>
           <Button variant="secondary">Secondary</Button>
           <Button variant="quiet">Quiet</Button>
           <Button variant="danger">Pause Ferreto</Button>
           <Button variant="on-dark">On dark</Button>
         </div>
-        <div className="v2-design-row">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="primary" compact>Approve</Button>
           <Button variant="secondary" compact>Edit</Button>
           <Button variant="quiet" compact>Skip with reason</Button>
@@ -90,9 +91,9 @@ export function DesignSheet() {
         </div>
       </section>
 
-      <section aria-label="Chips" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <section aria-label="Chips" className="flex flex-col gap-3">
         <MonoLabel muted>Chips</MonoLabel>
-        <div className="v2-design-row">
+        <div className="flex flex-wrap items-center gap-2">
           <Chip tone="running">Running</Chip>
           <Chip tone="waiting">Waiting on you</Chip>
           <Chip tone="stuck">Stuck</Chip>
@@ -103,7 +104,7 @@ export function DesignSheet() {
         </div>
       </section>
 
-      <section aria-label="Tabs and segmented" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <section aria-label="Tabs and segmented" className="flex flex-col gap-3">
         <MonoLabel muted>Tabs · Segmented</MonoLabel>
         <Tabs
           label="Library"
@@ -116,7 +117,7 @@ export function DesignSheet() {
             { id: "voice", label: "Voice" },
           ]}
         />
-        <div id="design-tabs-panel" role="tabpanel" aria-labelledby={`design-tabs-${tab}`} className="v2-muted">
+        <div id="design-tabs-panel" role="tabpanel" aria-labelledby={`design-tabs-${tab}`} className="text-[12.5px] text-subtle">
           Selected: {tab}
         </div>
         <Segmented
@@ -139,20 +140,20 @@ export function DesignSheet() {
         <Kpi label="Followers" value={null} delta={{ label: "not reported", direction: "flat" }} />
       </KpiStrip>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(360px, 100%), 1fr))", gap: 24, alignItems: "start" }}>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(360px,100%),1fr))] items-start gap-6">
         <Panel id="design-panel" title="Results · last 7 days" sample link={{ href: "/app/analytics", label: "Analytics" }}>
-          <div className="v2-panel-body" style={{ display: "flex", gap: 16, alignItems: "center" }}>
+          <div className="flex items-center gap-4 px-[18px] py-4">
             <Sparkline label="Rising" values={[30, 45, 40, 60, 100, 70, 85]} />
             <Sparkline label="Spiky" tone="brand" values={[15, 100, 35, 20, 80, 30, 25]} />
             <Sparkline label="Flat" tone="flat" values={[40, 50, 45, 40, 55, 50, 45]} />
           </div>
-          <div className="v2-panel-foot">
-            <span className="v2-mark" aria-hidden="true" />
+          <div className="flex flex-wrap items-center gap-2.5 border-t px-4 py-2.5 text-[13px]">
+            <span className="inline-block size-1.5 flex-none rounded-full bg-success" aria-hidden="true" />
             <span><b>Brain used this:</b> 3 lessons for next week.</span>
           </div>
         </Panel>
 
-        <section aria-label="Fields" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <section aria-label="Fields" className="flex flex-col gap-3">
           <Field label="Input" defaultValue="ferreto.io" />
           <Field label="With an error" defaultValue="not a url" error="Enter a website, like ferreto.io." />
           <SelectField label="Time zone" defaultValue="Asia/Ho_Chi_Minh">

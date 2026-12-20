@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ApiError, WEB_BASE, api, jsonBody } from "@/components/clipping/api";
+import { buttonVariants } from "@/components/shadcn/button";
 import type { QuoteCardChoices } from "@/lib/cmo/library";
 import { uploadPhoto } from "@/lib/photo-upload-client";
 
@@ -82,7 +83,7 @@ export function QuoteCardMaker({
     return (
       <button
         type="button"
-        className="v2-card-photo-add pcx-tool"
+        className="relative inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-lg border bg-transparent px-2.5 text-[12.5px] font-medium text-foreground hover:bg-background focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-primary disabled:cursor-default disabled:opacity-50 [&_input]:absolute [&_input]:size-px [&_input]:opacity-0"
         data-testid="quote-card-make"
         disabled={disabled || busy !== null}
         onClick={() => void open()}
@@ -98,9 +99,9 @@ export function QuoteCardMaker({
   }
 
   return (
-    <div className="v2-quote-card" data-testid="quote-card">
+    <div className="flex max-w-[520px] basis-full flex-col gap-2 rounded-lg border px-3 py-2.5 [&_fieldset]:m-0 [&_fieldset]:flex [&_fieldset]:flex-col [&_fieldset]:gap-1.5 [&_fieldset]:border-0 [&_fieldset]:p-0 [&_legend]:mb-1 [&_legend]:text-[13px] [&_legend]:font-semibold [&_label]:flex [&_label]:min-h-11 [&_label]:items-start [&_label]:gap-2 [&_label]:text-[13.5px] [&_label]:leading-[1.45] [&_label]:text-foreground [&_label_input]:mt-[3px] [&_img]:h-[270px] [&_img]:w-[216px] [&_img]:rounded-md [&_img]:border [&_img]:object-cover" data-testid="quote-card">
       {choices.quotes.length === 0 ? (
-        <p className="v2-card-photo-hint">This post has no quotes to use. Posts written from your Library have them.</p>
+        <p className="text-xs text-muted-foreground">This post has no quotes to use. Posts written from your Library have them.</p>
       ) : (
         <>
           <fieldset>
@@ -111,7 +112,7 @@ export function QuoteCardMaker({
                 <span>
                   {"“"}
                   {q.text}
-                  {"”"} <span className="v2-card-photo-hint">{q.community}</span>
+                  {"”"} <span className="text-xs text-muted-foreground">{q.community}</span>
                 </span>
               </label>
             ))}
@@ -120,15 +121,15 @@ export function QuoteCardMaker({
             // eslint-disable-next-line @next/next/no-img-element -- the card as it will go out, rendered by the server
             <img src={preview} alt="The quote card" width={216} height={270} />
           ) : null}
-          <p className="v2-card-photo-hint">The quote and where it was said. No name, no link.</p>
+          <p className="text-xs text-muted-foreground">The quote and where it was said. No name, no link.</p>
         </>
       )}
-      <span className="v2-quote-card-actions">
-        <button type="button" className="ghost" disabled={busy !== null} onClick={() => setChoices(null)}>
+      <span className="flex flex-wrap justify-end gap-2">
+        <button type="button" className={buttonVariants({ variant: "ghost", size: "sm" })} disabled={busy !== null} onClick={() => setChoices(null)}>
           Cancel
         </button>
         {choices.quotes.length ? (
-          <button type="button" className="primary" data-testid="quote-card-add" disabled={busy !== null || !chosen} onClick={() => void add()}>
+          <button type="button" className={buttonVariants({ size: "sm" })} data-testid="quote-card-add" disabled={busy !== null || !chosen} onClick={() => void add()}>
             {busy ?? "Add to the post"}
           </button>
         ) : null}

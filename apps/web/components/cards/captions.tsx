@@ -8,9 +8,13 @@
 
 import { useState } from "react";
 
-import { Button } from "@/components/ui";
+import { Button, Chip } from "@/components/ui";
 import { countHashtags, profileOf } from "@/lib/cmo/platforms";
 import type { Caption } from "@/lib/screens/approval-card";
+
+import { inputClassName } from "@/components/shadcn/input";
+import { textareaClassName } from "@/components/shadcn/textarea";
+import { cn } from "@/lib/utils";
 
 export type SaveCaption = (caption: Caption) => Promise<boolean>;
 
@@ -20,8 +24,8 @@ export const charCount = (text: string) => Array.from(text).length;
 export function CaptionList({ captions, idBase, heading, editable, onSave }: { captions: Caption[]; idBase: string; heading: string; editable: string | null; onSave: SaveCaption }) {
   if (captions.length === 0) return null;
   return (
-    <section className="v2-card-captions" aria-label={heading}>
-      <p className="v2-card-captions-head">{heading}</p>
+    <section className="flex flex-col gap-1.5 [&_ul]:m-0 [&_ul]:flex [&_ul]:list-none [&_ul]:flex-col [&_ul]:gap-1.5 [&_ul]:p-0" aria-label={heading}>
+      <p className="m-0 text-[12.5px] font-normal text-subtle">{heading}</p>
       <ul>
         {captions.map((caption) => (
           <CaptionItem key={caption.id} caption={caption} idBase={`${idBase}-${caption.id}`} editable={editable} onSave={onSave} />
@@ -59,42 +63,42 @@ function CaptionItem({ caption, idBase, editable, onSave }: { caption: Caption; 
   }
 
   return (
-    <li className="v2-card-caption" data-testid="caption" data-profile={caption.profile}>
-      <div className="v2-card-caption-head">
+    <li className="flex min-w-0 flex-col gap-1.5 rounded-lg border bg-background px-3 py-2.5 text-[13px] text-foreground [&_p]:whitespace-pre-wrap" data-testid="caption" data-profile={caption.profile}>
+      <div className="flex flex-wrap items-center justify-between gap-1.5 text-[13px]">
         <b>{profile.label}</b>
-        <span className="v2-card-chips">
-          <span className={`v2-chip ${tooLong ? "is-stuck" : "is-posted"}`} aria-label={`${length} of ${profile.limit} characters`}>
+        <span className="flex flex-wrap gap-1.5">
+          <Chip tone={tooLong ? "stuck" : "posted"} aria-label={`${length} of ${profile.limit} characters`}>
             {length}/{profile.limit}
-          </span>
-          <span className={`v2-chip ${tooManyTags ? "is-stuck" : "is-idle"}`} aria-label={`${tags} of at most ${profile.hashtags} hashtags`}>
+          </Chip>
+          <Chip tone={tooManyTags ? "stuck" : "idle"} aria-label={`${tags} of at most ${profile.hashtags} hashtags`}>
             #{tags}/{profile.hashtags}
-          </span>
+          </Chip>
         </span>
       </div>
       {editing ? (
         <form
-          className="v2-card-caption-edit"
+          className="flex flex-col gap-2 [&_textarea]:min-h-24"
           onSubmit={(event) => {
             event.preventDefault();
             void save();
           }}
         >
           {profile.title !== null ? (
-            <label className="v2-field" htmlFor={`${idBase}-title`}>
+            <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor={`${idBase}-title`}>
               <span>
                 Title ({titleLength}/{profile.title})
               </span>
-              <input id={`${idBase}-title`} className="v2-input is-compact" value={title} onChange={(event) => setTitle(event.target.value)} />
+              <input id={`${idBase}-title`} className={cn(inputClassName, "h-8")} value={title} onChange={(event) => setTitle(event.target.value)} />
             </label>
           ) : null}
-          <label className="v2-field" htmlFor={`${idBase}-text`}>
+          <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor={`${idBase}-text`}>
             <span>{profile.kind === "youtube" ? "Description" : "Caption"}</span>
-            <textarea id={`${idBase}-text`} className="v2-input" value={text} onChange={(event) => setText(event.target.value)} />
+            <textarea id={`${idBase}-text`} className={textareaClassName} value={text} onChange={(event) => setText(event.target.value)} />
           </label>
-          {tooManyTags ? <p className="v2-card-caption-warn">At most {profile.hashtags} hashtags here.</p> : null}
-          {tooLong ? <p className="v2-card-caption-warn">At most {profile.limit} characters here.</p> : null}
-          {titleWrong && editing ? <p className="v2-card-caption-warn">The title needs 1 to {profile.title} characters.</p> : null}
-          <div className="v2-actions">
+          {tooManyTags ? <p className="m-0 text-xs text-destructive">At most {profile.hashtags} hashtags here.</p> : null}
+          {tooLong ? <p className="m-0 text-xs text-destructive">At most {profile.limit} characters here.</p> : null}
+          {titleWrong && editing ? <p className="m-0 text-xs text-destructive">The title needs 1 to {profile.title} characters.</p> : null}
+          <div className="flex flex-wrap justify-end gap-2">
             <Button type="submit" variant="primary" compact disabled={busy || !changed || empty || tooLong || tooManyTags || titleWrong}>
               Save caption
             </Button>
@@ -114,8 +118,8 @@ function CaptionItem({ caption, idBase, editable, onSave }: { caption: Caption; 
         </form>
       ) : (
         <>
-          {caption.title ? <p className="v2-card-strong">{caption.title}</p> : null}
-          <p className="v2-card-text">{caption.text}</p>
+          {caption.title ? <p className="font-semibold">{caption.title}</p> : null}
+          <p className="m-0 text-[15.5px] leading-[1.55] whitespace-pre-line text-foreground [overflow-wrap:anywhere]">{caption.text}</p>
           <div>
             <Button
               variant="secondary"

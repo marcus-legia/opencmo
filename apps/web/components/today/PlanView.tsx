@@ -13,6 +13,12 @@ import type { ScheduleScreen } from "@/lib/screens/schedule";
 import { PageHeader } from "./PageHeader";
 import { PostingPlanPanel } from "./PostingPlanPanel";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip, fieldLabel, surface } from "@/components/shadcn/classes";
+import { inputClassName } from "@/components/shadcn/input";
+import { textareaClassName } from "@/components/shadcn/textarea";
+import { cn } from "@/lib/utils";
+
 const DAYS = [
   ["mon", "Mon"],
   ["tue", "Tue"],
@@ -158,8 +164,8 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
 
   const Frame = cadence ? "main" : "div";
   return (
-    <div className="ui-post pc pl-plan" data-testid="v2-plan">
-      <Frame className="pc-main">
+    <div className="flex min-h-full max-[1000px]:flex-wrap text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2 flex min-h-full max-[1000px]:flex-wrap text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2" data-testid="v2-plan">
+      <Frame className="flex min-w-0 flex-auto flex-col gap-4 px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8 max-w-[760px]">
         <PageHeader
           title={cadence ? "Plan" : "What to write"}
           level={cadence ? "h1" : "h2"}
@@ -172,8 +178,8 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
           <p role="alert">Your posting plan could not be read. Reload the page to try again.</p>
         ) : null}
 
-        <section aria-labelledby="plan-write" className="ui-card pp" data-testid="plan-write">
-          <div className="pp-head">
+        <section aria-labelledby="plan-write" className={cn(surface, "m-0 flex flex-col gap-4")} data-testid="plan-write">
+          <div className="flex flex-wrap items-start justify-between gap-3 [&_h2]:m-0 [&_h2]:text-[15.5px] [&_h2]:font-semibold [&_p]:mt-0.5 [&_p]:text-sm [&_p]:text-muted-foreground">
             <div>
               <h2 id="plan-write">What to write</h2>
             </div>
@@ -182,71 +188,71 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
           {docFailed ? (
             <p role="alert">Your plan could not be read. Reload the page to try again.</p>
           ) : !loaded ? (
-            <p className="ui-t-sm ui-muted">Loading…</p>
+            <p className="text-sm leading-normal text-muted-foreground">Loading…</p>
           ) : (
             <>
-              <div role="group" aria-labelledby="plan-news-label" className="pl-days">
-                <span id="plan-news-label" className="ui-label">
+              <div role="group" aria-labelledby="plan-news-label" className="flex flex-col gap-1.5 [&>span]:m-0 [&>span]:text-foreground [&>div]:mt-1 [&>div]:gap-1.5 [&_button]:min-w-[46px] [&_button]:justify-center">
+                <span id="plan-news-label" className={fieldLabel}>
                   News days
                 </span>
-                <div className="ui-row" data-testid="plan-news-days">
+                <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="plan-news-days">
                   {DAYS.map(([d, label]) => (
-                    <button key={d} type="button" className="ui-chip" aria-pressed={days.includes(d)} onClick={() => toggle(d)}>
+                    <button key={d} type="button" className={chip} aria-pressed={days.includes(d)} onClick={() => toggle(d)}>
                       {label}
                     </button>
                   ))}
                 </div>
               </div>
 
-              <section aria-labelledby="plan-yours" className="pl-yours" data-testid="plan-yours">
-                <h3 id="plan-yours" className="ui-label">
+              <section aria-labelledby="plan-yours" className="flex flex-col gap-3 rounded-md border bg-muted p-4 [&>h3]:m-0 [&>h3]:text-foreground [&>p]:m-0" data-testid="plan-yours">
+                <h3 id="plan-yours" className={fieldLabel}>
                   What Ferreto read from your site
                 </h3>
                 {read.oneLiner || read.audience || read.icp ? (
-                  <ul className="pl-read">
+                  <ul className="m-0 flex flex-col gap-0.5 pl-[18px] text-foreground">
                     {read.oneLiner ? <li>{read.oneLiner}</li> : null}
                     {read.audience ? <li>Who buys it: {read.audience}</li> : null}
                     {read.icp ? <li>Who to write for: {read.icp}</li> : null}
                   </ul>
                 ) : (
-                  <p className="ui-t-sm ui-muted">Nothing read from your site yet.</p>
+                  <p className="text-sm leading-normal text-muted-foreground">Nothing read from your site yet.</p>
                 )}
-                <p className="ui-t-sm ui-muted">
+                <p className="text-sm leading-normal text-muted-foreground">
                   Change any of this on your <Link href="/app/business">Business</Link> page.
                 </p>
 
-                <h3 className="ui-label">What it would write about</h3>
-                <p className="ui-t-sm ui-muted">
+                <h3 className={fieldLabel}>What it would write about</h3>
+                <p className="text-sm leading-normal text-muted-foreground">
                   Each post takes one of these lines and teaches it. Correct anything that is wrong, and add what only you know: a post can state
                   these as fact.
                 </p>
                 {pillars.length ? (
                   pillars.map((pillar, i) => (
-                    <div key={i} className="pl-pillar" data-testid="plan-pillar">
-                      <label className="pl-field">
-                        <span className="ui-label">Subject</span>
+                    <div key={i} className="flex flex-col gap-2 rounded-sm border bg-card p-3" data-testid="plan-pillar">
+                      <label className="flex flex-col gap-1.5 [&>span]:m-0 [&>span]:text-foreground [&_textarea]:mt-1 [&_textarea]:resize-y">
+                        <span className={fieldLabel}>Subject</span>
                         <input
-                          className="ui-input"
+                          className={inputClassName}
                           type="text"
                           maxLength={200}
                           value={pillar.name}
                           onChange={(e) => setPillars((was) => was.map((p, at) => (at === i ? { ...p, name: e.target.value } : p)))}
                         />
                       </label>
-                      <label className="pl-field">
-                        <span className="ui-label">What the reader gets</span>
+                      <label className="flex flex-col gap-1.5 [&>span]:m-0 [&>span]:text-foreground [&_textarea]:mt-1 [&_textarea]:resize-y">
+                        <span className={fieldLabel}>What the reader gets</span>
                         <input
-                          className="ui-input"
+                          className={inputClassName}
                           type="text"
                           maxLength={200}
                           value={pillar.promise}
                           onChange={(e) => setPillars((was) => was.map((p, at) => (at === i ? { ...p, promise: e.target.value } : p)))}
                         />
                       </label>
-                      <label className="pl-field">
-                        <span className="ui-label">What a post may say, one per line</span>
+                      <label className="flex flex-col gap-1.5 [&>span]:m-0 [&>span]:text-foreground [&_textarea]:mt-1 [&_textarea]:resize-y">
+                        <span className={fieldLabel}>What a post may say, one per line</span>
                         <textarea
-                          className="ui-input"
+                          className={textareaClassName}
                           rows={Math.min(6, Math.max(2, pillar.evidence.length + 1))}
                           value={pillar.evidence.join("\n")}
                           onChange={(e) =>
@@ -257,14 +263,14 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
                     </div>
                   ))
                 ) : (
-                  <p className="ui-t-sm ui-muted">No subjects yet. Read your website on the Business page and Ferreto writes them.</p>
+                  <p className="text-sm leading-normal text-muted-foreground">No subjects yet. Read your website on the Business page and Ferreto writes them.</p>
                 )}
               </section>
 
-              <label className="pl-field">
-                <span className="ui-label">Content plan</span>
+              <label className="flex flex-col gap-1.5 [&>span]:m-0 [&>span]:text-foreground [&_textarea]:mt-1 [&_textarea]:resize-y">
+                <span className={fieldLabel}>Content plan</span>
                 <textarea
-                  className="ui-input"
+                  className={textareaClassName}
                   rows={6}
                   maxLength={4000}
                   value={contentPlan}
@@ -275,22 +281,22 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
               </label>
 
               {error ? (
-                <p role="alert" className="pp-error">
+                <p role="alert" className="text-[13px] text-destructive">
                   {error}
                 </p>
               ) : null}
-              <div className="ui-row pl-save">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 items-center gap-3">
                 <button
                   type="button"
-                  className="ui-btn ui-btn--primary"
+                  className={buttonVariants({ variant: "default" })}
                   disabled={(!changed && !unreviewed) || saving}
                   onClick={() => void save()}
                   data-testid="plan-save"
                 >
                   {saving ? "Saving…" : unreviewed && !changed ? "Looks right" : "Save"}
                 </button>
-                {changed ? <span className="ui-t-sm ui-muted">Not saved yet</span> : null}
-                {unreviewed && !changed ? <span className="ui-t-sm ui-muted">Ferreto wrote this from your site. Nobody has checked it yet.</span> : null}
+                {changed ? <span className="text-sm leading-normal text-muted-foreground">Not saved yet</span> : null}
+                {unreviewed && !changed ? <span className="text-sm leading-normal text-muted-foreground">Ferreto wrote this from your site. Nobody has checked it yet.</span> : null}
               </div>
             </>
           )}

@@ -25,11 +25,15 @@ const SCREENS: { name: string; path: string; ready: string }[] = [
   // P5 C0: the slideshow card on its fixture.
   { name: "inbox-card-slideshow", path: "/app/inbox/card-slideshow", ready: "inbox-card-page" },
   // Session C's pages on their fixtures (`?sample=1`), so the screenshots compare with the frames.
-  ...["analytics", "research", "writer", "studio", "schedule", "settings", "setup", "library", "business"].map((name) => ({
+  ...["analytics", "research", "studio", "settings", "setup", "business"].map((name) => ({
     name,
     path: `/app/${name}?sample=1`,
     ready: `v2-${name}`,
   })),
+  // Writer and its calendar moved into the agent pages on 2026-12-19; the Library holds the hooks since 2026-12-20.
+  { name: "writer", path: "/app/agents/x?sample=1", ready: "v2-writer" },
+  { name: "schedule", path: "/app/agents/x/calendar?sample=1", ready: "v2-schedule" },
+  { name: "library", path: "/app/library", ready: "hook-library" },
   // Brain and Library are panes of the Context drawer over the feed (plan 2026-11-10-today-in-place).
   ...["plan", "learned", "voice", "skills"].map((pane) => ({ name: `drawer-${pane}`, path: `/app?doc=${pane}&sample=1`, ready: "v2-dashboard" })),
 ];

@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import { parseRules } from "@/lib/composer/rules";
 import { createServerClient } from "@/lib/supabase/server";
 
+import { chip, fieldLabel, surface } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Rules" };
 
@@ -62,7 +65,7 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
 
   return (
     <div data-testid="rules-library">
-      <p className="meta" style={{ marginBottom: "var(--sp-4)" }}>
+      <p className="text-[12.5px] text-subtle" style={{ marginBottom: "var(--sp-4)" }}>
         {error
           ? "The library could not be read. Refresh to try again."
           : rows.length === 0
@@ -71,48 +74,48 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
       </p>
 
       {rows.length ? (
-        <div className="ui-stack" data-testid="rules-list">
+        <div className="flex min-w-0 flex-col gap-3" data-testid="rules-list">
           {rows.map((row, index) => {
             const ago = readAgo(row.read_at);
             const rules = parseRules(row.rules_text ?? "");
             const asks = [row.megathread ? "promotion in the weekly thread" : null, row.no_dms ? "no DMs" : null].filter(Boolean).join(" · ");
             return (
-              <details key={row.subreddit} className="ui-card ag-sub" open={index === 0} data-testid="rules-sub">
+              <details key={row.subreddit} className={cn(surface, "px-4 py-3 [&>summary]:flex [&>summary]:min-h-11 [&>summary]:cursor-pointer [&>summary]:flex-wrap [&>summary]:items-center [&>summary]:gap-2")} open={index === 0} data-testid="rules-sub">
                 <summary>
-                  <span className="ag-sub__name">r/{row.subreddit}</span>
-                  <span className="ui-chip">{ALLOWS[row.verdict] ?? row.verdict}</span>
+                  <span className="font-semibold">r/{row.subreddit}</span>
+                  <span className={chip}>{ALLOWS[row.verdict] ?? row.verdict}</span>
                   {row.no_ai_posts ? (
-                    <span className="ui-chip" data-tone="warn" data-testid="rules-no-ai">
+                    <span className={chip} data-tone="warn" data-testid="rules-no-ai">
                       No AI-written posts
                     </span>
                   ) : null}
-                  <span className="meta ag-sub__meta">
+                  <span className="text-[12.5px] text-subtle ml-auto [&_.num[data-stale]]:text-warning">
                     {rules.length ? `${rules.length} ${rules.length === 1 ? "rule" : "rules"} · ` : ""}
                     <span className="num" data-stale={ago.stale ? "" : undefined}>
                       read {ago.text}
                     </span>
                   </span>
                 </summary>
-                <div className="ui-stack">
+                <div className="flex min-w-0 flex-col gap-3">
                   {rules.length ? (
-                    <ol className="ag-sub__rules" data-testid="rules-text">
+                    <ol className="mt-2 mb-0 grid gap-2 pl-[1.4em] text-sm" data-testid="rules-text">
                       {rules.map((r) => (
                         <li key={r.n} value={r.n}>
                           <b>{r.title}</b>
-                          {r.text ? <div className="meta ag-sub__body">{r.text}</div> : null}
+                          {r.text ? <div className="text-[12.5px] text-subtle max-w-[76ch] whitespace-pre-line">{r.text}</div> : null}
                         </li>
                       ))}
                     </ol>
                   ) : (
-                    <p className="meta">{row.summary || "This community publishes no rules."}</p>
+                    <p className="text-[12.5px] text-subtle">{row.summary || "This community publishes no rules."}</p>
                   )}
                   {row.submit_text ? (
                     <div>
-                      <p className="ui-label">What r/{row.subreddit} asks before you post</p>
-                      <p className="meta ag-sub__body">{row.submit_text}</p>
+                      <p className={fieldLabel}>What r/{row.subreddit} asks before you post</p>
+                      <p className="text-[12.5px] text-subtle max-w-[76ch] whitespace-pre-line">{row.submit_text}</p>
                     </div>
                   ) : null}
-                  {asks ? <p className="meta">Also asks: {asks}</p> : null}
+                  {asks ? <p className="text-[12.5px] text-subtle">Also asks: {asks}</p> : null}
                 </div>
               </details>
             );
@@ -120,9 +123,9 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
         </div>
       ) : null}
 
-      <div className="td-box" style={{ marginTop: "var(--sp-6)" }}>
-        <div className="item">
-          <div className="row" style={{ color: "var(--muted)" }}>
+      <div className="mb-[26px] flex flex-col gap-1.5 rounded-lg border bg-card p-2" style={{ marginTop: "var(--sp-6)" }}>
+        <div className="overflow-hidden rounded-[10px] border bg-card">
+          <div className="flex min-h-[46px] w-full items-center gap-2.5 border-0 bg-transparent py-1.5 pr-2 pl-2.5 text-left" style={{ color: "var(--muted)" }}>
             A community that forbids AI-written posts still gets a draft, with a warning on the card: rewrite it in
             your own words before you post it. The rule is the community&apos;s to enforce, and you are the one posting.
           </div>

@@ -14,6 +14,8 @@ import type { LibraryScreen as Data } from "@/lib/screens/library";
 import { ErrorNote, Panel, SkeletonBlocks } from "../parts";
 import type { ScreenState } from "../useScreen";
 
+import { inputClassName } from "@/components/shadcn/input";
+
 type Skill = Data["skills"]["writing"][number];
 
 export function Gate({
@@ -60,25 +62,25 @@ export function VoiceTab({ voice, sample }: { voice: Data["voice"]; sample: { vo
       title={<>Learned notes {sample.voice && <SampleTag />}</>}
       sub="Learned from your edits and skips; newer notes win when two disagree. Delete any you don't agree with."
     >
-      <div className="scr-rows">
-        {notes.length === 0 && <p className="scr-row scr-muted">No notes yet. Ferreto learns them from what you change in its drafts.</p>}
+      <div className="[&>*+*]:border-t">
+        {notes.length === 0 && <p className="flex flex-col gap-0.5 px-5 py-3.5 text-muted-foreground">No notes yet. Ferreto learns them from what you change in its drafts.</p>}
         {notes.map((note) => (
-          <div key={note.id} className="scr-row scr-row-inline" data-testid="voice-note">
+          <div key={note.id} className="flex items-center justify-between gap-3 px-5 py-3.5 max-[760px]:has-[[data-confirm]]:flex-col max-[760px]:has-[[data-confirm]]:items-stretch" data-testid="voice-note">
             <span>
               <b>{note.text}</b>
               <br />
-              <span className="scr-tiny scr-muted">
+              <span className="text-[12px] text-muted-foreground">
                 {note.platform ? PLATFORM_LABEL[note.platform] : "All platforms"} · {note.source} · {noteDate(note.at)}
                 {note.replaces ? ` · replaces an older note “${note.replaces}”` : ""}
               </span>
-              <span className="scr-voice-weight">
+              <span className="mt-1 flex items-center gap-2 [&_meter]:h-2 [&_meter]:w-24">
                 <meter min={0} max={1} value={note.weight} aria-label={`Weight of “${note.text}”`} />
-                <span className="scr-tiny scr-muted">weight {Math.round(note.weight * 100)}%</span>
+                <span className="text-[12px] text-muted-foreground">weight {Math.round(note.weight * 100)}%</span>
               </span>
             </span>
             {confirming === note.id ? (
-              <span className="scr-voice-confirm" role="group" aria-label={`Delete note: ${note.text}?`}>
-                <span className="scr-tiny">Writer stops using it.</span>
+              <span data-confirm className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5" role="group" aria-label={`Delete note: ${note.text}?`}>
+                <span className="text-[12px]">Writer stops using it.</span>
                 <Button compact variant="primary" disabled={busy} onClick={() => void remove(note.id)}>
                   Delete note
                 </Button>
@@ -94,9 +96,9 @@ export function VoiceTab({ voice, sample }: { voice: Data["voice"]; sample: { vo
           </div>
         ))}
         {voice.wordsCut.length > 0 && (
-          <div className="scr-row">
+          <div className="flex flex-col gap-0.5 px-5 py-3.5">
             <b>Words you always cut</b>
-            <span className="scr-cut-words">
+            <span className="mt-1.5 flex flex-wrap gap-1.5 [&_s]:bg-muted [&_s]:px-2 [&_s]:py-0.5 [&_s]:text-[13px] [&_s]:text-muted-foreground">
               {voice.wordsCut.map((word) => (
                 <s key={word}>{word}</s>
               ))}
@@ -172,23 +174,23 @@ function VoiceRules({ page, onChanged }: { page: VoicePage; onChanged: () => voi
           </Button>
         }
       >
-        <div className="scr-rows">
-          {page.rules.length === 0 && <p className="scr-row scr-muted">No rules yet. Rate a few drafts, or approve a rule Ferreto proposes from your edits.</p>}
+        <div className="[&>*+*]:border-t">
+          {page.rules.length === 0 && <p className="flex flex-col gap-0.5 px-5 py-3.5 text-muted-foreground">No rules yet. Rate a few drafts, or approve a rule Ferreto proposes from your edits.</p>}
           {page.rules.map((rule) =>
             editing?.id === rule.id ? (
               <form
                 key={rule.id}
-                className="scr-row v2-card-decline"
+                className="flex flex-col gap-2 px-5 py-3.5 [&_fieldset]:m-0 [&_fieldset]:min-w-0 [&_fieldset]:border-0 [&_fieldset]:p-0 [&_legend]:mb-1.5 [&_legend]:p-0 [&_legend]:text-[13px]"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void change(rule.id, { text: editing.text.trim() }, "Rule saved. Every draft follows the new words.");
                 }}
               >
-                <label className="v2-field">
+                <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground">
                   <span>The rule, in your words (up to 200 characters)</span>
-                  <input className="v2-input" value={editing.text} minLength={3} maxLength={200} autoFocus onChange={(event) => setEditing({ id: rule.id, text: event.target.value })} />
+                  <input className={inputClassName} value={editing.text} minLength={3} maxLength={200} autoFocus onChange={(event) => setEditing({ id: rule.id, text: event.target.value })} />
                 </label>
-                <div className="v2-actions">
+                <div className="flex flex-wrap justify-end gap-2">
                   <Button type="submit" compact variant="primary" disabled={busy || editing.text.trim().length < 3}>
                     Save rule
                   </Button>
@@ -198,16 +200,16 @@ function VoiceRules({ page, onChanged }: { page: VoicePage; onChanged: () => voi
                 </div>
               </form>
             ) : (
-              <div key={rule.id} className="scr-row scr-row-inline" data-testid="voice-rule" data-on={rule.on || undefined}>
+              <div key={rule.id} className="flex items-center justify-between gap-3 px-5 py-3.5" data-testid="voice-rule" data-on={rule.on || undefined}>
                 <span>
-                  <b className={rule.on ? undefined : "scr-muted"}>{rule.rule}</b>
+                  <b className={rule.on ? undefined : "text-muted-foreground"}>{rule.rule}</b>
                   <br />
-                  <span className="scr-tiny scr-muted">
+                  <span className="text-[12px] text-muted-foreground">
                     {VOICE_SOURCE_LABEL[rule.source]}
                     {rule.on ? "" : " · off"}
                   </span>
                 </span>
-                <span className="v2-actions">
+                <span className="flex flex-wrap justify-end gap-2">
                   {rule.on ? (
                     <Button compact variant="quiet" disabled={busy} aria-label={`Edit rule: ${rule.rule}`} onClick={() => setEditing({ id: rule.id, text: rule.rule })}>
                       Edit
@@ -229,16 +231,16 @@ function VoiceRules({ page, onChanged }: { page: VoicePage; onChanged: () => voi
         </div>
       </Panel>
       <Panel id="library-voice-setup" white title="From your setup" sub="From your marketing strategy. Change it in the Business tab and every draft after uses it.">
-        <div className="scr-rows">
-          <div className="scr-row">
+        <div className="[&>*+*]:border-t">
+          <div className="flex flex-col gap-0.5 px-5 py-3.5">
             <b>Voice</b>
-            <span>{page.setup.voice ?? <span className="scr-muted">Not set yet.</span>}</span>
+            <span>{page.setup.voice ?? <span className="text-muted-foreground">Not set yet.</span>}</span>
           </div>
-          <div className="scr-row">
+          <div className="flex flex-col gap-0.5 px-5 py-3.5">
             <b>Words to avoid</b>
-            <span>{page.setup.avoid.length ? page.setup.avoid.join(", ") : <span className="scr-muted">None yet.</span>}</span>
+            <span>{page.setup.avoid.length ? page.setup.avoid.join(", ") : <span className="text-muted-foreground">None yet.</span>}</span>
           </div>
-          <div className="scr-row">
+          <div className="flex flex-col gap-0.5 px-5 py-3.5">
             <a href="/app/library?tab=business">Open the Business documents</a>
           </div>
         </div>
@@ -277,14 +279,14 @@ function VoiceHistory({ page, onChanged }: { page: VoicePage; onChanged: () => v
 
   return (
     <Panel id="library-voice-history" white title="History" sub="Every change to what your drafts follow, newest first.">
-      <div className="scr-rows">
-        {page.history.length === 0 && <p className="scr-row scr-muted">No changes yet.</p>}
+      <div className="[&>*+*]:border-t">
+        {page.history.length === 0 && <p className="flex flex-col gap-0.5 px-5 py-3.5 text-muted-foreground">No changes yet.</p>}
         {page.history.map((event) => (
-          <div key={event.id} className="scr-row scr-row-inline" data-testid="voice-event" data-undone={event.undone || undefined}>
+          <div key={event.id} className="flex items-center justify-between gap-3 px-5 py-3.5" data-testid="voice-event" data-undone={event.undone || undefined}>
             <span>
-              <span className={event.undone ? "scr-muted" : undefined}>{event.undone ? <s>{event.what}</s> : event.what}</span>
+              <span className={event.undone ? "text-muted-foreground" : undefined}>{event.undone ? <s>{event.what}</s> : event.what}</span>
               <br />
-              <span className="scr-tiny scr-muted">
+              <span className="text-[12px] text-muted-foreground">
                 {VOICE_SOURCE_LABEL[event.source]} · {eventDate(event.at)}
                 {event.undone ? " · undone" : ""}
               </span>
@@ -314,15 +316,15 @@ export function SkillsTab({ skills, sample }: { skills: Data["skills"]; sample: 
 function SkillList({ id, title, items, sample }: { id: string; title: string; items: Skill[]; sample: boolean }) {
   return (
     <Panel id={id} white title={<>{title} {sample && <SampleTag />}</>}>
-      <div className="scr-rows">
-        {items.length === 0 && <p className="scr-row scr-muted">None yet. Ask the editor Assistant to remember a recipe and it shows here.</p>}
+      <div className="[&>*+*]:border-t">
+        {items.length === 0 && <p className="flex flex-col gap-0.5 px-5 py-3.5 text-muted-foreground">None yet. Ask the editor Assistant to remember a recipe and it shows here.</p>}
         {items.map((item) => (
-          <div key={item.id} className="scr-row">
+          <div key={item.id} className="flex flex-col gap-0.5 px-5 py-3.5">
             <b>{item.name}</b>
-            <span className="scr-tiny scr-muted">
+            <span className="text-[12px] text-muted-foreground">
               {item.origin === "built_in" ? "Built in" : "Yours"} · {item.note}
             </span>
-            <span className="scr-tiny">Read by {item.readBy.join(", ")}</span>
+            <span className="text-[12px]">Read by {item.readBy.join(", ")}</span>
           </div>
         ))}
       </div>

@@ -6,6 +6,10 @@ import { api, jsonBody } from "@/components/clipping/api";
 import { REDDIT_SUBS_MAX, redditSubs, subredditName, type PostingPlan } from "@/lib/cmo/posting-plan";
 import { createClient } from "@/lib/supabase/client";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip } from "@/components/shadcn/classes";
+import { inputClassName } from "@/components/shadcn/input";
+
 /**
  * The communities the Reddit agent writes for (owner, 2026-12-20: "5 subreddit mà chúng ta chọn cho user"). Until the
  * founder saves a list, it is the first five subreddits of the strategy's "Where they ask", and that is what shows.
@@ -70,19 +74,19 @@ export function RedditSubs() {
   }
 
   return (
-    <div className="item" data-testid="reddit-subs">
+    <div className="overflow-hidden rounded-[10px] border bg-card" data-testid="reddit-subs">
       <b>Communities</b>
-      <span className="meta" style={{ display: "block" }}>
+      <span className="text-[12.5px] text-subtle" style={{ display: "block" }}>
         Up to {REDDIT_SUBS_MAX}. The agent drafts your posts a week in each one (Monday, then Wednesday, then Friday), after reading its rules and its top posts.
       </span>
-      <div className="row" style={{ flexWrap: "wrap", gap: "var(--sp-2)", marginTop: "var(--sp-2)" }}>
+      <div className="flex min-h-[46px] w-full items-center gap-2.5 border-0 bg-transparent py-1.5 pr-2 pl-2.5 text-left" style={{ flexWrap: "wrap", gap: "var(--sp-2)", marginTop: "var(--sp-2)" }}>
         {subs.length ? (
           subs.map((s) => (
-            <span key={s} className="ui-chip" data-testid="reddit-sub">
+            <span key={s} className={chip} data-testid="reddit-sub">
               r/{s}
               <button
                 type="button"
-                className="ui-btn ui-btn--quiet ui-btn--sm"
+                className={buttonVariants({ variant: "ghost", size: "sm" })}
                 aria-label={`Remove r/${s}`}
                 onClick={() => {
                   setSubs(subs.filter((x) => x !== s));
@@ -94,15 +98,15 @@ export function RedditSubs() {
             </span>
           ))
         ) : (
-          <span className="meta">No communities yet. Add one below.</span>
+          <span className="text-[12.5px] text-subtle">No communities yet. Add one below.</span>
         )}
       </div>
-      <div className="row" style={{ flexWrap: "wrap", gap: "var(--sp-2)", marginTop: "var(--sp-2)" }}>
-        <label className="pcm-inline">
+      <div className="flex min-h-[46px] w-full items-center gap-2.5 border-0 bg-transparent py-1.5 pr-2 pl-2.5 text-left" style={{ flexWrap: "wrap", gap: "var(--sp-2)", marginTop: "var(--sp-2)" }}>
+        <label className="inline-flex min-h-8 min-w-0 items-center gap-0.5 rounded-md border border-input bg-background px-2.5 text-sm text-muted-foreground focus-within:border-primary focus-within:shadow-[0_0_0_1px_var(--accent)] pointer-coarse:min-h-11 [&_input]:w-[130px] [&_input]:min-w-0 [&_input]:border-0 [&_input]:bg-transparent [&_input]:text-foreground [&_input]:outline-0">
           <span aria-hidden="true">r/</span>
           <input
             type="text"
-            className="ui-input"
+            className={inputClassName}
             value={input}
             maxLength={24}
             placeholder="SaaS"
@@ -117,15 +121,15 @@ export function RedditSubs() {
             data-testid="reddit-sub-input"
           />
         </label>
-        <button type="button" className="ui-btn ui-btn--ghost" onClick={add} disabled={!input.trim() || subs.length >= REDDIT_SUBS_MAX}>
+        <button type="button" className={buttonVariants({ variant: "outline" })} onClick={add} disabled={!input.trim() || subs.length >= REDDIT_SUBS_MAX}>
           Add
         </button>
-        <button type="button" className="ui-btn ui-btn--primary" onClick={() => void save()} disabled={busy || saved || !plan} data-testid="reddit-subs-save">
+        <button type="button" className={buttonVariants({ variant: "default" })} onClick={() => void save()} disabled={busy || saved || !plan} data-testid="reddit-subs-save">
           {busy ? "Saving…" : "Save"}
         </button>
       </div>
       {note ? (
-        <p className="ui-t-xs ui-muted" role="status">
+        <p className="text-xs leading-snug text-muted-foreground" role="status">
           {note}
         </p>
       ) : null}

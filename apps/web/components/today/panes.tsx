@@ -26,8 +26,8 @@ export function BrainPane({ pane, state }: { pane: BrainPaneId; state: ScreenSta
   return (
     <>
       {pane === "plan" ? (
-        <div className="td-pane-actions">
-          <span className="meta">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-[12.5px] text-subtle">
             {pausedAt
               ? `Paused since ${new Date(pausedAt).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })}. Nothing runs until you resume.`
               : "Ferreto plans the week on Monday and checks it every morning."}

@@ -22,14 +22,14 @@ test("the top bars move between views and agent pages; the chat is open on the f
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app?sample=1");
   const chat = page.locator("#v2-chat");
-  await expect(page.getByTestId("v2-dashboard")).toBeVisible();
+  await expect(page.getByTestId("v2-dashboard").filter({ visible: true })).toBeVisible();
   await expect(chat.getByRole("textbox", { name: "Ask Ferreto" })).toBeVisible();
 
-  // Feed → Post (list, then week) → Analytics through the one bar the four views share.
+  // Feed → Analytics through the bar the views share (Post folded into the agent pages on 2026-12-19).
   const views = page.getByRole("banner").getByRole("navigation", { name: "View" });
   await expect(views.getByRole("link", { name: "Feed" })).toHaveAttribute("aria-current", "page");
-  await views.getByRole("link", { name: "Post" }).click();
-  await expect(page).toHaveURL(/\/app\/writer/);
+  await views.getByRole("link", { name: "Analytics" }).click();
+  await expect(page).toHaveURL(/\/app\/analytics/);
   // Off the Feed the chat folds to the "Ask" rail; it opens on demand and folds again.
   const rail = chat.getByRole("button", { name: "Open the chat" });
   await expect(rail).toBeVisible();
@@ -38,21 +38,14 @@ test("the top bars move between views and agent pages; the chat is open on the f
   await rail.click();
   await expect(chat.getByRole("textbox", { name: "Ask Ferreto" })).toBeFocused();
   await chat.getByRole("button", { name: "Fold the chat" }).click();
-  await expect(rail).toBeVisible();
-  await expect(views.getByRole("link", { name: "Post" })).toHaveAttribute("aria-current", "page");
-  await page.getByTestId("agent-tabs").getByRole("link", { name: "Calendar" }).click();
-  await expect(page).toHaveURL(/\/app\/schedule/);
-  await expect(views.getByRole("link", { name: "Post" })).toHaveAttribute("aria-current", "page");
-  await views.getByRole("link", { name: "Analytics" }).click();
-  await expect(page).toHaveURL(/\/app\/analytics/);
-
+  await expect(views.getByRole("link", { name: "Analytics" })).toHaveAttribute("aria-current", "page");
   await expect(rail).toBeVisible();
 
   // Feed leads back from any view (Sales was the fourth until 2026-12-18).
   await expect(page.getByRole("complementary", { name: "Context" })).toBeVisible();
   await views.getByRole("link", { name: "Feed" }).click();
   await expect(page).toHaveURL(/\/app(\?|$)/);
-  await expect(page.getByTestId("v2-dashboard")).toBeVisible();
+  await expect(page.getByTestId("v2-dashboard").filter({ visible: true })).toBeVisible();
 
   // Logs open over the screen and close again.
   await page.getByRole("banner").getByRole("button", { name: "Logs" }).click();
@@ -73,7 +66,7 @@ test("the feed's Context and chat columns resize by drag and keyboard, and keep 
   await signIn(page, state().users.a);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app?sample=1");
-  await expect(page.getByTestId("v2-dashboard")).toBeVisible();
+  await expect(page.getByTestId("v2-dashboard").filter({ visible: true })).toBeVisible();
   const width = (selector: string) => page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().width));
 
   const chatSash = page.getByRole("separator", { name: "Resize the chat" });
@@ -93,7 +86,7 @@ test("the feed's Context and chat columns resize by drag and keyboard, and keep 
   await expect.poll(() => width("#td-context")).toBe(348);
 
   await page.reload();
-  await expect(page.getByTestId("v2-dashboard")).toBeVisible();
+  await expect(page.getByTestId("v2-dashboard").filter({ visible: true })).toBeVisible();
   expect(await width("#v2-chat")).toBe(412);
   expect(await width("#td-context")).toBe(348);
 
@@ -113,8 +106,8 @@ test("the chat keeps its draft across screens, and ?ask=1 puts the cursor in it"
   const chat = page.locator("#v2-chat");
   const input = chat.getByRole("textbox", { name: "Ask Ferreto" });
   await input.fill("Plan a launch week");
-  await page.getByRole("banner").getByRole("navigation", { name: "View" }).getByRole("link", { name: "Post" }).click();
-  await expect(page).toHaveURL(/\/app\/writer/);
+  await page.getByRole("banner").getByRole("navigation", { name: "View" }).getByRole("link", { name: "Analytics" }).click();
+  await expect(page).toHaveURL(/\/app\/analytics/);
   // Folded, not unmounted: opening the rail shows the same draft.
   await chat.getByRole("button", { name: "Open the chat" }).click();
   await expect(input).toHaveValue("Plan a launch week");
@@ -151,7 +144,7 @@ test("look: the frame at 1440, 1280, 1024 and 390, with no serious axe violation
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app?sample=1");
-  await expect(page.getByTestId("v2-dashboard")).toBeVisible();
+  await expect(page.getByTestId("v2-dashboard").filter({ visible: true })).toBeVisible();
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   const serious = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
   expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);

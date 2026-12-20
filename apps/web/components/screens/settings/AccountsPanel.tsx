@@ -35,11 +35,11 @@ function AccountPicture({ platform, avatarUrl }: { platform: Platform; avatarUrl
   const [failed, setFailed] = useState(false);
   if (avatarUrl && !failed)
     return (
-      <span className="scr-account-pic">
+      <span className="relative inline-flex flex-none">
         {/* eslint-disable-next-line @next/next/no-img-element -- a remote avatar of any host; next/image needs each host listed */}
         <img src={avatarUrl} alt="" width={30} height={30} onError={() => setFailed(true)} style={{ borderRadius: "50%", display: "block" }} />
         {hasLogo(platform) ? (
-          <span className="scr-account-pic__mark" aria-hidden="true">
+          <span className="absolute -right-[3px] -bottom-[3px] inline-flex rounded-[5px] shadow-[0_0_0_2px_var(--panel)]" aria-hidden="true">
             <PlatformBadge platform={platform} size={14} />
           </span>
         ) : null}
@@ -135,34 +135,34 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
   return (
     <Panel id={ACCOUNTS_PANEL_ID} title="Connected accounts">
       {note ? (
-        <p className={cx("v2-panel-body", note.ok ? "scr-status-line is-ok" : "scr-status-line is-stuck")} role={note.ok ? "status" : "alert"}>
+        <p className={cx("px-[18px] py-4", note.ok ? "m-0 bg-success-wash text-[13px] text-success" : "m-0 bg-destructive-wash text-[13px] text-destructive")} role={note.ok ? "status" : "alert"}>
           {note.text}
         </p>
       ) : null}
       {accounts.length === 0 ? (
-        <p className="v2-panel-body scr-muted">No platforms to connect yet.</p>
+        <p className="px-[18px] py-4 text-muted-foreground">No platforms to connect yet.</p>
       ) : (
-        <div className="scr-accounts">
+        <div className="flex flex-col">
           {accounts.map((a) => {
             const name = PLATFORM_LABEL[a.platform];
             // Meta's API posts only to a Page the founder manages (D9): the button and the line say so.
             const action = a.platform === "facebook" ? "Facebook Page" : name;
             const waiting = busy === a.id;
             return (
-              <div key={a.id} className={cx("scr-account", a.status === "reconnect" && "is-stuck")} data-testid="settings-account" data-platform={a.platform}>
-                <span className="scr-account-who">
+              <div key={a.id} className={cx("flex min-h-[58px] items-center justify-between gap-3 border-b px-5 py-3.5", a.status === "reconnect" && "bg-destructive-wash")} data-testid="settings-account" data-platform={a.platform}>
+                <span className="flex min-w-0 items-center gap-2.5 [overflow-wrap:anywhere] [&_img]:flex-none [&_img]:rounded-full">
                   <AccountPicture platform={a.platform} avatarUrl={a.avatarUrl} />
                   <span>
                     <b>{name}</b>
                     {a.handle ? ` · ${a.handle}` : ""}
-                    {a.status === "reconnect" ? <span className="scr-status is-stuck scr-account-note">Stopped working: connect it again</span> : null}
+                    {a.status === "reconnect" ? <span className="text-[12.5px] text-destructive block">Stopped working: connect it again</span> : null}
                     {a.platform === "facebook" && a.status === "not_connected" ? (
-                      <span className="scr-small scr-muted scr-account-note">{FACEBOOK_NOTE}</span>
+                      <span className="text-[13px] text-muted-foreground block">{FACEBOOK_NOTE}</span>
                     ) : null}
                   </span>
                 </span>
                 {confirming === a.id ? (
-                  <span className="v2-actions" role="group" aria-label={`Disconnect ${name}?`}>
+                  <span className="flex flex-wrap justify-end gap-2" role="group" aria-label={`Disconnect ${name}?`}>
                     <Button compact variant="danger" disabled={waiting} onClick={() => void disconnect(a)}>
                       Disconnect {name}
                     </Button>
@@ -171,8 +171,8 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
                     </Button>
                   </span>
                 ) : a.status === "connected" ? (
-                  <span className="v2-actions">
-                    <span className="scr-status is-ok">Connected</span>
+                  <span className="flex flex-wrap justify-end gap-2">
+                    <span className="text-[12.5px] text-success">Connected</span>
                     <Button compact variant="quiet" disabled={!live || !!busy} title={live ? undefined : SAMPLE} onClick={() => setConfirming(a.id)}>
                       Disconnect
                     </Button>
@@ -195,11 +195,11 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
       )}
       {/* Reddit is a row like the others (owner, 2026-11-25), though Ferreto never signs in to it: the username only.
           Outside the list's conditions: it reads and saves its own data, whatever the OAuth accounts show. */}
-      <div className="scr-accounts">
+      <div className="flex flex-col">
         <RedditAccountRow />
       </div>
       {confirming ? (
-        <p className="v2-panel-body scr-small scr-muted">Disconnecting removes Ferreto's access to the account. Nothing is posted to it after that.</p>
+        <p className="px-[18px] py-4 text-[13px] text-muted-foreground">Disconnecting removes Ferreto's access to the account. Nothing is posted to it after that.</p>
       ) : null}
       <PlanSheet open={planSheet} onClose={() => setPlanSheet(false)} action="connect an account" />
     </Panel>

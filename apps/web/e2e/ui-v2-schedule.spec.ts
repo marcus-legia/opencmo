@@ -125,7 +125,7 @@ test("a post card shows its time; approving it schedules the post then, with no 
   await page.screenshot({ path: "test-results/calendar-1440.png" });
   // The selected post's drawer: the logo, the account and the time in its head.
   await page.locator(`[data-slot-id="${slot.id}"]`).click();
-  await expect(page.locator(".pc-drawer")).toBeVisible();
+  await expect(page.getByTestId("calendar-drawer")).toBeVisible();
   await page.screenshot({ path: "test-results/calendar-drawer-1440.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: "test-results/calendar-390.png", fullPage: true });
@@ -169,7 +169,7 @@ test("a schedule card is approved; dragging its slot to another day asks again w
   // instead could land on a time already past (a Sunday slot seen on a Saturday), which the server rightly refuses.
   await page.getByTestId("post-view-switch").getByRole("link", { name: "Month" }).click();
   // Calendar.dc.html: one column per day, a card per slot.
-  const days = page.getByTestId("v2-schedule").locator(".pc-grid > .pc-day");
+  const days = page.getByTestId("v2-schedule").getByTestId("calendar-grid").getByTestId("calendar-day");
   await expect(days).toHaveCount(28);
   // The card's own day, in the founder's zone as the Calendar keys it (`data-day`); the target is the next day.
   const slotCard = page.locator(`[data-slot-id="${slot.id}"]`);

@@ -1,4 +1,21 @@
+/* `legacy` (styles/app-legacy.css) sits between Tailwind's reset and its utilities; see that file. This statement must
+   come first: a layer's place is where its name first appears. */
+@layer theme, base, legacy, components, utilities;
 @import "tailwindcss";
+
+/* `dark:` follows the app's theme switch (html[data-theme="dark"]), not the system setting. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* shadcn/ui draws borders in the border colour; Tailwind 4's own default is the text colour. */
+@layer base {
+  /* shadcn's own base rule, scoped to the app: a bare `border` draws in the line colour, not currentColor. */
+  .k *,
+  .k ::after,
+  .k ::before,
+  [data-slot] {
+    border-color: var(--line);
+  }
+}
 
 /*
  * Màu, chữ, khoảng cách nằm ở `styles/design-system.css`. File này chỉ dựng bố
@@ -13,9 +30,61 @@
   --color-ink: var(--ds-ink-0);
   --color-panel: var(--ds-panel);
   --color-line: var(--ds-line);
-  --color-muted: var(--ds-muted);
-  --color-accent: var(--ds-orange);
   --font-display: var(--ds-font-display);
+}
+
+/*
+ * shadcn/ui (owner, 2026-12-20): the app's components come from `components/shadcn`. Their colour names point at the
+ * app's own `.k` tokens (styles/ui-system.css), so light and dark follow the theme switch and nothing declares a new
+ * hex. `inline`: each utility reads the variable where it is used, inside `.k`. The landing page stays off this.
+ */
+@theme inline {
+  --font-sans: var(--ds-font-sans);
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --font-ui: Geist, ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-card: var(--panel);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--panel);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-ink);
+  --color-secondary: var(--raised);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--raised);
+  --color-muted-foreground: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--hover);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--danger);
+  --color-success: var(--ok);
+  --color-warning: var(--warn);
+  /* Solid tinted fills for status chips: an alpha tint over a grey card falls below AA contrast. */
+  --color-primary-wash: var(--accent-wash);
+  --color-primary-text: var(--accent-text);
+  --color-success-wash: var(--ok-wash);
+  --color-warning-wash: var(--warn-wash);
+  --color-destructive-wash: var(--danger-wash);
+  --color-border: var(--line);
+  --color-input: var(--line-2);
+  --color-ring: var(--accent);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-xl: calc(var(--r-lg) + 4px);
+}
+
+/* A live dot's ring: it grows and fades while something runs (the autopilot, a document updated today). */
+@theme {
+  --animate-live: live-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+  @keyframes live-ping {
+    75%,
+    100% {
+      transform: scale(2);
+      opacity: 0;
+    }
+  }
 }
 
 html {

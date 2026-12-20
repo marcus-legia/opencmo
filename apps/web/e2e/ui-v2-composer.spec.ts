@@ -16,7 +16,9 @@ test("Reddit: rules before writing, live flags, a confirmed check, Apply, and th
   await signIn(page, state().users.a);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/app/agents/reddit/composer?sample=1&sub=SaaS");
-  await expect(page.getByRole("heading", { level: 1, name: "Composer" })).toBeVisible();
+  // The agent page is titled by its channel since 2026-12-19; the Composer is one of its tabs.
+  await expect(page.getByRole("heading", { level: 1, name: "Reddit" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Write a Reddit post" })).toBeVisible();
 
   const before = page.getByTestId("composer-before");
   await expect(before.getByTestId("composer-rules").locator("li")).toHaveCount(3);
@@ -29,7 +31,7 @@ test("Reddit: rules before writing, live flags, a confirmed check, Apply, and th
   await expect(issues.filter({ hasText: "Links" })).toHaveCount(1);
   await expect(issues.filter({ hasText: "Product mention" }).first()).toBeVisible();
   await expect(issues.filter({ hasText: "No AI slop" })).toHaveCount(1);
-  await expect(page.locator(".cmp-mark").first()).toBeVisible();
+  await expect(page.getByTestId("composer-mark").first()).toBeVisible();
 
   // Charge before running: the button shows the price, then asks once.
   await page.getByTestId("composer-check").click();
@@ -60,7 +62,8 @@ test("X: a draft opened from Posts keeps its words; no title; the platform's len
   await expect(page.getByTestId("composer-title")).toHaveCount(0);
   await expect(page.getByTestId("composer-issue")).toHaveCount(0);
   await expect(page.getByTestId("composer-count")).toContainText("/4,000 characters");
-  await expect(page.getByTestId("composer-open")).toHaveText("Copy and open X");
+  // X posts from the connected account (2026-12-19), so the Composer schedules instead of copying.
+  await expect(page.getByRole("group", { name: "When it goes out" }).getByRole("button", { name: "Auto-schedule" })).toBeVisible();
 });
 
 test("the Composer has no sideways scroll at 390 px", async ({ page }) => {

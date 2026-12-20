@@ -7,6 +7,7 @@ import type { ApprovalCard } from "@/lib/screens/approval-card";
 import { PHOTO_MAX_BYTES, POST_PHOTO_TYPES } from "@/lib/photo-posts";
 import { createClient } from "@/lib/supabase/client";
 import { uploadPhoto } from "@/lib/photo-upload-client";
+import { cn } from "@/lib/utils";
 
 import { QuoteCardMaker } from "./quote-card";
 
@@ -51,14 +52,14 @@ export function PhotoStrip({
   const urls = useSignedPhotos(photos);
   if (!photos.length) return null;
   return (
-    <ol className="v2-card-photos" aria-label={label} data-testid="card-photos">
+    <ol className="mt-2 mb-0 grid max-w-[420px] basis-full list-none grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-1.5 p-0 [&_li]:relative [&_li]:aspect-square [&_li]:overflow-hidden [&_li]:rounded-lg [&_li]:border [&_li]:bg-background [&_img]:block [&_img]:size-full [&_img]:object-cover [&_button]:absolute [&_button]:top-1 [&_button]:right-1 [&_button]:size-[26px] [&_button]:cursor-pointer [&_button]:rounded-full [&_button]:border-0 [&_button]:bg-black/60 [&_button]:text-[15px] [&_button]:leading-none [&_button]:text-white" aria-label={label} data-testid="card-photos">
       {photos.map((object, i) => (
         <li key={object}>
           {urls[object] ? (
             // eslint-disable-next-line @next/next/no-img-element -- a signed link to the founder's own photo
             <img src={urls[object]} alt={`Photo ${i + 1}`} />
           ) : (
-            <span className="v2-card-photo-wait">Photo {i + 1}</span>
+            <span className="flex h-full items-center justify-center font-mono text-[11px] font-medium text-muted-foreground">Photo {i + 1}</span>
           )}
           {onRemove ? (
             <button type="button" aria-label={`Remove photo ${i + 1}`} disabled={disabled} onClick={() => onRemove(object)}>
@@ -137,10 +138,10 @@ export function PostPhotos({
   }
 
   return (
-    <div className="v2-card-photo-edit pcx-tools" data-testid="post-photos">
+    <div className="contents [&>p]:text-xs" data-testid="post-photos">
       <PhotoStrip photos={photos} label="Your photos, in posting order" onRemove={(object) => void remove(object)} disabled={busy !== null} />
       {room > 0 ? (
-        <label className={`v2-card-photo-add pcx-tool${busy ? " is-busy" : ""}`} title={`Your own photos, up to ${POST_PHOTO_LIMIT}. They go out with the post on every platform.`}>
+        <label className={cn("relative inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-lg border bg-transparent px-2.5 text-[12.5px] font-medium text-foreground hover:bg-background focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-primary disabled:cursor-default disabled:opacity-50 [&_input]:absolute [&_input]:size-px [&_input]:opacity-0", busy && "cursor-progress")} title={`Your own photos, up to ${POST_PHOTO_LIMIT}. They go out with the post on every platform.`}>
           <input ref={input} type="file" accept={POST_PHOTO_TYPES.join(",")} multiple disabled={busy !== null} onChange={(e) => void add(e.target.files)} />
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <rect width="18" height="18" x="3" y="3" rx="2" />
@@ -150,7 +151,7 @@ export function PostPhotos({
           <span>{busy ?? (photos.length ? "Add more photos" : "Add photos")}</span>
         </label>
       ) : busy ? (
-        <span className="v2-card-photo-hint">{busy}</span>
+        <span className="text-xs text-muted-foreground">{busy}</span>
       ) : null}
       {!sample ? <QuoteCardMaker itemId={itemId} photos={photos} disabled={busy !== null} onError={onError} save={save} /> : null}
     </div>
