@@ -40,11 +40,13 @@ test("the sample run: website → documents and drafts with no payment, the tour
   await finishTour(page);
   await expect(page.getByTestId("paywall")).toBeVisible();
 
+  // The week is planned and the first draft waits on the feed. With no account connected the week holds no posts
+  // (#288) and, since Reddit left the week plan (2026-12-18), nothing at all, so there is no plan card to wait for.
   const db = admin();
   await expect
     .poll(async () => {
       const [plans, drafts] = await Promise.all([
-        db.from("approvals").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("kind", "plan").eq("status", "waiting"),
+        db.from("cmo_runs").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("kind", "plan_week").eq("status", "done"),
         db.from("approvals").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("kind", "post").eq("status", "waiting"),
       ]);
       return (plans.count ?? 0) > 0 && (drafts.count ?? 0) > 0;
@@ -95,7 +97,7 @@ test("unpaid onboarding: two runs ever, then the plan code", async ({ page }) =>
   expect(((await refused.json()) as { detail: { code: string } }).detail.code).toBe("plan_required");
 });
 
-test("the first week: website → plan card and a first draft, then I posted it with no X account", async ({ page }) => {
+test("the first week: website → the week planned and a first draft, then I posted it with no X account", async ({ page }) => {
   test.setTimeout(240_000);
   const user = await founder(50);
   await signIn(page, user);
@@ -122,19 +124,20 @@ test("the first week: website → plan card and a first draft, then I posted it 
   await expect(views.getByRole("link", { name: "Feed" })).toBeVisible();
   await expect(views.getByRole("link", { name: "Sales" })).toHaveCount(0);
 
-  // The plan and today's draft arrive without waiting for Monday.
+  // The week is planned and the first draft waits on the feed. With no account connected the week holds no posts
+  // (#288) and, since Reddit left the week plan (2026-12-18), nothing at all, so there is no plan card to wait for.
   const db = admin();
   await expect
     .poll(async () => {
       const [plans, drafts] = await Promise.all([
-        db.from("approvals").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("kind", "plan").eq("status", "waiting"),
+        db.from("cmo_runs").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("kind", "plan_week").eq("status", "done"),
         db.from("approvals").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("kind", "post").eq("status", "waiting"),
       ]);
       return (plans.count ?? 0) > 0 && (drafts.count ?? 0) > 0;
     }, { timeout: 150_000, intervals: [2_000] })
     .toBe(true);
   const seconds = Math.round((Date.now() - started) / 1000);
-  console.log(`[S2] website submitted → plan card and first draft card: ${seconds} s (fake model)`);
+  console.log(`[S2] website submitted → week planned and first draft card: ${seconds} s (fake model)`);
 
   // No AI video in the week.
   const { data: items } = await db.from("content_items").select("department, platform").eq("user_id", user.id);
