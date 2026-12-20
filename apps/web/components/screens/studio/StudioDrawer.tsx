@@ -98,9 +98,9 @@ export function StudioDrawer({
   const view: Card | null = card ?? null;
 
   return (
-    <dialog ref={ref} className="scr-dialog scr-drawer" aria-labelledby="studio-item-title" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
-      <div className="scr-dialog-body">
-        <div className="scr-dialog-head">
+    <dialog ref={ref} className="my-0 mr-0 ml-auto h-screen max-h-screen w-[min(480px,100vw)] rounded-none border-0 p-0 backdrop:bg-black/45 [&>div]:min-h-full" aria-labelledby="studio-item-title" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
+      <div className="flex min-h-0 flex-col gap-4 bg-card p-6 text-foreground">
+        <div className="flex items-center justify-between gap-3">
           <MonoLabel small>{projectId ? "Your upload" : view ? view.kind.replace("_", " ") : ""}</MonoLabel>
           <Button variant="quiet" compact onClick={onClose}>
             Close
@@ -108,28 +108,28 @@ export function StudioDrawer({
         </div>
         {gone ? (
           <>
-            <h2 id="studio-item-title" className="scr-dialog-title">This item is no longer in Studio.</h2>
+            <h2 id="studio-item-title" className="text-[22px] font-semibold tracking-[-0.02em]">This item is no longer in Studio.</h2>
             <ButtonLink href="/app/editor?panel=upload" variant="primary">
               Upload a video
             </ButtonLink>
           </>
         ) : (
           <>
-            <h2 id="studio-item-title" className="scr-dialog-title">
+            <h2 id="studio-item-title" className="text-[22px] font-semibold tracking-[-0.02em]">
               {title}
             </h2>
             {error && <ErrorNote>{error}</ErrorNote>}
-            {projectId && !project && !error && <p className="scr-muted">Loading…</p>}
+            {projectId && !project && !error && <p className="text-muted-foreground">Loading…</p>}
 
             {project && (
               <>
-                <p className="scr-small scr-muted">
+                <p className="text-[13px] text-muted-foreground">
                   {project.source_name} · added {shortDate(project.created_at)}
                 </p>
                 {running && (
-                  <div className="scr-drawer-block" role="status" aria-live="polite">
+                  <div className="flex flex-col items-start gap-1.5 rounded-[4px] border bg-card p-3.5" role="status" aria-live="polite">
                     <b>{stageLabel(project)}</b>
-                    <span className="scr-small scr-muted">It opens in the editor when it is ready.</span>
+                    <span className="text-[13px] text-muted-foreground">It opens in the editor when it is ready.</span>
                     <Elapsed since={project.attempt_started_at ?? project.created_at} />
                     <Button compact variant="secondary" disabled={busy} onClick={() => card && actions.cancel(card)}>
                       Cancel processing
@@ -137,10 +137,10 @@ export function StudioDrawer({
                   </div>
                 )}
                 {(project.status === "failed" || project.status === "cancelled") && (
-                  <div className="scr-drawer-block is-failed">
+                  <div className="flex flex-col items-start gap-1.5 rounded-[4px] border border-destructive bg-destructive-wash p-3.5">
                     <b>{project.status === "failed" ? "We couldn’t finish this video" : "Processing was cancelled"}</b>
-                    {project.error && <span className="scr-small">{project.error}</span>}
-                    <span className="v2-actions">
+                    {project.error && <span className="text-[13px]">{project.error}</span>}
+                    <span className="flex flex-wrap justify-end gap-2">
                       <Button compact variant="on-dark" disabled={busy || !card} onClick={() => card && actions.retry(card)}>
                         Process again
                       </Button>
@@ -151,12 +151,12 @@ export function StudioDrawer({
                   </div>
                 )}
                 {project.status === "done" && (
-                  <div className="scr-drawer-block">
+                  <div className="flex flex-col items-start gap-1.5 rounded-[4px] border bg-card p-3.5">
                     <MonoLabel small>Edits made from it</MonoLabel>
                     {project.clips.filter((c) => c.id).length === 0 ? (
-                      <span className="scr-small scr-muted">This video has no editable copy. Upload it again to edit it.</span>
+                      <span className="text-[13px] text-muted-foreground">This video has no editable copy. Upload it again to edit it.</span>
                     ) : (
-                      <ul className="scr-edits">
+                      <ul className="m-0 w-full list-none p-0 [&_li]:flex [&_li]:justify-between [&_li]:gap-3 [&_li]:border-b [&_li]:py-2 [&_li]:text-[13px] [&_li:last-child]:border-b-0">
                         {project.clips
                           .filter((c) => c.id)
                           .map((clip, i) => (
@@ -177,11 +177,11 @@ export function StudioDrawer({
 
             {!projectId && view && (
               <>
-                <p className="scr-small scr-muted">{view.failure ?? view.subtitle}</p>
+                <p className="text-[13px] text-muted-foreground">{view.failure ?? view.subtitle}</p>
                 {view.edits.length > 0 && (
-                  <div className="scr-drawer-block">
+                  <div className="flex flex-col items-start gap-1.5 rounded-[4px] border bg-card p-3.5">
                     <MonoLabel small>Edits made from it</MonoLabel>
-                    <ul className="scr-edits">
+                    <ul className="m-0 w-full list-none p-0 [&_li]:flex [&_li]:justify-between [&_li]:gap-3 [&_li]:border-b [&_li]:py-2 [&_li]:text-[13px] [&_li:last-child]:border-b-0">
                       {view.edits.map((edit) => (
                         <li key={edit.id}>
                           <span>
@@ -202,7 +202,7 @@ export function StudioDrawer({
                 {/* A built video's own decisions, which the Studio card held before the Projects grid (Projects.dc.html):
                     Mark finished, then Cut shorts from the finished edit. */}
                 {card && card.clipId && (card.canMarkFinished || card.canCutShorts) ? (
-                  <span className="v2-actions">
+                  <span className="flex flex-wrap justify-end gap-2">
                     {card.canMarkFinished && card.documentHash ? (
                       <Button compact variant="secondary" disabled={busy || finishing === card.clipId} data-testid="studio-mark-finished" onClick={() => actions.markFinished(card.clipId!, card.documentHash!)}>
                         Mark finished
@@ -223,7 +223,7 @@ export function StudioDrawer({
 
             {card?.project && renaming !== null && (
               <form
-                className="scr-rename"
+                className="flex w-full flex-col gap-2"
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (!renaming.trim()) return;
@@ -233,7 +233,7 @@ export function StudioDrawer({
                 }}
               >
                 <input aria-label="Title" className={inputClassName} value={renaming} maxLength={120} autoFocus onChange={(e) => setRenaming(e.target.value)} />
-                <span className="v2-actions">
+                <span className="flex flex-wrap justify-end gap-2">
                   <Button compact variant="on-dark" type="submit" disabled={!renaming.trim() || busy}>
                     Save
                   </Button>
@@ -244,7 +244,7 @@ export function StudioDrawer({
               </form>
             )}
             {card?.project && renaming === null && (
-              <div className="v2-actions scr-drawer-foot">
+              <div className="flex flex-wrap justify-end gap-2 mt-auto">
                 <Button compact variant="secondary" onClick={() => setRenaming(title)}>
                   Rename
                 </Button>
@@ -278,7 +278,7 @@ export function StudioDrawer({
 function EditFinish({ clipId, state, busy, actions }: { clipId: string; state: EditState | undefined; busy: boolean; actions: CardActions }) {
   if (!state) return null;
   return isFinished(state) ? (
-    <span className="v2-actions">
+    <span className="flex flex-wrap justify-end gap-2">
       <Chip tone="posted">Finished</Chip>
       <Button compact variant="secondary" disabled={busy} data-testid="studio-cut-shorts" onClick={() => actions.cutShorts(clipId)}>
         Cut shorts

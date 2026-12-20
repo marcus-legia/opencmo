@@ -53,7 +53,7 @@ export function TrackingPanel() {
 
   return (
     <Panel id="settings-tracking" title="Tracking">
-      <div className="v2-panel-body scr-form" data-testid="settings-tracking">
+      <div className="px-[18px] py-4 flex flex-col gap-4" data-testid="settings-tracking">
         {site ? (
           <ul style={{ listStyle: "none", margin: "0", padding: "0", display: "flex", flexDirection: "column", gap: "8px" }}>
             {TRACKING_SOURCES.map(({ src, label }) => {
@@ -74,7 +74,7 @@ export function TrackingPanel() {
             })}
           </ul>
         ) : (
-          <p className="scr-small scr-muted" style={{ margin: "0" }}>
+          <p className="text-[13px] text-muted-foreground" style={{ margin: "0" }}>
             <a href="/app/business">Add your website</a>
           </p>
         )}

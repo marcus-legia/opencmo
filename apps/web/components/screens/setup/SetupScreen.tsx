@@ -14,6 +14,8 @@ import type { CmoState } from "@/lib/cmo/state";
 import { SetupQuestions } from "./SetupQuestions";
 import { SetupTour, TOUR_STEPS } from "./SetupTour";
 import { icon, iconSm } from "@/components/shadcn/classes";
+import { SCREEN_HOST } from "@/components/today/frame";
+import { cn } from "@/lib/utils";
 
 const POLL_MS = 2_000;
 
@@ -172,7 +174,7 @@ export function SetupScreen() {
               <h1>{scanStarted ? "Sales is looking for people who need you." : "Ferreto is reading your website."}</h1>
               <p className="mt-2 mb-0 max-w-[520px] text-[15px] leading-[1.55] text-muted-foreground">It writes down what you sell and who buys it. Then you check it, pick what to post and where Sales looks, while Sales searches and Post drafts your first posts. Nothing is posted: every draft waits for your approval.</p>
               {status ? (
-                <div className="rounded-lg border bg-card p-5 v2" style={{ marginTop: "24px" }}>
+                <div className={cn(SCREEN_HOST, "mt-6 rounded-lg border bg-card p-5")}>
                   <SetupQuestions status={status} />
                 </div>
               ) : null}

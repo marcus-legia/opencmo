@@ -256,7 +256,7 @@ function VoiceCard() {
         {lines.map((line) => (
           <li key={line.text}>
             <span>{line.text}</span>
-            <span className="text-xs leading-snug text-muted-foreground/80">{line.source}</span>
+            <span className="text-xs leading-snug text-subtle">{line.source}</span>
           </li>
         ))}
       </ul>

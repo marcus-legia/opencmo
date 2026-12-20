@@ -32,7 +32,7 @@ import type { DepartmentName } from "./nav";
 import { Sash } from "./Sash";
 import { ShellStateContext, type ShellState } from "./ShellState";
 import { iconSm } from "@/components/shadcn/classes";
-import { ASSISTANT_COLUMN, CHAT_COLUMN, CHAT_DRAWER, FRAME_ROW, VIEW_COLUMN } from "@/components/today/frame";
+import { ASSISTANT_COLUMN, CHAT_COLUMN, CHAT_DRAWER, FRAME_ROW, LEGACY_COLUMN, VIEW_COLUMN } from "@/components/today/frame";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -299,7 +299,7 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
               {screen.chat === "column" ? <WorkspaceSide onClose={closeContext} /> : null}
               {screen.view ? (
                 <div className={VIEW_COLUMN} data-view={screen.view}>
-                  <div className="k min-h-full bg-background text-foreground">{screen.legacy ? <div className="v2 td-legacy td-cardhost td-v2host">{children}</div> : children}</div>
+                  <div className="k min-h-full bg-background text-foreground">{screen.legacy ? <div className={LEGACY_COLUMN}>{children}</div> : children}</div>
                 </div>
               ) : (
                 children
@@ -346,7 +346,7 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
                 <div className={cn("flex min-h-0 flex-auto flex-col [&[hidden]]:hidden [button+&>section>header]:pr-10", screen.chat === "drawer" && "[&>section>header]:pr-10")} id="v2-chat-panel" hidden={folded}>
                   <ChatPanel ws={chatSource} onToast={setMessage} onWorkStarted={() => setWorkVersion((n) => n + 1)} drivesPanel onOpenPanel={onChatOpensPanel} />
                 </div>
-                {screen.chat === "assistant" ? <div className="v2-clip-slot" ref={setClipAssistantSlot} /> : null}
+                {screen.chat === "assistant" ? <div className="flex min-h-0 flex-1 flex-col [&>.ed2-agent]:text-[var(--ds-text)] [&>.ed2-agent]:[font-family:var(--ds-font-sans)]" ref={setClipAssistantSlot} /> : null}
               </aside>
             </div>
             {chatOpen && screen.chat === "drawer" ? <div className="fixed inset-x-0 top-12 bottom-0 z-44 bg-[rgb(25_24_22/.28)] dark:bg-black/50" aria-hidden="true" onClick={() => setChatOpen(false)} /> : null}

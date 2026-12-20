@@ -428,7 +428,7 @@ export function ReplyBody({ body }: { body: Body<"reply"> }) {
         <>
           <IdeaDraft draft={body.draft} compact />
           <p className="m-0 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] font-normal text-subtle [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-2" data-testid="reply-idea-badge">
-            <span className="idea-badge">
+            <span className="inline-flex h-[26px] items-center gap-1.5 rounded-full bg-amber-100 px-2.5 text-[12px] font-bold text-[var(--sec-idea-ink)] dark:bg-[var(--sec-idea-line)] [&_svg]:size-[13px] [&_svg]:[stroke-width:2.2] [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
               </svg>

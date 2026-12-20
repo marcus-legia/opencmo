@@ -36,7 +36,7 @@ export function DeleteAccount({ email, paid }: { email: string | null; paid: boo
   }
 
   return (
-    <div className="v2-panel-body scr-small scr-delete" data-testid="settings-delete-account">
+    <div className="px-[18px] py-4 text-[13px] flex flex-col gap-2.5 border-t" data-testid="settings-delete-account">
       <p style={{ margin: "0" }}>
         To get a copy of your data, email <a href={`mailto:${SUPPORT_EMAIL}?subject=Export%20my%20data`}>{SUPPORT_EMAIL}</a> from this address before you
         delete the account.
@@ -56,7 +56,7 @@ export function DeleteAccount({ email, paid }: { email: string | null; paid: boo
           }}
         >
           {paid ? (
-            <div className="scr-delete-plan" style={{ display: "flex", flexDirection: "column", gap: "6px", alignItems: "flex-start" }}>
+            <div className="flex flex-col items-start gap-1.5">
               <p style={{ margin: "0" }}>
                 Step 1: cancel your plan. It ends right away and you are not charged again. Billing records we must keep for tax stay with our
                 payment provider.
@@ -80,7 +80,7 @@ export function DeleteAccount({ email, paid }: { email: string | null; paid: boo
             onChange={(e) => setTyped(e.target.value)}
           />
           {error ? (
-            <p role="alert" className="scr-delete-error" style={{ margin: "0" }}>
+            <p role="alert" className="text-warning" style={{ margin: "0" }}>
               {error}
               {error === CANCEL_FIRST ? (
                 <>

@@ -8,16 +8,14 @@ import type { ReactNode } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { MonoLabel, SampleTag } from "@/components/ui";
 
-import "./screens.css";
-
 export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
 }
 
-/** Page root inside the v2 shell: B's page padding, plus the `scr` scope of this folder's layout rules. */
+/** Page root inside the v2 shell: the view's column pads it, so it only stacks its blocks. */
 export function Screen({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
-    <div className={cx("v2-page scr", className)} data-testid={`v2-${label.toLowerCase()}`}>
+    <div className={cx("mx-auto flex w-full flex-col gap-[18px]", className)} data-testid={`v2-${label.toLowerCase()}`}>
       {children}
     </div>
   );
@@ -41,24 +39,24 @@ export function PageHeader({
 }) {
   const icon = HEAD_ICON[eyebrow.toLowerCase()];
   return (
-    <header className="scr-head flex-wrap items-start justify-start gap-3.5 [&_.scr-head-text]:gap-0.5 [&_.scr-eyebrow_.v2-numeral]:text-subtle [&_.scr-head-actions]:ml-auto [&_.scr-head-actions]:self-center">
+    <header className="flex flex-wrap items-start gap-3.5">
       {icon ? (
         <span className="inline-flex size-10 flex-none items-center justify-center rounded-[10px] border bg-muted text-foreground" aria-hidden="true">
           <Icon name={icon} size={20} />
         </span>
       ) : null}
-      <div className="scr-head-text">
+      <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-0.5">
         {/* The eyebrow only when it adds something: a page titled with the agent's name does not repeat it. */}
         {title !== eyebrow || sample ? (
-          <span className="scr-eyebrow">
-            {title === eyebrow ? null : numeral ? <span className="v2-numeral">{`${numeral} · ${eyebrow}`}</span> : <MonoLabel muted>{eyebrow}</MonoLabel>}
+          <span className="flex flex-wrap items-center gap-2">
+            {title === eyebrow ? null : numeral ? <span className="text-[12.5px] text-subtle">{`${numeral} · ${eyebrow}`}</span> : <MonoLabel muted>{eyebrow}</MonoLabel>}
             {sample && <SampleTag />}
           </span>
         ) : null}
-        <h1 className="v2-title scr-title">{title}</h1>
-        {sub && <p className="scr-head-sub">{sub}</p>}
+        <h1 className="text-[22px] leading-normal font-semibold tracking-[-0.4px]">{title}</h1>
+        {sub && <p className="max-w-[720px] text-[14px] text-muted-foreground">{sub}</p>}
       </div>
-      {actions && <div className="scr-head-actions">{actions}</div>}
+      {actions && <div className="ml-auto flex flex-wrap items-center gap-2 self-center">{actions}</div>}
     </header>
   );
 }
@@ -79,40 +77,9 @@ const HEAD_ICON: Record<string, IconName> = {
 /** B's `Panel` now carries `sub`, `foot` and `white` itself; pages keep importing it from here. */
 export { Panel } from "@/components/ui";
 
-/** Filter chips that act as a one-of choice (platforms, insight types). */
-export function Pills<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-  plain,
-}: {
-  label: string;
-  options: { id: T; label: ReactNode }[];
-  value: T;
-  onChange: (id: T) => void;
-  plain?: boolean;
-}) {
-  return (
-    <div role="group" aria-label={label} className="scr-pills">
-      {options.map((option) => (
-        <button
-          key={option.id}
-          type="button"
-          className={cx("scr-pill", plain && "is-plain")}
-          aria-pressed={option.id === value}
-          onClick={() => onChange(option.id)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export function ErrorNote({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="scr-error">
+    <p role="alert" className="rounded-[4px] border border-destructive bg-destructive-wash px-4 py-3 text-[13px] text-destructive">
       {children}
     </p>
   );
@@ -121,7 +88,7 @@ export function ErrorNote({ children }: { children: ReactNode }) {
 /** Loading state of a page: grey blocks, no spinner. */
 export function SkeletonBlocks({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="scr-skeleton" role="status" aria-busy="true" aria-label="Loading">
+    <div className="flex flex-col gap-3 [&>span]:block [&>span]:h-[72px] [&>span]:rounded-[4px] [&>span]:bg-muted [&>span:first-child]:h-11 [&>span:first-child]:w-3/5" role="status" aria-busy="true" aria-label="Loading">
       {Array.from({ length: rows + 1 }, (_, i) => (
         <span key={i} />
       ))}

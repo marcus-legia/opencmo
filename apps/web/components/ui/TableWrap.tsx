@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
  */
 export function TableWrap({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="v2-table-wrap relative w-full overflow-x-auto rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" role="region" aria-label={label} tabIndex={0}>
+    <div className="relative w-full overflow-x-auto rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" role="region" aria-label={label} tabIndex={0}>
       {children}
     </div>
   );

@@ -178,7 +178,7 @@ export function StudioScreen() {
           <h1 style={{ margin: "0", fontSize: "22px", fontWeight: "600", letterSpacing: "-0.4px" }}>Videos</h1>
           <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: "14px" }}>Film from the script, upload the take, fine-tune it here. Cut short clips from a finished video and Post schedules them.</p>
         </div>
-        <span className="v2">
+        <span>
           <NewMenu label="Blank edit" onOpen={(href) => router.push(href)} onError={setError} />
         </span>
         <Link href="/app/editor?panel=upload" className="inline-flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[7px] border-0 bg-primary px-3.5 text-sm font-semibold text-primary-foreground no-underline hover:bg-[var(--accent-hover)] hover:text-primary-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-primary" style={{ textDecoration: "none" }}>
@@ -276,7 +276,7 @@ export function StudioScreen() {
 
 function TeamPanel({ team, sample }: { team: NonNullable<Data["team"]>; sample: boolean }) {
   return (
-    <Panel id="studio-video-team-now" className="scr-side" title={<>Video team · now {sample && <SampleTag />}</>} sub={team.title}>
+    <Panel id="studio-video-team-now" title={<>Video team · now {sample && <SampleTag />}</>} sub={team.title}>
       <TeamSteps steps={team.steps} />
     </Panel>
   );
@@ -285,14 +285,29 @@ function TeamPanel({ team, sample }: { team: NonNullable<Data["team"]>; sample: 
 /** The Video team's steps on one video: Studio's team panel and, compact, under a video order on Brain. */
 export function TeamSteps({ steps, compact = false }: { steps: TeamStep[]; compact?: boolean }) {
   return (
-    <ol className={compact ? "scr-team is-compact" : "scr-team"}>
+    <ol className={cn("m-0 list-none", compact ? "pt-1" : "px-5 pt-2 pb-3")}>
       {steps.map((step, i) => (
-        <li key={step.label} className={`is-${step.state}`}>
-          <span className="scr-team-mark" aria-hidden="true">
+        <li
+          key={step.label}
+          className={cn(
+            "flex items-center gap-3",
+            compact ? "py-[3px] text-[12px]" : "border-b py-2 text-[13px] last:border-b-0",
+            step.state === "running" && !compact && "font-semibold",
+            step.state === "todo" && "text-muted-foreground",
+          )}
+        >
+          <span
+            className={cn(
+              "w-4 text-center text-[11px] font-medium text-muted-foreground",
+              step.state === "done" && "text-success",
+              step.state === "running" && "h-1.5 bg-primary",
+            )}
+            aria-hidden="true"
+          >
             {step.state === "done" ? "✓" : step.state === "running" ? "" : i + 1}
           </span>
           <span>{step.label}</span>
-          <span className="scr-sr-only">{step.state === "done" ? "done" : step.state === "running" ? "in progress" : "to do"}</span>
+          <span className="sr-only">{step.state === "done" ? "done" : step.state === "running" ? "in progress" : "to do"}</span>
         </li>
       ))}
     </ol>

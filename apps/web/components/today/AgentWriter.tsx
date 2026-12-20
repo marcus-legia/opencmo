@@ -266,7 +266,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
                   </span>
                 ) : null}
                 {/* The row's icon already shows the platform (28/11 redesign): the words stay for screen readers. */}
-                <span className="v2-visually-hidden">{kindOf(d)}: </span>
+                <span className="sr-only">{kindOf(d)}: </span>
                 {d.title}
               </span>
               {lastWeek.has(d.id) && d.column === "waiting" ? (
@@ -284,7 +284,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
                   {[...new Set(d.sources.map((s) => s.platform))].map((p) =>
                     hasLogo(p) ? <PlatformMark key={p} platform={p} size={13} /> : null,
                   )}
-                  <span className="v2-visually-hidden">{basedOn(d.sources)}</span>
+                  <span className="sr-only">{basedOn(d.sources)}</span>
                   <span aria-hidden="true">
                     {d.sources.length} {d.sources.length === 1 ? "source" : "sources"}
                   </span>
@@ -468,7 +468,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
                       <section key={id} className="[&>h2]:m-0 [&>h2]:font-medium" aria-label={label} data-testid={`writer-section-${id}`}>
                         <h2 className="mb-2 flex items-baseline gap-2 text-sm font-semibold">
                           {head}
-                          <span className="text-sm leading-normal text-muted-foreground/80 font-normal">{active ? `No ${PLATFORM_LABEL[active as Draft["platform"]]} posts` : empty}</span>
+                          <span className="text-sm leading-normal text-subtle font-normal">{active ? `No ${PLATFORM_LABEL[active as Draft["platform"]]} posts` : empty}</span>
                         </h2>
                       </section>
                     );
@@ -518,7 +518,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
                     <span className="size-1.5 flex-none rounded-full bg-primary data-[done]:bg-success" data-done={done || undefined} aria-hidden="true"></span>
                     <span className="min-w-0 flex-auto truncate [&_svg]:mr-1.5 [&_svg]:align-[-2px]">
                       {hasLogo(d.platform) ? <PlatformMark platform={d.platform} size={13} /> : null}
-                      <span className={hasLogo(d.platform) ? "v2-visually-hidden" : undefined}>{kindOf(d)}</span>
+                      <span className={hasLogo(d.platform) ? "sr-only" : undefined}>{kindOf(d)}</span>
                       {hasLogo(d.platform) ? <span aria-hidden="true">{d.title}</span> : null}
                     </span>
                     <span className="text-xs leading-snug text-muted-foreground">{badgeOf(d)[0].toLowerCase()}</span>

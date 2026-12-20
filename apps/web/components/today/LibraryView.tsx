@@ -67,7 +67,7 @@ function ThemeCard({ theme, onWrite }: { theme: LibraryThemeView; onWrite: (name
             +{theme.thisWeek} this week
           </span>
         ) : (
-          <span className="text-xs leading-snug text-muted-foreground/80">none new this week</span>
+          <span className="text-xs leading-snug text-subtle">none new this week</span>
         )}
       </div>
       {quotes.length ? (

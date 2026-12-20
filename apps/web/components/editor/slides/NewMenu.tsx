@@ -42,12 +42,12 @@ export function NewMenu({ label = "New", onOpen, onError }: { label?: string; on
   };
 
   return (
-    <div className="v2-new" ref={root}>
+    <div className="relative" ref={root}>
       <Button variant="primary" data-testid="studio-new" aria-expanded={open} aria-controls="v2-new-choices" disabled={busy} onClick={() => setOpen((was) => !was)}>
         {label} <span aria-hidden="true">▾</span>
       </Button>
       {open ? (
-        <div id="v2-new-choices" className="v2-new-choices">
+        <div id="v2-new-choices" className="absolute top-[calc(100%+6px)] right-0 z-20 flex w-[min(320px,calc(100vw-32px))] flex-col overflow-hidden rounded-[10px] border bg-background text-foreground shadow-[var(--shadow-pop)] [&>button]:flex [&>button]:min-h-9 [&>button]:cursor-pointer [&>button]:flex-col [&>button]:gap-0.5 [&>button]:border-0 [&>button]:bg-transparent [&>button]:px-3.5 [&>button]:py-2.5 [&>button]:text-left [&>button]:text-sm [&>button]:text-foreground [&>button:hover]:bg-card [&>button:focus-visible]:bg-card [&>button:focus-visible]:shadow-[inset_0_0_0_2px_var(--text)] [&>button:focus-visible]:outline-none [&>button+button]:border-t [&>button_span]:text-[12px] [&>button_span]:text-muted-foreground pointer-coarse:[&>button]:min-h-11">
           <button type="button" data-testid="new-video" onClick={() => start("video")}>
             <b>New video</b>
             <span>An empty edit: bring your media, or ask the Assistant.</span>

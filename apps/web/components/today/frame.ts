@@ -33,3 +33,13 @@ export const CHAT_DRAWER =
 
 /** The editor's Assistant, its right column. */
 export const ASSISTANT_COLUMN = "flex flex-[0_0_340px] flex-col border-l bg-card";
+
+/**
+ * The type the older screens (Settings, Brain, Library panes, Studio's drawer) were drawn with: 13 px text, semibold
+ * headings and a visible focus ring. `:where` keeps these below any class the screen sets itself.
+ */
+export const SCREEN_HOST =
+  "text-[13px] leading-[1.45] text-foreground [:where(&)_:is(h1,h2,h3)]:font-semibold [:where(&)_:focus-visible]:outline-2 [:where(&)_:focus-visible]:outline-offset-2 [:where(&)_:focus-visible]:outline-primary";
+
+/** A screen with no canvas layout of its own, centred in the view; one that pads its own column (`@container/uip`) is left alone. */
+export const LEGACY_COLUMN = `${SCREEN_HOST} mx-auto max-w-[1320px] px-6 pt-[22px] pb-10 has-[>[class*='@container/uip']]:p-0`;

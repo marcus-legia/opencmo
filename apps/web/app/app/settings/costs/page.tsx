@@ -30,10 +30,10 @@ type Report = {
 const usd = (micro: number | null | undefined) => (micro == null ? "—" : `$${(micro / 1e6).toFixed(micro < 10_000 ? 4 : 2)}`);
 
 function Table({ label, head, rows }: { label: string; head: string; rows: { name: string; micro_usd: number; calls?: number }[] }) {
-  if (!rows.length) return <p className="v2-panel-body scr-muted">Nothing recorded yet.</p>;
+  if (!rows.length) return <p className="px-[18px] py-4 text-muted-foreground">Nothing recorded yet.</p>;
   return (
     <TableWrap label={label}>
-      <table className="v2-table scr-table-compact">
+      <table className="w-full border-collapse text-[13px] [&_th]:text-left [&_th]:align-bottom [&_th]:text-[12.5px] [&_th]:font-medium [&_th]:text-subtle [&_td]:border-t [&_td]:align-top [&_tr[data-stuck]_td]:bg-destructive-wash [&_:is(th,td):first-child]:pl-5 [&_:is(th,td):last-child]:pr-5 min-w-0 [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-3">
         <thead>
           <tr>
             <th>{head}</th>
@@ -45,8 +45,8 @@ function Table({ label, head, rows }: { label: string; head: string; rows: { nam
           {rows.map((row) => (
             <tr key={row.name}>
               <td>{row.name}</td>
-              <td className="scr-num">{usd(row.micro_usd)}</td>
-              {row.calls !== undefined ? <td className="scr-num">{row.calls}</td> : null}
+              <td className="font-mono tabular-nums">{usd(row.micro_usd)}</td>
+              {row.calls !== undefined ? <td className="font-mono tabular-nums">{row.calls}</td> : null}
             </tr>
           ))}
         </tbody>
@@ -71,7 +71,7 @@ export default async function CostsPage() {
       />
       <Panel id="costs-provider-keys" title="Provider keys">
         <TableWrap label="Provider keys">
-          <table className="v2-table scr-table-compact">
+          <table className="w-full border-collapse text-[13px] [&_th]:text-left [&_th]:align-bottom [&_th]:text-[12.5px] [&_th]:font-medium [&_th]:text-subtle [&_td]:border-t [&_td]:align-top [&_tr[data-stuck]_td]:bg-destructive-wash [&_:is(th,td):first-child]:pl-5 [&_:is(th,td):last-child]:pr-5 min-w-0 [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-3">
             <thead>
               <tr>
                 <th>Provider</th>
@@ -84,7 +84,7 @@ export default async function CostsPage() {
                 <tr key={row.id} data-provider={row.id} data-state={row.state}>
                   <td>{row.label}</td>
                   <td>{STATE_LABEL[row.state]}</td>
-                  <td className="scr-muted">{row.detail}</td>
+                  <td className="text-muted-foreground">{row.detail}</td>
                 </tr>
               ))}
             </tbody>
@@ -93,7 +93,7 @@ export default async function CostsPage() {
       </Panel>
       <Panel id="costs-switches" title="Live switches">
         <TableWrap label="Live switches">
-          <table className="v2-table scr-table-compact">
+          <table className="w-full border-collapse text-[13px] [&_th]:text-left [&_th]:align-bottom [&_th]:text-[12.5px] [&_th]:font-medium [&_th]:text-subtle [&_td]:border-t [&_td]:align-top [&_tr[data-stuck]_td]:bg-destructive-wash [&_:is(th,td):first-child]:pl-5 [&_:is(th,td):last-child]:pr-5 min-w-0 [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-3">
             <thead>
               <tr>
                 <th>Switch</th>
@@ -106,7 +106,7 @@ export default async function CostsPage() {
                 <tr key={s.id} data-switch={s.id} data-on={s.on ? "1" : "0"}>
                   <td>{s.label}</td>
                   <td>{s.on ? "On" : "Off"}</td>
-                  <td className="scr-muted">{s.detail}</td>
+                  <td className="text-muted-foreground">{s.detail}</td>
                 </tr>
               ))}
             </tbody>

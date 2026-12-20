@@ -39,8 +39,8 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
   if (state === "skipped") return null;
   if (state === "saved") {
     return (
-      <aside className="v2-panel max-w-[400px] flex-[1_1_300px]" data-testid="setup-questions-saved">
-        <div className="v2-panel-body">
+      <aside className="flex min-w-0 flex-col rounded-xl border bg-card text-card-foreground shadow-sm max-w-[400px] flex-[1_1_300px]" data-testid="setup-questions-saved">
+        <div className="px-[18px] py-4">
           <p role="status">Saved. Ferreto plans with these answers.</p>
         </div>
       </aside>
@@ -73,15 +73,15 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
   }
 
   return (
-    <aside className="v2-panel max-w-[400px] flex-[1_1_300px]" aria-labelledby="setup-questions-title" data-testid="setup-questions">
+    <aside className="flex min-w-0 flex-col rounded-xl border bg-card text-card-foreground shadow-sm max-w-[400px] flex-[1_1_300px]" aria-labelledby="setup-questions-title" data-testid="setup-questions">
       <form
-        className="v2-panel-body flex flex-col gap-3"
+        className="px-[18px] py-4 flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           void save();
         }}
       >
-        <h2 id="setup-questions-title" className="v2-panel-title">
+        <h2 id="setup-questions-title" className="m-0 flex flex-wrap items-center gap-2.5 text-[15px] leading-normal font-semibold text-foreground">
           While you wait (optional)
         </h2>
         <fieldset className="m-0 flex flex-wrap gap-x-3.5 gap-y-1.5 border-0 p-0 [&_legend]:pb-1.5 [&_legend]:text-[13px]" data-testid="setup-buyers">
@@ -158,7 +158,7 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
           </label>
         ) : null}
         {error && <ErrorNote>{error}</ErrorNote>}
-        <span className="v2-actions">
+        <span className="flex flex-wrap justify-end gap-2">
           <Button type="submit" variant="primary" disabled={state === "saving"}>
             {state === "saving" ? "Saving…" : "Save"}
           </Button>

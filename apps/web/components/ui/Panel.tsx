@@ -40,7 +40,7 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section aria-labelledby={id} className={cn("v2-panel flex min-w-0 flex-col", cardSurfaceClassName, className)}>
+    <section aria-labelledby={id} className={cn("flex min-w-0 flex-col", cardSurfaceClassName, className)}>
       <div className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-[18px] pt-3.5", sub ? "pb-1" : "border-b pb-3.5")}>
         <h2 id={id} className="m-0 flex flex-wrap items-center gap-2.5 font-sans text-[15px] font-semibold text-foreground">
           {mark ? <span className={cn("size-2 shrink-0 rounded-[2px] bg-primary", live && "animate-pulse")} aria-hidden="true" /> : null}

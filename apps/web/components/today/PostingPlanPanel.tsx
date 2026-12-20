@@ -178,7 +178,7 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
 
       <div className="block">
         <div className="flex flex-col border-0 bg-transparent p-0" role="group" aria-labelledby="pp-posts">
-          <h3 id="pp-posts" className="v2-visually-hidden">
+          <h3 id="pp-posts" className="sr-only">
             Posts
           </h3>
           {/* Facebook Pages are not connectable since 2026-11-22: its row stays only for a plan that still has it on. */}

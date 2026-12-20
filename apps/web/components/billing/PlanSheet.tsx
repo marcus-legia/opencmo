@@ -79,7 +79,7 @@ export function PlanSheet({ open, onClose, action = "approve and post" }: { open
   return (
     <dialog
       ref={ref}
-      className="v2-dialog plan-sheet up-sheet"
+      className="m-auto text-foreground up-sheet"
       aria-labelledby="plan-sheet-title"
       data-testid="plan-sheet"
       onClose={onClose}

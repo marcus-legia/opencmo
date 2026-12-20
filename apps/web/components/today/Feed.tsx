@@ -192,7 +192,7 @@ function Row({
           <span className="font-normal text-muted-foreground">{kind} · </span>
         ) : (
           <>
-            <span className="v2-visually-hidden">{kind} · </span>
+            <span className="sr-only">{kind} · </span>
             {shortKind ? (
               <span className="font-normal text-muted-foreground" aria-hidden="true">
                 {shortKind} ·{" "}
@@ -763,7 +763,7 @@ export function Feed({ email }: { email?: string | null }) {
                       <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
                         <path d={icon} />
                       </svg>
-                      <span className="v2-visually-hidden">{who}</span>
+                      <span className="sr-only">{who}</span>
                     </span>
                     <span className="what">{line.text}</span>
                     <time dateTime={line.at}>{ago(line.at, now)}</time>

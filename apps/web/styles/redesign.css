@@ -37,33 +37,6 @@ html[data-theme="dark"] .k {
 .co-logo[data-letter] { color: #fff; font-weight: 700; border: 0; }
 .co-you { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--sec-find); }
 
-/* The reply idea: Idea bold amber, Solution bold green, the words to say in italics under each (owner, 2026-11-23). */
-.idea-box { background: var(--sec-idea-wash); border: 1px solid var(--sec-idea-line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 9px; }
-.idea-line { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
-.idea-key { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 10.5px; font-weight: 750; letter-spacing: 0.09em; text-transform: uppercase; color: #fff; flex: 0 0 auto; margin-top: 1px; }
-html[data-theme="dark"] .idea-key { color: #0e0d0c; }
-.idea-key svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.idea-key[data-k="idea"] { background: var(--sec-idea); }
-.idea-key[data-k="solution"] { background: var(--sec-sol); }
-.idea-text { font-weight: 700; font-size: 15px; line-height: 1.45; flex: 1 1 200px; min-width: 0; }
-.idea-text[data-k="idea"] { color: var(--sec-idea-ink); }
-.idea-text[data-k="solution"] { color: var(--sec-sol-ink); }
-.idea-text[data-empty] { font-weight: 500; color: var(--subtle); font-style: italic; }
-.idea-say { margin: 0; padding-left: 12px; font-style: italic; color: var(--say); font-size: 14.5px; line-height: 1.55; border-left: 2px solid var(--sec-idea-line); }
-.idea-say[data-k="solution"] { border-left-color: var(--sec-sol-line); }
-.idea-badge { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #fef3c7; color: var(--sec-idea-ink); }
-.idea-badge[data-mine] { background: #dcfce7; color: var(--sec-sol-ink); }
-html[data-theme="dark"] .idea-badge { background: var(--sec-idea-line); }
-html[data-theme="dark"] .idea-badge[data-mine] { background: var(--sec-sol-line); }
-.idea-badge svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-
-/* A small switch, for a row that is on or off. */
-.sw { width: 40px; height: 24px; border-radius: 999px; border: 0; padding: 0; position: relative; background: var(--line-2); cursor: pointer; flex: 0 0 auto; }
-.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: left 0.16s; }
-.sw[aria-checked="true"] { background: var(--sec, var(--accent)); }
-.sw[aria-checked="true"]::after { left: 19px; }
-.sw:disabled { opacity: 0.5; cursor: default; }
-
 /* Scrollbar: thin, shown only while the pointer is over the area, no track or arrows (owner, 2026-11-23). */
 .k, .k * { scrollbar-width: thin; scrollbar-color: transparent transparent; }
 .k :hover { scrollbar-color: var(--line-2) transparent; }
@@ -134,12 +107,12 @@ html[data-theme="dark"] .pl-badge[data-ink] { background: #2b2d31 !important; bo
 @media (prefers-reduced-motion: reduce) { .up-cta, .up-cta::after { animation: none; } }
 
 /* The plan sheet: the orange offer card is the dialog; its title and close button sit inside the card. */
-dialog.v2-dialog.up-sheet { width: min(500px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 22px; background: transparent;
+dialog.up-sheet { width: min(500px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 22px; background: transparent;
   box-shadow: 0 40px 90px -24px rgb(60 20 5 / .55), 0 0 0 1px rgb(255 255 255 / .08); overflow: auto; }
-dialog.v2-dialog.up-sheet::backdrop { background: rgb(28 22 18 / .45); backdrop-filter: blur(6px); }
-dialog.v2-dialog.up-sheet[open] { animation: up-sheet-in .28s cubic-bezier(.2, .9, .3, 1.1); }
+dialog.up-sheet::backdrop { background: rgb(28 22 18 / .45); backdrop-filter: blur(6px); }
+dialog.up-sheet[open] { animation: up-sheet-in .28s cubic-bezier(.2, .9, .3, 1.1); }
 @keyframes up-sheet-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { dialog.v2-dialog.up-sheet[open] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { dialog.up-sheet[open] { animation: none; } }
 .up-sheet .up-offer { border-radius: 22px; gap: 22px; padding: 26px 28px 24px;
   background: radial-gradient(120% 80% at 100% 0%, #ef5a2a 0%, transparent 55%), linear-gradient(160deg, #df4419 0%, #c9370f 100%); }
 .up-sheet-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; position: relative; z-index: 1; color: #fff; }
@@ -164,21 +137,4 @@ dialog.v2-dialog.up-sheet[open] { animation: up-sheet-in .28s cubic-bezier(.2, .
 .up-usual-total { margin-top: auto; font-size: 13px; color: #69695d; }
 .up-billing .up-offer { border-radius: 0; }
 @media (max-width: 900px) { .up-billing { grid-template-columns: 1fr; } .up-billing .up-offer { order: -1; } }
-.cmp-field { display: flex; flex-direction: column; gap: 4px; }
-.cmp-label { font-size: 13px; font-weight: 600; color: var(--muted); }
-.cmp-editor { position: relative; border: 1.5px solid var(--line-2); border-radius: 12px; background: var(--panel); }
-.cmp-editor:focus-within { border-color: var(--sec, var(--accent)); }
-.cmp-backdrop, .cmp-input { margin: 0; padding: 12px 14px; font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.6; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; tab-size: 4; }
-.cmp-backdrop { position: absolute; inset: 0; overflow: hidden; color: transparent; pointer-events: none; }
-.cmp-input { position: relative; display: block; width: 100%; min-height: 0; border: 0; outline: 0; resize: vertical; background: transparent; color: var(--text); caret-color: var(--text); }
-.cmp-editor[data-single] .cmp-input { resize: none; overflow: hidden; font-weight: 600; field-sizing: content; }
-.cmp-editor[data-single] .cmp-backdrop { font-weight: 600; }
-.cmp-mark { color: transparent; background: transparent; text-decoration: underline wavy var(--warn, #a86a12); text-decoration-skip-ink: none; text-underline-offset: 4px; }
-.cmp-mark[data-block] { text-decoration-color: #c2410c; background: rgb(194 65 12 / .08); border-radius: 3px; }
 
-/* The Composer's editor in the app's field look: the `.cmp-*` geometry above keeps the marks in place. */
-.k .cmp-label { font-size: 13px; font-weight: 600; color: var(--muted); }
-.k .cmp-editor { border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--panel); }
-.k .cmp-editor:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.k .cmp-mark { text-decoration-color: var(--warn); }
-.k .cmp-mark[data-block] { text-decoration-color: var(--danger); background: var(--danger-wash); }

@@ -36,7 +36,7 @@ function CompetitorCard({ c, onRemove }: { c: CompetitorView; onRemove: (c: Comp
         <span className="flex min-w-0 flex-auto flex-col gap-px [&_b]:font-semibold [&_a]:text-inherit">
           <b>{c.name}</b>
           <span className="text-xs leading-snug text-muted-foreground block min-w-0 truncate">
-            <a href={`https://${c.site}`} target="_blank" rel="noopener noreferrer">
+            <a className="underline underline-offset-2" href={`https://${c.site}`} target="_blank" rel="noopener noreferrer">
               {c.site}
             </a>
             {c.price ? ` · ${c.price}` : ""}
@@ -48,7 +48,7 @@ function CompetitorCard({ c, onRemove }: { c: CompetitorView; onRemove: (c: Comp
       </div>
       {c.offer ? <p className="text-sm leading-normal m-0">{c.offer}</p> : <p className="text-sm leading-normal text-muted-foreground m-0">Its site said nothing we could read about what it sells.</p>}
       <div className="mt-auto flex items-center justify-between gap-2">
-        <span className="text-xs leading-snug text-muted-foreground/80">{c.addedVia === "chat" ? "Found in the chat" : "Added by website"}</span>
+        <span className="text-xs leading-snug text-subtle">{c.addedVia === "chat" ? "Found in the chat" : "Added by website"}</span>
         <button type="button" className={buttonVariants({ variant: "ghost", size: "sm" })} onClick={() => onRemove(c)}>
           Remove
         </button>

@@ -87,24 +87,24 @@ export function RedditAccountRow() {
   const known = [account?.karma != null ? `${account.karma.toLocaleString("en-US")} karma` : null, account?.accountCreatedAt ? `since ${monthLabel(account.accountCreatedAt)}` : null].filter(Boolean).join(" · ");
   const changed = username.trim().replace(/^\/?u\//i, "") !== (account?.username ?? "");
   return (
-    <div className="scr-account scr-account-reddit" data-testid="settings-reddit" data-platform="reddit">
-      <span className="scr-account-who">
+    <div className="flex min-h-[58px] items-center justify-between gap-3 border-b px-5 py-3.5 max-[560px]:flex-col max-[560px]:items-stretch" data-testid="settings-reddit" data-platform="reddit">
+      <span className="flex min-w-0 items-center gap-2.5 [overflow-wrap:anywhere] [&_img]:flex-none [&_img]:rounded-full">
         <PlatformBadge platform="reddit" size={30} />
         <span>
           <b>Reddit</b>
-          {account?.username && known ? <span className="scr-small scr-muted"> · {known}</span> : null}
-          {loadError ? <span className="scr-status is-stuck scr-account-note" role="alert">{loadError}</span> : null}
-          {note ? <span className="scr-small scr-account-note" role="status">{note}</span> : null}
+          {account?.username && known ? <span className="text-[13px] text-muted-foreground"> · {known}</span> : null}
+          {loadError ? <span className="text-[12.5px] text-destructive block" role="alert">{loadError}</span> : null}
+          {note ? <span className="text-[13px] block" role="status">{note}</span> : null}
         </span>
       </span>
       <form
-        className="scr-reddit-form"
+        className="flex flex-none items-center gap-2 max-[560px]:justify-between"
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
       >
-        <label className="scr-reddit-input">
+        <label className="inline-flex h-8 items-center rounded-lg border bg-background px-2.5 text-[13.5px] text-muted-foreground focus-within:border-foreground max-[560px]:flex-1 [&_input]:w-[150px] [&_input]:border-0 [&_input]:bg-transparent [&_input]:pl-0.5 [&_input]:text-foreground [&_input]:outline-0 [&_input]:[font:inherit] max-[560px]:[&_input]:w-full">
           <span aria-hidden="true">u/</span>
           <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="your_username" maxLength={24} aria-label="Your Reddit username" disabled={account === null} data-testid="settings-reddit-username" />
         </label>

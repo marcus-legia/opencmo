@@ -45,7 +45,7 @@ export default async function SettingsPage() {
 function OwnerLinks() {
   return (
     <Panel id="settings-owner" title="Owner">
-      <p className="v2-panel-body">
+      <p className="px-[18px] py-4">
         <Link href="/app/settings/costs">Costs</Link> · <Link href="/app/settings/funnel">Funnel</Link> ·{" "}
         <Link href="/app/settings/failures">Failures</Link>
       </p>

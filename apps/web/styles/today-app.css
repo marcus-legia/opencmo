@@ -1,7 +1,6 @@
 /*
- * What is left of the canvas frame's own CSS: the page background, the hosts that dress the older v2 screens
- * (`td-cardhost`, `td-v2host`, `td-legacy`, `td-settings-body`) in the `.k` tokens, and the editor's frame
- * (`pg-editor`). The frame, its columns, the chat and the canvas pages are Tailwind now (components/today/frame.ts).
+ * What is left of the canvas frame's own CSS: the page background, the `.k` headings and list markers, and the editor's
+ * frame (`pg-editor`). Every other screen is Tailwind now (components/today/frame.ts holds the frame's columns).
  */
 
 html[data-ui="v2"] body { margin: 0; background: #f7f6f3; }
@@ -10,47 +9,11 @@ html[data-ui="v2"][data-theme="dark"] body { background: #121110; }
 /* The design system sets headings in its display serif for every signed-in page; the canvas inherits Geist from `.k`. */
 html[data-ui="v2"] .k :is(h1, h2, h3, h4) { font-family: Geist, ui-sans-serif, system-ui, sans-serif; }
 
-/* ---- an approval card opened in place: a feed row (Main.dc.html `.detail`) or the Calendar drawer ----
-   The card is the real component (every kind keeps its actions); here it takes the artboard's look: no box of its own,
-   no head (the row is the head), the artboard's buttons, fields and type. Inside the inverted first row, the artboard's
-   tokens switch to its inverted ones first, so the card follows. */
-.td-cardhost {
-  --v2-ink: var(--text); --v2-ink2: var(--muted); --v2-ink3: var(--subtle); --v2-line: var(--line); --v2-line2: var(--line-2);
-  --v2-paper: var(--bg); --v2-paper2: var(--panel); --v2-paper3: var(--raised); --v2-card: var(--bg); --v2-hover: var(--hover);
-  --v2-brand: var(--accent); --v2-brand-deep: var(--accent); --v2-sans: Geist, ui-sans-serif, system-ui, sans-serif; --v2-mono: "Geist Mono", ui-monospace, monospace;
-}
-.td-cardhost :is(.v2-mono, .v2-muted, .v2-numeral) { font: 400 12.5px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--subtle); }
-.td-cardhost .v2-actions { justify-content: flex-end; gap: 8px; }
 /* The artboards rely on the browser's list markers; the app's base CSS turns them off. */
 html[data-ui="v2"] .k ul { list-style: disc; }
 html[data-ui="v2"] .k ol { list-style: decimal; }
 
-/* ---- components of the classic v2 screens, inside a canvas frame ----
-   Settings' parts, and the screens the canvas has no artboard for (Library, Research, Brain, the card page), keep their
-   components; here they take the artboard's tokens (the --v2-* names map onto them, `.td-cardhost` above) and its
-   cards, heads, tabs and type. */
-.td-v2host { --v2-radius: 12px; color: var(--text); font-family: Geist, ui-sans-serif, system-ui, sans-serif; }
-.td-v2host .v2-panel, .td-v2host .settings-card  { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: none; }
-.td-v2host .v2-panel-head { padding: 14px 18px; border-bottom: 1px solid var(--line); }
-.td-v2host .v2-panel-title { margin: 0; font: 600 15px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--text); }
-.td-v2host .v2-panel-body { padding: 16px 18px; }
- .td-v2host .scr-head-sub  { color: var(--muted); font-size: 14px; }
-.td-v2host :is(h1, h2, h3) { color: var(--text); }
-.td-v2host .v2-title, .td-v2host .scr-title { font: 600 22px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: -.4px; }
-.td-v2host .scr-pill { min-height: 24px; height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font: 400 13px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
-.td-v2host .scr-pill[aria-pressed="true"] { color: var(--text); border-color: var(--line-2); background: var(--raised); }
-.td-v2host .scr-mono, .td-v2host .scr-status { font: 400 12.5px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--subtle); }
-.td-v2host .v2-table th { font: 500 12.5px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--subtle); }
-.td-v2host .v2-table td { border-top-color: var(--line); }
-.td-v2host a { color: var(--accent); }
-.td-v2host .v2-page { padding: 0; max-width: none; }
-/* Settings' parts stack like the artboard's cards. */
-.td-settings-body { display: flex; flex-direction: column; gap: 16px; }
-
-/* Screens with no artboard of their own sit in the agent page's frame, centred like it. */
-.td-legacy { max-width: 1320px; margin: 0 auto; padding: 22px 24px 40px; }
-
-/* ---- the editor's frame (Editor.dc.html): its tokens, top bar, panels and timeline ---- */
+/* ---- the editor's frame (Editor.dc.html): its tokens ---- */
 .k.pg-editor{--bg:#f7f6f3;--panel:#ffffff;--raised:#f1efeb;--hover:#ebe8e3;--line:#e7e3dc;--line-2:#d8d2c8;--text:#191816;--muted:#625b52;--subtle:#736c62;--accent:#3b4cca;--accent-hover:#2f3fb0;--accent-ink:#ffffff;--accent-wash:#e9ebfa;--ok:#1e8a5e;--ok-wash:#e3f3ec;--warn:#a86a12;--warn-wash:#f8eedc;--bad:#b4402f;--bad-wash:#f8e5e1;--top:#ffffff;--stage:#e9e6e0;--clip:#5a6fd6;--clip-2:#2f7d6b;--cap:#a86a12;--music:#7a6a9a;
 font-family:Geist,ui-sans-serif,system-ui,sans-serif;color:var(--text);background:var(--bg);height:100vh;min-height:820px;font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column}
 html[data-theme="dark"] .k.pg-editor{--bg:#121110;--panel:#181715;--raised:#201e1c;--hover:#262421;--line:#2a2825;--line-2:#36332f;--text:#f2efe9;--muted:#a59e93;--subtle:#8a847b;--accent:#8b97ff;--accent-hover:#a8b1ff;--accent-ink:#0e1024;--accent-wash:#22264a;--ok:#4cc497;--ok-wash:#173328;--warn:#e7a948;--warn-wash:#3a2c14;--bad:#ef7b6a;--bad-wash:#3a1d18;--top:#0e0d0c;--stage:#0b0a09;--clip:#6b7cf0;--clip-2:#3c9a85;--cap:#c98a2a;--music:#8d7cb3}
@@ -58,41 +21,6 @@ html[data-theme="dark"] .k.pg-editor{--bg:#121110;--panel:#181715;--raised:#201e
 :where(.k.pg-editor) button{font:inherit;color:inherit;cursor:pointer}
 :where(.k.pg-editor) svg.i{width:16px;height:16px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 :where(.k.pg-editor) svg.s{width:14px;height:14px}
-.pg-editor .top{height:48px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--top);flex-shrink:0}
-.pg-editor .pill{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:13.5px}
-.pg-editor .pill:hover{color:var(--text)}
-.pg-editor .primary{height:30px;padding:0 14px;border-radius:7px;border:0;background:var(--accent);color:var(--accent-ink);font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
-.pg-editor .ghost{height:30px;padding:0 12px;border-radius:7px;border:1px solid var(--line-2);background:transparent;color:var(--text);font-size:13.5px;display:inline-flex;align-items:center;gap:6px}
-.pg-editor .ghost:hover{background:var(--hover)}
-.pg-editor .meta{font-size:12.5px;color:var(--subtle)}
-.pg-editor .mono{font-family:"Geist Mono",ui-monospace,monospace}
-.pg-editor .work{flex:1 1 auto;display:flex;min-height:0}
-.pg-editor .lp{width:320px;flex-shrink:0;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
-.pg-editor .beat{display:flex;gap:10px;width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:9px 10px}
-.pg-editor .beat[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.pg-editor .st{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 6px;border-radius:4px;font-size:12px;font-weight:500}
-.pg-editor .said{background:var(--ok-wash);color:var(--ok)}
-.pg-editor .part{background:var(--warn-wash);color:var(--warn)}
-.pg-editor .miss{background:var(--bad-wash);color:var(--bad)}
-.pg-editor .center{flex:1 1 auto;display:flex;flex-direction:column;min-width:0}
-.pg-editor .stage{flex:1 1 auto;background:var(--stage);display:flex;align-items:center;justify-content:center;min-height:0;padding:16px;position:relative}
-.pg-editor .frame{height:100%;max-height:460px;aspect-ratio:9/16;border-radius:10px;background:linear-gradient(180deg,#3b3f4a,#23252b);position:relative;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.25)}
-.pg-editor .cap{position:absolute;left:8%;right:8%;bottom:16%;text-align:center;color:#fff;font-weight:700;font-size:17px;line-height:1.25;text-shadow:0 2px 6px rgba(0,0,0,.6)}
-.pg-editor .cap b{color:#ffd166}
-.pg-editor .tl{height:220px;flex-shrink:0;background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column}
-.pg-editor .ruler{position:relative;height:22px;margin-left:96px;border-bottom:1px solid var(--line);font-size:12px;color:var(--subtle)}
-.pg-editor .track{display:flex;align-items:center;height:38px;border-bottom:1px solid var(--line)}
-.pg-editor .lane{position:relative;flex:1;height:100%}
-.pg-editor .mk{position:absolute;top:0;height:100%;border-left:1px dashed var(--accent);}
-.pg-editor .mk span{position:absolute;top:3px;left:3px;font-size:12px;white-space:nowrap;color:var(--accent);background:var(--panel);padding:0 4px;border-radius:3px}
-.pg-editor .mk[data-on="true"] span{background:var(--accent);color:var(--accent-ink)}
-.pg-editor .ph{position:absolute;top:0;bottom:0;width:2px;background:var(--text);left:calc(96px + 31%)}
-.pg-editor .rp{width:340px;flex-shrink:0;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
-.pg-editor .slash{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:6px;background:var(--raised);border:1px solid var(--line);font-size:13px;color:var(--text)}
-.pg-editor .composer{margin:0 12px 12px;border:1px solid var(--line-2);border-radius:16px;background:var(--bg)}
-.pg-editor .composer textarea{width:100%;min-height:48px;resize:none;border:0;background:transparent;color:var(--text);font:inherit;font-size:14px;padding:11px 14px 4px;outline:none}
-.pg-editor .composer textarea::placeholder{color:var(--subtle)}
-.pg-editor .send{width:28px;height:28px;border-radius:8px;border:0;background:var(--text);color:var(--bg);display:inline-flex;align-items:center;justify-content:center}
 
 /* ---- the editor (Editor.dc.html): the real editor, in the artboard's tokens and type ----
    Its design-system tokens point at the artboard's; the theme switch and the credits leave its top bar (the app sets
@@ -163,29 +91,5 @@ html[data-theme="dark"] .k.pg-editor{--bg:#121110;--panel:#181715;--raised:#201e
 .pg-editor .ed2-center { background: var(--stage); }
 .pg-editor .ed2-framebar, .pg-editor .ed2-tl-wrap { background: var(--panel); border-color: var(--line); }
 
-:root[data-v2-resizing] { cursor: col-resize; user-select: none; }
 /* The editor's artboard green and amber read 3.8:1 on their washes in light mode; the `.k` shades pass (WCAG AA). */
 html:not([data-theme="dark"]) .k.pg-editor { --ok: #16744c; --warn: #8f5a0e; }
-@media (max-width: 640px) {
-  .td-cardhost .v2-actions { flex-wrap: wrap; }
-}
-/* Delete my account (wave 4 C3): a separate block under the account line, its refusal in the warning colour. */
-.scr-delete { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line, #e7e3dc); }
-.scr-delete-error { color: var(--warn, #a86a12); }
-
-/* Settings (2026-11-29): short choices take their own width, a text and its control share one row, autopilot as rows. */
- .td-settings-body .scr-input-short  { width: auto; min-width: 120px; max-width: 100%; flex: 0 0 auto; align-self: flex-start; }
-.td-settings-body #timezone { min-width: min(320px, 100%); }
-.td-settings-body .scr-inline-field { flex-wrap: wrap; }
-.td-settings-body .st-row { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
-.td-settings-body .st-row > .scr-small { flex: 1 1 240px; min-width: 0; }
-.td-settings-body .theme-switch { width: max-content; flex: 0 0 auto; }
-.td-settings-body .theme-switch button { padding: 6px 12px; font-size: 13px; }
-.td-settings-body .st-auto { list-style: none; margin: 4px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-.td-settings-body .st-auto-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
-.td-settings-body .st-auto-row + .st-auto-row { border-top: 1px solid var(--line); }
-.td-settings-body .st-auto-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.td-settings-body .st-auto-text a { color: var(--accent-text); }
-.td-settings-body .scr-settings-grid > .v2-panel { flex: 1 1 100%; }
-/* Library, Competitors and Your business pad their own column (`@container/uip` root): the host's padding goes. */
-.k .td-legacy:has(> .\@container\/uip) { padding: 0; }

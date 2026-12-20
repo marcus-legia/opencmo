@@ -48,7 +48,7 @@ export function ConnectSheet({ open, onClose }: { open: boolean; onClose: () => 
   return (
     <dialog
       ref={ref}
-      className="v2-dialog plan-sheet up-sheet"
+      className="m-auto text-foreground up-sheet"
       aria-labelledby="connect-sheet-title"
       data-testid="connect-sheet"
       onClose={onClose}

@@ -27,6 +27,7 @@ import { TrackingPanel } from "./TrackingPanel";
 
 import { inputClassName } from "@/components/shadcn/input";
 import { cn } from "@/lib/utils";
+import { SCREEN_HOST } from "@/components/today/frame";
 
 function zones(current: string): string[] {
   // Every zone the browser knows; the RPC checks the name against Postgres' list on save.
@@ -49,20 +50,20 @@ export function SettingsScreen({ mcpEndpoint, paid, editor = false }: { mcpEndpo
   const [state] = useScreen("settings");
 
   return (
-    <div className="v2 scr td-cardhost td-v2host" data-testid="v2-settings">
+    <div className={SCREEN_HOST} data-testid="v2-settings">
       <UiPageHeader title="Settings" status={state.status === "ready" && isSample(state.live) ? "Sample data" : undefined} />
-        <div className="td-settings-body">
+        <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4 [&_#timezone]:min-w-[min(320px,100%)]">
           {state.status === "loading" && <SkeletonBlocks />}
           {state.status === "error" && <ErrorNote>{state.message}</ErrorNote>}
           {state.status === "ready" && <SettingsBody data={state.data} live={state.live} />}
-          <section aria-labelledby="appearance-title" className="v2-panel" data-testid="settings-appearance">
-            <div className="v2-panel-head">
-              <h2 id="appearance-title" className="v2-panel-title">
+          <section aria-labelledby="appearance-title" className="flex min-w-0 flex-col rounded-xl border bg-card text-card-foreground shadow-sm" data-testid="settings-appearance">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 border-b px-[18px] py-3.5">
+              <h2 id="appearance-title" className="m-0 flex flex-wrap items-center gap-2.5 text-[15px] leading-normal font-semibold text-foreground">
                 Appearance
               </h2>
             </div>
-            <div className="v2-panel-body st-row">
-              <ThemeSwitch />
+            <div className="px-[18px] py-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 [&>.text-\[13px\]]:min-w-0 [&>.text-\[13px\]]:flex-[1_1_240px]">
+              <ThemeSwitch className="w-max flex-none" />
             </div>
           </section>
           {/* Today's account, API keys and connected apps: kept whole so nothing the old page did is lost. */}
@@ -70,7 +71,7 @@ export function SettingsScreen({ mcpEndpoint, paid, editor = false }: { mcpEndpo
           {/* The MCP server's tools are all the editor's (packages/mcp-server): with the editor off in production, a key
               would connect to nothing the founder can use (E2E 2026-11-22). */}
           {editor ? (
-            <div id="api-keys" className="scr-legacy-cards">
+            <div id="api-keys" className="grid scroll-mt-6 grid-cols-[repeat(auto-fit,minmax(min(360px,100%),1fr))] gap-4">
               <ApiKeys endpoint={mcpEndpoint} paid={paid} />
               <ConnectedApps paid={paid} />
             </div>
@@ -112,35 +113,35 @@ function AutopilotField({ initial, accounts, live }: { initial: Autopilot; accou
   }
 
   return (
-    <fieldset className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground scr-radios" data-testid="settings-autopilot">
+    <fieldset className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground m-0 border-0 p-0 [&_legend]:pb-1.5" data-testid="settings-autopilot">
       <legend>Post without asking me</legend>
       {value.paused && value.platforms.length > 0 ? (
         <span role="status" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
-          <span className="scr-small">Autopilot is off from the top bar. Your choices are kept; every post waits for your Approve.</span>
+          <span className="text-[13px]">Autopilot is off from the top bar. Your choices are kept; every post waits for your Approve.</span>
           <Button variant="secondary" disabled={busy} onClick={() => void send({ paused: false })}>
             Turn on
           </Button>
         </span>
       ) : null}
       {/* One row per platform: its logo, what happens, a switch (owner, 2026-11-29: the boxes were ugly). */}
-      <ul className="st-auto">
+      <ul className="mx-0 mt-1 mb-0 list-none rounded-[10px] border bg-card p-0">
         {AUTOPILOT_PLATFORMS.map((id) => {
           const on = value.platforms.includes(id);
           const ready = connected(id);
           return (
-            <li key={id} className="st-auto-row" data-on={on || undefined}>
+            <li key={id} className="flex items-center gap-3 px-3 py-2.5 [&+&]:border-t" data-on={on || undefined}>
               <PlatformBadge platform={id} size={24} />
-              <span className="st-auto-text">
+              <span className="flex min-w-0 flex-auto flex-col gap-px [&_a]:text-primary-text">
                 <b>{AUTOPILOT_LABEL[id]}</b>
                 {ready ? null : (
-                  <span className="scr-tiny scr-muted">
+                  <span className="text-[12px] text-muted-foreground">
                     <a href={`#${ACCOUNTS_PANEL_ID}`}>Connect it first</a>
                   </span>
                 )}
               </span>
               <button
                 type="button"
-                className="sw"
+                className="relative h-6 w-10 flex-none cursor-pointer rounded-full border-0 bg-input p-0 after:absolute after:top-[3px] after:left-[3px] after:size-[18px] after:rounded-full after:bg-white after:shadow-[0_1px_2px_rgba(0,0,0,0.2)] after:transition-[left] after:duration-150 after:content-[''] aria-checked:bg-primary aria-checked:after:left-[19px] disabled:cursor-default disabled:opacity-50"
                 role="switch"
                 aria-checked={on}
                 aria-label={`Post on ${AUTOPILOT_LABEL[id]} without asking me`}
@@ -167,9 +168,9 @@ function AutopilotField({ initial, accounts, live }: { initial: Autopilot; accou
           ))}
         </select>
       </label>
-      {value.note ? <span className="scr-tiny scr-stuck-text" role="status">{value.note}</span> : null}
+      {value.note ? <span className="text-[12px] text-destructive" role="status">{value.note}</span> : null}
       {error && <ErrorNote>{error}</ErrorNote>}
-      <span className="scr-tiny scr-muted">
+      <span className="text-[12px] text-muted-foreground">
         Single posts only. Replies, threads and anything you briefed in the chat always wait for you. Skip three in a row and it turns itself off.
       </span>
     </fieldset>
@@ -210,10 +211,10 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
       <AccountsPanel accounts={data.accounts} live={live.accounts} />
       <TrackingPanel />
 
-      <div className="scr-settings-grid">
-        <Panel id="settings-your-cmo" title="Planning" className="scr-settings-cmo">
+      <div className="flex flex-wrap items-stretch gap-5 [&>section]:flex-[1_1_100%]">
+        <Panel id="settings-your-cmo" title="Planning">
           <form
-            className="v2-panel-body scr-form"
+            className="px-[18px] py-4 flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
               void save();
@@ -221,10 +222,10 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
           >
             <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor="budget">
               Weekly limit
-              <span className="scr-inline-field">
+              <span className="flex flex-wrap items-center gap-2.5 text-foreground">
                 <input
                   id="budget"
-                  className={cn(inputClassName, "scr-input-short scr-num")}
+                  className={cn(inputClassName, "w-auto min-w-[120px] max-w-full flex-none self-start font-mono tabular-nums")}
                   inputMode="numeric"
                   value={budget}
                   aria-invalid={!budgetOk}
@@ -234,12 +235,12 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
                     setSaved(false);
                   }}
                 />
-                <span id="budget-note" className="scr-small">
+                <span id="budget-note" className="text-[13px]">
                   credits a week, out of your plan&apos;s monthly allowance
                 </span>
               </span>
             </label>
-            {!budgetOk && <span className="scr-tiny scr-stuck-text">Use a whole number from {BUDGET_MIN} to {BUDGET_MAX.toLocaleString("en-US")}.</span>}
+            {!budgetOk && <span className="text-[12px] text-destructive">Use a whole number from {BUDGET_MIN} to {BUDGET_MAX.toLocaleString("en-US")}.</span>}
             <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor="timezone">
               Your time zone
               <select
@@ -261,12 +262,12 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
             </label>
             <AutopilotField initial={data.autopilot} accounts={data.accounts} live={live.autopilot} />
             {error && <ErrorNote>{error}</ErrorNote>}
-            <span className="v2-actions">
+            <span className="flex flex-wrap justify-end gap-2">
               <Button type="submit" variant="on-dark" disabled={!dirty || !budgetOk || saving}>
                 {saving ? "Saving…" : "Save"}
               </Button>
               {saved && (
-                <span role="status" className="scr-small scr-ok-text">
+                <span role="status" className="text-[13px] text-success">
                   Saved. The next brief uses it.
                 </span>
               )}
@@ -275,13 +276,13 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
         </Panel>
 
         {/* The off switch as a plain row (2026-11-29): the dark card and its Billing/Brand links repeated the menu. */}
-        <section aria-labelledby="off-title" className="v2-panel" data-testid="settings-pause">
-          <div className="v2-panel-head">
-            <h2 id="off-title" className="v2-panel-title">
+        <section aria-labelledby="off-title" className="flex min-w-0 flex-col rounded-xl border bg-card text-card-foreground shadow-sm" data-testid="settings-pause">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 border-b px-[18px] py-3.5">
+            <h2 id="off-title" className="m-0 flex flex-wrap items-center gap-2.5 text-[15px] leading-normal font-semibold text-foreground">
               {pausedAt ? "Ferreto is paused" : "Pause"}
             </h2>
           </div>
-          <div className="v2-panel-body st-row">
+          <div className="px-[18px] py-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 [&>.text-\[13px\]]:min-w-0 [&>.text-\[13px\]]:flex-[1_1_240px]">
             <PauseButton pausedAt={pausedAt} live={live.cmo} onChange={setPausedAt} />
           </div>
         </section>
@@ -317,19 +318,19 @@ function AccountPanel({ paid, editor }: { paid: boolean; editor: boolean }) {
       // The editor's retention line only where the editor is reachable (off in production, `lib/editor-flag.ts`).
       foot={editor ? "Clips and uploads are removed 7 days after a project finishes; downloads of whole videos are removed after 24 hours. Export what you want to keep before then. You are responsible for the rights to the videos you submit." : undefined}
     >
-      <div className="v2-panel-body scr-small">
+      <div className="px-[18px] py-4 text-[13px]">
         {error ? (
           <ErrorNote>{error}</ErrorNote>
         ) : !account ? (
-          <span className="scr-muted">Loading…</span>
+          <span className="text-muted-foreground">Loading…</span>
         ) : (
-          <span className="scr-account-line">
+          <span className="flex flex-wrap gap-x-6 gap-y-2">
             <span>
               Signed in as <b>{account.email}</b>
             </span>
             <span>
               Storage{" "}
-              <b className="scr-num">
+              <b className="font-mono tabular-nums">
                 {formatBytes(account.quota.storage.bytes)} / {formatBytes(account.quota.storage.limit)}
               </b>
             </span>

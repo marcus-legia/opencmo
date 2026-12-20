@@ -115,7 +115,7 @@ function Marks({ text, issues }: { text: string; issues: ComposeIssue[] }) {
     if (r.from < at) continue;
     if (r.from > at) parts.push(text.slice(at, r.from));
     parts.push(
-      <mark key={r.from} className="cmp-mark" data-block={r.block || undefined}>
+      <mark key={r.from} data-testid="composer-mark" className="bg-transparent text-transparent underline decoration-[var(--warn)] decoration-wavy underline-offset-4 [text-decoration-skip-ink:none] data-block:rounded-[3px] data-block:bg-[var(--danger-wash)] data-block:decoration-[var(--danger)]" data-block={r.block || undefined}>
         {text.slice(r.from, r.to)}
       </mark>,
     );
@@ -129,17 +129,17 @@ function Marks({ text, issues }: { text: string; issues: ComposeIssue[] }) {
 function Editor({ id, label, value, onChange, issues, rows, maxLength, single }: { id: string; label: string; value: string; onChange: (v: string) => void; issues: ComposeIssue[]; rows: number; maxLength?: number; single?: boolean }) {
   const back = useRef<HTMLDivElement>(null);
   return (
-    <div className="cmp-field">
-      <label htmlFor={id} className="cmp-label">
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-[13px] font-semibold text-muted-foreground">
         {label}
       </label>
-      <div className="cmp-editor" data-single={single || undefined}>
-        <div className="cmp-backdrop" ref={back} aria-hidden="true">
+      <div className="group/editor relative rounded-[var(--r-lg)] border border-input bg-card focus-within:border-primary focus-within:shadow-[0_0_0_1px_var(--accent)]" data-single={single || undefined}>
+        <div className="pointer-events-none absolute inset-0 overflow-hidden px-3.5 py-3 text-transparent m-0 [font-family:inherit] text-[15px] leading-[1.6] font-normal tracking-normal [overflow-wrap:break-word] break-normal whitespace-pre-wrap [tab-size:4] group-data-single/editor:font-semibold" ref={back} aria-hidden="true">
           <Marks text={value} issues={issues} />
         </div>
         <textarea
           id={id}
-          className="cmp-input"
+          className="relative block min-h-0 w-full resize-y border-0 bg-transparent px-3.5 py-3 text-foreground caret-foreground outline-0 m-0 [font-family:inherit] text-[15px] leading-[1.6] font-normal tracking-normal [overflow-wrap:break-word] break-normal whitespace-pre-wrap [tab-size:4] group-data-single/editor:resize-none group-data-single/editor:overflow-hidden group-data-single/editor:font-semibold group-data-single/editor:[field-sizing:content]"
           rows={rows}
           value={value}
           maxLength={maxLength}
@@ -182,8 +182,8 @@ function saveChain(key: string, chain: string[]) {
  */
 function ChainEditor({ parts, onChange }: { parts: string[]; onChange: (next: string[]) => void }) {
   return (
-    <div className="cmp-field grid gap-3" data-testid="composer-chain">
-      <span className="cmp-label">Chain</span>
+    <div className="grid gap-3" data-testid="composer-chain">
+      <span className="text-[13px] font-semibold text-muted-foreground">Chain</span>
       {parts.map((part, i) => {
         const over = [...part].length > THREADS_POST_MAX;
         return (
@@ -197,7 +197,7 @@ function ChainEditor({ parts, onChange }: { parts: string[]; onChange: (next: st
               </label>
               <textarea
                 id={`composer-chain-${i}`}
-                className="cmp-input min-h-[84px] w-full resize-y rounded-md border bg-card px-3 py-2"
+                className="relative block min-h-[84px] w-full resize-y rounded-md border bg-card px-3 py-2 text-foreground caret-foreground outline-0 m-0 [font-family:inherit] text-[15px] leading-[1.6] font-normal tracking-normal [overflow-wrap:break-word] break-normal whitespace-pre-wrap [tab-size:4]"
                 rows={3}
                 value={part}
                 spellCheck
@@ -354,7 +354,7 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
               </div>
             </details>
           ) : null}
-          <p className="text-xs leading-snug text-muted-foreground/80">
+          <p className="text-xs leading-snug text-subtle">
             Rules read {new Date(s.readAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.
           </p>
         </div>

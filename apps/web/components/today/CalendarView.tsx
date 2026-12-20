@@ -303,12 +303,12 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                           <span className="inline-flex items-center gap-[5px] text-xs text-muted-foreground tabular-nums">
                             {hasLogo(e.where.platform) ? <PlatformMark platform={e.where.platform} size={12} /> : null}
                             {zone.time(e.at)}
-                            <span className={hasLogo(e.where.platform) ? "v2-visually-hidden" : undefined}> · {chanName(e)}</span>
+                            <span className={hasLogo(e.where.platform) ? "sr-only" : undefined}> · {chanName(e)}</span>
                           </span>
                           <span className="line-clamp-2 text-[13.5px] leading-[1.35] [overflow-wrap:anywhere]">{e.title}</span>
                           {/* Scheduled and Posted are the calm states: a coloured edge says them; the rest ask for the founder. */}
                           {QUIET.has(stLabel) ? (
-                            <span className="v2-visually-hidden" data-testid="slot-state">
+                            <span className="sr-only" data-testid="slot-state">
                               {stLabel}
                             </span>
                           ) : (
@@ -350,7 +350,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
             <div className="flex min-h-[52px] items-center justify-between gap-2 border-b pr-3 pl-4">
               <span className="text-sm leading-normal inline-flex items-center gap-2">
                 {hasLogo(sel.where.platform) ? <PlatformMark platform={sel.where.platform} size={16} /> : null}
-                <b className={hasLogo(sel.where.platform) ? "v2-visually-hidden" : undefined}>{chanName(sel)}</b>
+                <b className={hasLogo(sel.where.platform) ? "sr-only" : undefined}>{chanName(sel)}</b>
                 {sel.where.handle ? <span className="font-semibold">{sel.where.handle}</span> : null}
                 <span className="text-muted-foreground tabular-nums">
                   {label(zone.dayKey(sel.at), { weekday: "short", day: "numeric", month: "short" })} {zone.time(sel.at)}

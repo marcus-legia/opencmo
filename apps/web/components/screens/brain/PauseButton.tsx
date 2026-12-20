@@ -42,12 +42,10 @@ export function PauseButton({
     }
   }
 
-  const cls = variant === "on-dark" ? "scr-pause-on-dark" : undefined;
-
   if (pausedAt) {
     return (
-      <span className="scr-pause">
-        <Button variant={variant === "on-dark" ? "secondary" : "on-dark"} className={cls} disabled={busy || !live} onClick={() => void set(false)}>
+      <span>
+        <Button variant={variant === "on-dark" ? "secondary" : "on-dark"} disabled={busy || !live} onClick={() => void set(false)}>
           {busy ? "Resuming…" : "Resume Ferreto"}
         </Button>
         {error && <ErrorNote>{error}</ErrorNote>}
@@ -57,21 +55,21 @@ export function PauseButton({
 
   return (
     <>
-      <Button variant={variant === "on-dark" ? "secondary" : "danger"} className={cls} onClick={() => ref.current?.showModal()}>
+      <Button variant={variant === "on-dark" ? "secondary" : "danger"} onClick={() => ref.current?.showModal()}>
         Pause Ferreto
       </Button>
-      <dialog ref={ref} className="v2-dialog" aria-labelledby="scr-pause-title">
-        <div className="v2-dialog-body">
-          <h2 id="scr-pause-title" className="v2-dialog-title">
+      <dialog ref={ref} className="m-auto w-[min(440px,calc(100vw-32px))] rounded-xl border bg-card p-6 text-foreground shadow-[var(--shadow-pop)] backdrop:bg-black/30 dark:backdrop:bg-black/50" aria-labelledby="scr-pause-title">
+        <div className="flex flex-col gap-3">
+          <h2 id="scr-pause-title" className="text-[17px] font-semibold">
             Pause Ferreto?
           </h2>
           <p>
             Pause stops every order and every scheduled post within a minute. Nothing is deleted. Resume picks up where it
             stopped; posts whose time passed ask you again.
           </p>
-          {!live && <p className="scr-small scr-muted">This page shows sample data, so there is nothing to pause yet.</p>}
+          {!live && <p className="text-[13px] text-muted-foreground">This page shows sample data, so there is nothing to pause yet.</p>}
           {error && <ErrorNote>{error}</ErrorNote>}
-          <div className="v2-actions">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="danger" onClick={() => void set(true)} disabled={!live || busy}>
               {busy ? "Pausing…" : "Pause Ferreto"}
             </Button>

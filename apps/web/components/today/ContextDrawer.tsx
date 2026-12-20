@@ -16,6 +16,8 @@ import { useWorkspace } from "./workspace";
 
 import { buttonVariants } from "@/components/shadcn/button";
 import { iconSm } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+import { SCREEN_HOST } from "./frame";
 
 // The old Brain and Library parts, as panes: loaded only when one is open.
 const BrainPane = dynamic(() => import("./panes").then((m) => m.BrainPane), { ssr: false, loading: () => <p className="text-[12.5px] text-subtle" style={{ marginTop: "16px" }}>Loading…</p> });
@@ -299,7 +301,7 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
               </div>
             ) : null}
             {pane ? (
-              <div className="v2 td-cardhost td-v2host mt-4 flex flex-col gap-3.5 [&_.scr-split]:flex [&_.scr-split]:flex-col [&_.scr-split]:gap-3.5 [&_.scr-split>*]:min-w-0 [&_.scr-side]:flex [&_.scr-side]:max-w-none [&_.scr-side]:flex-col [&_.scr-side]:gap-3.5">
+              <div className={cn(SCREEN_HOST, "mt-4 flex flex-col gap-3.5 [&_[data-split]]:flex-col [&_[data-split]]:gap-3.5 [&_[data-split]>*]:min-w-0 [&_[data-split]>*]:basis-auto")}>
                 {pane === "voice" || pane === "skills" ? <LibraryPane pane={pane} /> : <BrainPane pane={pane} state={brain} />}
               </div>
             ) : kind ? (
@@ -327,7 +329,7 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
                 <p style={{ marginTop: "16px" }}>Not written yet. Ferreto writes it from your website, or you can write it yourself.</p>
               )
             ) : (
-              <div className="text-foreground v2" style={{ marginTop: "16px" }}>
+              <div className={cn(SCREEN_HOST, "mt-4")}>
                 <BrandView />
               </div>
             )}

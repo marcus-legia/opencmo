@@ -184,7 +184,7 @@ test("C2: at 100% Post, Feed and Billing say what stopped, what still works and 
     await page.goto(path);
     const banner = page.getByTestId(id);
     await expect(banner).toContainText("You used 100% of this month's allowance");
-    await expect(banner).toContainText(/New scans and competitor research stop until \d{1,2} \w+\./);
+    await expect(banner).toContainText(/Reading new communities and competitor research stop until \d{1,2} \w+\./);
     await expect(banner).toContainText("The people already found, your drafts and your posts keep working.");
     await expect(banner.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/app/billing#billing-plans");
     await noSideways(page, path);
