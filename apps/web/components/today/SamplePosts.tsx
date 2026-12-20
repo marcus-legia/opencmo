@@ -40,8 +40,8 @@ const SAMPLES: { platform: LogoPlatform; name: string; text: string }[] = [
 export function SamplePosts() {
   const [plans, setPlans] = useState(false);
   return (
-    <section className={cn(surface, "ps")} data-testid="sample-posts" aria-labelledby="sample-posts-title">
-      <div className="ps-head">
+    <section className={cn(surface, "flex flex-col gap-3")} data-testid="sample-posts" aria-labelledby="sample-posts-title">
+      <div className="flex flex-wrap items-start gap-3 [&>div]:flex [&>div]:min-w-0 [&>div]:flex-[1_1_260px] [&>div]:flex-col [&>div]:gap-0.5 [&_h2]:m-0 [&_h2]:text-[15.5px] [&_h2]:font-semibold">
         <div>
           <h2 id="sample-posts-title">Sample posts</h2>
         </div>
@@ -49,10 +49,10 @@ export function SamplePosts() {
           See plans
         </button>
       </div>
-      <div className="ps-grid">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
         {SAMPLES.map((s) => (
-          <article key={s.platform} data-platform={s.platform} className="ps-post">
-            <div className="ps-post__head">
+          <article key={s.platform} data-platform={s.platform} className="rounded-md border bg-background p-3 [&_p]:text-sm [&_p]:leading-normal [&_p]:whitespace-pre-line">
+            <div className="mb-2 flex items-center gap-2 [&>span:last-child]:ml-auto">
               <PlatformLogo platform={s.platform} size={22} />
               <b>{s.name}</b>
               <span className={chip}>Sample</span>

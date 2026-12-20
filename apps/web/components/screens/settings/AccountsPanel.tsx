@@ -35,11 +35,11 @@ function AccountPicture({ platform, avatarUrl }: { platform: Platform; avatarUrl
   const [failed, setFailed] = useState(false);
   if (avatarUrl && !failed)
     return (
-      <span className="scr-account-pic">
+      <span className="relative inline-flex flex-none">
         {/* eslint-disable-next-line @next/next/no-img-element -- a remote avatar of any host; next/image needs each host listed */}
         <img src={avatarUrl} alt="" width={30} height={30} onError={() => setFailed(true)} style={{ borderRadius: "50%", display: "block" }} />
         {hasLogo(platform) ? (
-          <span className="scr-account-pic__mark" aria-hidden="true">
+          <span className="absolute -right-[3px] -bottom-[3px] inline-flex rounded-[5px] shadow-[0_0_0_2px_var(--panel)]" aria-hidden="true">
             <PlatformBadge platform={platform} size={14} />
           </span>
         ) : null}

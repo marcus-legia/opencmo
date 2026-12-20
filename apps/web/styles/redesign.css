@@ -281,3 +281,10 @@ dialog.v2-dialog.up-sheet[open] { animation: up-sheet-in .28s cubic-bezier(.2, .
 .cmp-suggest span { color: var(--text); }
 .cmp-issue-actions { display: flex; gap: 6px; margin-top: 2px; }
 @media (max-width: 640px) { .cmp { padding: 16px 16px 32px; } .cmp-inline input { width: 110px; } }
+
+/* The Composer's editor in the app's field look: the `.cmp-*` geometry above keeps the marks in place. */
+.k .cmp-label { font-size: 13px; font-weight: 600; color: var(--muted); }
+.k .cmp-editor { border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--panel); }
+.k .cmp-editor:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.k .cmp-mark { text-decoration-color: var(--warn); }
+.k .cmp-mark[data-block] { text-decoration-color: var(--danger); background: var(--danger-wash); }

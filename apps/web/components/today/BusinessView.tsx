@@ -49,11 +49,11 @@ const when = (iso: string) => {
 
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <section className="uip-field">
-      <div className="uip-field__label">
+    <section className="grid grid-cols-[minmax(0,200px)_minmax(0,1fr)] gap-x-6 gap-y-2 border-t py-3.5 first:border-t-0 @max-[560px]/uip:grid-cols-1 @max-[560px]/uip:gap-1">
+      <div className="flex flex-col gap-0.5 text-sm font-medium">
         <span>{label}</span>
       </div>
-      <div className="uip-field__value">{children}</div>
+      <div className="min-w-0 text-sm leading-[1.55] [overflow-wrap:anywhere] [&_p]:m-0 [&_p]:whitespace-pre-wrap">{children}</div>
     </section>
   );
 }
@@ -62,7 +62,7 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
 const Chips = ({ items }: { items: string[] }) => (
   <div className="flex min-w-0 flex-wrap items-center gap-2" style={{ gap: "6px" }}>
     {items.map((item) => (
-      <span key={item} className={cn(chip, "uip-chip-lg")}>
+      <span key={item} className={cn(chip, "rounded-xl px-2.5 py-[3px] text-[13px] leading-[1.45] text-foreground")}>
         {item}
       </span>
     ))}
@@ -70,7 +70,7 @@ const Chips = ({ items }: { items: string[] }) => (
 );
 
 const Items = ({ items }: { items: string[] }) => (
-  <ul className="uip-items">
+  <ul className="m-0 flex flex-col gap-1 pl-[18px]">
     {items.map((item, i) => (
       <li key={i}>{item}</li>
     ))}
@@ -94,7 +94,7 @@ function Look({ look, name }: { look: Record<string, unknown>; name: string }) {
         {colors.length ? (
           <div className="flex min-w-0 flex-wrap items-center gap-2" style={{ gap: "12px" }} data-testid="brand-colors">
             {colors.map((c) => (
-              <span key={c} className="uip-swatch">
+              <span key={c} className="inline-flex items-center gap-1.5 [&>span:first-child]:size-5 [&>span:first-child]:rounded-[5px] [&>span:first-child]:border">
                 <span aria-hidden="true" style={{ background: c }}></span>
                 <span className="text-xs leading-snug text-muted-foreground tabular-nums">{c}</span>
               </span>
@@ -131,7 +131,7 @@ function DocumentBody({ kind, body, name }: { kind: DocumentKind; body: Record<s
         {rows.length ? (
           <div className="flex min-w-0 flex-col gap-3">
             {rows.map((r, i) => (
-              <div key={i} className="uip-pair">
+              <div key={i} className="grid grid-cols-[minmax(0,180px)_minmax(0,1fr)] gap-x-4 gap-y-1 [&_b]:font-semibold @max-[560px]/uip:grid-cols-1">
                 <span>
                   <b>{text(r.name)}</b>
                   <span className="text-xs leading-snug text-muted-foreground" style={{ display: "block" }}>
@@ -169,7 +169,7 @@ function DocumentBody({ kind, body, name }: { kind: DocumentKind; body: Record<s
           ) : field.key === "voice_samples" ? (
             <div className="flex min-w-0 flex-col gap-3" style={{ gap: "8px" }}>
               {items.map((sample, i) => (
-                <blockquote key={i} className="uip-sample">
+                <blockquote key={i} className="m-0 rounded-r-sm border-l-2 border-input bg-muted px-3 py-2">
                   “{sample}”
                 </blockquote>
               ))}
@@ -252,7 +252,7 @@ function VoiceCard() {
       {state.status === "ready" && lines.length === 0 ? (
         <p className="text-sm leading-normal text-muted-foreground">Ferreto learns how you write from what you change in its drafts.</p>
       ) : null}
-      <ul className="pw-voice">
+      <ul className="m-0 mb-3 list-none p-0 [&_li]:flex [&_li]:flex-col [&_li]:gap-0.5 [&_li]:border-b [&_li]:py-2 [&_li>span:first-child]:font-medium">
         {lines.map((line) => (
           <li key={line.text}>
             <span>{line.text}</span>
@@ -347,11 +347,11 @@ export function BusinessView() {
   const name = text(state?.documents.product?.body.name) || ws.name || "";
 
   return (
-    <div className="uip uip-business" data-testid="v2-business">
+    <div className="@container/uip mx-auto box-border flex w-full min-w-0 flex-col gap-4 px-6 pt-6 pb-12 max-sm:px-4 max-sm:pt-4 max-sm:pb-10 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text max-w-[960px]" data-testid="v2-business">
       {/* One row of tabs for the five documents (it was a second sidebar inside the page, 28/11). Buttons, not links:
           leaving a document with unsaved changes asks first. */}
-      <nav aria-label="Documents" className="uip-docnav">
-        <div className={cn(lineTabs, "uip-docnav__tabs")}>
+      <nav aria-label="Documents" className="flex flex-wrap items-end gap-3 border-b @max-[560px]/uip:flex-col @max-[560px]/uip:items-stretch @max-[560px]/uip:gap-0">
+        <div className={cn(lineTabs, "flex-auto border-b-0 @max-[560px]/uip:w-full")}>
           {BUSINESS_KINDS.map((k) => (
             <button
               key={k}
@@ -367,7 +367,7 @@ export function BusinessView() {
           ))}
         </div>
         {site ? (
-          <div className="uip-docnav__site">
+          <div className="flex items-center gap-2 pb-1 @max-[560px]/uip:justify-between @max-[560px]/uip:py-1.5">
             <span className="text-xs leading-snug text-muted-foreground">From {siteLabel(site)}</span>
             <button type="button" className={buttonVariants({ variant: "ghost", size: "sm" })} disabled={reading || !state} onClick={() => (edited.length ? setConfirming(true) : void readAgain())}>
               {reading ? "Reading your website…" : "Read my website again"}
@@ -376,7 +376,7 @@ export function BusinessView() {
         ) : null}
       </nav>
       {confirming ? (
-        <div role="alertdialog" aria-label="Read your website again?" className={cn(surface, "uip-confirm")} data-testid="business-reread-confirm">
+        <div role="alertdialog" aria-label="Read your website again?" className={cn(surface, "flex flex-col gap-2 border-warning")} data-testid="business-reread-confirm">
           <b>Write over your edits?</b>
           <span className="text-sm leading-normal text-muted-foreground">
             You edited {andList(edited)}. Reading your website again writes a new version of every document. Your edited versions stay in the history.
@@ -393,14 +393,14 @@ export function BusinessView() {
       ) : null}
 
       {kind === "post_plan" ? (
-        <article aria-labelledby="business-title" className="uip-doc" data-testid="business-post-plan">
+        <article aria-labelledby="business-title" className="flex min-w-0 flex-col gap-3 [&>div:first-child]:mb-0" data-testid="business-post-plan">
           {/* What to write about and which days open from X News: the business's, not one channel's, so it lives
               with the business documents (owner, 2026-12-19). How often each channel posts is on that agent's page. */}
           <PlanView embedded cadence={false} />
           <VoiceCard />
         </article>
       ) : (
-      <article aria-labelledby="business-title" className="uip-doc">
+      <article aria-labelledby="business-title" className="flex min-w-0 flex-col gap-3 [&>div:first-child]:mb-0">
         <PageHeader
           id="business-title"
           title={ABOUT[kind].title}
@@ -440,7 +440,7 @@ export function BusinessView() {
             ) : null}
           </div>
         ) : written ? (
-          <div className={cn(surface, "uip-fields")} data-testid="business-fields">
+          <div className={surface} data-testid="business-fields">
             <DocumentBody kind={kind} body={written.body} name={name} />
           </div>
         ) : (

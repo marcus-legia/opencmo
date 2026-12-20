@@ -52,6 +52,7 @@
   --color-secondary-foreground: var(--text);
   --color-muted: var(--raised);
   --color-muted-foreground: var(--muted);
+  --color-subtle: var(--subtle);
   --color-accent: var(--hover);
   --color-accent-foreground: var(--text);
   --color-destructive: var(--danger);

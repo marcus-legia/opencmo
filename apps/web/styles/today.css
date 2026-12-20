@@ -480,3 +480,19 @@ html[data-theme="dark"] .k.pg-settings{--bg:#121110;--panel:#181715;--raised:#20
 /* Platform marks (components/today/platform-logos.tsx): a small tile, the brand's colour on the app's own surface. */
 .pl-tile{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;border-radius:8px;background:var(--raised);border:1px solid var(--line)}
 .pl-tile[data-dim]{opacity:.7}
+
+/* The Feed's rows: a row of the list is a card; the open one has the accent border. */
+.pg-main .item.fd-item { border-radius: var(--r-lg); background: var(--panel); color: var(--text); }
+.pg-main .fd-item .row { min-height: 52px; padding: 8px 10px 8px 12px; gap: var(--sp-3); }
+.pg-main .fd-item button.row { cursor: pointer; }
+.pg-main .fd-item button.row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); border-radius: var(--r-lg); }
+.pg-main .fd-item .ttl { font-size: var(--fs-sm); font-weight: 500; }
+.pg-main .fd-item .kind { color: var(--muted); }
+.pg-main .fd-item .meta { display: inline-flex; align-items: center; gap: 6px; color: var(--subtle); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.pg-main .fd-item .do { min-height: 28px; border-radius: var(--r-sm); background: var(--panel); border-color: var(--line-2); }
+.pg-main .fd-item .do:hover { background: var(--hover); }
+.pg-main .fd-item .skip { border-radius: var(--r-sm); }
+.pg-main .fd-item .detail { padding: var(--sp-4); border-top-color: var(--line); background: transparent; }
+.pg-main .fd-item[data-active] .detail { padding-left: 52px; }
+.pg-main .fd-item .td-reach { flex: 0 0 auto; margin: 0; }
+@media (max-width: 640px) { .pg-main .fd-item[data-active] .detail { padding-left: var(--sp-4); } }

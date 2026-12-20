@@ -63,3 +63,10 @@ export const emptyTitle = "m-0 text-base font-semibold text-foreground";
 
 /** A field's name above it. */
 export const fieldLabel = cn(labelClassName, "mb-1.5 text-[13px] font-semibold text-muted-foreground");
+
+/** A <details> that folds: its <summary> gets a chevron that turns when open, as shadcn's Collapsible trigger. */
+export const disclosure = cn(
+  "[&>summary]:inline-flex [&>summary]:min-h-7 [&>summary]:cursor-pointer [&>summary]:list-none [&>summary]:items-center [&>summary]:gap-1.5 [&>summary]:rounded-sm [&>summary]:text-xs [&>summary]:font-medium [&>summary]:text-muted-foreground [&>summary]:outline-none",
+  "[&>summary::-webkit-details-marker]:hidden [&>summary:hover]:text-foreground [&>summary:focus-visible]:ring-[3px] [&>summary:focus-visible]:ring-ring/50 pointer-coarse:[&>summary]:min-h-11 [&[open]>summary]:mb-2",
+  "[&>summary]:before:mx-0.5 [&>summary]:before:size-1.5 [&>summary]:before:-rotate-45 [&>summary]:before:border-r-[1.5px] [&>summary]:before:border-b-[1.5px] [&>summary]:before:border-current [&>summary]:before:transition-transform [&>summary]:before:content-[''] [&[open]>summary]:before:rotate-45",
+);

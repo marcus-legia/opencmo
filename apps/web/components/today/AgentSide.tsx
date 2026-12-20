@@ -13,7 +13,7 @@ import { AgentPage } from "./AgentPage";
 export function AgentSide({ channel }: { channel: AgentChannel }) {
   if (useSelectedLayoutSegment() === "settings") return null;
   return (
-    <aside className="ag-side" aria-label="This agent's controls">
+    <aside className="sticky top-0 @max-[860px]:static" aria-label="This agent's controls">
       <AgentPage channel={channel} compact />
     </aside>
   );

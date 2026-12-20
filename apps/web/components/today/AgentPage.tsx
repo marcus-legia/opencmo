@@ -128,7 +128,7 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
       ) : null}
 
       <Card
-        className={compact ? "ag-panel gap-0 py-1" : "gap-0 py-1"}
+        className={compact ? "[&_.item]:p-3 gap-0 py-1" : "gap-0 py-1"}
         data-testid={compact ? "agent-panel" : "agent-settings"}
       >
         <CardContent className="px-4">

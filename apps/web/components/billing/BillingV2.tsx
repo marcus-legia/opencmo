@@ -88,7 +88,7 @@ export function BillingV2({
   const billing = ownInterval === "year" ? "billed yearly" : ownInterval === "quarter" ? "billed every 3 months" : "billed monthly";
   return (
     <SettingsFrame current="billing">
-      <div data-testid="v2-billing" className="uip-billing">
+      <div data-testid="v2-billing" className="flex min-w-0 flex-col gap-6">
         <PageHeader
           title="Billing"
           status={
@@ -100,26 +100,26 @@ export function BillingV2({
           }
         />
         {justPaid ? (
-          <p className="text-sm leading-normal uip-flat" role="status">
+          <p className="text-sm leading-normal m-0" role="status">
             Payment received. Your plan is active within a minute.
           </p>
         ) : null}
         {trialEndsAt ? (
-          <p className="text-sm leading-normal uip-flat" role="status" data-testid="billing-trial">
+          <p className="text-sm leading-normal m-0" role="status" data-testid="billing-trial">
             Your free trial ends on {day(trialEndsAt)}. Your card is charged then; cancel before that day and you pay nothing.
           </p>
         ) : null}
         {start && !paid ? (
-          <p className="text-sm leading-normal text-muted-foreground uip-flat" role="status" data-testid="billing-start">
+          <p className="text-sm leading-normal text-muted-foreground m-0" role="status" data-testid="billing-start">
             Start a 3-day free trial to open everything Ferreto found: $0 today, cancel anytime before it ends.
           </p>
         ) : null}
 
-        <section className={cn(surface, "uip-plan")} data-testid="billing-plan" aria-labelledby="billing-plan-title">
-          <div className="uip-plan__now">
+        <section className={cn(surface, "flex flex-wrap items-stretch gap-6")} data-testid="billing-plan" aria-labelledby="billing-plan-title">
+          <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-1.5">
             <span className="text-xs leading-snug text-muted-foreground">Your plan</span>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h2 id="billing-plan-title" className="uip-plan__name">
+              <h2 id="billing-plan-title" className="m-0 text-xl font-semibold">
                 {paid ? planName : "Free"}
               </h2>
               {paid ? (
@@ -129,7 +129,7 @@ export function BillingV2({
               ) : null}
             </div>
             {paid ? (
-              <p className="text-sm leading-normal text-muted-foreground uip-flat tabular-nums">
+              <p className="text-sm leading-normal text-muted-foreground m-0 tabular-nums">
                 {[
                   // A price only from its catalogue row: no row, no number (cmo-review-2 S2.7).
                   current?.slug && current.interval === ownInterval
@@ -154,17 +154,17 @@ export function BillingV2({
               {switchTo?.slug && switchTo.interval !== "month" ? <SwitchAnnual slug={switchTo.slug} billed={switchTo.billedPrice} term={switchTo.interval} /> : null}
               {hasPortal ? <BillingButton path="/api/v1/billing/portal" label="Manage or cancel subscription" className={buttonVariants({ variant: "outline" })} /> : null}
             </div>
-            <p className="text-xs leading-snug text-muted-foreground uip-flat">Payments, invoices and cancelling are handled by Creem, our merchant of record.</p>
+            <p className="text-xs leading-snug text-muted-foreground m-0">Payments, invoices and cancelling are handled by Creem, our merchant of record.</p>
           </div>
           {paid ? (
-            <div className="uip-plan__usage" data-testid="billing-usage">
+            <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-2 border-l pl-6 @max-[560px]/uip:border-t @max-[560px]/uip:border-l-0 @max-[560px]/uip:pt-4 @max-[560px]/uip:pl-0" data-testid="billing-usage">
               <span className="text-xs leading-snug text-muted-foreground">{usage.interval === "year" ? "This month of your year" : usage.interval === "quarter" ? "This month of your 3 months" : "This month"}</span>
               <div className="flex min-w-0 flex-wrap items-center gap-2" style={{ alignItems: "baseline" }}>
-                <span className="uip-plan__pct tabular-nums">{usage.percent}%</span>
+                <span className="text-[32px] leading-none font-semibold tracking-[-0.02em] tabular-nums">{usage.percent}%</span>
                 <span className="text-sm leading-normal text-muted-foreground">of the fair-use allowance used</span>
               </div>
               <div
-                className={cn(meter, "uip-plan__meter")}
+                className={cn(meter, "h-2 rounded data-[paused]:[&>span]:bg-destructive")}
                 role="meter"
                 aria-label="Fair-use allowance used"
                 aria-valuemin={0}
@@ -175,7 +175,7 @@ export function BillingV2({
                 <span style={{ width: `${usage.percent}%` }} />
               </div>
               {/* At 100% (wave 4 C2): what stopped and until when, what keeps working, the plans. Same lines as the banner. */}
-              <p className="text-xs leading-snug text-muted-foreground uip-flat" data-testid={usage.paused ? "billing-usage-full" : undefined}>
+              <p className="text-xs leading-snug text-muted-foreground m-0" data-testid={usage.paused ? "billing-usage-full" : undefined}>
                 {usage.paused
                   ? `New scans and competitor research stop until ${usage.resetsAt ? day(usage.resetsAt) : "the allowance resets"}. The people already found, your drafts and your posts keep working.`
                   : usage.resetsAt
@@ -211,10 +211,10 @@ export function BillingV2({
 
         {showOffer ? null : (
           <section id="billing-plans" aria-labelledby="billing-plans-title" className="flex min-w-0 flex-col gap-3">
-            <h2 id="billing-plans-title" className="uip-h2">
+            <h2 id="billing-plans-title" className="m-0 text-[15.5px] font-semibold text-foreground">
               Plans
             </h2>
-            <div className="uip-plans">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3">
               {/* A paid plan that cannot be bought right now is hidden: no "coming soon" (product rule). */}
               {shown.map((row) => {
                 const isCurrent = row.id === planId;
@@ -233,8 +233,8 @@ export function BillingV2({
                 // is for someone still choosing.
                 const featured = !paid && plan.highlight && !isCurrent;
                 return (
-                  <article key={plan.id} className={cn(surface, "uip-plancard")} data-active={isCurrent ? "" : undefined} data-featured={featured ? "" : undefined} aria-current={isCurrent ? "true" : undefined}>
-                    <div className="uip-plancard__head">
+                  <article key={plan.id} className={cn(surface, "flex flex-col gap-2 data-[featured]:border-input [&_h3]:m-0 [&_h3]:text-[15.5px] [&_h3]:font-semibold [&>a]:self-start [&>button]:self-start")} data-active={isCurrent ? "" : undefined} data-featured={featured ? "" : undefined} aria-current={isCurrent ? "true" : undefined}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3>{plan.name}</h3>
                       {isCurrent ? (
                         <span className={chip} data-tone="accent">
@@ -246,13 +246,13 @@ export function BillingV2({
                     </div>
                     {/* A paid plan's price comes only from its catalogue row: no row, no number (cmo-review-2 S2.7). */}
                     {plan.id === "free" || plan.slug ? (
-                      <p className="uip-plancard__price tabular-nums">
+                      <p className="m-0 [&_b]:text-[22px] [&_b]:font-semibold tabular-nums">
                         {plan.listPrice ? <del className="text-muted-foreground">${dollars(plan.listPrice)}</del> : null} <b>${dollars(plan.price)}</b>
                         <span className="text-muted-foreground"> / month</span>
                       </p>
                     ) : null}
                     {plan.interval !== "month" && plan.slug ? <span className="text-xs leading-snug text-muted-foreground tabular-nums">{billedLine(plan.interval, plan.billedPrice)}</span> : null}
-                    <ul className="uip-plancard__features">
+                    <ul className="m-0 flex-auto pl-[18px] text-sm leading-relaxed text-muted-foreground">
                       {plan.features.map((feature) => (
                         <li key={feature}>{feature}</li>
                       ))}
@@ -270,14 +270,14 @@ export function BillingV2({
         {paid && packs.length > 0 ? (
           <section className="flex min-w-0 flex-col gap-3" id="billing-packs" aria-labelledby="billing-packs-title">
             <div className="flex min-w-0 flex-wrap items-center gap-2" style={{ justifyContent: "space-between" }}>
-              <h2 id="billing-packs-title" className="uip-h2">
+              <h2 id="billing-packs-title" className="m-0 text-[15.5px] font-semibold text-foreground">
                 More this month
               </h2>
               <span className="text-xs leading-snug text-muted-foreground">One-time, for paid plans</span>
             </div>
-            <div className="uip-plans uip-plans--sm">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
               {packs.map((pack) => (
-                <article key={pack.slug} className={cn(surface, "uip-plancard")}>
+                <article key={pack.slug} className={cn(surface, "flex flex-col gap-2 data-[featured]:border-input [&_h3]:m-0 [&_h3]:text-[15.5px] [&_h3]:font-semibold [&>a]:self-start [&>button]:self-start")}>
                   <h3>{pack.credits} credits</h3>
                   <span className="text-sm leading-normal text-muted-foreground tabular-nums">
                     ${pack.price_cents / 100} · adds {pack.credits} credits to this month&apos;s allowance
@@ -290,12 +290,12 @@ export function BillingV2({
         ) : null}
 
         <section className={cn(surface, "overflow-hidden p-0")} data-testid="billing-payments" aria-labelledby="billing-payments-title">
-          <div className={cn(surfaceHead, "uip-cardpad")}>
+          <div className={cn(surfaceHead, "px-4 pt-4 pb-0")}>
             <h2 id="billing-payments-title">Payments</h2>
           </div>
-          {ledger.length === 0 ? <p className="text-sm leading-normal text-muted-foreground uip-flat uip-cardbody">No payments yet.</p> : null}
+          {ledger.length === 0 ? <p className="text-sm leading-normal text-muted-foreground m-0 px-4 pt-0 pb-4">No payments yet.</p> : null}
           {ledger.length ? (
-            <ul className="uip-ledger">
+            <ul className="m-0 mt-3 list-none p-0 [&>li]:grid [&>li]:grid-cols-[140px_minmax(0,1fr)] [&>li]:items-baseline [&>li]:gap-3 [&>li]:border-t [&>li]:px-4 [&>li]:py-2.5 [&>li]:text-sm @max-[480px]/uip:[&>li]:grid-cols-1 @max-[480px]/uip:[&>li]:gap-0.5">
               {ledger.slice(0, 12).map((row) => (
                 <li key={row.id}>
                   <span className="text-xs leading-snug text-muted-foreground tabular-nums">
@@ -310,25 +310,25 @@ export function BillingV2({
 
         {paid ? (
           <section className={cn(surface, "flex min-w-0 flex-col gap-3")} data-testid="billing-cancel" aria-labelledby="billing-cancel-title">
-            <h2 id="billing-cancel-title" className="uip-h2">
+            <h2 id="billing-cancel-title" className="m-0 text-[15.5px] font-semibold text-foreground">
               Cancel your plan
             </h2>
             {/* Creem's portal cancels at once (`subscription.canceled`, app/api/v1/billing/portal/route.ts): no "until" date to promise. */}
-            <p className="text-sm leading-normal uip-flat">
+            <p className="text-sm leading-normal m-0">
               Cancelling ends your plan right away, and you are not charged again. Your Library, documents and drafts stay in your account if you come
               back.
             </p>
             {hasPortal ? (
               <BillingButton path="/api/v1/billing/portal" label="Cancel plan" className={buttonVariants({ variant: "destructive" })} />
             ) : (
-              <p className="text-sm leading-normal text-muted-foreground uip-flat">
+              <p className="text-sm leading-normal text-muted-foreground m-0">
                 To cancel, write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> from your account email.
               </p>
             )}
           </section>
         ) : null}
 
-        <p className="text-xs leading-snug text-muted-foreground uip-flat" data-testid="billing-support">
+        <p className="text-xs leading-snug text-muted-foreground m-0" data-testid="billing-support">
           Questions about a charge: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. Refunds: see the <a href="/refund">refund policy</a>.
         </p>
       </div>

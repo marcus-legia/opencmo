@@ -10,6 +10,3 @@
 @import "./today-app.css" layer(legacy);
 @import "./redesign.css" layer(legacy);
 @import "./ui-system.css" layer(legacy);
-@import "./ui-pages.css" layer(legacy);
-@import "./ui-post.css" layer(legacy);
-@import "./ui-sales.css" layer(legacy);

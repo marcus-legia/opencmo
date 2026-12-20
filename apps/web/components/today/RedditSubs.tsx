@@ -102,7 +102,7 @@ export function RedditSubs() {
         )}
       </div>
       <div className="row" style={{ flexWrap: "wrap", gap: "var(--sp-2)", marginTop: "var(--sp-2)" }}>
-        <label className="pcm-inline">
+        <label className="inline-flex min-h-8 min-w-0 items-center gap-0.5 rounded-md border border-input bg-background px-2.5 text-sm text-muted-foreground focus-within:border-primary focus-within:shadow-[0_0_0_1px_var(--accent)] pointer-coarse:min-h-11 [&_input]:w-[130px] [&_input]:min-w-0 [&_input]:border-0 [&_input]:bg-transparent [&_input]:text-foreground [&_input]:outline-0">
           <span aria-hidden="true">r/</span>
           <input
             type="text"

@@ -164,8 +164,8 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
 
   const Frame = cadence ? "main" : "div";
   return (
-    <div className="ui-post pc pl-plan" data-testid="v2-plan">
-      <Frame className="pc-main">
+    <div className="flex min-h-full max-[1000px]:flex-wrap text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2 flex min-h-full max-[1000px]:flex-wrap text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2" data-testid="v2-plan">
+      <Frame className="flex min-w-0 flex-auto flex-col gap-4 px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8 max-w-[760px]">
         <PageHeader
           title={cadence ? "Plan" : "What to write"}
           level={cadence ? "h1" : "h2"}
@@ -178,8 +178,8 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
           <p role="alert">Your posting plan could not be read. Reload the page to try again.</p>
         ) : null}
 
-        <section aria-labelledby="plan-write" className={cn(surface, "pp")} data-testid="plan-write">
-          <div className="pp-head">
+        <section aria-labelledby="plan-write" className={cn(surface, "m-0 flex flex-col gap-4")} data-testid="plan-write">
+          <div className="flex flex-wrap items-start justify-between gap-3 [&_h2]:m-0 [&_h2]:text-[15.5px] [&_h2]:font-semibold [&_p]:mt-0.5 [&_p]:text-sm [&_p]:text-muted-foreground">
             <div>
               <h2 id="plan-write">What to write</h2>
             </div>
@@ -191,7 +191,7 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
             <p className="text-sm leading-normal text-muted-foreground">Loading…</p>
           ) : (
             <>
-              <div role="group" aria-labelledby="plan-news-label" className="pl-days">
+              <div role="group" aria-labelledby="plan-news-label" className="flex flex-col gap-1.5 [&>span]:m-0 [&>span]:text-foreground [&>div]:mt-1 [&>div]:gap-1.5 [&_button]:min-w-[46px] [&_button]:justify-center">
                 <span id="plan-news-label" className={fieldLabel}>
                   News days
                 </span>
@@ -204,12 +204,12 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
                 </div>
               </div>
 
-              <section aria-labelledby="plan-yours" className="pl-yours" data-testid="plan-yours">
+              <section aria-labelledby="plan-yours" className="flex flex-col gap-3 rounded-md border bg-muted p-4 [&>h3]:m-0 [&>h3]:text-foreground [&>p]:m-0" data-testid="plan-yours">
                 <h3 id="plan-yours" className={fieldLabel}>
                   What Ferreto read from your site
                 </h3>
                 {read.oneLiner || read.audience || read.icp ? (
-                  <ul className="pl-read">
+                  <ul className="m-0 flex flex-col gap-0.5 pl-[18px] text-foreground">
                     {read.oneLiner ? <li>{read.oneLiner}</li> : null}
                     {read.audience ? <li>Who buys it: {read.audience}</li> : null}
                     {read.icp ? <li>Who to write for: {read.icp}</li> : null}
@@ -228,8 +228,8 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
                 </p>
                 {pillars.length ? (
                   pillars.map((pillar, i) => (
-                    <div key={i} className="pl-pillar" data-testid="plan-pillar">
-                      <label className="pl-field">
+                    <div key={i} className="flex flex-col gap-2 rounded-sm border bg-card p-3" data-testid="plan-pillar">
+                      <label className="flex flex-col gap-1.5 [&>span]:m-0 [&>span]:text-foreground [&_textarea]:mt-1 [&_textarea]:resize-y">
                         <span className={fieldLabel}>Subject</span>
                         <input
                           className={inputClassName}
@@ -239,7 +239,7 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
                           onChange={(e) => setPillars((was) => was.map((p, at) => (at === i ? { ...p, name: e.target.value } : p)))}
                         />
                       </label>
-                      <label className="pl-field">
+                      <label className="flex flex-col gap-1.5 [&>span]:m-0 [&>span]:text-foreground [&_textarea]:mt-1 [&_textarea]:resize-y">
                         <span className={fieldLabel}>What the reader gets</span>
                         <input
                           className={inputClassName}
@@ -249,7 +249,7 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
                           onChange={(e) => setPillars((was) => was.map((p, at) => (at === i ? { ...p, promise: e.target.value } : p)))}
                         />
                       </label>
-                      <label className="pl-field">
+                      <label className="flex flex-col gap-1.5 [&>span]:m-0 [&>span]:text-foreground [&_textarea]:mt-1 [&_textarea]:resize-y">
                         <span className={fieldLabel}>What a post may say, one per line</span>
                         <textarea
                           className={textareaClassName}
@@ -267,7 +267,7 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
                 )}
               </section>
 
-              <label className="pl-field">
+              <label className="flex flex-col gap-1.5 [&>span]:m-0 [&>span]:text-foreground [&_textarea]:mt-1 [&_textarea]:resize-y">
                 <span className={fieldLabel}>Content plan</span>
                 <textarea
                   className={textareaClassName}
@@ -281,11 +281,11 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
               </label>
 
               {error ? (
-                <p role="alert" className="pp-error">
+                <p role="alert" className="text-[13px] text-destructive">
                   {error}
                 </p>
               ) : null}
-              <div className="flex min-w-0 flex-wrap items-center gap-2 pl-save">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 items-center gap-3">
                 <button
                   type="button"
                   className={buttonVariants({ variant: "default" })}

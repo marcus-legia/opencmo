@@ -618,5 +618,3 @@ html[data-ui="v2"] .v2-main-body:has(.ed2) {
 .td-setup-chip:focus-visible { outline: 2px solid var(--v2-brand, #c93a0f); outline-offset: 2px; }
 .td-setup-buyer-input { flex: 1 1 220px; min-width: 0; }
 .scr-setup-title { margin: 0 0 4px; font-size: 22px; font-weight: 500; letter-spacing: -.02em; }
-
-/* Your business: its field rows moved to `.uip-field` in ui-pages.css (redesign 2026-11-28). */

@@ -21,7 +21,7 @@ import { PageHeader } from "./PageHeader";
 import { PlatformBadge } from "./platform-logos";
 
 import { buttonVariants } from "@/components/shadcn/button";
-import { chip, chipDot, fieldLabel, segment, surface, surfaceHead } from "@/components/shadcn/classes";
+import { chip, chipDot, disclosure, fieldLabel, segment, surface, surfaceHead } from "@/components/shadcn/classes";
 import { inputClassName } from "@/components/shadcn/input";
 import { cn } from "@/lib/utils";
 
@@ -182,28 +182,28 @@ function saveChain(key: string, chain: string[]) {
  */
 function ChainEditor({ parts, onChange }: { parts: string[]; onChange: (next: string[]) => void }) {
   return (
-    <div className="cmp-field pcm-chain" data-testid="composer-chain">
+    <div className="cmp-field grid gap-3" data-testid="composer-chain">
       <span className="cmp-label">Chain</span>
       {parts.map((part, i) => {
         const over = [...part].length > THREADS_POST_MAX;
         return (
-          <div key={i} className="pcm-chain__post" data-testid="composer-chain-post">
-            <span className="pcm-chain__dot tabular-nums" aria-hidden="true">
+          <div key={i} className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-3" data-testid="composer-chain-post">
+            <span className="inline-flex size-7 items-center justify-center rounded-full border border-input text-xs tabular-nums" aria-hidden="true">
               {i + 1}
             </span>
-            <div className="pcm-chain__box">
+            <div className="grid min-w-0 gap-1">
               <label htmlFor={`composer-chain-${i}`} className="text-xs leading-snug text-muted-foreground">
                 {i === 0 ? "First post" : `Reply ${i}`}
               </label>
               <textarea
                 id={`composer-chain-${i}`}
-                className="cmp-input pcm-chain__input"
+                className="cmp-input min-h-[84px] w-full resize-y rounded-md border bg-card px-3 py-2"
                 rows={3}
                 value={part}
                 spellCheck
                 onChange={(e) => onChange(parts.map((p, j) => (j === i ? e.target.value : p)))}
               />
-              <span className="pcm-chain__meta">
+              <span className="flex items-center justify-between gap-2 [&_[data-over]]:font-semibold [&_[data-over]]:text-destructive">
                 <span className="text-xs leading-snug tabular-nums" data-over={over || undefined}>
                   {[...part].length}/{THREADS_POST_MAX}
                 </span>
@@ -262,7 +262,7 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
   const s = context.subreddit;
   const [label, tone] = LEVEL[context.readiness.level];
   return (
-    <section className={cn(surface, "pcm-before")} aria-labelledby="cmp-before-title" data-testid="composer-before">
+    <section className={cn(surface, "[&>div:first-child]:mb-2 [&_h2]:[overflow-wrap:anywhere]")} aria-labelledby="cmp-before-title" data-testid="composer-before">
       <div className={surfaceHead}>
         <h2 id="cmp-before-title">{s ? `Before you post in r/${s.name}` : "Before you write"}</h2>
         {s ? (
@@ -272,7 +272,7 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
         ) : null}
       </div>
       {error ? (
-        <p className="text-sm leading-normal pcm-warn" role="alert">
+        <p className="text-sm leading-normal text-warning" role="alert">
           {error}
         </p>
       ) : null}
@@ -288,7 +288,7 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
             </p>
           ) : null}
           {context.readiness.reasons.length ? (
-            <ul className="pcm-reasons" data-testid="composer-reasons">
+            <ul className="m-0 list-disc rounded-md bg-warning-wash py-2 pr-3 pl-7 text-[13.5px]" data-testid="composer-reasons">
               {context.readiness.reasons.map((r) => (
                 <li key={r}>{r}</li>
               ))}
@@ -304,7 +304,7 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
           {/* Folded, so Title and Body stay on screen (2026-11-28: eleven rules pushed them below the fold). The summary
               names the limits that decide whether the post stays up. */}
           {s.rules.length || s.submitText || s.guide.avoid.length || s.guide.use.length ? (
-            <details className="ui-disclosure pcm-rules" open={s.rules.length <= 4}>
+            <details className={cn(disclosure, "[&>summary]:before:mt-1.5 [&>summary]:before:flex-none [&>summary]:items-start [&>summary]:py-1 [&>summary]:text-[13.5px] [&>summary]:leading-[1.45] [&>summary]:font-normal [&>summary]:text-foreground [&>summary>span]:min-w-0 [&>summary>span]:[overflow-wrap:anywhere] [&>summary_b]:font-semibold [&_ol]:m-0 [&_ol]:flex [&_ol]:list-decimal [&_ol]:flex-col [&_ol]:gap-1.5 [&_ol]:pl-[26px] [&_ol]:text-[13.5px] [&_li]:marker:font-semibold [&_li]:marker:text-muted-foreground")} open={s.rules.length <= 4}>
               <summary data-testid="composer-rules-summary">
                 <span>
                   <b>Rules of r/{s.name}</b> · {rulesSummary(s)}
@@ -324,11 +324,11 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
                 {s.submitText ? (
                   <div>
                     <p className={fieldLabel}>What r/{s.name} asks before you post</p>
-                    <p className="text-xs leading-snug text-muted-foreground pcm-pre">{s.submitText}</p>
+                    <p className="text-xs leading-snug text-muted-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">{s.submitText}</p>
                   </div>
                 ) : null}
                 {s.guide.avoid.length || s.guide.use.length ? (
-                  <div className="pcm-guide">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3 text-[13.5px] [&_ul]:m-0 [&_ul]:list-disc [&_ul]:pl-[18px]">
                     {s.guide.avoid.length ? (
                       <div>
                         <p className={fieldLabel}>Avoid</p>
@@ -366,18 +366,18 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
 function IssueList({ issues, onApply, onIgnore }: { issues: ComposeIssue[]; onApply: (i: ComposeIssue) => void; onIgnore: (i: ComposeIssue) => void }) {
   if (!issues.length) return null;
   return (
-    <ul className="pcm-issues" aria-label="What to fix" data-testid="composer-issues">
+    <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="What to fix" data-testid="composer-issues">
       {issues.map((i) => (
-        <li key={issueKey(i)} className="pcm-issue" data-severity={i.severity} data-source={i.source} data-testid="composer-issue">
-          <div className="pcm-issue__head">
+        <li key={issueKey(i)} className="flex flex-col gap-1.5 rounded-md border bg-background p-3 text-[13.5px]" data-severity={i.severity} data-source={i.source} data-testid="composer-issue">
+          <div className="flex flex-wrap items-center gap-2">
             <span className={chip} data-tone={i.severity === "block" ? "danger" : "warn"}>{i.severity === "block" ? "Fix" : "Check"}</span>
             <b>{i.rule}</b>
             {i.source === "ai" ? <span className="text-muted-foreground">· AI check</span> : null}
           </div>
-          {i.quote ? <q className="pcm-quote">{i.quote}</q> : null}
+          {i.quote ? <q className="block border-l-2 border-input pl-2 text-foreground not-italic [quotes:none] [overflow-wrap:anywhere]">{i.quote}</q> : null}
           <div className="text-muted-foreground">{i.why}</div>
           {i.suggestion ? (
-            <div className="pcm-suggest">
+            <div className="text-muted-foreground [&_span]:text-foreground">
               Try: <span>{i.suggestion}</span>
             </div>
           ) : null}
@@ -782,8 +782,8 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
 
   const Frame = embedded ? "div" : "main";
   return (
-    <div className="ui-post pcm" data-testid="v2-composer">
-      <Frame className="pcm-main">
+    <div className="mx-auto flex max-w-[1320px] flex-wrap gap-6 px-6 pt-6 pb-10 max-sm:gap-4 max-sm:px-4 max-sm:pt-4 max-sm:pb-8 text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2" data-testid="v2-composer">
+      <Frame className="min-w-0 flex-[999_1_600px] flex flex-col gap-3">
         {/* On its own page it is one of Post's tabs; with `onClose` it sits over another page and has its own Close. */}
         <PageHeader
           title={embedded ? `Write a ${LABEL[platform]} post` : "Composer"}
@@ -803,9 +803,9 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
           }
         />
 
-        <div className="pcm-toolbar">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {embedded ? null : (
-          <span role="group" aria-label="Write for" className={cn(segment, "pcm-platforms")}>
+          <span role="group" aria-label="Write for" className={cn(segment, "flex-wrap [&>button]:min-w-9 [&>button]:justify-center [&>button]:gap-1.5 [&>button]:px-2 [&_.pl-badge]:!rounded-[4px]")}>
             {COMPOSE_PLATFORMS.map((p) => (
               <button key={p} type="button" aria-pressed={platform === p} onClick={() => setPlatform(p)} data-testid={`composer-platform-${p}`} aria-label={LABEL[p]} title={LABEL[p]}>
                 <PlatformBadge platform={p} size={18} />
@@ -814,12 +814,12 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
           </span>
           )}
           {platform === "reddit" ? (
-            <span className="pcm-who">
-              <label className="pcm-inline">
+            <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
+              <label className="inline-flex min-h-8 min-w-0 items-center gap-0.5 rounded-md border border-input bg-background px-2.5 text-sm text-muted-foreground focus-within:border-primary focus-within:shadow-[0_0_0_1px_var(--accent)] pointer-coarse:min-h-11 [&_input]:w-[130px] [&_input]:min-w-0 [&_input]:border-0 [&_input]:bg-transparent [&_input]:text-foreground [&_input]:outline-0">
                 <span aria-hidden="true">r/</span>
                 <input type="text" value={subInput} onChange={(e) => setSubInput(e.target.value)} onBlur={commitSub} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitSub(); } }} placeholder="SaaS" aria-label="Subreddit" maxLength={24} data-testid="composer-sub" />
               </label>
-              <label className="pcm-inline">
+              <label className="inline-flex min-h-8 min-w-0 items-center gap-0.5 rounded-md border border-input bg-background px-2.5 text-sm text-muted-foreground focus-within:border-primary focus-within:shadow-[0_0_0_1px_var(--accent)] pointer-coarse:min-h-11 [&_input]:w-[130px] [&_input]:min-w-0 [&_input]:border-0 [&_input]:bg-transparent [&_input]:text-foreground [&_input]:outline-0">
                 <span aria-hidden="true">u/</span>
                 <input type="text" value={userInput} onChange={(e) => setUserInput(e.target.value)} onBlur={() => void saveUsername()} placeholder="your_username" aria-label="Your Reddit username" maxLength={24} data-testid="composer-username" />
               </label>
@@ -842,7 +842,7 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
         ) : (
           <Editor id="composer-body" label={platform === "reddit" ? "Body" : "Post"} value={body} onChange={setBody} issues={issues.filter((i) => i.field === "body")} rows={platform === "reddit" ? 14 : 9} />
         )}
-        <div className="pcm-count text-xs leading-snug text-muted-foreground tabular-nums" data-testid="composer-count">
+        <div className="text-right text-xs leading-snug text-muted-foreground tabular-nums" data-testid="composer-count">
           {platform === "reddit" ? `Title ${title.length}/${REDDIT_TITLE_MAX} · ` : ""}
           {platform === "threads"
             ? `${chain.length} ${chain.length === 1 ? "post" : "posts"} · up to ${THREADS_POST_MAX} characters each`
@@ -850,7 +850,7 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
           {issues.length ? ` · ${issues.length} to look at${blocks ? `, ${blocks} to fix` : ""}` : body ? " · nothing flagged" : ""}
         </div>
 
-        <div className="pcm-actions">
+        <div className="flex flex-wrap items-center justify-end gap-2 max-sm:justify-stretch max-sm:[&>button]:flex-[1_1_100%] max-sm:[&>button]:whitespace-normal">
           {active ? (
             <span className={cn(chip, chipDot)} data-tone="accent">
               Checking against {where}…
@@ -860,7 +860,7 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
               Check against {platform === "reddit" ? `${where} rules` : `${LABEL[platform]}'s norms`} · {CHECK_CREDITS} {CHECK_CREDITS === 1 ? "credit" : "credits"}
             </button>
           ) : (
-            <span className="pcm-confirm" role="group" aria-label="Confirm the check">
+            <span className="inline-flex max-w-[560px] flex-wrap items-center justify-end gap-2 max-sm:justify-stretch" role="group" aria-label="Confirm the check">
               <span className="text-xs leading-snug text-muted-foreground" data-testid="composer-check-cost">
                 One AI pass flags sentences against {platform === "reddit" ? `${where}'s rules` : `${LABEL[platform]}'s norms`} and no-AI-slop. {costLine(CHECK_CREDITS)}
               </span>
@@ -879,18 +879,18 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
           )}
         </div>
         {viaZernio ? (
-          <div className="pcm-schedule" role="group" aria-label="When it goes out" data-testid="composer-schedule">
+          <div className="flex flex-wrap items-center justify-end gap-2 max-sm:justify-stretch max-sm:[&>button]:flex-[1_1_100%]" role="group" aria-label="When it goes out" data-testid="composer-schedule">
             <label htmlFor="composer-when" className="text-xs leading-snug text-muted-foreground">
               Post on
             </label>
-            <input id="composer-when" type="datetime-local" className={cn(inputClassName, "pcm-when")} value={when} onChange={(e) => setWhen(e.target.value)} data-testid="composer-when" />
+            <input id="composer-when" type="datetime-local" className={cn(inputClassName, "min-h-10 max-sm:flex-[1_1_100%]")} value={when} onChange={(e) => setWhen(e.target.value)} data-testid="composer-when" />
             <button type="button" className={buttonVariants({ variant: "outline" })} disabled={!canSchedule || !Number.isFinite(pickedAt) || pickedAt < Date.now() + 60_000} onClick={() => void schedule("picked")} data-testid="composer-schedule-at">
               {scheduling === "picked" ? "Scheduling…" : "Schedule for this time"}
             </button>
             <button type="button" className={buttonVariants({ variant: "default" })} disabled={!canSchedule} onClick={() => void schedule("auto")} data-testid="composer-auto-schedule">
               {scheduling === "auto" ? "Scheduling…" : "Auto-schedule"}
             </button>
-            <p className="text-xs leading-snug text-muted-foreground pcm-schedule__note">
+            <p className="text-xs leading-snug text-muted-foreground flex-[1_1_100%] text-right max-sm:text-left">
               Goes out from your connected {LABEL[platform]} account{platform === "threads" ? ", as one chain" : ""}. Auto-schedule puts it in the next free slot of your plan.
             </p>
           </div>
@@ -901,24 +901,24 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
           </p>
         ) : null}
         {scheduleError ? (
-          <p className="text-sm leading-normal pcm-warn" role="alert" data-testid="composer-schedule-error">
+          <p className="text-sm leading-normal text-warning" role="alert" data-testid="composer-schedule-error">
             {scheduleError}
           </p>
         ) : null}
         {inputBytes > CHECK_INPUT_MAX || body.trim().length > CHECK_BODY_MAX ? <p className="text-xs leading-snug text-muted-foreground">The AI check reads posts up to 3,000 characters. The code checks above still run.</p> : null}
         {copyFailed ? (
-          <p className="text-sm leading-normal pcm-warn" role="alert" data-testid="composer-copy-failed">
+          <p className="text-sm leading-normal text-warning" role="alert" data-testid="composer-copy-failed">
             The text was not copied. Select it above, copy it, then paste it on the page that opened.
           </p>
         ) : null}
         {checkError ? (
-          <p className="text-sm leading-normal pcm-warn" role="alert">
+          <p className="text-sm leading-normal text-warning" role="alert">
             {checkError}
           </p>
         ) : null}
       </Frame>
 
-      <aside className="pcm-side" aria-label="Checks">
+      <aside className="flex max-w-[360px] flex-[1_1_300px] flex-col gap-4 max-sm:max-w-none" aria-label="Checks">
         <section className={surface}>
           <div className={surfaceHead}>
             <h2>What to look at</h2>

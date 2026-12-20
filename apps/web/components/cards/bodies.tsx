@@ -88,12 +88,12 @@ export function PostBody({
           what the feed shows, so the card shows it above the post; the warning sits above both because it changes what
           the founder does with the draft. */}
       {current?.noAi ? (
-        <p className="pcx-noai" data-testid="post-no-ai">
+        <p className="m-0 mb-2 block rounded-sm bg-warning-wash px-3 py-2 text-xs leading-[1.4] font-medium text-warning" data-testid="post-no-ai">
           This community does not allow AI-written posts. Rewrite it in your own words before you post it.
         </p>
       ) : null}
       {current?.title ? (
-        <p className="pcx-title" data-testid="post-title">
+        <p className="m-0 mb-2 text-[15.5px] leading-[1.35] font-semibold text-foreground" data-testid="post-title">
           {current.title}
         </p>
       ) : null}

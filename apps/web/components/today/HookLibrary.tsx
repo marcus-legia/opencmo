@@ -24,7 +24,7 @@ const NEED_ORDER: readonly FormulaNeed[] = ["number", "story", "belief", "promis
 export function HookLibrary() {
   const byNeed = NEED_ORDER.map((need) => ({ need, list: HOOK_FORMULAS.filter((f) => f.needs === need) })).filter((g) => g.list.length);
   return (
-    <main className="fd-page" data-testid="hook-library">
+    <main className="relative mx-auto min-h-0 w-full max-w-[920px] flex-auto overflow-auto px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8 has-[>.ag-work]:max-w-[1240px] has-[>.ag-work]:[container-type:inline-size] grid gap-4" data-testid="hook-library">
       <PageHeader title="Library" status={`${MEASURED_SHAPES.length + HOOK_FORMULAS.length} openings and ${BODY_SHAPES.length} body shapes your agents write from.`} />
 
       <section className={surface} data-testid="hook-measured">
@@ -33,17 +33,17 @@ export function HookLibrary() {
           <span className={cn(chip, "tabular-nums")}>{MEASURED_SHAPES.length}</span>
         </div>
         <p className="text-sm leading-normal text-muted-foreground">Shapes measured on 1,369 saved posts. The example line is one real person&apos;s: the agents copy the shape, never the words.</p>
-        <ol className="hl-list">
+        <ol className="mt-3 mb-0 grid gap-3 pl-5">
           {MEASURED_SHAPES.map((s) => (
-            <li key={s.name} className="hl-item">
-              <div className="hl-item__head">
+            <li key={s.name} className="grid gap-1">
+              <div className="flex flex-wrap items-center gap-2">
                 <b>{s.name.charAt(0) + s.name.slice(1).toLowerCase()}</b>
                 <span className={chip} title={NEEDS[s.needs]}>
                   Needs {NEED_LABEL[s.needs].toLowerCase()}
                 </span>
               </div>
               <p className="text-sm leading-normal">{s.pattern}</p>
-              <p className="text-sm leading-normal hl-like">“{s.like}”</p>
+              <p className="text-sm leading-normal italic">“{s.like}”</p>
               {s.note ? <p className="text-xs leading-snug text-muted-foreground">{s.note}</p> : null}
               {s.fails ? <p className="text-xs leading-snug text-muted-foreground">{s.fails}</p> : null}
             </li>
@@ -58,11 +58,11 @@ export function HookLibrary() {
         </div>
         <p className="text-sm leading-normal text-muted-foreground">Grouped by what the post must already have. An agent only picks a formula the day&apos;s material can carry.</p>
         {byNeed.map(({ need, list }) => (
-          <details key={need} className="hl-group" open={need === "number"}>
+          <details key={need} className="border-t py-3 [&>summary]:cursor-pointer" open={need === "number"}>
             <summary>
               <b>{NEED_LABEL[need]}</b> <span className="text-xs leading-snug text-muted-foreground">· {list.length} · {NEEDS[need]}</span>
             </summary>
-            <ul className="hl-list">
+            <ul className="mt-3 mb-0 grid gap-3 pl-5">
               {list.map((f) => (
                 <li key={f.pattern} className="text-sm leading-normal">
                   {f.pattern}
@@ -78,10 +78,10 @@ export function HookLibrary() {
           <h2>Body shapes</h2>
           <span className={cn(chip, "tabular-nums")}>{BODY_SHAPES.length}</span>
         </div>
-        <ol className="hl-list">
+        <ol className="mt-3 mb-0 grid gap-3 pl-5">
           {BODY_SHAPES.map((b) => (
-            <li key={b.name} className="hl-item">
-              <div className="hl-item__head">
+            <li key={b.name} className="grid gap-1">
+              <div className="flex flex-wrap items-center gap-2">
                 <b>{b.name.charAt(0) + b.name.slice(1).toLowerCase()}</b>
                 <span className={chip} title={NEEDS[b.needs]}>
                   Needs {NEED_LABEL[b.needs].toLowerCase()}

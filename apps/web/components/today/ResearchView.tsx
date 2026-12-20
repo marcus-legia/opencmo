@@ -30,12 +30,12 @@ function CompetitorCard({ c, onRemove }: { c: CompetitorView; onRemove: (c: Comp
   const week = thisWeek(c);
   const total = c.mentions.reduce((n, m) => n + m.count, 0);
   return (
-    <article className={cn(surface, "uip-rival")} data-testid="research-competitor">
-      <div className="uip-rival__head">
+    <article className={cn(surface, "flex flex-col gap-3")} data-testid="research-competitor">
+      <div className="flex min-w-0 items-center gap-3">
         <CompanyLogo name={c.name} site={c.site} size={32} />
-        <span className="uip-rival__who">
+        <span className="flex min-w-0 flex-auto flex-col gap-px [&_b]:font-semibold [&_a]:text-inherit">
           <b>{c.name}</b>
-          <span className="text-xs leading-snug text-muted-foreground uip-ellipsis">
+          <span className="text-xs leading-snug text-muted-foreground block min-w-0 truncate">
             <a href={`https://${c.site}`} target="_blank" rel="noopener noreferrer">
               {c.site}
             </a>
@@ -46,8 +46,8 @@ function CompetitorCard({ c, onRemove }: { c: CompetitorView; onRemove: (c: Comp
           {week} this week
         </span>
       </div>
-      {c.offer ? <p className="text-sm leading-normal uip-flat">{c.offer}</p> : <p className="text-sm leading-normal text-muted-foreground uip-flat">Its site said nothing we could read about what it sells.</p>}
-      <div className="uip-rival__foot">
+      {c.offer ? <p className="text-sm leading-normal m-0">{c.offer}</p> : <p className="text-sm leading-normal text-muted-foreground m-0">Its site said nothing we could read about what it sells.</p>}
+      <div className="mt-auto flex items-center justify-between gap-2">
         <span className="text-xs leading-snug text-muted-foreground/80">{c.addedVia === "chat" ? "Found in the chat" : "Added by website"}</span>
         <button type="button" className={buttonVariants({ variant: "ghost", size: "sm" })} onClick={() => onRemove(c)}>
           Remove
@@ -101,8 +101,8 @@ export function ResearchView({ withChat = false }: { withChat?: boolean }) {
   }
 
   return (
-    <div className="uip uip-research" data-has-chat={withChat ? "" : undefined} data-testid="v2-research">
-      <main className="uip-research__main">
+    <div className="@container/uip mx-auto box-border flex w-full min-w-0 flex-row flex-wrap items-start gap-6 px-6 pt-6 pb-12 max-sm:px-4 max-sm:pt-4 max-sm:pb-10 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text max-w-[1320px]" data-has-chat={withChat ? "" : undefined} data-testid="v2-research">
+      <main className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
         <PageHeader
           title="Competitors"
           status={list.length ? `${list.length} kept · named in ${mentioned} ${mentioned === 1 ? "conversation" : "conversations"} this week` : null}
@@ -115,7 +115,7 @@ export function ResearchView({ withChat = false }: { withChat?: boolean }) {
           }
         >
           <form
-            className="uip-addform"
+            className="flex max-w-[520px] gap-2 [&>input]:min-w-0 [&>input]:flex-auto"
             onSubmit={(e) => {
               e.preventDefault();
               if (url.trim()) void add(url.trim());
@@ -131,12 +131,12 @@ export function ResearchView({ withChat = false }: { withChat?: boolean }) {
           </form>
         </PageHeader>
         {error ? (
-          <p role="alert" className="text-sm leading-normal uip-flat" style={{ color: "var(--danger)" }}>
+          <p role="alert" className="text-sm leading-normal m-0" style={{ color: "var(--danger)" }}>
             {error}
           </p>
         ) : null}
         {/* You first, by your own logo (owner, 2026-11-23). */}
-        <article className="uip-you" data-testid="research-you">
+        <article className="flex items-center gap-3 rounded-lg border border-dashed border-input px-4 py-2.5 [&>b]:min-w-0 [&>b]:flex-auto [&>b]:font-semibold" data-testid="research-you">
           <CompanyLogo name={you} site={ws.site} size={28} you />
           <b>{you}</b>
           <span className={chip}>You</span>
@@ -147,16 +147,16 @@ export function ResearchView({ withChat = false }: { withChat?: boolean }) {
           // The Competitors document names them, but none is kept yet (E2E 2026-11-23: the Context column showed four
           // while this page said "No competitors yet"). Keep reads each one's site.
           <section aria-labelledby="research-named-title" className="flex min-w-0 flex-col gap-3">
-            <h2 id="research-named-title" className="text-sm leading-normal uip-flat" style={{ fontWeight: 600 }}>
+            <h2 id="research-named-title" className="text-sm leading-normal m-0" style={{ fontWeight: 600 }}>
               Named in your Competitors document
             </h2>
-            <div className="uip-cards uip-cards--sm" data-testid="research-named">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap-3" data-testid="research-named">
               {named.map((c) => (
-                <article key={c.name} className={cn(surface, "uip-rival__head")}>
+                <article key={c.name} className={cn(surface, "flex min-w-0 items-center gap-3")}>
                   <CompanyLogo name={c.name} site={c.website} size={32} />
-                  <span className="uip-rival__who">
+                  <span className="flex min-w-0 flex-auto flex-col gap-px [&_b]:font-semibold [&_a]:text-inherit">
                     <b>{c.name}</b>
-                    <span className="text-xs leading-snug text-muted-foreground uip-ellipsis">{siteLabel(c.website) ?? ""}</span>
+                    <span className="text-xs leading-snug text-muted-foreground block min-w-0 truncate">{siteLabel(c.website) ?? ""}</span>
                   </span>
                   {c.website ? (
                     <button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} disabled={adding} onClick={() => void add(c.website)}>
@@ -174,7 +174,7 @@ export function ResearchView({ withChat = false }: { withChat?: boolean }) {
           </div>
         ) : null}
         {list.length ? (
-          <div className="uip-cards">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-4">
             {list.map((c) => (
               <CompetitorCard key={c.id} c={c} onRemove={(x) => void remove(x)} />
             ))}

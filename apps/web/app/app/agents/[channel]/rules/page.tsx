@@ -80,16 +80,16 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
             const rules = parseRules(row.rules_text ?? "");
             const asks = [row.megathread ? "promotion in the weekly thread" : null, row.no_dms ? "no DMs" : null].filter(Boolean).join(" · ");
             return (
-              <details key={row.subreddit} className={cn(surface, "ag-sub")} open={index === 0} data-testid="rules-sub">
+              <details key={row.subreddit} className={cn(surface, "px-4 py-3 [&>summary]:flex [&>summary]:min-h-11 [&>summary]:cursor-pointer [&>summary]:flex-wrap [&>summary]:items-center [&>summary]:gap-2")} open={index === 0} data-testid="rules-sub">
                 <summary>
-                  <span className="ag-sub__name">r/{row.subreddit}</span>
+                  <span className="font-semibold">r/{row.subreddit}</span>
                   <span className={chip}>{ALLOWS[row.verdict] ?? row.verdict}</span>
                   {row.no_ai_posts ? (
                     <span className={chip} data-tone="warn" data-testid="rules-no-ai">
                       No AI-written posts
                     </span>
                   ) : null}
-                  <span className="meta ag-sub__meta">
+                  <span className="meta ml-auto [&_.num[data-stale]]:text-warning">
                     {rules.length ? `${rules.length} ${rules.length === 1 ? "rule" : "rules"} · ` : ""}
                     <span className="num" data-stale={ago.stale ? "" : undefined}>
                       read {ago.text}
@@ -98,11 +98,11 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
                 </summary>
                 <div className="flex min-w-0 flex-col gap-3">
                   {rules.length ? (
-                    <ol className="ag-sub__rules" data-testid="rules-text">
+                    <ol className="mt-2 mb-0 grid gap-2 pl-[1.4em] text-sm" data-testid="rules-text">
                       {rules.map((r) => (
                         <li key={r.n} value={r.n}>
                           <b>{r.title}</b>
-                          {r.text ? <div className="meta ag-sub__body">{r.text}</div> : null}
+                          {r.text ? <div className="meta max-w-[76ch] whitespace-pre-line">{r.text}</div> : null}
                         </li>
                       ))}
                     </ol>
@@ -112,7 +112,7 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
                   {row.submit_text ? (
                     <div>
                       <p className={fieldLabel}>What r/{row.subreddit} asks before you post</p>
-                      <p className="meta ag-sub__body">{row.submit_text}</p>
+                      <p className="meta max-w-[76ch] whitespace-pre-line">{row.submit_text}</p>
                     </div>
                   ) : null}
                   {asks ? <p className="meta">Also asks: {asks}</p> : null}

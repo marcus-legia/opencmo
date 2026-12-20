@@ -246,7 +246,7 @@ function CardRow({ card, open, onToggle, onLater, onDecide, sample }: { card: Ca
       }
     >
       {reach ? (
-        <p className="fd-reason" data-testid="feed-reach-reason">
+        <p className="mb-3 text-xs leading-normal text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground" data-testid="feed-reach-reason">
           <b>{REACH_LEVEL_LABEL[reach.level]}</b> · {reach.reason}
         </p>
       ) : null}
@@ -529,7 +529,7 @@ export function Feed({ email }: { email?: string | null }) {
       <RatingSheet open={rating} onClose={closeRating} />
 
       <main className="mid" data-testid="v2-dashboard">
-        <div className="fd-page">
+        <div className="relative mx-auto min-h-0 w-full max-w-[920px] flex-auto overflow-auto px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8 has-[>.ag-work]:max-w-[1240px] has-[>.ag-work]:[container-type:inline-size]">
           <PageHeader
             title={<span data-testid="dash-headline">{name ? `Hi, ${name}.` : "Hi."}</span>}
             status={
@@ -579,23 +579,23 @@ export function Feed({ email }: { email?: string | null }) {
                   {agentsWaiting} {agentsWaiting === 1 ? "draft waits" : "drafts wait"} · {agentsActive} of {agents.length} active
                 </span>
               </div>
-              <div className="fd-agents" data-testid="feed-agents">
+              <div className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(min(170px,100%),1fr))] gap-3" data-testid="feed-agents">
                 {agents.map((a) => (
-                  <Link key={a.channel} className="fd-agent" href={`/app/agents/${a.channel}`} data-state={a.state} data-testid={`feed-agent-${a.channel}`}>
-                    <span className="fd-agent-top">
+                  <Link key={a.channel} className="flex min-w-0 flex-col gap-2 rounded-md border bg-card p-4 text-foreground no-underline hover:border-input hover:bg-accent data-[state=off]:bg-muted" href={`/app/agents/${a.channel}`} data-state={a.state} data-testid={`feed-agent-${a.channel}`}>
+                    <span className="flex items-center justify-between gap-2">
                       <PlatformBadge platform={a.channel} size={28} label={PLATFORM_LABEL[a.channel]} dim={a.state !== "active"} />
                       <span className={chip} data-tone={a.state === "active" ? undefined : "warn"}>
                         {a.state === "off" ? (a.channel === "facebook" ? "Needs a Page" : "Not connected") : a.state === "paused" ? "Paused" : "Active"}
                       </span>
                     </span>
                     <span>
-                      <span className="fd-agent-count" data-waiting={a.waiting}>
+                      <span className="text-[22px] leading-none font-semibold tabular-nums data-[waiting='0']:text-muted-foreground" data-waiting={a.waiting}>
                         {a.waiting}
                       </span>{" "}
-                      <span className="fd-agent-line">{a.waiting === 1 ? "draft waiting" : "drafts waiting"}</span>
+                      <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{a.waiting === 1 ? "draft waiting" : "drafts waiting"}</span>
                     </span>
-                    <span className="fd-agent-name">{a.account ?? (a.channel === "facebook" ? "A personal profile cannot post" : "No account yet")}</span>
-                    <span className="fd-agent-line">{cadenceLine(a)}</span>
+                    <span className="text-xs text-foreground [overflow-wrap:anywhere]">{a.account ?? (a.channel === "facebook" ? "A personal profile cannot post" : "No account yet")}</span>
+                    <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{cadenceLine(a)}</span>
                   </Link>
                 ))}
               </div>
@@ -604,9 +604,9 @@ export function Feed({ email }: { email?: string | null }) {
 
           <AllowanceBanner state={usageState} />
           <FreeLockedCard state={usageState} where="feed" />
-          <div className="fd-flow" role="group" aria-label="This week's workflow">
+          <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="This week's workflow">
             {steps.map((s) => (
-              <button key={s.id} type="button" className="fd-step" aria-pressed={step === s.id} onClick={() => setStep(s.id)} data-testid={`flow-${s.id}`}>
+              <button key={s.id} type="button" className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border bg-card py-1 pr-3 pl-2.5 text-sm leading-[1.3] whitespace-nowrap text-muted-foreground [font-family:inherit] outline-none hover:border-input hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-primary-wash aria-pressed:text-primary-text pointer-coarse:min-h-11 max-sm:pr-2.5 max-sm:pl-2 [&_svg]:size-[15px] [&_svg]:flex-none [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-width:1.8] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&_b]:font-semibold [&_b]:text-foreground aria-pressed:[&_b]:text-inherit" aria-pressed={step === s.id} onClick={() => setStep(s.id)} data-testid={`flow-${s.id}`}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d={s.d} />
                 </svg>

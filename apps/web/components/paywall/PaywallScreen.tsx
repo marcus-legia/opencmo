@@ -88,9 +88,9 @@ export function PaywallScreen({ email }: { email: string | null }) {
   const locked = people ? Math.max(0, people.total - people.shown.length) : 0;
 
   return (
-    <div className="k pwl" data-testid="paywall">
-      <header className="pwl-head">
-        <span className="pwl-logo" aria-hidden="true">F</span>
+    <div className="k min-h-screen bg-background text-foreground" data-testid="paywall">
+      <header className="flex h-14 items-center gap-2.5 border-b px-6">
+        <span className="inline-flex size-6 items-center justify-center rounded-md bg-foreground text-[13px] font-bold text-background" aria-hidden="true">F</span>
         <span style={{ fontWeight: 600 }}>Ferreto</span>
         <div style={{ flex: "1 1 auto" }} />
         <form action="/auth/signout" method="post">
@@ -98,15 +98,15 @@ export function PaywallScreen({ email }: { email: string | null }) {
         </form>
       </header>
 
-      <main className="pwl-main">
+      <main className="mx-auto flex max-w-[1080px] flex-wrap items-start gap-8 px-6 pt-10 pb-12 max-sm:px-4 max-sm:pt-6 max-sm:pb-10">
         {paying ? (
-          <p role="status" className="pwl-paying" data-testid="paywall-paying">
+          <p role="status" className="m-0 flex-[1_1_100%]" data-testid="paywall-paying">
             Starting your trial. This takes under a minute.
           </p>
         ) : null}
 
-        <section className="pwl-found" aria-labelledby="pw-title">
-          <h1 id="pw-title" className="pwl-title">
+        <section className="grid min-w-0 flex-[1_1_420px] gap-3" aria-labelledby="pw-title">
+          <h1 id="pw-title" className="m-0 mb-1 text-2xl leading-tight font-semibold tracking-[-0.01em]">
             {!data
               ? "Loading what Ferreto found…"
               : data.scan === "running"
@@ -117,7 +117,7 @@ export function PaywallScreen({ email }: { email: string | null }) {
           </h1>
 
           {people?.shown.map((p, i) => (
-            <article key={i} className={cn(surface, "pwl-person")} data-testid="paywall-person">
+            <article key={i} className={cn(surface, "grid gap-1.5 px-4 py-3.5 [&_p]:m-0 [&_blockquote]:m-0 [&_blockquote]:border-l-2 [&_blockquote]:pl-2.5 [&_blockquote]:text-muted-foreground")} data-testid="paywall-person">
               <p className="text-sm leading-normal text-muted-foreground">
                 {PLATFORM[p.platform] ?? p.platform}
                 {p.community ? ` · ${p.community}` : ""}
@@ -127,23 +127,23 @@ export function PaywallScreen({ email }: { email: string | null }) {
             </article>
           ))}
           {locked > 0 ? (
-            <article className={cn(surface, "pwl-person pwl-locked")} data-testid="paywall-locked-people" aria-label={`${locked} more people, locked`}>
+            <article className={cn(surface, "grid gap-1.5 px-4 py-3.5 [&_p]:m-0 [&_blockquote]:m-0 [&_blockquote]:border-l-2 [&_blockquote]:pl-2.5 [&_blockquote]:text-muted-foreground border-dashed text-muted-foreground before:justify-self-start before:text-[11px] before:font-semibold before:tracking-[0.04em] before:text-muted-foreground before:uppercase before:content-['Locked']")} data-testid="paywall-locked-people" aria-label={`${locked} more people, locked`}>
               <p>
                 {locked} more {locked === 1 ? "person" : "people"}, with a reply drafted for each.
               </p>
             </article>
           ) : null}
 
-          {data?.posts.length ? <h2 className="pwl-sub">Your first posts</h2> : null}
+          {data?.posts.length ? <h2 className="m-0 mt-4 text-base font-semibold">Your first posts</h2> : null}
           {data?.posts.map((post, i) => (
-            <article key={i} className={`${surface} pwl-post${post.locked ? " pwl-locked" : ""}`} data-testid={post.locked ? "paywall-post-locked" : "paywall-post"}>
+            <article key={i} className={cn(surface, "grid gap-1.5 px-4 py-3.5 [&_p]:m-0", post.locked && "border-dashed text-muted-foreground before:justify-self-start before:text-[11px] before:font-semibold before:tracking-[0.04em] before:text-muted-foreground before:uppercase before:content-['Locked']")} data-testid={post.locked ? "paywall-post-locked" : "paywall-post"}>
               <p className="text-sm leading-normal text-muted-foreground">{PLATFORM[post.platform.toLowerCase()] ?? post.platform}</p>
               <p style={{ whiteSpace: "pre-wrap" }}>{post.text}</p>
             </article>
           ))}
         </section>
 
-        <aside className="pwl-offer">
+        <aside className="grid max-w-[420px] flex-[1_1_340px] gap-4 max-sm:max-w-none">
           {monthly || annual ? (
             <OfferCard
               monthly={monthly}
@@ -161,7 +161,7 @@ export function PaywallScreen({ email }: { email: string | null }) {
           ) : (
             <p className="meta">Loading plans…</p>
           )}
-          <details className="pwl-delete">
+          <details className="[&_summary]:cursor-pointer [&_summary]:text-[13px] [&_summary]:text-muted-foreground">
             <summary>Delete my account</summary>
             <DeleteAccount email={email} paid={false} />
           </details>
