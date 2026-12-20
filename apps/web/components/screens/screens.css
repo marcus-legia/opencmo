@@ -1,3 +1,5 @@
+/* In the `legacy` cascade layer with the other sheets from before shadcn/ui (styles/root-legacy.css). */
+@layer legacy {
 /*
  * Layout of Session C's pages (ui-build plan U5–U8) on top of B's tokens and primitives
  * (`styles/ui-v2.css`, `components/ui/`). Only what is particular to a page lives here; buttons, chips,
@@ -428,3 +430,5 @@
 .scr-chips button:hover, .scr-chips button:focus-visible { background: var(--v2-paper3); }
 .scr-chips button:focus-visible { outline: 2px solid var(--v2-ink); }
 .scr-niche { margin-top: 20px; }
+
+}

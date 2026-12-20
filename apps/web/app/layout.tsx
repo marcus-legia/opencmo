@@ -2,12 +2,8 @@ import type { Metadata } from "next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
 import "./globals.css";
-import "@/styles/design-system.css";
-import "@/styles/marketing.css";
-import "@/styles/landing.css";
-import "@/styles/blog.css";
-import "@/styles/app.css";
-import "@/styles/cmo.css";
+// Every sheet from before shadcn/ui, in its old order, in the `legacy` cascade layer (see the file).
+import "@/styles/root-legacy.css";
 
 import { ClientErrorReporter } from "@/components/ClientErrorReporter";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, blogUrl } from "@/lib/site";

@@ -16,16 +16,8 @@ import { THEME_BOOT } from "@/lib/theme-boot";
 import { createServerClient } from "@/lib/supabase/server";
 import { currentUser } from "@/lib/supabase/user";
 
-import "@/styles/ui-v2.css";
-import "@/styles/v2-layer.css";
-import "@/styles/today.css";
-import "@/styles/today-app.css";
-import "@/styles/redesign.css";
-// The shared UI system (tokens, cards, buttons, chips, PageHeader): last, so it wins ties with the older sheets.
-import "@/styles/ui-system.css";
-import "@/styles/ui-pages.css";
-import "@/styles/ui-post.css";
-import "@/styles/ui-sales.css";
+// The app's stylesheets from before shadcn/ui, in the `legacy` cascade layer (see the file).
+import "@/styles/app-legacy.css";
 
 import { shellAccount } from "./shell";
 

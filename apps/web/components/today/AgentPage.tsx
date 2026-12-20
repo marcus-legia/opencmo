@@ -16,17 +16,20 @@
  */
 
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { useDashboard } from "@/components/dashboard/useDashboard";
+import { Button } from "@/components/shadcn/button";
+import { Card, CardContent } from "@/components/shadcn/card";
+import { Separator } from "@/components/shadcn/separator";
+import { Switch } from "@/components/shadcn/switch";
 import { RedditSubs } from "./RedditSubs";
 import { REDDIT_PER_WEEK_MAX, TEXT_MAX, type PostingPlan, type TextPlatform } from "@/lib/cmo/posting-plan";
 import type { AgentChannel } from "@/lib/cmo/agent-flags";
 import { agentTabHref } from "@/lib/cmo/agent-tabs";
 import { PLATFORM_LABEL } from "@/lib/screens/common";
 import type { AgentCard } from "@/lib/screens/dashboard";
-
 
 /** What each channel's page says about the limit the founder cannot change, under its stepper. */
 const CEILING: Record<AgentChannel, string> = {
@@ -37,6 +40,29 @@ const CEILING: Record<AgentChannel, string> = {
   reddit: "A community's own rules can cap this lower — most allow one self-post a week.",
 };
 
+/** One setting: its name and sentence on the left, its control on the right. */
+function Row({
+  title,
+  line,
+  hideLine,
+  children,
+}: {
+  title: string;
+  line: ReactNode;
+  hideLine?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-foreground">{title}</p>
+        {hideLine ? null : <p className="text-[13px] leading-snug text-muted-foreground">{line}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
 /**
  * `compact` is the panel at the head of the right column on every tab of the agent (owner, 2026-12-20: "panel hiện ở
  * mỗi page agent"), so the founder changes the cadence or pauses the agent while looking at its drafts. The same
@@ -45,7 +71,10 @@ const CEILING: Record<AgentChannel, string> = {
 export function AgentPage({ channel, compact = false }: { channel: AgentChannel; compact?: boolean }) {
   const { state, reload } = useDashboard();
   const data = state.status === "ready" ? state.data : null;
-  const agent: AgentCard | null = useMemo(() => data?.agents.find((a) => a.channel === channel) ?? null, [data, channel]);
+  const agent: AgentCard | null = useMemo(
+    () => data?.agents.find((a) => a.channel === channel) ?? null,
+    [data, channel],
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -66,7 +95,8 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
   );
 
   const setFlag = useCallback(
-    (body: { active?: boolean; ownPosts?: boolean }) => void send(() => api("/cmo/agent-flags", jsonBody({ channel, ...body }, "PUT"))),
+    (body: { active?: boolean; ownPosts?: boolean }) =>
+      void send(() => api("/cmo/agent-flags", jsonBody({ channel, ...body }, "PUT"))),
     [channel, send],
   );
 
@@ -92,112 +122,128 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
   return (
     <>
       {error ? (
-        <p className="ui-t-sm" role="alert" data-testid="agent-error" style={{ color: "var(--danger)" }}>
+        <p className="text-sm text-destructive" role="alert" data-testid="agent-error">
           {error}
         </p>
       ) : null}
 
-      <div className={compact ? "td-box ag-panel" : "td-box"} data-testid={compact ? "agent-panel" : "agent-settings"}>
-        <div className="item">
-          <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
-            <span>
-              <b>This agent</b>
-              <span className="meta" style={{ display: compact ? "none" : "block" }}>
-                {agent?.state === "paused" ? "Paused: it drafts nothing and sends nothing." : "Active: it drafts on its plan, and you approve every post."}
-              </span>
-            </span>
-            <button
-              type="button"
-              className="ag-toggle"
-              role="switch"
-              aria-checked={agent?.state === "active"}
-              aria-label={agent?.state === "active" ? `Pause the ${label} agent` : `Turn the ${label} agent on`}
-              disabled={busy || !agent || agent.state === "off"}
-              onClick={() => setFlag({ active: agent?.state !== "active" })}
-              data-testid="agent-active"
-            >
-              <span className="ag-toggle-track"></span>
-              <span className="meta">{agent?.state === "active" ? "Active" : agent?.state === "paused" ? "Paused" : "Off"}</span>
-            </button>
-          </div>
-        </div>
+      <Card
+        className={compact ? "ag-panel gap-0 py-1" : "gap-0 py-1"}
+        data-testid={compact ? "agent-panel" : "agent-settings"}
+      >
+        <CardContent className="px-4">
+          <Row
+            title="This agent"
+            hideLine={compact}
+            line={
+              agent?.state === "paused"
+                ? "Paused: it drafts nothing and sends nothing."
+                : "Active: it drafts on its plan, and you approve every post."
+            }
+          >
+            <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
+              <Switch
+                checked={agent?.state === "active"}
+                aria-label={agent?.state === "active" ? `Pause the ${label} agent` : `Turn the ${label} agent on`}
+                disabled={busy || !agent || agent.state === "off"}
+                onCheckedChange={(on) => setFlag({ active: on })}
+                data-testid="agent-active"
+              />
+              {agent?.state === "active" ? "Active" : agent?.state === "paused" ? "Paused" : "Off"}
+            </label>
+          </Row>
+          <Separator />
 
-        <div className="item">
-          <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
-            <span>
-              <b>{unit}</b>
-              <span className="meta" style={{ display: "block" }}>
-                {CEILING[channel]}
-              </span>
-            </span>
-            <span className="ag-step" data-testid="agent-cadence">
-              <button type="button" aria-label="Fewer posts" disabled={busy || count <= 0} onClick={() => setCadence(count - 1)}>
+          <Row title={unit} line={CEILING[channel]}>
+            <div className="flex items-center gap-1" data-testid="agent-cadence">
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="Fewer posts"
+                disabled={busy || count <= 0}
+                onClick={() => setCadence(count - 1)}
+              >
                 &minus;
-              </button>
-              <span aria-live="polite">{count}</span>
-              <button type="button" aria-label="More posts" disabled={busy || count >= max} onClick={() => setCadence(count + 1)}>
+              </Button>
+              <span aria-live="polite" className="min-w-8 text-center text-sm font-medium tabular-nums">
+                {count}
+              </span>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="More posts"
+                disabled={busy || count >= max}
+                onClick={() => setCadence(count + 1)}
+              >
                 +
-              </button>
-            </span>
-          </div>
-        </div>
+              </Button>
+            </div>
+          </Row>
+          <Separator />
 
-        <div className="item">
-          <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
-            <span>
-              <b>Writes its own posts</b>
-              <span className="meta" style={{ display: compact ? "none" : "block" }}>
-                {agent?.ownPosts
-                  ? "On: this channel is planned on its own, with its own subject each day, and costs its own draft."
-                  : "Off: it writes this channel's version of the day's post, which is the same true thing said the way this place says it."}
-              </span>
-            </span>
-            <button
-              type="button"
-              className="ag-toggle"
-              role="switch"
-              aria-checked={agent?.ownPosts === true}
-              aria-label={`${agent?.ownPosts ? "Stop" : "Let"} the ${label} agent write its own posts`}
-              disabled={busy || !agent}
-              onClick={() => setFlag({ ownPosts: !agent?.ownPosts })}
-              data-testid="agent-own-posts"
-            >
-              <span className="ag-toggle-track"></span>
-              <span className="meta">{agent?.ownPosts ? "On" : "Off"}</span>
-            </button>
-          </div>
-        </div>
+          <Row
+            title="Writes its own posts"
+            hideLine={compact}
+            line={
+              agent?.ownPosts
+                ? "On: this channel is planned on its own, with its own subject each day, and costs its own draft."
+                : "Off: it writes this channel's version of the day's post, which is the same true thing said the way this place says it."
+            }
+          >
+            <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
+              <Switch
+                checked={agent?.ownPosts === true}
+                aria-label={`${agent?.ownPosts ? "Stop" : "Let"} the ${label} agent write its own posts`}
+                disabled={busy || !agent}
+                onCheckedChange={(on) => setFlag({ ownPosts: on })}
+                data-testid="agent-own-posts"
+              />
+              {agent?.ownPosts ? "On" : "Off"}
+            </label>
+          </Row>
 
-        {channel === "reddit" && !compact ? <RedditSubs /> : null}
+          {channel === "reddit" && !compact ? (
+            <>
+              <Separator />
+              <RedditSubs />
+            </>
+          ) : null}
+          <Separator />
 
-        <div className="item">
-          <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
-            <span>
-              <b>Post plan and content plan</b>
-              <span className="meta" style={{ display: "block" }}>
-                {compact ? "Shared by every agent." : "Which days to post and the pillars to write from belong to the business, so every agent reads the same ones."}
-              </span>
-            </span>
-            <Link href="/app/business?d=post_plan" className="ui-btn ui-btn--quiet" data-testid="agent-plan">
-              Edit
-            </Link>
-          </div>
-        </div>
+          <Row
+            title="Post plan and content plan"
+            line={
+              compact
+                ? "Shared by every agent."
+                : "Which days to post and the pillars to write from belong to the business, so every agent reads the same ones."
+            }
+          >
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/app/business?d=post_plan" data-testid="agent-plan">
+                Edit
+              </Link>
+            </Button>
+          </Row>
+          <Separator />
 
-        <div className="item">
-          <div className="row" style={{ justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap" }}>
-            <span>
-              <b>Account</b>
-              <span className="meta" style={{ display: "block" }}>
-                {agent?.account ?? (channel === "reddit" ? "Type your Reddit name in the Composer." : "Nothing connected yet.")}
-              </span>
-            </span>
-            <Link href={channel === "reddit" ? agentTabHref("reddit", "composer") : "/app/settings"} className="ui-btn ui-btn--quiet" data-testid="agent-account">
-              {agent?.account ? "Change" : "Connect"}
-            </Link>
-          </div>
-        </div>
-      </div>
+          <Row
+            title="Account"
+            line={
+              agent?.account ??
+              (channel === "reddit" ? "Type your Reddit name in the Composer." : "Nothing connected yet.")
+            }
+          >
+            <Button asChild variant="ghost" size="sm">
+              <Link
+                href={channel === "reddit" ? agentTabHref("reddit", "composer") : "/app/settings"}
+                data-testid="agent-account"
+              >
+                {agent?.account ? "Change" : "Connect"}
+              </Link>
+            </Button>
+          </Row>
+        </CardContent>
+      </Card>
     </>
   );
 }

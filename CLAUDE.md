@@ -60,6 +60,13 @@ Details and the reasons: [[docs/agents/product-rules]], [[docs/agents/strategy]]
 
 Details: [[docs/agents/engineering]].
 
+- **UI is shadcn/ui (owner, 2026-12-20).** Every app page (everything but the landing page) is built from shadcn/ui
+  components in `apps/web/components/shadcn` (`components.json`; `cn` in `lib/utils.ts`), styled with Tailwind
+  utilities. Add a missing component from shadcn's source, not a hand-made one. Its colours map to the app's `.k`
+  tokens in `app/globals.css`, so never add a hex. Keep the social platform logos (`components/today/platform-logos`)
+  as they are. The old stylesheets sit in the `legacy` cascade layer (`styles/root-legacy.css`,
+  `styles/app-legacy.css`), under Tailwind's utilities: write no new `.ui-*` class, and drop a sheet from that list
+  once no page uses it. Pages move page by page; the agent workspace (`/app/agents/[channel]`) is the first.
 - Every write goes through an ownership-checking RPC; money only through `credit_hold` / `credit_settle` /
   `credit_refund` / `credit_held`. Validate in three layers (zod, RPC, worker). Files never pass through Next.js.
 - A migration needs a pgTAP test in `supabase/tests/`; then regenerate `supabase/schema/current.sql` with

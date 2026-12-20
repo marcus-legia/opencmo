@@ -1,3 +1,5 @@
+/* In the `legacy` cascade layer with the other sheets from before shadcn/ui (styles/root-legacy.css). */
+@layer legacy {
 /*
  * /login in the landing's design (2026-11-21): the `.site` tokens of landing.css (paper, ink, orange, blue keyword,
  * Inter + mono eyebrows), so light and dark both come from the same variables. Imported by app/login/page.tsx only.
@@ -56,4 +58,6 @@
 @media (max-width: 480px) {
   .lg-top, .lg-form, .lg-aside, .lg-foot { padding-left: 16px; padding-right: 16px; }
   .site .lg-google { max-width: none; }
+}
+
 }

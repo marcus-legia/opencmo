@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
 
 import { useDashboard } from "@/components/dashboard/useDashboard";
+import { Badge } from "@/components/shadcn/badge";
+import { Button } from "@/components/shadcn/button";
+import { cn } from "@/lib/utils";
 import { AGENT_TAB_LABEL, agentTabHref, agentTabs, parseAgentTab } from "@/lib/cmo/agent-tabs";
 import type { AgentChannel } from "@/lib/cmo/agent-flags";
 import { PLATFORM_LABEL } from "@/lib/screens/common";
 
-import { PageHeader } from "./PageHeader";
 import { PlatformBadge } from "./platform-logos";
 
 /**
@@ -23,32 +25,45 @@ export function AgentTabs({ channel }: { channel: AgentChannel }) {
   const current = parseAgentTab(useSelectedLayoutSegment(), channel) ?? "drafts";
   const label = PLATFORM_LABEL[channel];
 
+  const status =
+    state.status === "loading"
+      ? "Loading this agent…"
+      : !agent
+        ? "This agent could not be read. Refresh to try again."
+        : agent.state === "off"
+          ? channel === "facebook"
+            ? "Off: connect a Facebook Page in Settings and this agent starts writing."
+            : "Off: no account is connected yet."
+          : `${agent.waiting} ${agent.waiting === 1 ? "draft waits" : "drafts wait"} on you · ${agent.account ?? "no account yet"}`;
+
   return (
-    <PageHeader
-      title={
-        <span className="row" style={{ gap: "var(--sp-3)", alignItems: "center" }}>
-          <PlatformBadge platform={channel} size={28} label={label} />
-          <span>{label}</span>
-        </span>
-      }
-      status={
-        state.status === "loading"
-          ? "Loading this agent…"
-          : !agent
-            ? "This agent could not be read. Refresh to try again."
-            : agent.state === "off"
-              ? channel === "facebook"
-                ? "Off: connect a Facebook Page in Settings and this agent starts writing."
-                : "Off: no account is connected yet."
-              : `${agent.waiting} ${agent.waiting === 1 ? "draft waits" : "drafts wait"} on you · ${agent.account ?? "no account yet"}`
-      }
-      actions={
-        <Link href="/app" className="ui-btn ui-btn--quiet" data-testid="agent-back">
-          Feed
-        </Link>
-      }
-    >
-      <nav aria-label={`${label} agent`} className="ui-seg" data-testid="agent-tabs">
+    <div className="mb-5 flex flex-col gap-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <PlatformBadge platform={channel} size={36} label={label} />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h1 className="font-sans text-xl font-semibold tracking-tight text-foreground">{label}</h1>
+              {agent ? (
+                <Badge variant={agent.state === "active" ? "default" : "secondary"} data-testid="agent-state">
+                  {agent.state === "active" ? "Active" : agent.state === "paused" ? "Paused" : "Off"}
+                </Badge>
+              ) : null}
+            </div>
+            <p className="truncate text-sm text-muted-foreground">{status}</p>
+          </div>
+        </div>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/app" data-testid="agent-back">
+            Feed
+          </Link>
+        </Button>
+      </div>
+      <nav
+        aria-label={`${label} agent`}
+        className="inline-flex h-9 w-fit max-w-full items-center overflow-x-auto rounded-lg bg-muted p-[3px] text-muted-foreground"
+        data-testid="agent-tabs"
+      >
         {agentTabs(channel).map((tab) => (
           <Link
             key={tab}
@@ -56,11 +71,16 @@ export function AgentTabs({ channel }: { channel: AgentChannel }) {
             aria-current={current === tab ? "page" : undefined}
             data-testid={`agent-tab-${tab}`}
             scroll={false}
+            className={cn(
+              "inline-flex h-full items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors",
+              "hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
+              current === tab && "bg-background text-foreground shadow-sm",
+            )}
           >
             {AGENT_TAB_LABEL[tab]}
           </Link>
         ))}
       </nav>
-    </PageHeader>
+    </div>
   );
 }
