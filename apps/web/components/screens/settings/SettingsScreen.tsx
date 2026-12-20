@@ -25,6 +25,9 @@ import { NotifyPanel } from "./NotifyPanel";
 import { TrackingPanel } from "./TrackingPanel";
 
 
+import { inputClassName } from "@/components/shadcn/input";
+import { cn } from "@/lib/utils";
+
 function zones(current: string): string[] {
   // Every zone the browser knows; the RPC checks the name against Postgres' list on save.
   const all = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
@@ -109,7 +112,7 @@ function AutopilotField({ initial, accounts, live }: { initial: Autopilot; accou
   }
 
   return (
-    <fieldset className="v2-field scr-radios" data-testid="settings-autopilot">
+    <fieldset className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground scr-radios" data-testid="settings-autopilot">
       <legend>Post without asking me</legend>
       {value.paused && value.platforms.length > 0 ? (
         <span role="status" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
@@ -148,11 +151,11 @@ function AutopilotField({ initial, accounts, live }: { initial: Autopilot; accou
           );
         })}
       </ul>
-      <label className="v2-field" htmlFor="autopilot-hours">
+      <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor="autopilot-hours">
         Time to change a post first
         <select
           id="autopilot-hours"
-          className="v2-input"
+          className={inputClassName}
           value={value.hours}
           disabled={busy}
           onChange={(e) => void send({ platforms: value.platforms, hours: Number(e.target.value) as Autopilot["hours"] })}
@@ -216,12 +219,12 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
               void save();
             }}
           >
-            <label className="v2-field" htmlFor="budget">
+            <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor="budget">
               Weekly limit
               <span className="scr-inline-field">
                 <input
                   id="budget"
-                  className="v2-input scr-input-short scr-num"
+                  className={cn(inputClassName, "scr-input-short scr-num")}
                   inputMode="numeric"
                   value={budget}
                   aria-invalid={!budgetOk}
@@ -237,11 +240,11 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
               </span>
             </label>
             {!budgetOk && <span className="scr-tiny scr-stuck-text">Use a whole number from {BUDGET_MIN} to {BUDGET_MAX.toLocaleString("en-US")}.</span>}
-            <label className="v2-field" htmlFor="timezone">
+            <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor="timezone">
               Your time zone
               <select
                 id="timezone"
-                className="v2-input"
+                className={inputClassName}
                 value={timezone}
                 onChange={(e) => {
                   setTimezone(e.target.value);

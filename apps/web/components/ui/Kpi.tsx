@@ -1,5 +1,10 @@
 import type { ReactNode } from "react";
 
+import { meter, surface } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+
+import { MonoLabel } from "./MonoLabel";
+
 /** One tile of a KPI strip; put several inside `<KpiStrip>`. A null value renders a dash: "not reported", never zero. */
 export function Kpi({
   label,
@@ -17,12 +22,14 @@ export function Kpi({
   progress?: number;
 }) {
   return (
-    <div className="v2-kpi">
-      <span className="v2-mono is-small is-muted">{label}</span>
-      <span className={text ? "v2-kpi-value is-text" : "v2-kpi-value"}>{value ?? "–"}</span>
-      {delta ? <span className={`v2-kpi-delta is-${delta.direction}`}>{delta.label}</span> : null}
+    <div className={cn(surface, "flex flex-col gap-1.5")}>
+      <MonoLabel small muted>
+        {label}
+      </MonoLabel>
+      <span className={text ? "text-base font-semibold" : "text-2xl font-semibold tabular-nums"}>{value ?? "–"}</span>
+      {delta ? <span className={cn("text-xs", delta.direction === "up" ? "text-success" : delta.direction === "down" ? "text-destructive" : "text-muted-foreground")}>{delta.label}</span> : null}
       {progress !== undefined ? (
-        <span className="v2-progress" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
+        <span className={meter} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
           <span style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} />
         </span>
       ) : null}
@@ -32,7 +39,7 @@ export function Kpi({
 
 export function KpiStrip({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <section aria-label={label} className="v2-kpis">
+    <section aria-label={label} className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3">
       {children}
     </section>
   );

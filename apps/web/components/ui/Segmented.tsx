@@ -1,6 +1,8 @@
 "use client";
 
-/** A small set of mutually exclusive options (range, view): toggle buttons in one pill. */
+import { segment } from "@/components/shadcn/classes";
+
+/** A small set of mutually exclusive options (range, view): toggle buttons in one box, as shadcn's TabsList. */
 export function Segmented<T extends string>({
   label,
   items,
@@ -13,9 +15,9 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="v2-segmented">
+    <div role="group" aria-label={label} className={segment}>
       {items.map((item) => (
-        <button key={item.id} type="button" className="v2-segment" aria-pressed={item.id === value} onClick={() => onChange(item.id)}>
+        <button key={item.id} type="button" aria-pressed={item.id === value} onClick={() => onChange(item.id)}>
           {item.label}
         </button>
       ))}

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
-/** The uppercase mono label of the frames; `mark` adds the brand square, `live` makes it pulse. */
+import { cn } from "@/lib/utils";
+
+/** A small uppercase label; `mark` adds the brand square, `live` makes it pulse. */
 export function MonoLabel({
   children,
   small,
@@ -18,10 +20,10 @@ export function MonoLabel({
   as?: "span" | "h2" | "h3" | "p";
   id?: string;
 }) {
-  const className = ["v2-mono", small && "is-small", muted && "is-muted"].filter(Boolean).join(" ");
+  const className = cn("font-sans text-xs font-medium tracking-wide uppercase", small && "text-[11px]", muted ? "text-muted-foreground" : "text-foreground");
   return (
     <Tag id={id} className={className} style={mark ? { display: "flex", alignItems: "center", gap: 10, margin: 0 } : { margin: 0 }}>
-      {mark ? <span className={`v2-mark${small ? " is-small" : ""}${live ? " is-live" : ""}`} aria-hidden="true" /> : null}
+      {mark ? <span className={cn("shrink-0 rounded-[2px] bg-primary", small ? "size-[7px]" : "size-2", live && "animate-pulse")} aria-hidden="true" /> : null}
       {children}
     </Tag>
   );

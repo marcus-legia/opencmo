@@ -9,12 +9,13 @@ import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
 import { DEPARTMENT_LABEL } from "@/lib/screens/common";
 import type { DashboardScreen } from "@/lib/screens/dashboard";
 
+
 /** The morning digest at the top of the queue: what waits (each opens its card), what went out, what is stuck. */
 function Digest({ digest }: { digest: NonNullable<DashboardScreen["digest"]> }) {
   return (
     <details className="v2-digest" data-testid="digest">
       <summary>
-        <span className="v2-mono is-small is-muted">Morning digest · {digest.dateLabel}</span>
+        <span className="text-xs font-medium tracking-wide uppercase text-[11px] text-muted-foreground">Morning digest · {digest.dateLabel}</span>
       </summary>
       <div className="v2-digest-body">
         {digest.waiting.length > 0 ? (

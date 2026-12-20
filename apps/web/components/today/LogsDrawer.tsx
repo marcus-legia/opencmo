@@ -7,6 +7,9 @@ import type { Logs } from "@/app/api/v1/logs/route";
 import { api } from "@/components/clipping/api";
 import type { Department } from "@/lib/screens/common";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { segment } from "@/components/shadcn/classes";
+
 /** The canvas's filters (Logs.dc.html) and the departments each one covers. */
 const FILTERS = [
   { id: "all", label: "All", who: null },
@@ -141,7 +144,7 @@ export function LogsDrawer({ onClose, running = 0 }: { onClose: () => void; runn
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "12px 20px", borderBottom: "1px solid var(--line)", flexWrap: "wrap" }}>
-          <div className="ui-seg" role="tablist" aria-label="Agent">
+          <div className={segment} role="tablist" aria-label="Agent">
             {FILTERS.map((f) => (
               <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} onClick={() => setFilter(f.id)}>
                 {f.label}
@@ -149,7 +152,7 @@ export function LogsDrawer({ onClose, running = 0 }: { onClose: () => void; runn
             ))}
           </div>
           <div style={{ flex: "1 1 auto" }}></div>
-          <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" aria-pressed={problems} onClick={() => setProblems((p) => !p)}>
+          <button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} aria-pressed={problems} onClick={() => setProblems((p) => !p)}>
             Only problems
           </button>
         </div>

@@ -1,12 +1,16 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
+/** The card's surface without its layout, for elements that keep their own (`classes.ts` `surface`). */
+export const cardSurfaceClassName = "rounded-xl border bg-card text-card-foreground shadow-sm"
+
 function Card({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card"
       className={cn(
-        "flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm",
+        "flex flex-col gap-6 py-6",
+        cardSurfaceClassName,
         className
       )}
       {...props}

@@ -251,7 +251,7 @@ function MeasureList({ measures }: { measures: Measure[] }) {
               {m.note ? <span className="scr-small scr-muted"> · {m.note}</span> : null}
             </span>
             <span className="scr-small scr-muted">
-              {delta ? <span className={`v2-kpi-delta is-${delta.direction}`}>{delta.label}</span> : null}
+              {delta ? <span className={delta.direction === "up" ? "text-xs text-success" : delta.direction === "down" ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>{delta.label}</span> : null}
               {delta ? " · " : ""}Target: {m.target.toLowerCase()}
             </span>
           </div>

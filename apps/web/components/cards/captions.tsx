@@ -8,9 +8,13 @@
 
 import { useState } from "react";
 
-import { Button } from "@/components/ui";
+import { Button, Chip } from "@/components/ui";
 import { countHashtags, profileOf } from "@/lib/cmo/platforms";
 import type { Caption } from "@/lib/screens/approval-card";
+
+import { inputClassName } from "@/components/shadcn/input";
+import { textareaClassName } from "@/components/shadcn/textarea";
+import { cn } from "@/lib/utils";
 
 export type SaveCaption = (caption: Caption) => Promise<boolean>;
 
@@ -63,12 +67,12 @@ function CaptionItem({ caption, idBase, editable, onSave }: { caption: Caption; 
       <div className="v2-card-caption-head">
         <b>{profile.label}</b>
         <span className="v2-card-chips">
-          <span className={`v2-chip ${tooLong ? "is-stuck" : "is-posted"}`} aria-label={`${length} of ${profile.limit} characters`}>
+          <Chip tone={tooLong ? "stuck" : "posted"} aria-label={`${length} of ${profile.limit} characters`}>
             {length}/{profile.limit}
-          </span>
-          <span className={`v2-chip ${tooManyTags ? "is-stuck" : "is-idle"}`} aria-label={`${tags} of at most ${profile.hashtags} hashtags`}>
+          </Chip>
+          <Chip tone={tooManyTags ? "stuck" : "idle"} aria-label={`${tags} of at most ${profile.hashtags} hashtags`}>
             #{tags}/{profile.hashtags}
-          </span>
+          </Chip>
         </span>
       </div>
       {editing ? (
@@ -80,16 +84,16 @@ function CaptionItem({ caption, idBase, editable, onSave }: { caption: Caption; 
           }}
         >
           {profile.title !== null ? (
-            <label className="v2-field" htmlFor={`${idBase}-title`}>
+            <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor={`${idBase}-title`}>
               <span>
                 Title ({titleLength}/{profile.title})
               </span>
-              <input id={`${idBase}-title`} className="v2-input is-compact" value={title} onChange={(event) => setTitle(event.target.value)} />
+              <input id={`${idBase}-title`} className={cn(inputClassName, "h-8")} value={title} onChange={(event) => setTitle(event.target.value)} />
             </label>
           ) : null}
-          <label className="v2-field" htmlFor={`${idBase}-text`}>
+          <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor={`${idBase}-text`}>
             <span>{profile.kind === "youtube" ? "Description" : "Caption"}</span>
-            <textarea id={`${idBase}-text`} className="v2-input" value={text} onChange={(event) => setText(event.target.value)} />
+            <textarea id={`${idBase}-text`} className={textareaClassName} value={text} onChange={(event) => setText(event.target.value)} />
           </label>
           {tooManyTags ? <p className="v2-card-caption-warn">At most {profile.hashtags} hashtags here.</p> : null}
           {tooLong ? <p className="v2-card-caption-warn">At most {profile.limit} characters here.</p> : null}

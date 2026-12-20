@@ -8,6 +8,7 @@ import { ApprovalCard } from "@/components/cards/ApprovalCard";
 import { decide, decidedMessage, type Decision } from "@/components/cards/decide";
 import { ApiError, api } from "@/components/clipping/api";
 import { useShellState } from "@/components/shell-v2/ShellState";
+import { empty, emptyTitle } from "@/components/shadcn/classes";
 import { Button, EmptyState, MonoLabel } from "@/components/ui";
 import { isPlanRequired } from "@/lib/plan-offer";
 import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
@@ -17,9 +18,9 @@ import { useDashboard } from "./useDashboard";
 
 function Failed({ message, reload }: { message: string; reload: () => void }) {
   return (
-    <div className="v2-empty" role="alert">
-      <b className="v2-empty-title">The queue did not load.</b>
-      <span className="v2-empty-text">{message}</span>
+    <div className={empty} role="alert">
+      <b className={emptyTitle}>The queue did not load.</b>
+      <span>{message}</span>
       <div className="v2-actions">
         <Button variant="secondary" onClick={reload}>
           Try again

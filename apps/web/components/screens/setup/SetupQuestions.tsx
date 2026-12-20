@@ -8,6 +8,9 @@ import { HEARD_FROM, POST_PLATFORMS, type OnboardingStatus } from "@/lib/cmo/onb
 
 import { ErrorNote } from "../parts";
 
+import { inputClassName } from "@/components/shadcn/input";
+import { cn } from "@/lib/utils";
+
 /**
  * Optional questions while onboarding runs (CMO review 3, 3.2): who the founder sells to (wave 3, the fit test: it
  * becomes the Strategy's ideal customer and steers the first scan), the X handle, the platforms the founder posts
@@ -98,7 +101,7 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
             );
           })}
           <input
-            className="v2-input td-setup-buyer-input"
+            className={cn(inputClassName, "td-setup-buyer-input")}
             type="text"
             aria-label="Who you sell to, in your words"
             placeholder={chips.length ? "Or say it in your words" : "Freelance designers, small agencies…"}
@@ -107,11 +110,11 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
             onChange={(event) => setBuyerText(event.target.value)}
           />
         </fieldset>
-        <label className="v2-field" htmlFor="setup-handle">
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor="setup-handle">
           Your X handle
           <input
             id="setup-handle"
-            className="v2-input"
+            className={inputClassName}
             type="text"
             placeholder="@yourhandle"
             autoComplete="off"
@@ -137,9 +140,9 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
             </label>
           ))}
         </fieldset>
-        <label className="v2-field" htmlFor="setup-heard">
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor="setup-heard">
           How did you hear about Ferreto?
-          <select id="setup-heard" className="v2-input" value={heard} onChange={(event) => setHeard(event.target.value)}>
+          <select id="setup-heard" className={inputClassName} value={heard} onChange={(event) => setHeard(event.target.value)}>
             <option value="">Pick one</option>
             {HEARD_FROM.map((option) => (
               <option key={option.id} value={option.id}>
@@ -149,9 +152,9 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
           </select>
         </label>
         {heard === "other" ? (
-          <label className="v2-field" htmlFor="setup-heard-note">
+          <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor="setup-heard-note">
             Where?
-            <input id="setup-heard-note" className="v2-input" type="text" maxLength={100} value={note} onChange={(event) => setNote(event.target.value)} />
+            <input id="setup-heard-note" className={inputClassName} type="text" maxLength={100} value={note} onChange={(event) => setNote(event.target.value)} />
           </label>
         ) : null}
         {error && <ErrorNote>{error}</ErrorNote>}

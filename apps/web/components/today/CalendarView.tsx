@@ -20,6 +20,11 @@ import { SamplePosts } from "./SamplePosts";
 import { useDecide } from "./useDecide";
 import { PlatformMark, hasLogo } from "./platform-logos";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip, fieldLabel, segment } from "@/components/shadcn/classes";
+import { inputClassName } from "@/components/shadcn/input";
+import { cn } from "@/lib/utils";
+
 /** A slot, or a draft still waiting for the founder's OK drawn at the time its card proposes (`ghost`). */
 type Slot = ScheduleScreen["slots"][number] & { ghost?: boolean };
 const DAY_MS = 86_400_000;
@@ -70,7 +75,7 @@ function RangeSwitch({ current, from }: { current: "week" | "month"; from?: stri
   const week = from ? `${here}?from=${from}` : here;
   const month = `${here}?${new URLSearchParams({ ...(from ? { from } : {}), range: "month" })}`;
   return (
-    <nav aria-label="Calendar span" className="ui-seg" data-testid="post-view-switch">
+    <nav aria-label="Calendar span" className={segment} data-testid="post-view-switch">
       <Link href={week} aria-current={current === "week" ? "page" : undefined} scroll={false}>
         Week
       </Link>
@@ -223,28 +228,28 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
           <div className="pc-bar">
             <div className="pc-nav">
               <RangeSwitch current={range} from={from} />
-              <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" aria-label={range === "month" ? "Previous month" : "Previous week"} onClick={() => step(-1)}>
+              <button type="button" className={buttonVariants({ variant: "outline", size: "icon-sm" })} aria-label={range === "month" ? "Previous month" : "Previous week"} onClick={() => step(-1)}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="m15 18-6-6 6-6" />
                 </svg>
               </button>
-              <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => setFrom(null)}>
+              <button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} onClick={() => setFrom(null)}>
                 Today
               </button>
-              <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" aria-label={range === "month" ? "Next month" : "Next week"} onClick={() => step(1)}>
+              <button type="button" className={buttonVariants({ variant: "outline", size: "icon-sm" })} aria-label={range === "month" ? "Next month" : "Next week"} onClick={() => step(1)}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="m9 18 6-6-6-6" />
                 </svg>
               </button>
-              {span ? <span className="pc-span ui-num">{span}</span> : null}
+              {span ? <span className="pc-span tabular-nums">{span}</span> : null}
             </div>
             {channel ? null : (
-            <div role="group" aria-label="Platform" className="ui-row">
+            <div role="group" aria-label="Platform" className="flex min-w-0 flex-wrap items-center gap-2">
               {CHANS.map((c) => (
                 <button
                   key={c.id}
                   type="button"
-                  className="ui-chip pw-logo-chip"
+                  className={cn(chip, "pw-logo-chip")}
                   aria-pressed={chan === c.id}
                   onClick={() => setChan(c.id)}
                   aria-label={c.id === "all" ? undefined : c.label}
@@ -263,7 +268,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
         {/* A free account cannot connect, so nothing is written for it: fixed samples show what Post makes instead. */}
         {live && usageState?.plan === "free" && data && !data.accounts.some((a) => a.status === "connected") ? <SamplePosts /> : null}
 
-        {state.status === "error" ? <p className="ui-t-sm ui-muted">{state.message}</p> : null}
+        {state.status === "error" ? <p className="text-sm leading-normal text-muted-foreground">{state.message}</p> : null}
 
         {data ? (
           <>
@@ -276,7 +281,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                   <div key={key} className="pc-day" data-today={key === today || undefined} data-empty={items.length ? undefined : ""} data-day={key} onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e, key)}>
                     <div className="pc-day__head">
                       <span>{label(key, { weekday: "short" })}</span>
-                      <b className="ui-num">{label(key, { day: "numeric" })}</b>
+                      <b className="tabular-nums">{label(key, { day: "numeric" })}</b>
                     </div>
                     {items.map((e) => {
                       const [stLabel, tone] = stOf(e);
@@ -295,7 +300,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                           onDragStart={(ev) => ev.dataTransfer.setData("text/plain", e.id)}
                           onClick={() => setPicked(e.id)}
                         >
-                          <span className="pc-ev__time ui-num">
+                          <span className="pc-ev__time tabular-nums">
                             {hasLogo(e.where.platform) ? <PlatformMark platform={e.where.platform} size={12} /> : null}
                             {zone.time(e.at)}
                             <span className={hasLogo(e.where.platform) ? "v2-visually-hidden" : undefined}> · {chanName(e)}</span>
@@ -309,7 +314,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                           ) : (
                             <span className="pc-ev__state">
                               {e.status === "failed" ? <FailedMark /> : null}
-                              <span className="ui-chip" data-tone={tone} data-testid="slot-state">
+                              <span className={chip} data-tone={tone} data-testid="slot-state">
                                 {stLabel}
                               </span>
                             </span>
@@ -325,7 +330,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
         ) : null}
 
         {!sel && !slots.length ? (
-          <p className="ui-t-sm ui-muted pc-empty" data-testid="calendar-empty">
+          <p className="text-sm leading-normal text-muted-foreground pc-empty" data-testid="calendar-empty">
             {/* Until the week is read, "nothing on the calendar" would be a guess. */}
             {data ? `Nothing on the calendar this ${range}.` : state.status === "error" ? null : "Loading…"}
           </p>
@@ -333,7 +338,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
 
         {data ? (
           // The plan is set on Post › Plan only (owner, 2026-11-29); the Calendar says what it is and links there.
-          <p className="ui-t-sm ui-muted pc-plan" data-testid="calendar-plan-line">
+          <p className="text-sm leading-normal text-muted-foreground pc-plan" data-testid="calendar-plan-line">
             Plan: {planSummary(data.postingPlan, data.accounts)} · <Link href="/app/business?d=post_plan">Edit plan →</Link>
           </p>
         ) : null}
@@ -343,15 +348,15 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
         {sel ? (
           <>
             <div className="pc-drawer__head">
-              <span className="ui-t-sm pc-drawer__when">
+              <span className="text-sm leading-normal pc-drawer__when">
                 {hasLogo(sel.where.platform) ? <PlatformMark platform={sel.where.platform} size={16} /> : null}
                 <b className={hasLogo(sel.where.platform) ? "v2-visually-hidden" : undefined}>{chanName(sel)}</b>
                 {sel.where.handle ? <span className="pc-drawer__handle">{sel.where.handle}</span> : null}
-                <span className="ui-muted ui-num">
+                <span className="text-muted-foreground tabular-nums">
                   {label(zone.dayKey(sel.at), { weekday: "short", day: "numeric", month: "short" })} {zone.time(sel.at)}
                 </span>
               </span>
-              <button type="button" className="ui-btn ui-btn--quiet ui-btn--icon ui-btn--sm" aria-label="Close" onClick={() => setPicked(null)}>
+              <button type="button" className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label="Close" onClick={() => setPicked(null)}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M18 6 6 18" />
                   <path d="m6 6 12 12" />
@@ -360,14 +365,14 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
             </div>
             <div className="pc-drawer__body">
               <div>
-                <span className="ui-chip" data-tone={stOf(sel)[1]}>
+                <span className={chip} data-tone={stOf(sel)[1]}>
                   {stOf(sel)[0]}
                 </span>
               </div>
               <h2 className="pc-drawer__title">{sel.title}</h2>
-              {sel.note && !sel.ghost && !(unposted(sel) && sel.note === "post it yourself") ? <p className="ui-t-xs ui-muted">{sel.note}</p> : null}
+              {sel.note && !sel.ghost && !(unposted(sel) && sel.note === "post it yourself") ? <p className="text-xs leading-snug text-muted-foreground">{sel.note}</p> : null}
               {unposted(sel) ? (
-                <p className="ui-t-sm ui-muted" data-testid="slot-not-connected">
+                <p className="text-sm leading-normal text-muted-foreground" data-testid="slot-not-connected">
                   No {chanName(sel)} account connected: post it yourself at this time, or connect {chanName(sel)}.
                 </p>
               ) : null}
@@ -382,7 +387,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
             </div>
             <div className="pc-drawer__foot">
               {movable(sel) ? (
-                <button type="button" className="ui-btn ui-btn--ghost" onClick={() => setMoving(sel.id)}>
+                <button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => setMoving(sel.id)}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <rect width="18" height="18" x="3" y="4" rx="2" />
                     <path d="M16 2v4" />
@@ -393,24 +398,24 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                 </button>
               ) : null}
               {sel.approvalId && (sel.status === "waiting_founder" || sel.status === "proposed") && !selCard ? (
-                <Link href={`/app/inbox/${encodeURIComponent(sel.approvalId)}`} className="ui-btn ui-btn--primary">
+                <Link href={`/app/inbox/${encodeURIComponent(sel.approvalId)}`} className={buttonVariants({ variant: "default" })}>
                   Review and approve
                 </Link>
               ) : sel.url ? (
-                <a href={sel.url} target="_blank" rel="noopener noreferrer" className="ui-btn ui-btn--primary">
+                <a href={sel.url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "default" })}>
                   Open the post
                 </a>
               ) : sel.status === "failed" && sel.approvalId && !selCard ? (
                 // A post that did not go out stays on its day; its card offers Retry at the approved time.
-                <Link href={`/app/inbox/${encodeURIComponent(sel.approvalId)}`} className="ui-btn ui-btn--primary">
+                <Link href={`/app/inbox/${encodeURIComponent(sel.approvalId)}`} className={buttonVariants({ variant: "default" })}>
                   Retry
                 </Link>
               ) : unposted(sel) ? (
-                <Link href="/app/settings#settings-connected-accounts" className="ui-btn ui-btn--primary" data-testid="slot-connect">
+                <Link href="/app/settings#settings-connected-accounts" className={buttonVariants({ variant: "default" })} data-testid="slot-connect">
                   Connect {chanName(sel)}
                 </Link>
               ) : sel.status === "failed" && sel.note !== "missed" && !sel.approvalId ? (
-                <Link href="/app/settings#settings-connected-accounts" className="ui-btn ui-btn--primary">
+                <Link href="/app/settings#settings-connected-accounts" className={buttonVariants({ variant: "default" })}>
                   Fix the account
                 </Link>
               ) : null}
@@ -446,15 +451,15 @@ function MoveForm({ slot, timezone, onMove, onCancel }: { slot: Slot; timezone: 
   }
   return (
     <div className="pc-move">
-      <label className="ui-label" htmlFor="move-at">
+      <label className={fieldLabel} htmlFor="move-at">
         New time ({timezone})
       </label>
-      <input id="move-at" className="ui-input" type="datetime-local" value={value} onChange={(e) => setValue(e.target.value)} />
-      <div className="ui-row pc-move__acts">
-        <button type="button" className="ui-btn ui-btn--quiet" onClick={onCancel}>
+      <input id="move-at" className={inputClassName} type="datetime-local" value={value} onChange={(e) => setValue(e.target.value)} />
+      <div className="flex min-w-0 flex-wrap items-center gap-2 pc-move__acts">
+        <button type="button" className={buttonVariants({ variant: "ghost" })} onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" className="ui-btn ui-btn--primary" onClick={submit}>
+        <button type="button" className={buttonVariants({ variant: "default" })} onClick={submit}>
           Save the time
         </button>
       </div>

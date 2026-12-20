@@ -8,6 +8,10 @@
 
 /* shadcn/ui draws borders in the border colour; Tailwind 4's own default is the text colour. */
 @layer base {
+  /* shadcn's own base rule, scoped to the app: a bare `border` draws in the line colour, not currentColor. */
+  .k *,
+  .k ::after,
+  .k ::before,
   [data-slot] {
     border-color: var(--line);
   }
@@ -53,6 +57,12 @@
   --color-destructive: var(--danger);
   --color-success: var(--ok);
   --color-warning: var(--warn);
+  /* Solid tinted fills for status chips: an alpha tint over a grey card falls below AA contrast. */
+  --color-primary-wash: var(--accent-wash);
+  --color-primary-text: var(--accent-text);
+  --color-success-wash: var(--ok-wash);
+  --color-warning-wash: var(--warn-wash);
+  --color-destructive-wash: var(--danger-wash);
   --color-border: var(--line);
   --color-input: var(--line-2);
   --color-ring: var(--accent);

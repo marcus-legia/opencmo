@@ -16,6 +16,10 @@ import { PageHeader } from "./PageHeader";
 import { PlanView } from "./PlanView";
 import { siteLabel, useWorkspace } from "./workspace";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip, empty, emptyTitle, lineTabs, surface, surfaceHead } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+
 /** What each document is for, in the order the founder reads them (canvas board Documents). */
 const ABOUT: Record<DocumentKind, { title: string; readers: string }> = {
   product: { title: "Product", readers: "every step" },
@@ -56,9 +60,9 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
 
 // `.ui-chip` grows with its text: a feature is a sentence, not a tag (the 22px chip overlapped the next, 28/11).
 const Chips = ({ items }: { items: string[] }) => (
-  <div className="ui-row" style={{ gap: "6px" }}>
+  <div className="flex min-w-0 flex-wrap items-center gap-2" style={{ gap: "6px" }}>
     {items.map((item) => (
-      <span key={item} className="ui-chip uip-chip-lg">
+      <span key={item} className={cn(chip, "uip-chip-lg")}>
         {item}
       </span>
     ))}
@@ -73,7 +77,7 @@ const Items = ({ items }: { items: string[] }) => (
   </ul>
 );
 
-const Empty = () => <span className="ui-muted">Not filled in yet.</span>;
+const Empty = () => <span className="text-muted-foreground">Not filled in yet.</span>;
 
 /** The Brand's look: the logo's address, the colours as swatches, the font, the screenshots and a preview of an image. */
 function Look({ look, name }: { look: Record<string, unknown>; name: string }) {
@@ -88,11 +92,11 @@ function Look({ look, name }: { look: Record<string, unknown>; name: string }) {
       <Section label="Look · logo">{logo ? <span>{siteLabel(logo)}</span> : <Empty />}</Section>
       <Section label="Look · colours and font">
         {colors.length ? (
-          <div className="ui-row" style={{ gap: "12px" }} data-testid="brand-colors">
+          <div className="flex min-w-0 flex-wrap items-center gap-2" style={{ gap: "12px" }} data-testid="brand-colors">
             {colors.map((c) => (
               <span key={c} className="uip-swatch">
                 <span aria-hidden="true" style={{ background: c }}></span>
-                <span className="ui-t-xs ui-muted ui-num">{c}</span>
+                <span className="text-xs leading-snug text-muted-foreground tabular-nums">{c}</span>
               </span>
             ))}
           </div>
@@ -125,12 +129,12 @@ function DocumentBody({ kind, body, name }: { kind: DocumentKind; body: Record<s
     return (
       <Section label="Competitors">
         {rows.length ? (
-          <div className="ui-stack">
+          <div className="flex min-w-0 flex-col gap-3">
             {rows.map((r, i) => (
               <div key={i} className="uip-pair">
                 <span>
                   <b>{text(r.name)}</b>
-                  <span className="ui-t-xs ui-muted" style={{ display: "block" }}>
+                  <span className="text-xs leading-snug text-muted-foreground" style={{ display: "block" }}>
                     {siteLabel(text(r.website)) ?? ""}
                   </span>
                 </span>
@@ -158,12 +162,12 @@ function DocumentBody({ kind, body, name }: { kind: DocumentKind; body: Record<s
           const items = strings(value);
           content = !items.length ? (
             field.key === "voice_samples" ? (
-              <span className="ui-muted">None yet. Edit the Brand to paste two or three things you wrote: a post, a comment, an email.</span>
+              <span className="text-muted-foreground">None yet. Edit the Brand to paste two or three things you wrote: a post, a comment, an email.</span>
             ) : (
               <Empty />
             )
           ) : field.key === "voice_samples" ? (
-            <div className="ui-stack" style={{ gap: "8px" }}>
+            <div className="flex min-w-0 flex-col gap-3" style={{ gap: "8px" }}>
               {items.map((sample, i) => (
                 <blockquote key={i} className="uip-sample">
                   “{sample}”
@@ -240,19 +244,19 @@ function VoiceCard() {
   const [state] = useScreen("writer");
   const lines = state.status === "ready" ? state.data.voice.lines : [];
   return (
-    <section className="ui-card" aria-labelledby="business-voice" data-testid="business-voice">
-      <div className="ui-card__head">
+    <section className={surface} aria-labelledby="business-voice" data-testid="business-voice">
+      <div className={surfaceHead}>
         <h2 id="business-voice">How you write</h2>
       </div>
-      {state.status === "loading" ? <p className="ui-t-sm ui-muted">Loading…</p> : null}
+      {state.status === "loading" ? <p className="text-sm leading-normal text-muted-foreground">Loading…</p> : null}
       {state.status === "ready" && lines.length === 0 ? (
-        <p className="ui-t-sm ui-muted">Ferreto learns how you write from what you change in its drafts.</p>
+        <p className="text-sm leading-normal text-muted-foreground">Ferreto learns how you write from what you change in its drafts.</p>
       ) : null}
       <ul className="pw-voice">
         {lines.map((line) => (
           <li key={line.text}>
             <span>{line.text}</span>
-            <span className="ui-t-xs ui-subtle">{line.source}</span>
+            <span className="text-xs leading-snug text-muted-foreground/80">{line.source}</span>
           </li>
         ))}
       </ul>
@@ -347,7 +351,7 @@ export function BusinessView() {
       {/* One row of tabs for the five documents (it was a second sidebar inside the page, 28/11). Buttons, not links:
           leaving a document with unsaved changes asks first. */}
       <nav aria-label="Documents" className="uip-docnav">
-        <div className="ui-tabs uip-docnav__tabs">
+        <div className={cn(lineTabs, "uip-docnav__tabs")}>
           {BUSINESS_KINDS.map((k) => (
             <button
               key={k}
@@ -364,24 +368,24 @@ export function BusinessView() {
         </div>
         {site ? (
           <div className="uip-docnav__site">
-            <span className="ui-t-xs ui-muted">From {siteLabel(site)}</span>
-            <button type="button" className="ui-btn ui-btn--quiet ui-btn--sm" disabled={reading || !state} onClick={() => (edited.length ? setConfirming(true) : void readAgain())}>
+            <span className="text-xs leading-snug text-muted-foreground">From {siteLabel(site)}</span>
+            <button type="button" className={buttonVariants({ variant: "ghost", size: "sm" })} disabled={reading || !state} onClick={() => (edited.length ? setConfirming(true) : void readAgain())}>
               {reading ? "Reading your website…" : "Read my website again"}
             </button>
           </div>
         ) : null}
       </nav>
       {confirming ? (
-        <div role="alertdialog" aria-label="Read your website again?" className="ui-card uip-confirm" data-testid="business-reread-confirm">
+        <div role="alertdialog" aria-label="Read your website again?" className={cn(surface, "uip-confirm")} data-testid="business-reread-confirm">
           <b>Write over your edits?</b>
-          <span className="ui-t-sm ui-muted">
+          <span className="text-sm leading-normal text-muted-foreground">
             You edited {andList(edited)}. Reading your website again writes a new version of every document. Your edited versions stay in the history.
           </span>
-          <span className="ui-row">
-            <button type="button" className="ui-btn ui-btn--ghost" onClick={() => setConfirming(false)}>
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => setConfirming(false)}>
               Keep my edits
             </button>
-            <button type="button" className="ui-btn ui-btn--primary" onClick={() => void readAgain()}>
+            <button type="button" className={buttonVariants({ variant: "default" })} onClick={() => void readAgain()}>
               Read it again
             </button>
           </span>
@@ -403,18 +407,18 @@ export function BusinessView() {
           status={written ? `Version ${written.version} · ${written.created_by === "user" ? "edited by you" : "drafted by Ferreto"} ${when(written.created_at)}` : "Not written yet"}
           actions={
             draft ? (
-              <button type="button" className="ui-btn ui-btn--ghost" disabled={saving} onClick={() => setDraft(null)}>
+              <button type="button" className={buttonVariants({ variant: "outline" })} disabled={saving} onClick={() => setDraft(null)}>
                 Cancel
               </button>
             ) : null
           }
           primary={
             draft ? (
-              <button type="button" className="ui-btn ui-btn--primary" disabled={saving} onClick={() => void save()}>
+              <button type="button" className={buttonVariants({ variant: "default" })} disabled={saving} onClick={() => void save()}>
                 {saving ? "Saving…" : "Save"}
               </button>
             ) : (
-              <button type="button" className="ui-btn ui-btn--primary" disabled={!state} onClick={() => setDraft(structuredClone(written?.body ?? {}))}>
+              <button type="button" className={buttonVariants({ variant: "default" })} disabled={!state} onClick={() => setDraft(structuredClone(written?.body ?? {}))}>
                 {written ? "Edit" : "Write it"}
               </button>
             )
@@ -424,9 +428,9 @@ export function BusinessView() {
         {failed ? (
           <p role="alert">Your documents could not be read. Reload the page to try again.</p>
         ) : !state ? (
-          <p className="ui-t-sm ui-muted">Loading…</p>
+          <p className="text-sm leading-normal text-muted-foreground">Loading…</p>
         ) : draft ? (
-          <div className="ui-card td-docform v2">
+          <div className={cn(surface, "td-docform v2")}>
             {kind === "brand" ? <SamplesEditor value={strings(draft.voice_samples)} onChange={(next) => setDraft({ ...draft, voice_samples: next })} /> : null}
             <DocumentForm fields={formFields(kind)} value={draft} onChange={setDraft} idPrefix={`biz-${kind}`} />
             {error ? (
@@ -436,14 +440,14 @@ export function BusinessView() {
             ) : null}
           </div>
         ) : written ? (
-          <div className="ui-card uip-fields" data-testid="business-fields">
+          <div className={cn(surface, "uip-fields")} data-testid="business-fields">
             <DocumentBody kind={kind} body={written.body} name={name} />
           </div>
         ) : (
-          <div className="ui-card ui-empty">
-            <p className="ui-empty__title">Not written yet.</p>
-            <div className="ui-row">
-              <Link href="/app/setup" className="ui-btn ui-btn--ghost">
+          <div className={cn(surface, empty)}>
+            <p className={emptyTitle}>Not written yet.</p>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Link href="/app/setup" className={buttonVariants({ variant: "outline" })}>
                 Set up from your website
               </Link>
             </div>

@@ -49,7 +49,7 @@ test("on the fixture, approving drops every count and empties the feed", async (
 
   while ((await rows.count()) > 0) {
     const card = await openRow(rows.first());
-    await card.locator(".v2-button.is-primary").first().click();
+    await card.locator("[data-variant=default]").first().click();
     await expect(card).toHaveCount(0);
   }
   await expect(feed).toContainText("Nothing waits on you.");

@@ -14,6 +14,8 @@ import type { LibraryScreen as Data } from "@/lib/screens/library";
 import { ErrorNote, Panel, SkeletonBlocks } from "../parts";
 import type { ScreenState } from "../useScreen";
 
+import { inputClassName } from "@/components/shadcn/input";
+
 type Skill = Data["skills"]["writing"][number];
 
 export function Gate({
@@ -184,9 +186,9 @@ function VoiceRules({ page, onChanged }: { page: VoicePage; onChanged: () => voi
                   void change(rule.id, { text: editing.text.trim() }, "Rule saved. Every draft follows the new words.");
                 }}
               >
-                <label className="v2-field">
+                <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground">
                   <span>The rule, in your words (up to 200 characters)</span>
-                  <input className="v2-input" value={editing.text} minLength={3} maxLength={200} autoFocus onChange={(event) => setEditing({ id: rule.id, text: event.target.value })} />
+                  <input className={inputClassName} value={editing.text} minLength={3} maxLength={200} autoFocus onChange={(event) => setEditing({ id: rule.id, text: event.target.value })} />
                 </label>
                 <div className="v2-actions">
                   <Button type="submit" compact variant="primary" disabled={busy || editing.text.trim().length < 3}>

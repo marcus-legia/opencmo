@@ -7,6 +7,11 @@ import type { CompetitorIdea } from "@/lib/agent/cmo-competitors";
 
 import { useWorkspace } from "./workspace";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { fieldLabel, surface } from "@/components/shadcn/classes";
+import { inputClassName } from "@/components/shadcn/input";
+import { cn } from "@/lib/utils";
+
 type Answer = { query: string; ideas: CompetitorIdea[]; failed: string[] };
 
 /** One name people mention, with why and where, and Add: the founder gives its website, then it is read and kept. */
@@ -34,20 +39,20 @@ function Idea({ idea, onAdded }: { idea: CompetitorIdea; onAdded: () => void }) 
     <li data-testid="research-idea" className="uip-idea">
       <div className="uip-idea__head">
         <b>{idea.name}</b>
-        <span className="ui-t-xs ui-muted ui-num">
+        <span className="text-xs leading-snug text-muted-foreground tabular-nums">
           {idea.mentions} {idea.mentions === 1 ? "mention" : "mentions"}
         </span>
       </div>
-      <span className="ui-t-sm">{idea.why}</span>
-      <a href={idea.where.url} target="_blank" rel="noopener noreferrer nofollow" className="ui-t-xs">
+      <span className="text-sm leading-normal">{idea.why}</span>
+      <a href={idea.where.url} target="_blank" rel="noopener noreferrer nofollow" className="text-xs leading-snug">
         Seen on {idea.where.source}
       </a>
       {added ? (
-        <span className="ui-t-xs" role="status" style={{ color: "var(--ok)" }}>
+        <span className="text-xs leading-snug" role="status" style={{ color: "var(--ok)" }}>
           Added to your competitors.
         </span>
       ) : site === null ? (
-        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" style={{ alignSelf: "flex-start" }} onClick={() => setSite("")}>
+        <button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} style={{ alignSelf: "flex-start" }} onClick={() => setSite("")}>
           Add
         </button>
       ) : (
@@ -58,15 +63,15 @@ function Idea({ idea, onAdded }: { idea: CompetitorIdea; onAdded: () => void }) 
           }}
           className="uip-idea__form"
         >
-          <label className="ui-label" htmlFor={`idea-site-${idea.name}`}>
+          <label className={fieldLabel} htmlFor={`idea-site-${idea.name}`}>
             Its website
           </label>
-          <input id={`idea-site-${idea.name}`} className="ui-input" type="text" inputMode="url" autoFocus placeholder="theirsite.com" value={site} onChange={(e) => setSite(e.target.value)} />
-          <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={busy || !site.trim()}>
+          <input id={`idea-site-${idea.name}`} className={inputClassName} type="text" inputMode="url" autoFocus placeholder="theirsite.com" value={site} onChange={(e) => setSite(e.target.value)} />
+          <button type="submit" className={buttonVariants({ variant: "default", size: "sm" })} disabled={busy || !site.trim()}>
             {busy ? "Adding…" : "Add"}
           </button>
           {error ? (
-            <span role="alert" className="ui-t-xs" style={{ width: "100%", color: "var(--danger)" }}>
+            <span role="alert" className="text-xs leading-snug" style={{ width: "100%", color: "var(--danger)" }}>
               {error}
             </span>
           ) : null}
@@ -108,32 +113,32 @@ export function ResearchChat({ onAdded }: { onAdded: () => void }) {
   }
 
   return (
-    <aside aria-label="Find competitors" className="ui-card uip-ask" data-testid="research-chat">
+    <aside aria-label="Find competitors" className={cn(surface, "uip-ask")} data-testid="research-chat">
       <h2 className="uip-ask__title">Ask what else they use</h2>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void ask();
         }}
-        className="ui-stack"
+        className="flex min-w-0 flex-col gap-3"
         style={{ gap: "var(--sp-2)" }}
       >
-        <label className="ui-label" htmlFor="research-ask" style={{ margin: 0 }}>
+        <label className={fieldLabel} htmlFor="research-ask" style={{ margin: 0 }}>
           What do the tools do, in your customers&apos; words?
         </label>
-        <input id="research-ask" className="ui-input" type="text" placeholder={example} value={query} onChange={(e) => setQuery(e.target.value)} maxLength={120} />
-        <button type="submit" className="ui-btn ui-btn--primary" disabled={busy || query.trim().length < 2} style={{ alignSelf: "flex-end" }}>
+        <input id="research-ask" className={inputClassName} type="text" placeholder={example} value={query} onChange={(e) => setQuery(e.target.value)} maxLength={120} />
+        <button type="submit" className={buttonVariants({ variant: "default" })} disabled={busy || query.trim().length < 2} style={{ alignSelf: "flex-end" }}>
           {busy ? "Looking…" : "Find them"}
         </button>
       </form>
       {error ? (
-        <p role="alert" className="ui-t-sm uip-flat" style={{ color: "var(--danger)" }}>
+        <p role="alert" className="text-sm leading-normal uip-flat" style={{ color: "var(--danger)" }}>
           {error}
         </p>
       ) : null}
       {answers.map((a) => (
         <section key={a.query} aria-label={`Names for ${a.query}`}>
-          <div className="ui-t-xs ui-muted" style={{ fontWeight: 500 }}>
+          <div className="text-xs leading-snug text-muted-foreground" style={{ fontWeight: 500 }}>
             “{a.query}”
           </div>
           {a.ideas.length ? (
@@ -143,12 +148,12 @@ export function ResearchChat({ onAdded }: { onAdded: () => void }) {
               ))}
             </ul>
           ) : (
-            <p className="ui-t-sm ui-muted uip-flat" style={{ marginTop: "var(--sp-1)" }}>
+            <p className="text-sm leading-normal text-muted-foreground uip-flat" style={{ marginTop: "var(--sp-1)" }}>
               No new names. People did not mention a tool you do not list already.
             </p>
           )}
           {a.failed.length ? (
-            <p className="ui-t-xs ui-muted uip-flat" style={{ marginTop: "var(--sp-1)" }}>
+            <p className="text-xs leading-snug text-muted-foreground uip-flat" style={{ marginTop: "var(--sp-1)" }}>
               {a.failed.join(" and ")} did not answer.
             </p>
           ) : null}

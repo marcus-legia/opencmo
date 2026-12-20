@@ -6,6 +6,10 @@ import { api, jsonBody } from "@/components/clipping/api";
 import { REDDIT_SUBS_MAX, redditSubs, subredditName, type PostingPlan } from "@/lib/cmo/posting-plan";
 import { createClient } from "@/lib/supabase/client";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip } from "@/components/shadcn/classes";
+import { inputClassName } from "@/components/shadcn/input";
+
 /**
  * The communities the Reddit agent writes for (owner, 2026-12-20: "5 subreddit mà chúng ta chọn cho user"). Until the
  * founder saves a list, it is the first five subreddits of the strategy's "Where they ask", and that is what shows.
@@ -78,11 +82,11 @@ export function RedditSubs() {
       <div className="row" style={{ flexWrap: "wrap", gap: "var(--sp-2)", marginTop: "var(--sp-2)" }}>
         {subs.length ? (
           subs.map((s) => (
-            <span key={s} className="ui-chip" data-testid="reddit-sub">
+            <span key={s} className={chip} data-testid="reddit-sub">
               r/{s}
               <button
                 type="button"
-                className="ui-btn ui-btn--quiet ui-btn--sm"
+                className={buttonVariants({ variant: "ghost", size: "sm" })}
                 aria-label={`Remove r/${s}`}
                 onClick={() => {
                   setSubs(subs.filter((x) => x !== s));
@@ -102,7 +106,7 @@ export function RedditSubs() {
           <span aria-hidden="true">r/</span>
           <input
             type="text"
-            className="ui-input"
+            className={inputClassName}
             value={input}
             maxLength={24}
             placeholder="SaaS"
@@ -117,15 +121,15 @@ export function RedditSubs() {
             data-testid="reddit-sub-input"
           />
         </label>
-        <button type="button" className="ui-btn ui-btn--ghost" onClick={add} disabled={!input.trim() || subs.length >= REDDIT_SUBS_MAX}>
+        <button type="button" className={buttonVariants({ variant: "outline" })} onClick={add} disabled={!input.trim() || subs.length >= REDDIT_SUBS_MAX}>
           Add
         </button>
-        <button type="button" className="ui-btn ui-btn--primary" onClick={() => void save()} disabled={busy || saved || !plan} data-testid="reddit-subs-save">
+        <button type="button" className={buttonVariants({ variant: "default" })} onClick={() => void save()} disabled={busy || saved || !plan} data-testid="reddit-subs-save">
           {busy ? "Saving…" : "Save"}
         </button>
       </div>
       {note ? (
-        <p className="ui-t-xs ui-muted" role="status">
+        <p className="text-xs leading-snug text-muted-foreground" role="status">
           {note}
         </p>
       ) : null}

@@ -12,6 +12,10 @@ import type { ScheduleScreen } from "@/lib/screens/schedule";
 
 import { PlatformLogo, type LogoPlatform } from "./platform-logos";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip, surface } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+
 const TEXT_LABEL: Record<(typeof TEXT_PLATFORMS)[number], string> = { x: "X", threads: "Threads", linkedin: "LinkedIn", facebook: "Facebook Page" };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -161,13 +165,13 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
   const waiting = TEXT_PLATFORMS.filter((id) => plan.text[id] > 0 && !connected(id)).map((id) => TEXT_LABEL[id]);
 
   return (
-    <section aria-label="Posting plan" id="posting-plan" data-testid="posting-plan" className="ui-card pp">
+    <section aria-label="Posting plan" id="posting-plan" data-testid="posting-plan" className={cn(surface, "pp")}>
       {/* A <div>, not <header>: inside a section it would still read as a banner to some checkers. */}
       <div className="pp-head">
         <div>
           <h2>How often</h2>
         </div>
-        <span className="ui-chip" data-tone={live ? "ok" : undefined}>
+        <span className={chip} data-tone={live ? "ok" : undefined}>
           {live ? "Saved as you change it" : "Sample plan: changes stay on this page"}
         </span>
       </div>
@@ -232,10 +236,10 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
             written for it until you connect it again.
           </p>
           <div className="pp-confirm-acts">
-            <button type="button" className="ui-btn ui-btn--danger" disabled={busy === confirmOff.platform} onClick={() => void disconnect(confirmOff)}>
+            <button type="button" className={buttonVariants({ variant: "destructive" })} disabled={busy === confirmOff.platform} onClick={() => void disconnect(confirmOff)}>
               {busy === confirmOff.platform ? "Disconnecting…" : `Disconnect ${confirmOff.name}`}
             </button>
-            <button type="button" className="ui-btn ui-btn--ghost" disabled={busy === confirmOff.platform} onClick={() => setConfirmOff(null)}>
+            <button type="button" className={buttonVariants({ variant: "outline" })} disabled={busy === confirmOff.platform} onClick={() => setConfirmOff(null)}>
               Keep it
             </button>
           </div>
@@ -312,13 +316,13 @@ function Row({
         )}
       </div>
       <div className="pp-step">
-        <button type="button" className="ui-btn ui-btn--quiet ui-btn--icon ui-btn--sm" aria-label={`Fewer ${unit} on ${name}`} disabled={value <= 0} onClick={() => onChange(value - 1)}>
+        <button type="button" className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label={`Fewer ${unit} on ${name}`} disabled={value <= 0} onClick={() => onChange(value - 1)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M5 12h14" />
           </svg>
         </button>
         <output aria-label={`${name}: ${unit}`}>{off ? "Off" : `${value} a ${per}`}</output>
-        <button type="button" className="ui-btn ui-btn--quiet ui-btn--icon ui-btn--sm" aria-label={`More ${unit} on ${name}`} disabled={value >= max} onClick={() => onChange(value + 1)}>
+        <button type="button" className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label={`More ${unit} on ${name}`} disabled={value >= max} onClick={() => onChange(value + 1)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M5 12h14" />
             <path d="M12 5v14" />

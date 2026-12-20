@@ -20,6 +20,11 @@ import { useDashboard } from "@/components/dashboard/useDashboard";
 import { PageHeader } from "./PageHeader";
 import { PlatformBadge } from "./platform-logos";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip, chipDot, fieldLabel, segment, surface, surfaceHead } from "@/components/shadcn/classes";
+import { inputClassName } from "@/components/shadcn/input";
+import { cn } from "@/lib/utils";
+
 /**
  * The Composer (spec docs/superpowers/specs/2026-11-25-composer-design.md): the founder writes the post; Ferreto shows
  * the sub's rules and whether the account is ready before they start, flags sentences in code on every change, and on
@@ -183,11 +188,11 @@ function ChainEditor({ parts, onChange }: { parts: string[]; onChange: (next: st
         const over = [...part].length > THREADS_POST_MAX;
         return (
           <div key={i} className="pcm-chain__post" data-testid="composer-chain-post">
-            <span className="pcm-chain__dot ui-num" aria-hidden="true">
+            <span className="pcm-chain__dot tabular-nums" aria-hidden="true">
               {i + 1}
             </span>
             <div className="pcm-chain__box">
-              <label htmlFor={`composer-chain-${i}`} className="ui-t-xs ui-muted">
+              <label htmlFor={`composer-chain-${i}`} className="text-xs leading-snug text-muted-foreground">
                 {i === 0 ? "First post" : `Reply ${i}`}
               </label>
               <textarea
@@ -199,11 +204,11 @@ function ChainEditor({ parts, onChange }: { parts: string[]; onChange: (next: st
                 onChange={(e) => onChange(parts.map((p, j) => (j === i ? e.target.value : p)))}
               />
               <span className="pcm-chain__meta">
-                <span className="ui-t-xs ui-num" data-over={over || undefined}>
+                <span className="text-xs leading-snug tabular-nums" data-over={over || undefined}>
                   {[...part].length}/{THREADS_POST_MAX}
                 </span>
                 {parts.length > 1 ? (
-                  <button type="button" className="ui-btn ui-btn--quiet ui-btn--sm" onClick={() => onChange(parts.filter((_, j) => j !== i))} aria-label={`Remove post ${i + 1}`}>
+                  <button type="button" className={buttonVariants({ variant: "ghost", size: "sm" })} onClick={() => onChange(parts.filter((_, j) => j !== i))} aria-label={`Remove post ${i + 1}`}>
                     Remove
                   </button>
                 ) : null}
@@ -212,7 +217,7 @@ function ChainEditor({ parts, onChange }: { parts: string[]; onChange: (next: st
           </div>
         );
       })}
-      <button type="button" className="ui-btn ui-btn--ghost" disabled={parts.length >= CHAIN_MAX} onClick={() => onChange([...parts, ""])} data-testid="composer-chain-add">
+      <button type="button" className={buttonVariants({ variant: "outline" })} disabled={parts.length >= CHAIN_MAX} onClick={() => onChange([...parts, ""])} data-testid="composer-chain-add">
         Add a post
       </button>
     </div>
@@ -257,28 +262,28 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
   const s = context.subreddit;
   const [label, tone] = LEVEL[context.readiness.level];
   return (
-    <section className="ui-card pcm-before" aria-labelledby="cmp-before-title" data-testid="composer-before">
-      <div className="ui-card__head">
+    <section className={cn(surface, "pcm-before")} aria-labelledby="cmp-before-title" data-testid="composer-before">
+      <div className={surfaceHead}>
         <h2 id="cmp-before-title">{s ? `Before you post in r/${s.name}` : "Before you write"}</h2>
         {s ? (
-          <span className="ui-chip" data-tone={tone} data-testid="composer-readiness" data-level={context.readiness.level}>
+          <span className={chip} data-tone={tone} data-testid="composer-readiness" data-level={context.readiness.level}>
             {label}
           </span>
         ) : null}
       </div>
       {error ? (
-        <p className="ui-t-sm pcm-warn" role="alert">
+        <p className="text-sm leading-normal pcm-warn" role="alert">
           {error}
         </p>
       ) : null}
-      {loading && !s ? <p className="ui-t-sm ui-muted">Reading r/{sub}&apos;s rules…</p> : null}
+      {loading && !s ? <p className="text-sm leading-normal text-muted-foreground">Reading r/{sub}&apos;s rules…</p> : null}
       {s ? (
-        <div className="ui-stack">
-          <p className="ui-t-sm">
+        <div className="flex min-w-0 flex-col gap-3">
+          <p className="text-sm leading-normal">
             <b>Account:</b> {[context.account.username ? `u/${context.account.username}` : "", accountLine(context.account, s.name)].filter(Boolean).join(" · ") || "not added yet"}
           </p>
           {context.readiness.level === "unknown" ? (
-            <p className="ui-t-sm ui-muted">
+            <p className="text-sm leading-normal text-muted-foreground">
               Add your karma and account age in <Link href="/app/settings#settings-reddit">Settings</Link> (as on your Reddit profile) to see if r/{s.name} will let the post through.
             </p>
           ) : null}
@@ -290,12 +295,12 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
             </ul>
           ) : null}
           {s.noAiPosts ? (
-            <p className="ui-t-sm" data-testid="composer-no-ai" role="status">
+            <p className="text-sm leading-normal" data-testid="composer-no-ai" role="status">
               <b>r/{s.name} does not allow AI-drafted posts.</b> Write it in your own words. Ferreto checks what you
               wrote against the rules, and never writes the post for you here.
             </p>
           ) : null}
-          {s.summary ? <p className="ui-t-sm">{s.summary}</p> : null}
+          {s.summary ? <p className="text-sm leading-normal">{s.summary}</p> : null}
           {/* Folded, so Title and Body stay on screen (2026-11-28: eleven rules pushed them below the fold). The summary
               names the limits that decide whether the post stays up. */}
           {s.rules.length || s.submitText || s.guide.avoid.length || s.guide.use.length ? (
@@ -305,28 +310,28 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
                   <b>Rules of r/{s.name}</b> · {rulesSummary(s)}
                 </span>
               </summary>
-              <div className="ui-stack">
+              <div className="flex min-w-0 flex-col gap-3">
                 {s.rules.length ? (
                   <ol data-testid="composer-rules">
                     {s.rules.map((r) => (
                       <li key={r.n} value={r.n}>
                         <b>{r.title}</b>
-                        {r.text ? <div className="ui-t-xs ui-muted">{r.text}</div> : null}
+                        {r.text ? <div className="text-xs leading-snug text-muted-foreground">{r.text}</div> : null}
                       </li>
                     ))}
                   </ol>
                 ) : null}
                 {s.submitText ? (
                   <div>
-                    <p className="ui-label">What r/{s.name} asks before you post</p>
-                    <p className="ui-t-xs ui-muted pcm-pre">{s.submitText}</p>
+                    <p className={fieldLabel}>What r/{s.name} asks before you post</p>
+                    <p className="text-xs leading-snug text-muted-foreground pcm-pre">{s.submitText}</p>
                   </div>
                 ) : null}
                 {s.guide.avoid.length || s.guide.use.length ? (
                   <div className="pcm-guide">
                     {s.guide.avoid.length ? (
                       <div>
-                        <p className="ui-label">Avoid</p>
+                        <p className={fieldLabel}>Avoid</p>
                         <ul>
                           {s.guide.avoid.map((a) => (
                             <li key={a}>{a}</li>
@@ -336,7 +341,7 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
                     ) : null}
                     {s.guide.use.length ? (
                       <div>
-                        <p className="ui-label">Use</p>
+                        <p className={fieldLabel}>Use</p>
                         <ul>
                           {s.guide.use.map((u) => (
                             <li key={u}>{u}</li>
@@ -349,7 +354,7 @@ function BeforeYouWrite({ context, sub, loading, error }: { context: ComposerCon
               </div>
             </details>
           ) : null}
-          <p className="ui-t-xs ui-subtle">
+          <p className="text-xs leading-snug text-muted-foreground/80">
             Rules read {new Date(s.readAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.
           </p>
         </div>
@@ -365,25 +370,25 @@ function IssueList({ issues, onApply, onIgnore }: { issues: ComposeIssue[]; onAp
       {issues.map((i) => (
         <li key={issueKey(i)} className="pcm-issue" data-severity={i.severity} data-source={i.source} data-testid="composer-issue">
           <div className="pcm-issue__head">
-            <span className="ui-chip" data-tone={i.severity === "block" ? "danger" : "warn"}>{i.severity === "block" ? "Fix" : "Check"}</span>
+            <span className={chip} data-tone={i.severity === "block" ? "danger" : "warn"}>{i.severity === "block" ? "Fix" : "Check"}</span>
             <b>{i.rule}</b>
-            {i.source === "ai" ? <span className="ui-muted">· AI check</span> : null}
+            {i.source === "ai" ? <span className="text-muted-foreground">· AI check</span> : null}
           </div>
           {i.quote ? <q className="pcm-quote">{i.quote}</q> : null}
-          <div className="ui-muted">{i.why}</div>
+          <div className="text-muted-foreground">{i.why}</div>
           {i.suggestion ? (
             <div className="pcm-suggest">
               Try: <span>{i.suggestion}</span>
             </div>
           ) : null}
           {i.source === "ai" ? (
-            <div className="ui-row">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               {i.suggestion && i.quote ? (
-                <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => onApply(i)} data-testid="composer-apply">
+                <button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} onClick={() => onApply(i)} data-testid="composer-apply">
                   Apply
                 </button>
               ) : null}
-              <button type="button" className="ui-btn ui-btn--quiet ui-btn--sm" onClick={() => onIgnore(i)} data-testid="composer-ignore">
+              <button type="button" className={buttonVariants({ variant: "ghost", size: "sm" })} onClick={() => onIgnore(i)} data-testid="composer-ignore">
                 Ignore
               </button>
             </div>
@@ -786,9 +791,9 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
           status={embedded && offline ? `${LABEL[platform]} has no account connected, so nothing goes out on its own. You can still open it and post this by hand.` : undefined}
           actions={
             <>
-              {sample ? <span className="ui-chip">Sample data</span> : null}
+              {sample ? <span className={chip}>Sample data</span> : null}
               {onClose ? (
-                <button type="button" className="ui-btn ui-btn--quiet ui-btn--icon" aria-label="Close" title="Close" onClick={onClose} data-testid="composer-close">
+                <button type="button" className={buttonVariants({ variant: "ghost", size: "icon" })} aria-label="Close" title="Close" onClick={onClose} data-testid="composer-close">
                   <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M18 6 6 18M6 6l12 12" />
                   </svg>
@@ -800,7 +805,7 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
 
         <div className="pcm-toolbar">
           {embedded ? null : (
-          <span role="group" aria-label="Write for" className="ui-seg pcm-platforms">
+          <span role="group" aria-label="Write for" className={cn(segment, "pcm-platforms")}>
             {COMPOSE_PLATFORMS.map((p) => (
               <button key={p} type="button" aria-pressed={platform === p} onClick={() => setPlatform(p)} data-testid={`composer-platform-${p}`} aria-label={LABEL[p]} title={LABEL[p]}>
                 <PlatformBadge platform={p} size={18} />
@@ -819,7 +824,7 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
                 <input type="text" value={userInput} onChange={(e) => setUserInput(e.target.value)} onBlur={() => void saveUsername()} placeholder="your_username" aria-label="Your Reddit username" maxLength={24} data-testid="composer-username" />
               </label>
               {userNote ? (
-                <span className="ui-t-xs ui-muted" role="status">
+                <span className="text-xs leading-snug text-muted-foreground" role="status">
                   {userNote}
                 </span>
               ) : null}
@@ -837,7 +842,7 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
         ) : (
           <Editor id="composer-body" label={platform === "reddit" ? "Body" : "Post"} value={body} onChange={setBody} issues={issues.filter((i) => i.field === "body")} rows={platform === "reddit" ? 14 : 9} />
         )}
-        <div className="pcm-count ui-t-xs ui-muted ui-num" data-testid="composer-count">
+        <div className="pcm-count text-xs leading-snug text-muted-foreground tabular-nums" data-testid="composer-count">
           {platform === "reddit" ? `Title ${title.length}/${REDDIT_TITLE_MAX} · ` : ""}
           {platform === "threads"
             ? `${chain.length} ${chain.length === 1 ? "post" : "posts"} · up to ${THREADS_POST_MAX} characters each`
@@ -847,84 +852,84 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
 
         <div className="pcm-actions">
           {active ? (
-            <span className="ui-chip ui-chip--dot" data-tone="accent">
+            <span className={cn(chip, chipDot)} data-tone="accent">
               Checking against {where}…
             </span>
           ) : checkStep === "idle" ? (
-            <button type="button" className="ui-btn ui-btn--ghost" disabled={!canCheck} onClick={() => setCheckStep("confirm")} data-testid="composer-check" title={inputBytes > CHECK_INPUT_MAX ? "The check reads posts up to about 3,800 characters" : undefined}>
+            <button type="button" className={buttonVariants({ variant: "outline" })} disabled={!canCheck} onClick={() => setCheckStep("confirm")} data-testid="composer-check" title={inputBytes > CHECK_INPUT_MAX ? "The check reads posts up to about 3,800 characters" : undefined}>
               Check against {platform === "reddit" ? `${where} rules` : `${LABEL[platform]}'s norms`} · {CHECK_CREDITS} {CHECK_CREDITS === 1 ? "credit" : "credits"}
             </button>
           ) : (
             <span className="pcm-confirm" role="group" aria-label="Confirm the check">
-              <span className="ui-t-xs ui-muted" data-testid="composer-check-cost">
+              <span className="text-xs leading-snug text-muted-foreground" data-testid="composer-check-cost">
                 One AI pass flags sentences against {platform === "reddit" ? `${where}'s rules` : `${LABEL[platform]}'s norms`} and no-AI-slop. {costLine(CHECK_CREDITS)}
               </span>
-              <button type="button" className="ui-btn ui-btn--quiet" disabled={checkStep === "busy"} onClick={() => setCheckStep("idle")}>
+              <button type="button" className={buttonVariants({ variant: "ghost" })} disabled={checkStep === "busy"} onClick={() => setCheckStep("idle")}>
                 Cancel
               </button>
-              <button type="button" className="ui-btn ui-btn--primary" disabled={checkStep === "busy"} onClick={() => void startCheck()} data-testid="composer-check-start">
+              <button type="button" className={buttonVariants({ variant: "default" })} disabled={checkStep === "busy"} onClick={() => void startCheck()} data-testid="composer-check-start">
                 {checkStep === "busy" ? "Starting…" : "Check it"}
               </button>
             </span>
           )}
           {viaZernio ? null : (
-            <button type="button" className="ui-btn ui-btn--primary" disabled={!canOpen} onClick={() => void copyAndOpen()} data-testid="composer-open">
+            <button type="button" className={buttonVariants({ variant: "default" })} disabled={!canOpen} onClick={() => void copyAndOpen()} data-testid="composer-open">
               {copied ? "Copied · page opened" : target.label}
             </button>
           )}
         </div>
         {viaZernio ? (
           <div className="pcm-schedule" role="group" aria-label="When it goes out" data-testid="composer-schedule">
-            <label htmlFor="composer-when" className="ui-t-xs ui-muted">
+            <label htmlFor="composer-when" className="text-xs leading-snug text-muted-foreground">
               Post on
             </label>
-            <input id="composer-when" type="datetime-local" className="ui-input pcm-when" value={when} onChange={(e) => setWhen(e.target.value)} data-testid="composer-when" />
-            <button type="button" className="ui-btn ui-btn--ghost" disabled={!canSchedule || !Number.isFinite(pickedAt) || pickedAt < Date.now() + 60_000} onClick={() => void schedule("picked")} data-testid="composer-schedule-at">
+            <input id="composer-when" type="datetime-local" className={cn(inputClassName, "pcm-when")} value={when} onChange={(e) => setWhen(e.target.value)} data-testid="composer-when" />
+            <button type="button" className={buttonVariants({ variant: "outline" })} disabled={!canSchedule || !Number.isFinite(pickedAt) || pickedAt < Date.now() + 60_000} onClick={() => void schedule("picked")} data-testid="composer-schedule-at">
               {scheduling === "picked" ? "Scheduling…" : "Schedule for this time"}
             </button>
-            <button type="button" className="ui-btn ui-btn--primary" disabled={!canSchedule} onClick={() => void schedule("auto")} data-testid="composer-auto-schedule">
+            <button type="button" className={buttonVariants({ variant: "default" })} disabled={!canSchedule} onClick={() => void schedule("auto")} data-testid="composer-auto-schedule">
               {scheduling === "auto" ? "Scheduling…" : "Auto-schedule"}
             </button>
-            <p className="ui-t-xs ui-muted pcm-schedule__note">
+            <p className="text-xs leading-snug text-muted-foreground pcm-schedule__note">
               Goes out from your connected {LABEL[platform]} account{platform === "threads" ? ", as one chain" : ""}. Auto-schedule puts it in the next free slot of your plan.
             </p>
           </div>
         ) : null}
         {scheduled ? (
-          <p className="ui-t-sm" role="status" data-testid="composer-scheduled">
+          <p className="text-sm leading-normal" role="status" data-testid="composer-scheduled">
             {scheduled}
           </p>
         ) : null}
         {scheduleError ? (
-          <p className="ui-t-sm pcm-warn" role="alert" data-testid="composer-schedule-error">
+          <p className="text-sm leading-normal pcm-warn" role="alert" data-testid="composer-schedule-error">
             {scheduleError}
           </p>
         ) : null}
-        {inputBytes > CHECK_INPUT_MAX || body.trim().length > CHECK_BODY_MAX ? <p className="ui-t-xs ui-muted">The AI check reads posts up to 3,000 characters. The code checks above still run.</p> : null}
+        {inputBytes > CHECK_INPUT_MAX || body.trim().length > CHECK_BODY_MAX ? <p className="text-xs leading-snug text-muted-foreground">The AI check reads posts up to 3,000 characters. The code checks above still run.</p> : null}
         {copyFailed ? (
-          <p className="ui-t-sm pcm-warn" role="alert" data-testid="composer-copy-failed">
+          <p className="text-sm leading-normal pcm-warn" role="alert" data-testid="composer-copy-failed">
             The text was not copied. Select it above, copy it, then paste it on the page that opened.
           </p>
         ) : null}
         {checkError ? (
-          <p className="ui-t-sm pcm-warn" role="alert">
+          <p className="text-sm leading-normal pcm-warn" role="alert">
             {checkError}
           </p>
         ) : null}
       </Frame>
 
       <aside className="pcm-side" aria-label="Checks">
-        <section className="ui-card">
-          <div className="ui-card__head">
+        <section className={surface}>
+          <div className={surfaceHead}>
             <h2>What to look at</h2>
-            {issues.length ? <span className="ui-chip ui-num">{issues.length}</span> : null}
+            {issues.length ? <span className={cn(chip, "tabular-nums")}>{issues.length}</span> : null}
           </div>
           {aiSummary ? (
-            <p className="ui-t-sm" data-testid="composer-ai-summary">
+            <p className="text-sm leading-normal" data-testid="composer-ai-summary">
               {aiSummary}
             </p>
           ) : null}
-          {issues.length ? <IssueList issues={issues} onApply={apply} onIgnore={ignore} /> : <p className="ui-t-sm ui-muted">{body ? "Nothing flagged so far." : "Checks show here as you write."}</p>}
+          {issues.length ? <IssueList issues={issues} onApply={apply} onIgnore={ignore} /> : <p className="text-sm leading-normal text-muted-foreground">{body ? "Nothing flagged so far." : "Checks show here as you write."}</p>}
         </section>
       </aside>
       <PlanSheet open={planFor !== null} onClose={() => setPlanFor(null)} action={planFor ?? undefined} />

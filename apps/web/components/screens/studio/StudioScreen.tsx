@@ -8,7 +8,9 @@ import { ApiError, api } from "@/components/clipping/api";
 import { NewMenu } from "@/components/editor/slides/NewMenu";
 import { Icon } from "@/components/icons";
 import { useShellState } from "@/components/shell-v2/ShellState";
+import { inputClassName } from "@/components/shadcn/input";
 import { Button, ButtonLink, EmptyState, SampleTag, Tabs } from "@/components/ui";
+import { cn } from "@/lib/utils";
 import type { Project } from "@/lib/clipping-types";
 import { STUDIO_KINDS, type StudioScreen as Data, type TeamStep } from "@/lib/screens/studio";
 
@@ -199,7 +201,7 @@ export function StudioScreen() {
         <label htmlFor="project-search" style={{ position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)" }}>
           Search videos, shorts, uploads
         </label>
-        <input id="project-search" type="search" data-project-search placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} className="pill" style={{ width: "160px" }} />
+        <input id="project-search" type="search" data-project-search placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} className={cn(inputClassName, "h-8 w-40")} />
         <div className="seg" role="tablist" aria-label="Filter projects">
           {STATE_FILTERS.map((f) => (
             <button key={f.id} type="button" role="tab" aria-selected={stateFilter === f.id} onClick={() => setStateFilter(f.id)}>

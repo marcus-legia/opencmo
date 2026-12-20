@@ -15,6 +15,8 @@ import type { CardActions } from "./StudioCard";
 import { isFinished, type EditState } from "./finish";
 import type { Card } from "./model";
 
+import { inputClassName } from "@/components/shadcn/input";
+
 const TERMINAL = new Set(["done", "failed", "cancelled"]);
 
 /**
@@ -230,7 +232,7 @@ export function StudioDrawer({
                   setRenaming(null);
                 }}
               >
-                <input aria-label="Title" className="v2-input" value={renaming} maxLength={120} autoFocus onChange={(e) => setRenaming(e.target.value)} />
+                <input aria-label="Title" className={inputClassName} value={renaming} maxLength={120} autoFocus onChange={(e) => setRenaming(e.target.value)} />
                 <span className="v2-actions">
                   <Button compact variant="on-dark" type="submit" disabled={!renaming.trim() || busy}>
                     Save

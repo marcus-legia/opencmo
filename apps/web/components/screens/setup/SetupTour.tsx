@@ -6,6 +6,10 @@ import { api, jsonBody } from "@/components/clipping/api";
 import { PlanView } from "@/components/today/PlanView";
 import type { CmoState } from "@/lib/cmo/state";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { fieldLabel } from "@/components/shadcn/classes";
+import { textareaClassName } from "@/components/shadcn/textarea";
+
 export const TOUR_STEPS = [
   { id: "business", label: "Business" },
   { id: "post", label: "Post" },
@@ -46,15 +50,15 @@ export function SetupTour({ step, onStep, paid }: { step: number; onStep: (next:
           {error}
         </p>
       ) : null}
-      <div className="ui-row" style={{ marginTop: "24px", gap: "8px" }}>
+      <div className="flex min-w-0 flex-wrap items-center gap-2" style={{ marginTop: "24px", gap: "8px" }}>
         {step > 0 ? (
-          <button type="button" className="ui-btn ui-btn--quiet" onClick={() => onStep(step - 1)} data-testid="tour-back">
+          <button type="button" className={buttonVariants({ variant: "ghost" })} onClick={() => onStep(step - 1)} data-testid="tour-back">
             Back
           </button>
         ) : null}
         <button
           type="button"
-          className="ui-btn ui-btn--primary"
+          className={buttonVariants({ variant: "default" })}
           disabled={finishing}
           onClick={() => (last ? void finish() : onStep(step + 1))}
           data-testid="tour-next"
@@ -122,9 +126,9 @@ function BusinessStep() {
       <div style={{ display: "grid", gap: "14px", marginTop: "20px", maxWidth: "640px" }}>
         {FIELDS.map((f) => (
           <label key={`${f.kind}.${f.key}`} className="pl-field">
-            <span className="ui-label">{f.label}</span>
+            <span className={fieldLabel}>{f.label}</span>
             <textarea
-              className="ui-input"
+              className={textareaClassName}
               rows={f.key === "one_liner" ? 2 : 3}
               maxLength={1000}
               disabled={!state}

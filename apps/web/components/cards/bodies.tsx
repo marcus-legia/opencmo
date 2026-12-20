@@ -6,7 +6,7 @@ import { isIdea } from "@/lib/cmo/idea";
 import Link from "next/link";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
-import { Button, Tabs, Toggle } from "@/components/ui";
+import { Button, Chip, Tabs, Toggle } from "@/components/ui";
 import { bare, isTheirWords } from "@/lib/cmo/quote";
 import type { CardBody, ScheduleOptions } from "@/lib/screens/approval-card";
 import { DEPARTMENT_LABEL, PLATFORM_LABEL, type Platform } from "@/lib/screens/common";
@@ -18,6 +18,11 @@ import { CaptionList, charCount, type SaveCaption } from "./captions";
 import { PhotoStrip } from "./post-photos";
 import { formatSeconds } from "./labels";
 import { AI_LABEL_PLATFORMS, PRIVACY_LABEL, TIKTOK_MUSIC_TERMS, formatWhen } from "./schedule";
+
+
+import { buttonVariants } from "@/components/shadcn/button";
+import { inputClassName } from "@/components/shadcn/input";
+import { cn } from "@/lib/utils";
 
 type Body<K extends CardBody["kind"]> = Extract<CardBody, { kind: K }>;
 
@@ -110,7 +115,7 @@ export function PostBody({
               title="Next version"
               data-testid="post-next-version"
             >
-              <span className="ui-num">
+              <span className="tabular-nums">
                 {index + 1}/{versions.length}
               </span>
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -135,7 +140,7 @@ export function PostBody({
             </span>
           ))}
           {limit ? (
-            <span className={`pcx-count ui-num${length > limit ? " is-over" : ""}`} title={`${length} of ${limit} characters`}>
+            <span className={`pcx-count tabular-nums${length > limit ? " is-over" : ""}`} title={`${length} of ${limit} characters`}>
               {length > limit ? `${length}/${limit}` : length}
             </span>
           ) : null}
@@ -250,9 +255,9 @@ function ThreadPosts({
               </span>
               <p className="v2-card-text">{post}</p>
               <span className="v2-card-thread-side">
-                <span className={`v2-chip ${length > limit ? "is-stuck" : "is-posted"}`}>
+                <Chip tone={length > limit ? "stuck" : "posted"}>
                   {length}/{limit}
-                </span>
+                </Chip>
                 {onCopy ? (
                   <Button variant="quiet" compact onClick={() => onCopy(post, i)} aria-label={`Copy post ${i + 1}`}>
                     Copy
@@ -498,9 +503,9 @@ export function ScriptBody({
       </ol>
       {editing ? (
         <div className="v2-card-beat-edit">
-          <div className="v2-field">
+          <div className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground">
             <label htmlFor={`${cardId}-beat`}>Beat</label>
-            <select id={`${cardId}-beat`} className="v2-input is-compact" value={beat} onChange={(event) => onBeat(Number(event.target.value))}>
+            <select id={`${cardId}-beat`} className={cn(inputClassName, "h-8")} value={beat} onChange={(event) => onBeat(Number(event.target.value))}>
               {body.beats.map((_, index) => (
                 <option key={index} value={index}>
                   {String(index + 1).padStart(2, "0")}
@@ -508,9 +513,9 @@ export function ScriptBody({
               ))}
             </select>
           </div>
-          <div className="v2-field">
+          <div className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground">
             <label htmlFor={`${cardId}-words`}>What is said in this beat</label>
-            <input id={`${cardId}-words`} className="v2-input" value={draft} maxLength={300} onChange={(event) => onDraft(event.target.value)} />
+            <input id={`${cardId}-words`} className={inputClassName} value={draft} maxLength={300} onChange={(event) => onDraft(event.target.value)} />
           </div>
         </div>
       ) : null}
@@ -535,7 +540,7 @@ export function PriceBody({ body, price }: { body: Body<"price">; price: number 
               <span className="v2-card-sheet-label">
                 <b className="v2-card-beat-n">{String(frame.index + 1).padStart(2, "0")}</b> {frame.label}
               </span>
-              {frame.garbled ? <span className="v2-chip is-stuck">Text may be garbled</span> : null}
+              {frame.garbled ? <Chip tone="stuck">Text may be garbled</Chip> : null}
             </li>
           ))}
         </ol>
@@ -695,7 +700,7 @@ export function ScheduleBody({
       {ownVideo ? (
         <div className="v2-actions">
           {body.preview.downloadUrl ? (
-            <a className="v2-button is-secondary is-compact" href={body.preview.downloadUrl} download data-testid="schedule-download">
+            <a className={buttonVariants({ variant: "outline", size: "sm" })} href={body.preview.downloadUrl} download data-testid="schedule-download">
               Download video
             </a>
           ) : null}
@@ -735,11 +740,11 @@ export function ScheduleBody({
       {tiktok ? (
         <fieldset className="v2-card-options">
           <legend>TikTok</legend>
-          <label className="v2-field" htmlFor={`${cardId}-privacy`}>
+          <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor={`${cardId}-privacy`}>
             Who can see it
             <select
               id={`${cardId}-privacy`}
-              className="v2-input is-compact"
+              className={cn(inputClassName, "h-8")}
               value={options.privacy ?? ""}
               disabled={!!editable}
               title={editable ?? undefined}
@@ -768,13 +773,13 @@ export function ScheduleBody({
             <Toggle checked={!!options.brand_organic} disabled={!!editable} title={editable ?? undefined} onChange={(on) => set({ brand_organic: on })}>
               Your brand
             </Toggle>
-            <span className="v2-field-hint">Turn it on when the post promotes your own product or business. TikTok labels it “Promotional content”.</span>
+            <span className="text-xs font-normal text-muted-foreground">Turn it on when the post promotes your own product or business. TikTok labels it “Promotional content”.</span>
           </div>
           <div className="v2-card-option">
             <Toggle checked={!!options.brand_content} disabled={!!editable} title={editable ?? undefined} onChange={(on) => set({ brand_content: on })}>
               Branded content
             </Toggle>
-            <span className="v2-field-hint">Turn it on when someone paid you or gave you something for it. TikTok labels it “Paid partnership”.</span>
+            <span className="text-xs font-normal text-muted-foreground">Turn it on when someone paid you or gave you something for it. TikTok labels it “Paid partnership”.</span>
           </div>
         </fieldset>
       ) : null}
@@ -783,7 +788,7 @@ export function ScheduleBody({
           <Toggle checked={!!options.ai_label} disabled={!!editable} title={editable ?? undefined} onChange={(on) => set({ ai_label: on })}>
             AI-generated label
           </Toggle>
-          <span className="v2-field-hint">Turn it on when the picture was made with AI. {platform} shows the label on the post.</span>
+          <span className="text-xs font-normal text-muted-foreground">Turn it on when the picture was made with AI. {platform} shows the label on the post.</span>
         </div>
       ) : null}
 
@@ -840,9 +845,9 @@ export function CorrectionBody({
   return (
     <>
       {editing ? (
-        <label className="v2-field">
+        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground">
           <span>The rule, in your words (3 to 200 characters)</span>
-          <input className="v2-input" value={draft} minLength={3} maxLength={200} onChange={(event) => onDraft(event.target.value)} />
+          <input className={inputClassName} value={draft} minLength={3} maxLength={200} onChange={(event) => onDraft(event.target.value)} />
         </label>
       ) : (
         <p className="v2-card-rule">“{body.rule}”</p>

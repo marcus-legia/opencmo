@@ -65,8 +65,11 @@ Details: [[docs/agents/engineering]].
   utilities. Add a missing component from shadcn's source, not a hand-made one. Its colours map to the app's `.k`
   tokens in `app/globals.css`, so never add a hex. Keep the social platform logos (`components/today/platform-logos`)
   as they are. The old stylesheets sit in the `legacy` cascade layer (`styles/root-legacy.css`,
-  `styles/app-legacy.css`), under Tailwind's utilities: write no new `.ui-*` class, and drop a sheet from that list
-  once no page uses it. Pages move page by page; the agent workspace (`/app/agents/[channel]`) is the first.
+  `styles/app-legacy.css`), under Tailwind's utilities: write no new `.ui-*`, `.v2-*` or other page class, and drop a
+  sheet from that list once no page uses it. `components/ui` (Button, Panel, Field, Toggle, Tabs…) is built on the
+  shadcn components; for an element that must stay a `<Link>`, `<summary>` or native `<select>`, use the recipes in
+  `components/shadcn/classes.ts` (`buttonVariants`, `surface`, `chip`, `segment`…). Page layout still in the legacy
+  sheets moves to Tailwind page by page.
 - Every write goes through an ownership-checking RPC; money only through `credit_hold` / `credit_settle` /
   `credit_refund` / `credit_held`. Validate in three layers (zod, RPC, worker). Files never pass through Next.js.
 - A migration needs a pgTAP test in `supabase/tests/`; then regenerate `supabase/schema/current.sql` with

@@ -13,6 +13,12 @@ import type { ScheduleScreen } from "@/lib/screens/schedule";
 import { PageHeader } from "./PageHeader";
 import { PostingPlanPanel } from "./PostingPlanPanel";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip, fieldLabel, surface } from "@/components/shadcn/classes";
+import { inputClassName } from "@/components/shadcn/input";
+import { textareaClassName } from "@/components/shadcn/textarea";
+import { cn } from "@/lib/utils";
+
 const DAYS = [
   ["mon", "Mon"],
   ["tue", "Tue"],
@@ -172,7 +178,7 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
           <p role="alert">Your posting plan could not be read. Reload the page to try again.</p>
         ) : null}
 
-        <section aria-labelledby="plan-write" className="ui-card pp" data-testid="plan-write">
+        <section aria-labelledby="plan-write" className={cn(surface, "pp")} data-testid="plan-write">
           <div className="pp-head">
             <div>
               <h2 id="plan-write">What to write</h2>
@@ -182,16 +188,16 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
           {docFailed ? (
             <p role="alert">Your plan could not be read. Reload the page to try again.</p>
           ) : !loaded ? (
-            <p className="ui-t-sm ui-muted">Loading…</p>
+            <p className="text-sm leading-normal text-muted-foreground">Loading…</p>
           ) : (
             <>
               <div role="group" aria-labelledby="plan-news-label" className="pl-days">
-                <span id="plan-news-label" className="ui-label">
+                <span id="plan-news-label" className={fieldLabel}>
                   News days
                 </span>
-                <div className="ui-row" data-testid="plan-news-days">
+                <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="plan-news-days">
                   {DAYS.map(([d, label]) => (
-                    <button key={d} type="button" className="ui-chip" aria-pressed={days.includes(d)} onClick={() => toggle(d)}>
+                    <button key={d} type="button" className={chip} aria-pressed={days.includes(d)} onClick={() => toggle(d)}>
                       {label}
                     </button>
                   ))}
@@ -199,7 +205,7 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
               </div>
 
               <section aria-labelledby="plan-yours" className="pl-yours" data-testid="plan-yours">
-                <h3 id="plan-yours" className="ui-label">
+                <h3 id="plan-yours" className={fieldLabel}>
                   What Ferreto read from your site
                 </h3>
                 {read.oneLiner || read.audience || read.icp ? (
@@ -209,14 +215,14 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
                     {read.icp ? <li>Who to write for: {read.icp}</li> : null}
                   </ul>
                 ) : (
-                  <p className="ui-t-sm ui-muted">Nothing read from your site yet.</p>
+                  <p className="text-sm leading-normal text-muted-foreground">Nothing read from your site yet.</p>
                 )}
-                <p className="ui-t-sm ui-muted">
+                <p className="text-sm leading-normal text-muted-foreground">
                   Change any of this on your <Link href="/app/business">Business</Link> page.
                 </p>
 
-                <h3 className="ui-label">What it would write about</h3>
-                <p className="ui-t-sm ui-muted">
+                <h3 className={fieldLabel}>What it would write about</h3>
+                <p className="text-sm leading-normal text-muted-foreground">
                   Each post takes one of these lines and teaches it. Correct anything that is wrong, and add what only you know: a post can state
                   these as fact.
                 </p>
@@ -224,9 +230,9 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
                   pillars.map((pillar, i) => (
                     <div key={i} className="pl-pillar" data-testid="plan-pillar">
                       <label className="pl-field">
-                        <span className="ui-label">Subject</span>
+                        <span className={fieldLabel}>Subject</span>
                         <input
-                          className="ui-input"
+                          className={inputClassName}
                           type="text"
                           maxLength={200}
                           value={pillar.name}
@@ -234,9 +240,9 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
                         />
                       </label>
                       <label className="pl-field">
-                        <span className="ui-label">What the reader gets</span>
+                        <span className={fieldLabel}>What the reader gets</span>
                         <input
-                          className="ui-input"
+                          className={inputClassName}
                           type="text"
                           maxLength={200}
                           value={pillar.promise}
@@ -244,9 +250,9 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
                         />
                       </label>
                       <label className="pl-field">
-                        <span className="ui-label">What a post may say, one per line</span>
+                        <span className={fieldLabel}>What a post may say, one per line</span>
                         <textarea
-                          className="ui-input"
+                          className={textareaClassName}
                           rows={Math.min(6, Math.max(2, pillar.evidence.length + 1))}
                           value={pillar.evidence.join("\n")}
                           onChange={(e) =>
@@ -257,14 +263,14 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
                     </div>
                   ))
                 ) : (
-                  <p className="ui-t-sm ui-muted">No subjects yet. Read your website on the Business page and Ferreto writes them.</p>
+                  <p className="text-sm leading-normal text-muted-foreground">No subjects yet. Read your website on the Business page and Ferreto writes them.</p>
                 )}
               </section>
 
               <label className="pl-field">
-                <span className="ui-label">Content plan</span>
+                <span className={fieldLabel}>Content plan</span>
                 <textarea
-                  className="ui-input"
+                  className={textareaClassName}
                   rows={6}
                   maxLength={4000}
                   value={contentPlan}
@@ -279,18 +285,18 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
                   {error}
                 </p>
               ) : null}
-              <div className="ui-row pl-save">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 pl-save">
                 <button
                   type="button"
-                  className="ui-btn ui-btn--primary"
+                  className={buttonVariants({ variant: "default" })}
                   disabled={(!changed && !unreviewed) || saving}
                   onClick={() => void save()}
                   data-testid="plan-save"
                 >
                   {saving ? "Saving…" : unreviewed && !changed ? "Looks right" : "Save"}
                 </button>
-                {changed ? <span className="ui-t-sm ui-muted">Not saved yet</span> : null}
-                {unreviewed && !changed ? <span className="ui-t-sm ui-muted">Ferreto wrote this from your site. Nobody has checked it yet.</span> : null}
+                {changed ? <span className="text-sm leading-normal text-muted-foreground">Not saved yet</span> : null}
+                {unreviewed && !changed ? <span className="text-sm leading-normal text-muted-foreground">Ferreto wrote this from your site. Nobody has checked it yet.</span> : null}
               </div>
             </>
           )}

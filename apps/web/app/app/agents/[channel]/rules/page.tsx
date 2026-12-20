@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import { parseRules } from "@/lib/composer/rules";
 import { createServerClient } from "@/lib/supabase/server";
 
+import { chip, fieldLabel, surface } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Rules" };
 
@@ -71,18 +74,18 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
       </p>
 
       {rows.length ? (
-        <div className="ui-stack" data-testid="rules-list">
+        <div className="flex min-w-0 flex-col gap-3" data-testid="rules-list">
           {rows.map((row, index) => {
             const ago = readAgo(row.read_at);
             const rules = parseRules(row.rules_text ?? "");
             const asks = [row.megathread ? "promotion in the weekly thread" : null, row.no_dms ? "no DMs" : null].filter(Boolean).join(" · ");
             return (
-              <details key={row.subreddit} className="ui-card ag-sub" open={index === 0} data-testid="rules-sub">
+              <details key={row.subreddit} className={cn(surface, "ag-sub")} open={index === 0} data-testid="rules-sub">
                 <summary>
                   <span className="ag-sub__name">r/{row.subreddit}</span>
-                  <span className="ui-chip">{ALLOWS[row.verdict] ?? row.verdict}</span>
+                  <span className={chip}>{ALLOWS[row.verdict] ?? row.verdict}</span>
                   {row.no_ai_posts ? (
-                    <span className="ui-chip" data-tone="warn" data-testid="rules-no-ai">
+                    <span className={chip} data-tone="warn" data-testid="rules-no-ai">
                       No AI-written posts
                     </span>
                   ) : null}
@@ -93,7 +96,7 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
                     </span>
                   </span>
                 </summary>
-                <div className="ui-stack">
+                <div className="flex min-w-0 flex-col gap-3">
                   {rules.length ? (
                     <ol className="ag-sub__rules" data-testid="rules-text">
                       {rules.map((r) => (
@@ -108,7 +111,7 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
                   )}
                   {row.submit_text ? (
                     <div>
-                      <p className="ui-label">What r/{row.subreddit} asks before you post</p>
+                      <p className={fieldLabel}>What r/{row.subreddit} asks before you post</p>
                       <p className="meta ag-sub__body">{row.submit_text}</p>
                     </div>
                   ) : null}

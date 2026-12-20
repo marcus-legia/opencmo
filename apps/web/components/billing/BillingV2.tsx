@@ -10,6 +10,10 @@ import type { PlanUsage } from "@/lib/billing/usage";
 import { SUPPORT_EMAIL } from "@/lib/site";
 import type { LedgerEntry } from "@/lib/types";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip, chipDot, meter, surface, surfaceHead } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+
 type Pack = { slug: string; credits: number; price_cents: number };
 
 /**
@@ -96,36 +100,36 @@ export function BillingV2({
           }
         />
         {justPaid ? (
-          <p className="ui-t-sm uip-flat" role="status">
+          <p className="text-sm leading-normal uip-flat" role="status">
             Payment received. Your plan is active within a minute.
           </p>
         ) : null}
         {trialEndsAt ? (
-          <p className="ui-t-sm uip-flat" role="status" data-testid="billing-trial">
+          <p className="text-sm leading-normal uip-flat" role="status" data-testid="billing-trial">
             Your free trial ends on {day(trialEndsAt)}. Your card is charged then; cancel before that day and you pay nothing.
           </p>
         ) : null}
         {start && !paid ? (
-          <p className="ui-t-sm ui-muted uip-flat" role="status" data-testid="billing-start">
+          <p className="text-sm leading-normal text-muted-foreground uip-flat" role="status" data-testid="billing-start">
             Start a 3-day free trial to open everything Ferreto found: $0 today, cancel anytime before it ends.
           </p>
         ) : null}
 
-        <section className="ui-card uip-plan" data-testid="billing-plan" aria-labelledby="billing-plan-title">
+        <section className={cn(surface, "uip-plan")} data-testid="billing-plan" aria-labelledby="billing-plan-title">
           <div className="uip-plan__now">
-            <span className="ui-t-xs ui-muted">Your plan</span>
-            <div className="ui-row">
+            <span className="text-xs leading-snug text-muted-foreground">Your plan</span>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h2 id="billing-plan-title" className="uip-plan__name">
                 {paid ? planName : "Free"}
               </h2>
               {paid ? (
-                <span className="ui-chip ui-chip--dot" data-tone="ok">
+                <span className={cn(chip, chipDot)} data-tone="ok">
                   Active
                 </span>
               ) : null}
             </div>
             {paid ? (
-              <p className="ui-t-sm ui-muted uip-flat ui-num">
+              <p className="text-sm leading-normal text-muted-foreground uip-flat tabular-nums">
                 {[
                   // A price only from its catalogue row: no row, no number (cmo-review-2 S2.7).
                   current?.slug && current.interval === ownInterval
@@ -141,26 +145,26 @@ export function BillingV2({
                   .join(" · ")}
               </p>
             ) : null}
-            <div className="ui-row" style={{ marginTop: "var(--sp-2)" }}>
+            <div className="flex min-w-0 flex-wrap items-center gap-2" style={{ marginTop: "var(--sp-2)" }}>
               {!paid ? (
-                <a href="#billing-plans" className="ui-btn ui-btn--primary">
+                <a href="#billing-plans" className={buttonVariants({ variant: "default" })}>
                   Upgrade to Pro
                 </a>
               ) : null}
               {switchTo?.slug && switchTo.interval !== "month" ? <SwitchAnnual slug={switchTo.slug} billed={switchTo.billedPrice} term={switchTo.interval} /> : null}
-              {hasPortal ? <BillingButton path="/api/v1/billing/portal" label="Manage or cancel subscription" className="ui-btn ui-btn--ghost" /> : null}
+              {hasPortal ? <BillingButton path="/api/v1/billing/portal" label="Manage or cancel subscription" className={buttonVariants({ variant: "outline" })} /> : null}
             </div>
-            <p className="ui-t-xs ui-muted uip-flat">Payments, invoices and cancelling are handled by Creem, our merchant of record.</p>
+            <p className="text-xs leading-snug text-muted-foreground uip-flat">Payments, invoices and cancelling are handled by Creem, our merchant of record.</p>
           </div>
           {paid ? (
             <div className="uip-plan__usage" data-testid="billing-usage">
-              <span className="ui-t-xs ui-muted">{usage.interval === "year" ? "This month of your year" : usage.interval === "quarter" ? "This month of your 3 months" : "This month"}</span>
-              <div className="ui-row" style={{ alignItems: "baseline" }}>
-                <span className="uip-plan__pct ui-num">{usage.percent}%</span>
-                <span className="ui-t-sm ui-muted">of the fair-use allowance used</span>
+              <span className="text-xs leading-snug text-muted-foreground">{usage.interval === "year" ? "This month of your year" : usage.interval === "quarter" ? "This month of your 3 months" : "This month"}</span>
+              <div className="flex min-w-0 flex-wrap items-center gap-2" style={{ alignItems: "baseline" }}>
+                <span className="uip-plan__pct tabular-nums">{usage.percent}%</span>
+                <span className="text-sm leading-normal text-muted-foreground">of the fair-use allowance used</span>
               </div>
               <div
-                className="ui-meter uip-plan__meter"
+                className={cn(meter, "uip-plan__meter")}
                 role="meter"
                 aria-label="Fair-use allowance used"
                 aria-valuemin={0}
@@ -171,7 +175,7 @@ export function BillingV2({
                 <span style={{ width: `${usage.percent}%` }} />
               </div>
               {/* At 100% (wave 4 C2): what stopped and until when, what keeps working, the plans. Same lines as the banner. */}
-              <p className="ui-t-xs ui-muted uip-flat" data-testid={usage.paused ? "billing-usage-full" : undefined}>
+              <p className="text-xs leading-snug text-muted-foreground uip-flat" data-testid={usage.paused ? "billing-usage-full" : undefined}>
                 {usage.paused
                   ? `New scans and competitor research stop until ${usage.resetsAt ? day(usage.resetsAt) : "the allowance resets"}. The people already found, your drafts and your posts keep working.`
                   : usage.resetsAt
@@ -179,7 +183,7 @@ export function BillingV2({
                     : "Resets each month."}
               </p>
               {usage.paused ? (
-                <a href="#billing-plans" className="ui-btn ui-btn--ghost ui-btn--sm" style={{ alignSelf: "flex-start" }}>
+                <a href="#billing-plans" className={buttonVariants({ variant: "outline", size: "sm" })} style={{ alignSelf: "flex-start" }}>
                   See plans
                 </a>
               ) : null}
@@ -206,7 +210,7 @@ export function BillingV2({
         ) : null}
 
         {showOffer ? null : (
-          <section id="billing-plans" aria-labelledby="billing-plans-title" className="ui-stack">
+          <section id="billing-plans" aria-labelledby="billing-plans-title" className="flex min-w-0 flex-col gap-3">
             <h2 id="billing-plans-title" className="uip-h2">
               Plans
             </h2>
@@ -229,32 +233,32 @@ export function BillingV2({
                 // is for someone still choosing.
                 const featured = !paid && plan.highlight && !isCurrent;
                 return (
-                  <article key={plan.id} className="ui-card uip-plancard" data-active={isCurrent ? "" : undefined} data-featured={featured ? "" : undefined} aria-current={isCurrent ? "true" : undefined}>
+                  <article key={plan.id} className={cn(surface, "uip-plancard")} data-active={isCurrent ? "" : undefined} data-featured={featured ? "" : undefined} aria-current={isCurrent ? "true" : undefined}>
                     <div className="uip-plancard__head">
                       <h3>{plan.name}</h3>
                       {isCurrent ? (
-                        <span className="ui-chip" data-tone="accent">
+                        <span className={chip} data-tone="accent">
                           Current plan
                         </span>
                       ) : featured ? (
-                        <span className="ui-chip">Recommended</span>
+                        <span className={chip}>Recommended</span>
                       ) : null}
                     </div>
                     {/* A paid plan's price comes only from its catalogue row: no row, no number (cmo-review-2 S2.7). */}
                     {plan.id === "free" || plan.slug ? (
-                      <p className="uip-plancard__price ui-num">
-                        {plan.listPrice ? <del className="ui-muted">${dollars(plan.listPrice)}</del> : null} <b>${dollars(plan.price)}</b>
-                        <span className="ui-muted"> / month</span>
+                      <p className="uip-plancard__price tabular-nums">
+                        {plan.listPrice ? <del className="text-muted-foreground">${dollars(plan.listPrice)}</del> : null} <b>${dollars(plan.price)}</b>
+                        <span className="text-muted-foreground"> / month</span>
                       </p>
                     ) : null}
-                    {plan.interval !== "month" && plan.slug ? <span className="ui-t-xs ui-muted ui-num">{billedLine(plan.interval, plan.billedPrice)}</span> : null}
+                    {plan.interval !== "month" && plan.slug ? <span className="text-xs leading-snug text-muted-foreground tabular-nums">{billedLine(plan.interval, plan.billedPrice)}</span> : null}
                     <ul className="uip-plancard__features">
                       {plan.features.map((feature) => (
                         <li key={feature}>{feature}</li>
                       ))}
                     </ul>
                     {isCurrent ? null : plan.slug && !paid ? (
-                      <BillingButton path="/api/v1/billing/checkout" product={plan.slug} site={site} label={start ? `Start with ${plan.name}` : "Upgrade"} className="ui-btn ui-btn--primary" />
+                      <BillingButton path="/api/v1/billing/checkout" product={plan.slug} site={site} label={start ? `Start with ${plan.name}` : "Upgrade"} className={buttonVariants({ variant: "default" })} />
                     ) : null}
                   </article>
                 );
@@ -264,37 +268,37 @@ export function BillingV2({
         )}
 
         {paid && packs.length > 0 ? (
-          <section className="ui-stack" id="billing-packs" aria-labelledby="billing-packs-title">
-            <div className="ui-row" style={{ justifyContent: "space-between" }}>
+          <section className="flex min-w-0 flex-col gap-3" id="billing-packs" aria-labelledby="billing-packs-title">
+            <div className="flex min-w-0 flex-wrap items-center gap-2" style={{ justifyContent: "space-between" }}>
               <h2 id="billing-packs-title" className="uip-h2">
                 More this month
               </h2>
-              <span className="ui-t-xs ui-muted">One-time, for paid plans</span>
+              <span className="text-xs leading-snug text-muted-foreground">One-time, for paid plans</span>
             </div>
             <div className="uip-plans uip-plans--sm">
               {packs.map((pack) => (
-                <article key={pack.slug} className="ui-card uip-plancard">
+                <article key={pack.slug} className={cn(surface, "uip-plancard")}>
                   <h3>{pack.credits} credits</h3>
-                  <span className="ui-t-sm ui-muted ui-num">
+                  <span className="text-sm leading-normal text-muted-foreground tabular-nums">
                     ${pack.price_cents / 100} · adds {pack.credits} credits to this month&apos;s allowance
                   </span>
-                  <BillingButton path="/api/v1/billing/checkout" product={pack.slug} label="Buy" className="ui-btn ui-btn--ghost" />
+                  <BillingButton path="/api/v1/billing/checkout" product={pack.slug} label="Buy" className={buttonVariants({ variant: "outline" })} />
                 </article>
               ))}
             </div>
           </section>
         ) : null}
 
-        <section className="ui-card ui-card--flush" data-testid="billing-payments" aria-labelledby="billing-payments-title">
-          <div className="ui-card__head uip-cardpad">
+        <section className={cn(surface, "overflow-hidden p-0")} data-testid="billing-payments" aria-labelledby="billing-payments-title">
+          <div className={cn(surfaceHead, "uip-cardpad")}>
             <h2 id="billing-payments-title">Payments</h2>
           </div>
-          {ledger.length === 0 ? <p className="ui-t-sm ui-muted uip-flat uip-cardbody">No payments yet.</p> : null}
+          {ledger.length === 0 ? <p className="text-sm leading-normal text-muted-foreground uip-flat uip-cardbody">No payments yet.</p> : null}
           {ledger.length ? (
             <ul className="uip-ledger">
               {ledger.slice(0, 12).map((row) => (
                 <li key={row.id}>
-                  <span className="ui-t-xs ui-muted ui-num">
+                  <span className="text-xs leading-snug text-muted-foreground tabular-nums">
                     <LocalTime iso={row.created_at} />
                   </span>
                   <span>{PAYMENT_LABEL[row.reason] ?? "Billing update"}</span>
@@ -305,26 +309,26 @@ export function BillingV2({
         </section>
 
         {paid ? (
-          <section className="ui-card ui-stack" data-testid="billing-cancel" aria-labelledby="billing-cancel-title">
+          <section className={cn(surface, "flex min-w-0 flex-col gap-3")} data-testid="billing-cancel" aria-labelledby="billing-cancel-title">
             <h2 id="billing-cancel-title" className="uip-h2">
               Cancel your plan
             </h2>
             {/* Creem's portal cancels at once (`subscription.canceled`, app/api/v1/billing/portal/route.ts): no "until" date to promise. */}
-            <p className="ui-t-sm uip-flat">
+            <p className="text-sm leading-normal uip-flat">
               Cancelling ends your plan right away, and you are not charged again. Your Library, documents and drafts stay in your account if you come
               back.
             </p>
             {hasPortal ? (
-              <BillingButton path="/api/v1/billing/portal" label="Cancel plan" className="ui-btn ui-btn--danger" />
+              <BillingButton path="/api/v1/billing/portal" label="Cancel plan" className={buttonVariants({ variant: "destructive" })} />
             ) : (
-              <p className="ui-t-sm ui-muted uip-flat">
+              <p className="text-sm leading-normal text-muted-foreground uip-flat">
                 To cancel, write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> from your account email.
               </p>
             )}
           </section>
         ) : null}
 
-        <p className="ui-t-xs ui-muted uip-flat" data-testid="billing-support">
+        <p className="text-xs leading-snug text-muted-foreground uip-flat" data-testid="billing-support">
           Questions about a charge: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. Refunds: see the <a href="/refund">refund policy</a>.
         </p>
       </div>

@@ -1,6 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { cardSurfaceClassName } from "@/components/shadcn/card";
+import { cn } from "@/lib/utils";
+
 import { SampleTag } from "./SampleTag";
 
 /**
@@ -37,23 +40,23 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section aria-labelledby={id} className={["v2-panel", white && "is-white", className].filter(Boolean).join(" ")}>
-      <div className={sub ? "v2-panel-head has-sub" : "v2-panel-head"}>
-        <h2 id={id} className="v2-panel-title">
-          {mark ? <span className={`v2-mark${live ? " is-live" : ""}`} aria-hidden="true" /> : null}
+    <section aria-labelledby={id} className={cn("v2-panel flex min-w-0 flex-col", cardSurfaceClassName, className)}>
+      <div className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-[18px] pt-3.5", sub ? "pb-1" : "border-b pb-3.5")}>
+        <h2 id={id} className="m-0 flex flex-wrap items-center gap-2.5 font-sans text-[15px] font-semibold text-foreground">
+          {mark ? <span className={cn("size-2 shrink-0 rounded-[2px] bg-primary", live && "animate-pulse")} aria-hidden="true" /> : null}
           {title}
           {sample ? <SampleTag /> : null}
         </h2>
         {link ? (
-          <Link className="v2-panel-link" href={link.href}>
+          <Link className="text-sm font-medium text-primary underline-offset-4 hover:underline" href={link.href}>
             {link.label} →
           </Link>
         ) : null}
         {actions}
       </div>
-      {sub ? <p className="v2-panel-sub">{sub}</p> : null}
+      {sub ? <p className="m-0 border-b px-[18px] pb-3.5 text-sm text-muted-foreground">{sub}</p> : null}
       {children}
-      {foot ? <div className="v2-panel-foot v2-muted">{foot}</div> : null}
+      {foot ? <div className="flex flex-wrap items-center gap-2.5 border-t px-[18px] py-3 text-sm text-muted-foreground">{foot}</div> : null}
     </section>
   );
 }

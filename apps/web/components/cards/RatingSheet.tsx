@@ -18,6 +18,9 @@ import type { RatingSheet as Sheet } from "@/lib/cmo/voice";
 import type { DraftReason } from "./labels";
 import { ReasonChips } from "./ReasonChips";
 
+import { inputClassName } from "@/components/shadcn/input";
+import { cn } from "@/lib/utils";
+
 type Rating = { verdict: "up" | "down" | null; reasonCode: DraftReason | null; note: string };
 type Edit = { on: boolean; text: string };
 
@@ -168,7 +171,7 @@ export function RatingSheet({ open, onClose }: { open: boolean; onClose: () => v
                       onChange={(event) => setEdits((was) => ({ ...was, [rule.id]: { ...edit, on: event.target.checked } }))}
                     />
                     <input
-                      className="v2-input is-compact"
+                      className={cn(inputClassName, "h-8")}
                       aria-label="The rule's words"
                       value={edit.text}
                       maxLength={200}
@@ -231,9 +234,9 @@ export function RatingSheet({ open, onClose }: { open: boolean; onClose: () => v
                     </div>
                     {r.verdict === "down" ? <ReasonChips label="What is wrong with it? (optional)" value={r.reasonCode} onChange={(code) => set(k, { reasonCode: code })} disabled={busy} /> : null}
                     {r.verdict ? (
-                      <label className="v2-field">
+                      <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground">
                         <span>A note for Ferreto (optional)</span>
-                        <input className="v2-input is-compact" value={r.note} maxLength={200} disabled={busy} onChange={(event) => set(k, { note: event.target.value })} />
+                        <input className={cn(inputClassName, "h-8")} value={r.note} maxLength={200} disabled={busy} onChange={(event) => set(k, { note: event.target.value })} />
                       </label>
                     ) : null}
                   </li>

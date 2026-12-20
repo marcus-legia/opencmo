@@ -13,6 +13,8 @@ import { ContextDrawer, DOC_ROWS, isDocId, missingDocument, type DocId } from ".
 import { CompanyLogo } from "./company-logo";
 import { siteLabel, useWorkspace } from "./workspace";
 
+import { meter } from "@/components/shadcn/classes";
+
 const isToday = (iso: string | undefined) => (iso ? new Date(iso).toDateString() === new Date().toDateString() : false);
 
 /** The competitors kept in Research, read once per change of work (an Add in Research reloads the shell's version). */
@@ -145,7 +147,7 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
           </svg>
           {goal && goal.total > 0 ? (
             <>
-              <span className="ui-meter" aria-hidden="true">
+              <span className={meter} aria-hidden="true">
                 <span style={{ width: `${Math.max(pct, 3)}%` }}></span>
               </span>
               <b>

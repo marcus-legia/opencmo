@@ -16,6 +16,10 @@ import type { LibraryThemeView } from "@/lib/screens/library";
 import { PageHeader } from "./PageHeader";
 import { hasLogo, PlatformMark } from "./platform-logos";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip, empty, emptyTitle, surface } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Where a quote was said, as the founder would name it: "r/freelance", "Hacker News", "Facebook groups · SaaS Founders". */
@@ -54,16 +58,16 @@ function ThemeCard({ theme, onWrite }: { theme: LibraryThemeView; onWrite: (name
     return quote ? [{ id: entry.opportunityId, text: quote.text, where: whereSaid(entry), platform: entry.platform }] : [];
   });
   return (
-    <section className="ui-card uip-theme" data-testid="library-theme" aria-labelledby={`theme-${theme.id}`}>
+    <section className={cn(surface, "uip-theme")} data-testid="library-theme" aria-labelledby={`theme-${theme.id}`}>
       <div className="uip-theme__head">
         <h2 id={`theme-${theme.id}`}>{theme.name}</h2>
-        <span className="ui-t-xs ui-muted ui-num">{plural(theme.count, "conversation", "conversations")}</span>
+        <span className="text-xs leading-snug text-muted-foreground tabular-nums">{plural(theme.count, "conversation", "conversations")}</span>
         {theme.thisWeek > 0 ? (
-          <span className="ui-chip ui-num" data-tone="ok">
+          <span className={cn(chip, "tabular-nums")} data-tone="ok">
             +{theme.thisWeek} this week
           </span>
         ) : (
-          <span className="ui-t-xs ui-subtle">none new this week</span>
+          <span className="text-xs leading-snug text-muted-foreground/80">none new this week</span>
         )}
       </div>
       {quotes.length ? (
@@ -79,10 +83,10 @@ function ThemeCard({ theme, onWrite }: { theme: LibraryThemeView; onWrite: (name
           ))}
         </ul>
       ) : null}
-      {theme.entries[0] ? <p className="ui-t-sm ui-muted uip-flat">Latest: {theme.entries[0].summary}</p> : null}
+      {theme.entries[0] ? <p className="text-sm leading-normal text-muted-foreground uip-flat">Latest: {theme.entries[0].summary}</p> : null}
       <div className="uip-theme__foot">
-        <span className="ui-t-xs ui-muted">{theme.usedInPosts > 0 ? `Used in ${plural(theme.usedInPosts, "post", "posts")}` : "Not used in a post yet"}</span>
-        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => onWrite(theme.name)}>
+        <span className="text-xs leading-snug text-muted-foreground">{theme.usedInPosts > 0 ? `Used in ${plural(theme.usedInPosts, "post", "posts")}` : "Not used in a post yet"}</span>
+        <button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} onClick={() => onWrite(theme.name)}>
           Write a post from this
         </button>
       </div>
@@ -135,20 +139,20 @@ export function LibraryView() {
               >
                 {t.id && hasLogo(t.id) ? <PlatformMark platform={t.id} size={14} /> : null}
                 <span className={t.id && hasLogo(t.id) ? "v2-visually-hidden" : undefined}>{t.label}</span>{" "}
-                {t.n !== null ? <span className="uip-filter__n ui-num">{t.n}</span> : null}
+                {t.n !== null ? <span className="uip-filter__n tabular-nums">{t.n}</span> : null}
               </Link>
             );
           })}
         </nav>
       </PageHeader>
 
-      {state.status === "loading" ? <p className="ui-t-sm ui-muted">Loading…</p> : null}
-      {state.status === "error" ? <p className="ui-t-sm ui-muted">{state.message}</p> : null}
+      {state.status === "loading" ? <p className="text-sm leading-normal text-muted-foreground">Loading…</p> : null}
+      {state.status === "error" ? <p className="text-sm leading-normal text-muted-foreground">{state.message}</p> : null}
       {state.status === "ready" && themes.length === 0 ? (
-        <div className="ui-card ui-empty" data-testid="library-empty">
-          <p className="ui-empty__title">{source ? `Nothing from ${PLATFORM_LABEL[source]} yet.` : "Nothing saved yet."}</p>
-          <div className="ui-row">
-            <Link href="/app/agents/reddit" className="ui-btn ui-btn--ghost">
+        <div className={cn(surface, empty)} data-testid="library-empty">
+          <p className={emptyTitle}>{source ? `Nothing from ${PLATFORM_LABEL[source]} yet.` : "Nothing saved yet."}</p>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Link href="/app/agents/reddit" className={buttonVariants({ variant: "outline" })}>
               Open Reddit
             </Link>
           </div>

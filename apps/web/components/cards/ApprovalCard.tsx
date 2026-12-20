@@ -38,6 +38,10 @@ import { approveBlocked, formatWhen, fromLocalInput, sameOptions, savedOptions, 
 import { PhotoStrip, PostPhotos } from "./post-photos";
 import { PlatformMark, hasLogo } from "@/components/today/platform-logos";
 
+
+import { inputClassName } from "@/components/shadcn/input";
+import { cn } from "@/lib/utils";
+
 export type DecideHandler = (card: Card, decision: Decision) => Promise<boolean>;
 
 type Variant = "primary" | "secondary" | "quiet";
@@ -114,7 +118,7 @@ function PostWhen({ proposed }: { proposed: NonNullable<Extract<Card["body"], { 
       {hasLogo(proposed.platform) ? <PlatformMark platform={proposed.platform} size={16} /> : null}
       <span className="v2-visually-hidden">Goes out on {PLATFORM_LABEL[proposed.platform]}</span>
       {handle ? <span className="pcx-handle">{handle}</span> : null}
-      <span className="pcx-time ui-num">
+      <span className="pcx-time tabular-nums">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="10" />
           <path d="M12 6v6l4 2" />
@@ -609,13 +613,13 @@ export function ApprovalCard({
                 if (at) void run({ action: "change_time", publishAt: at });
               }}
             >
-              <label className="v2-field" htmlFor={`${card.id}-time`}>
+              <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor={`${card.id}-time`}>
                 <span>
                   {card.body.kind === "post"
                     ? `New time, your time (${pickerZone}). The card shows it before you approve.`
                     : `New time, your time (${pickerZone}). A new card asks you to approve it.`}
                 </span>
-                <input id={`${card.id}-time`} className="v2-input is-compact" type="datetime-local" required value={newTime} autoFocus onChange={(event) => setNewTime(event.target.value)} />
+                <input id={`${card.id}-time`} className={cn(inputClassName, "h-8")} type="datetime-local" required value={newTime} autoFocus onChange={(event) => setNewTime(event.target.value)} />
               </label>
               <div className="v2-actions">
                 <Button type="submit" variant="primary" compact disabled={busy || !fromLocalInput(newTime, pickerZone)}>
@@ -644,9 +648,9 @@ export function ApprovalCard({
                 <ReasonChips label="Why skip it? Optional. Ferreto learns from it." value={reasonCode} onChange={setReasonCode} disabled={busy} />
               ) : null}
               {card.kind !== "post" || reasonCode === "OTHER" ? (
-                <label className="v2-field">
+                <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground">
                   <span>{card.kind === "post" ? "What was wrong with it?" : "Why? Ferreto learns from it (optional)"}</span>
-                  <input className="v2-input" value={reason} maxLength={400} autoFocus onChange={(event) => setReason(event.target.value)} />
+                  <input className={inputClassName} value={reason} maxLength={400} autoFocus onChange={(event) => setReason(event.target.value)} />
                 </label>
               ) : null}
               <div className="v2-actions">

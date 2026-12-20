@@ -7,6 +7,8 @@ import { Button, ButtonLink, Chip } from "@/components/ui";
 import { cx } from "../parts";
 import type { Card } from "./model";
 
+import { inputClassName } from "@/components/shadcn/input";
+
 export type CardActions = {
   open: (card: Card) => void;
   openInEditor: (card: Card) => void;
@@ -196,7 +198,7 @@ export function StudioCard({ card, busy, actions }: { card: Card; busy: boolean;
               setRenaming(null);
             }}
           >
-            <input aria-label="Title" className="v2-input" value={renaming} maxLength={120} autoFocus onChange={(e) => setRenaming(e.target.value)} />
+            <input aria-label="Title" className={inputClassName} value={renaming} maxLength={120} autoFocus onChange={(e) => setRenaming(e.target.value)} />
             <span className="v2-actions">
               <Button compact variant="on-dark" type="submit" disabled={!renaming.trim() || busy}>
                 Save

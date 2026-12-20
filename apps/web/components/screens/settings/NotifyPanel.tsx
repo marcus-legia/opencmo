@@ -10,6 +10,8 @@ import type { EmailLogEntry } from "@/lib/screens/settings";
 
 import { ErrorNote, Panel } from "../parts";
 
+import { inputClassName } from "@/components/shadcn/input";
+
 type Notify = { emailDigest: boolean; push: boolean; vapidPublicKey: string | null };
 type PushState = "unsupported" | "needs_home_screen" | "denied" | "off" | "on" | "busy";
 
@@ -171,7 +173,7 @@ export function NotifyPanel({ digestDays, digestHour, emailLog, timezone, live }
         {settings ? (
           <>
             <form
-              className="v2-field"
+              className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground"
               data-testid="digest-schedule"
               onSubmit={(event) => {
                 event.preventDefault();
@@ -185,7 +187,7 @@ export function NotifyPanel({ digestDays, digestHour, emailLog, timezone, live }
                 </label>
                 <select
                   id="digest-days"
-                  className="v2-input"
+                  className={inputClassName}
                   value={days}
                   onChange={(e) => {
                     setDays(e.target.value as DigestDays);
@@ -203,7 +205,7 @@ export function NotifyPanel({ digestDays, digestHour, emailLog, timezone, live }
                     <label className="scr-small" htmlFor="digest-hour">
                       at
                     </label>
-                    <select id="digest-hour" className="v2-input" value={hour} onChange={(e) => (setHour(Number(e.target.value)), setNote(null))}>
+                    <select id="digest-hour" className={inputClassName} value={hour} onChange={(e) => (setHour(Number(e.target.value)), setNote(null))}>
                       {[...new Set([...HOURS, hour])]
                         .sort((x, y) => x - y)
                         .map((h) => (
@@ -224,7 +226,7 @@ export function NotifyPanel({ digestDays, digestHour, emailLog, timezone, live }
                 </span>
               ) : null}
             </form>
-            <div className="v2-field" data-testid="push-setting">
+            <div className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" data-testid="push-setting">
               <span>Push on this device</span>
               {push === "on" ? (
                 <span className="scr-inline-field">
@@ -257,7 +259,7 @@ export function NotifyPanel({ digestDays, digestHour, emailLog, timezone, live }
           <span className="scr-small scr-muted">Loading…</span>
         ) : null}
         {error && <ErrorNote>{error}</ErrorNote>}
-        <div className="v2-field" data-testid="email-log">
+        <div className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" data-testid="email-log">
           <span>Sent and skipped, last 14 days</span>
           {emailLog.length === 0 ? (
             <span className="scr-small scr-muted">Nothing yet.</span>

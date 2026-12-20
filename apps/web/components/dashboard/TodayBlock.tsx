@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ApprovalCard, type DecideHandler } from "@/components/cards/ApprovalCard";
-import { SampleTag } from "@/components/ui";
+import { Chip, SampleTag } from "@/components/ui";
 import { todayCountLine } from "@/lib/cmo/today";
 import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
 import type { TodayData, TodayRowData } from "@/lib/screens/dashboard";
+
+import { buttonVariants } from "@/components/shadcn/button";
 
 const LEVEL_LABEL: Record<TodayRowData["level"], string | null> = { critical: "Critical", high: "High", normal: null };
 
@@ -64,7 +66,7 @@ export function TodayBlock({
           {live ? null : <SampleTag />}
         </h2>
         {count ? (
-          <span className="v2-mono is-muted" data-testid="today-count">
+          <span className="text-xs font-medium tracking-wide uppercase text-muted-foreground" data-testid="today-count">
             {count}
           </span>
         ) : null}
@@ -84,7 +86,7 @@ export function TodayBlock({
                 <div className="td-today-line">
                   <div className="td-today-text">
                     <span className="td-today-title">
-                      {level ? <span className={`v2-chip ${row.level === "critical" ? "is-stuck" : "is-waiting"}`}>{level}</span> : null}
+                      {level ? <Chip tone={row.level === "critical" ? "stuck" : "waiting"}>{level}</Chip> : null}
                       {row.title}
                     </span>
                     {row.detail ? <span className="v2-muted td-today-detail">{row.detail}</span> : null}
@@ -93,21 +95,21 @@ export function TodayBlock({
                     card ? (
                       <button
                         type="button"
-                        className="v2-button is-secondary is-compact"
+                        className={buttonVariants({ variant: "outline", size: "sm" })}
                         aria-expanded={isOpen}
                         onClick={() => setOpen(isOpen ? null : row.id)}
                       >
                         {isOpen ? "Close" : row.action.label}
                       </button>
                     ) : (
-                      <Link className="v2-button is-secondary is-compact" href={`/app/inbox/${encodeURIComponent(row.action.approvalId)}`}>
+                      <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={`/app/inbox/${encodeURIComponent(row.action.approvalId)}`}>
                         {row.action.label}
                       </Link>
                     )
                   ) : row.action.type === "chat" ? (
                     <button
                       type="button"
-                      className="v2-button is-secondary is-compact"
+                      className={buttonVariants({ variant: "outline", size: "sm" })}
                       onClick={() => {
                         onAsk();
                         if (row.action.type === "chat") fillChat(row.action.prompt);
@@ -116,7 +118,7 @@ export function TodayBlock({
                       {row.action.label}
                     </button>
                   ) : (
-                    <Link className="v2-button is-secondary is-compact" href={row.action.href}>
+                    <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={row.action.href}>
                       {row.action.label}
                     </Link>
                   )}
@@ -132,7 +134,7 @@ export function TodayBlock({
         </ol>
       )}
       {today.more > 0 ? (
-        <a href="#approval-queue" className="v2-mono is-muted td-today-more" data-testid="today-more">
+        <a href="#approval-queue" className="text-xs font-medium tracking-wide uppercase text-muted-foreground td-today-more" data-testid="today-more">
           {today.more} more waiting
         </a>
       ) : null}

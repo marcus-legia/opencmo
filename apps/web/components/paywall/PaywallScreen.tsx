@@ -10,6 +10,10 @@ import type { PaywallData } from "@/lib/paywall";
 import type { PlanOffer } from "@/lib/plan-offer";
 import { SUPPORT_EMAIL } from "@/lib/site";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { surface } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+
 const POLL_MS = 3_000;
 const TRIAL_DAYS = 3;
 
@@ -90,7 +94,7 @@ export function PaywallScreen({ email }: { email: string | null }) {
         <span style={{ fontWeight: 600 }}>Ferreto</span>
         <div style={{ flex: "1 1 auto" }} />
         <form action="/auth/signout" method="post">
-          <button type="submit" className="ui-btn ui-btn--ghost ui-btn--sm">Sign out</button>
+          <button type="submit" className={buttonVariants({ variant: "outline", size: "sm" })}>Sign out</button>
         </form>
       </header>
 
@@ -113,8 +117,8 @@ export function PaywallScreen({ email }: { email: string | null }) {
           </h1>
 
           {people?.shown.map((p, i) => (
-            <article key={i} className="ui-card pwl-person" data-testid="paywall-person">
-              <p className="ui-t-sm ui-muted">
+            <article key={i} className={cn(surface, "pwl-person")} data-testid="paywall-person">
+              <p className="text-sm leading-normal text-muted-foreground">
                 {PLATFORM[p.platform] ?? p.platform}
                 {p.community ? ` · ${p.community}` : ""}
               </p>
@@ -123,7 +127,7 @@ export function PaywallScreen({ email }: { email: string | null }) {
             </article>
           ))}
           {locked > 0 ? (
-            <article className="ui-card pwl-person pwl-locked" data-testid="paywall-locked-people" aria-label={`${locked} more people, locked`}>
+            <article className={cn(surface, "pwl-person pwl-locked")} data-testid="paywall-locked-people" aria-label={`${locked} more people, locked`}>
               <p>
                 {locked} more {locked === 1 ? "person" : "people"}, with a reply drafted for each.
               </p>
@@ -132,8 +136,8 @@ export function PaywallScreen({ email }: { email: string | null }) {
 
           {data?.posts.length ? <h2 className="pwl-sub">Your first posts</h2> : null}
           {data?.posts.map((post, i) => (
-            <article key={i} className={`ui-card pwl-post${post.locked ? " pwl-locked" : ""}`} data-testid={post.locked ? "paywall-post-locked" : "paywall-post"}>
-              <p className="ui-t-sm ui-muted">{PLATFORM[post.platform.toLowerCase()] ?? post.platform}</p>
+            <article key={i} className={`${surface} pwl-post${post.locked ? " pwl-locked" : ""}`} data-testid={post.locked ? "paywall-post-locked" : "paywall-post"}>
+              <p className="text-sm leading-normal text-muted-foreground">{PLATFORM[post.platform.toLowerCase()] ?? post.platform}</p>
               <p style={{ whiteSpace: "pre-wrap" }}>{post.text}</p>
             </article>
           ))}

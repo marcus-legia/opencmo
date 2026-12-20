@@ -6,6 +6,10 @@ import { PlanSheet } from "@/components/billing/PlanSheet";
 
 import { PlatformLogo, type LogoPlatform } from "./platform-logos";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip, surface } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+
 /**
  * What a day of posts looks like, for an account without a plan (owner 2026-11-26). A free account cannot connect a
  * posting account (Zernio bills each one by the day, 20270206060000), and posts are written only for connected
@@ -36,12 +40,12 @@ const SAMPLES: { platform: LogoPlatform; name: string; text: string }[] = [
 export function SamplePosts() {
   const [plans, setPlans] = useState(false);
   return (
-    <section className="ui-card ps" data-testid="sample-posts" aria-labelledby="sample-posts-title">
+    <section className={cn(surface, "ps")} data-testid="sample-posts" aria-labelledby="sample-posts-title">
       <div className="ps-head">
         <div>
           <h2 id="sample-posts-title">Sample posts</h2>
         </div>
-        <button type="button" className="ui-btn ui-btn--primary" onClick={() => setPlans(true)}>
+        <button type="button" className={buttonVariants({ variant: "default" })} onClick={() => setPlans(true)}>
           See plans
         </button>
       </div>
@@ -51,7 +55,7 @@ export function SamplePosts() {
             <div className="ps-post__head">
               <PlatformLogo platform={s.platform} size={22} />
               <b>{s.name}</b>
-              <span className="ui-chip">Sample</span>
+              <span className={chip}>Sample</span>
             </div>
             <p>{s.text}</p>
           </article>

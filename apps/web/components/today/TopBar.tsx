@@ -5,16 +5,21 @@ import { useCallback, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
+import { buttonVariants } from "@/components/shadcn/button";
 import { prefetchScreen, useScreen } from "@/components/screens/useScreen";
 import { useOptionalShellState } from "@/components/shell-v2/ShellState";
 import type { PlanUsage } from "@/lib/billing/usage";
 import type { ScreenName } from "@/lib/screens/registry";
 import type { Autopilot } from "@/lib/screens/settings";
+import { cn } from "@/lib/utils";
 
 import { publishAutopilot, useAutopilotChanges } from "./autopilot";
 
 import { CompanyLogo } from "./company-logo";
 import { siteLabel, useWorkspace } from "./workspace";
+
+/** The bar's buttons: shadcn's small outline button. */
+const pill = buttonVariants({ variant: "outline", size: "sm" });
 
 /** What each view reads: hovering or focusing its link reads it ahead, so the click lands on data, not "Loading…". */
 const VIEW_SCREENS: Record<string, ScreenName[]> = {
@@ -72,7 +77,7 @@ function AutopilotSwitch() {
   return (
     <button
       type="button"
-      className={on ? "pill td-autopilot" : "pill td-autopilot is-off"}
+      className={cn(pill, "td-autopilot", !on && "is-off")}
       aria-pressed={on}
       disabled={busy}
       title={on ? `Autopilot is on for ${names}. Press to turn it off: every post waits for your Approve.` : `Autopilot is off. Press to turn it back on for ${names}.`}
@@ -123,7 +128,7 @@ function UsageChip({ usage }: { usage: PlanUsage }) {
   if (usage.plan !== "pro") {
     return (
       // The bar's one filled button, in the accent, not a grey pill (owner, 2026-11-23: "I can't see the Upgrade button anywhere").
-      <Link href="/app/billing#billing-plans" className="td-upgrade" aria-label="Free plan: upgrade" data-testid="usage-chip">
+      <Link href="/app/billing#billing-plans" className={cn(buttonVariants({ size: "sm" }), "td-upgrade")} aria-label="Free plan: upgrade" data-testid="usage-chip">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M12 19V5M5 12l7-7 7 7" />
         </svg>
@@ -135,7 +140,7 @@ function UsageChip({ usage }: { usage: PlanUsage }) {
   return (
     <Link
       href="/app/billing"
-      className="pill td-usage"
+      className={cn(pill, "td-usage")}
       aria-label={`Pro plan: ${usage.percent}% of this month's allowance used`}
       data-testid="usage-chip"
       data-paused={usage.paused ? "" : undefined}
@@ -158,7 +163,7 @@ function Project({ menu }: { menu: ReactNode }) {
   return (
     <details className="td-menuwrap" ref={ref} onClick={(e) => (e.target as HTMLElement).closest("a") && ref.current?.removeAttribute("open")}>
       {/* Named for screen readers: on a phone the name is hidden and the logo is decorative. */}
-      <summary className="pill td-project" aria-label={name || "Business menu"}>
+      <summary className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "td-project")} aria-label={name || "Business menu"}>
         <CompanyLogo name={name} site={ws.site} size={24} />
         <span className="td-project-name">{name}</span>
         <Chevron />
@@ -271,7 +276,7 @@ export function TopBar({
         <AutopilotSwitch />
         <UsageChip usage={usage} />
         {onContext ? (
-          <button type="button" className="pill td-ctxbtn" aria-expanded={contextOpen} aria-controls="td-context" onClick={onContext}>
+          <button type="button" className={cn(pill, "td-ctxbtn")} aria-expanded={contextOpen} aria-controls="td-context" onClick={onContext}>
             <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
               <rect width="18" height="18" x="3" y="3" rx="2" />
               <path d="M9 3v18" />
@@ -279,7 +284,7 @@ export function TopBar({
             <span className="td-pill-label">Context</span>
           </button>
         ) : null}
-        <button type="button" className="pill" aria-pressed={logsOpen} onClick={onLogs}>
+        <button type="button" className={pill} aria-pressed={logsOpen} onClick={onLogs}>
           <LogsIcon />
           <span className="td-pill-label">Logs</span>
         </button>
@@ -306,20 +311,20 @@ export function TopBar({
       <div style={{ flex: "1 1 auto" }}></div>
       {variant.credits ? <UsageChip usage={usage} /> : null}
       {variant.logs ? (
-        <button type="button" className="pill" aria-pressed={logsOpen} onClick={onLogs}>
+        <button type="button" className={pill} aria-pressed={logsOpen} onClick={onLogs}>
           <LogsIcon />
           <span className="td-pill-label">Logs</span>
         </button>
       ) : null}
       {variant.back ? (
-        <Link href="/app" className="pill" style={{ textDecoration: "none" }}>
+        <Link href="/app" className={pill}>
           <span>
             Back<span className="td-pill-more"> to today</span>
           </span>
         </Link>
       ) : null}
       {variant.chat ? (
-        <button type="button" className="pill" onClick={onChat}>
+        <button type="button" className={pill} onClick={onChat}>
           <ChatIcon />
           <span className="td-pill-label">Chat</span>
         </button>

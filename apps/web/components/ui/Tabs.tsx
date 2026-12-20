@@ -3,10 +3,13 @@
 import { useRef } from "react";
 import type { KeyboardEvent } from "react";
 
+import { lineTabs } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+
 export type TabItem<T extends string> = { id: T; label: string };
 
 /**
- * Underlined tabs with the WAI-ARIA keyboard pattern (arrows, Home, End). The caller renders the panel and gives it
+ * Underlined tabs, as shadcn's TabsList `line` variant, with the WAI-ARIA keyboard pattern (arrows, Home, End). The caller renders the panel and gives it
  * `id={`${idBase}-panel`}` and `aria-labelledby={`${idBase}-${value}`}`; tabs that filter a page without one panel
  * pass `panel={false}`, so no `aria-controls` points at a missing element.
  */
@@ -44,7 +47,7 @@ export function Tabs<T extends string>({
   }
 
   return (
-    <div ref={list} role="tablist" aria-label={label} className={large ? "v2-tabs is-large" : "v2-tabs"} onKeyDown={onKey}>
+    <div ref={list} role="tablist" aria-label={label} className={cn(lineTabs, large && "[&>*]:py-2.5 [&>*]:text-[15px]")} onKeyDown={onKey}>
       {items.map((item) => {
         const selected = item.id === value;
         return (
@@ -56,7 +59,7 @@ export function Tabs<T extends string>({
             aria-selected={selected}
             aria-controls={panel ? `${idBase}-panel` : undefined}
             tabIndex={selected ? 0 : -1}
-            className="v2-tab"
+            className="cursor-pointer bg-transparent outline-none focus-visible:text-foreground focus-visible:underline"
             onClick={() => onChange(item.id)}
           >
             {item.label}

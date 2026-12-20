@@ -25,6 +25,11 @@ import { whereSaid } from "./LibraryView";
 import { useDecide } from "./useDecide";
 import { POST_SECTIONS, dayLabel, draftsLeftOver, draftsThisWeek, postSections } from "./week";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip, empty, emptyTitle, fieldLabel, segment, surface, surfaceHead } from "@/components/shadcn/classes";
+import { inputClassName } from "@/components/shadcn/input";
+import { cn } from "@/lib/utils";
+
 type Draft = WriterScreen["drafts"][number];
 
 const KIND_LABEL: Record<Draft["kind"], string> = { post: "post", caption: "Caption" };
@@ -89,7 +94,7 @@ export function basedOn(sources: readonly Source[]): string {
 function SourceList({ sources }: { sources: readonly Source[] }) {
   return (
     <section aria-label="What this post is based on" data-testid="writer-sources" className="pw-sources">
-      <p className="ui-t-xs ui-muted">
+      <p className="text-xs leading-snug text-muted-foreground">
         {/* The Library is the hook library now (2026-12-20): an older draft's conversations are listed here only. */}
         Written from {sources.length === 1 ? "this conversation" : `these ${sources.length} conversations`}
       </p>
@@ -100,11 +105,11 @@ function SourceList({ sources }: { sources: readonly Source[] }) {
             <span className="pw-sources__text">
               {s.summary}{" "}
               {s.url ? (
-                <a className="ui-muted" href={s.url} target="_blank" rel="noopener noreferrer" data-testid="writer-source-link" >
+                <a className="text-muted-foreground" href={s.url} target="_blank" rel="noopener noreferrer" data-testid="writer-source-link" >
                   {whereSaid(s)} ↗
                 </a>
               ) : (
-                <span className="ui-muted">{whereSaid(s)}</span>
+                <span className="text-muted-foreground">{whereSaid(s)}</span>
               )}
             </span>
           </li>
@@ -249,14 +254,14 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
     const timingOpen = timing === d.id;
     const compose = composeHref(d, card);
     return (
-      <div key={d.id} className="ui-card ui-card--flush pw-row" data-active={isOpen || timingOpen || undefined} data-open={isOpen || timingOpen} data-testid="writer-row" data-platform={d.platform} id={`post-${d.id}`}>
+      <div key={d.id} className={cn(surface, "overflow-hidden p-0 pw-row")} data-active={isOpen || timingOpen || undefined} data-open={isOpen || timingOpen} data-testid="writer-row" data-platform={d.platform} id={`post-${d.id}`}>
         <div className="pw-row__head">
           <button type="button" className="pw-row__main" onClick={opens ? () => setOpen(isOpen ? "" : d.id) : undefined} aria-expanded={opens ? isOpen : undefined} data-static={opens ? undefined : ""}>
             <span className="pw-row__icon">{iconOf(d)}</span>
             <span className="pw-row__text">
               <span className="pw-row__title">
                 {d.no ? (
-                  <span className="pw-no ui-num" data-testid="writer-no">
+                  <span className="pw-no tabular-nums" data-testid="writer-no">
                     #{d.no}
                   </span>
                 ) : null}
@@ -289,7 +294,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
           </button>
           <div className="pw-row__end">
             {schedules ? (
-              <button type="button" className="ui-chip" data-tone={tone} aria-expanded={timingOpen} onClick={() => setTiming(timingOpen ? null : d.id)} data-testid="writer-schedule">
+              <button type="button" className={chip} data-tone={tone} aria-expanded={timingOpen} onClick={() => setTiming(timingOpen ? null : d.id)} data-testid="writer-schedule">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <rect width="18" height="18" x="3" y="4" rx="2" />
                   <path d="M16 2v4" />
@@ -299,7 +304,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
                 {badge}
               </button>
             ) : (
-              <span className="ui-chip" data-tone={tone}>
+              <span className={chip} data-tone={tone}>
                 {badge}
               </span>
             )}
@@ -309,7 +314,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
               </span>
             ) : null}
             {/* A waiting draft's card says when it would go out: the row shows that instant, in the founder's zone. */}
-            <span className="pw-row__when ui-num">{whenOf(d, card, timezone)}</span>
+            <span className="pw-row__when tabular-nums">{whenOf(d, card, timezone)}</span>
           </div>
         </div>
         {timingOpen ? (
@@ -320,7 +325,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
             <ApprovalCard card={card} sample={sample} onDecide={onDecide} open />
             {d.sources?.length ? <SourceList sources={d.sources} /> : null}
             {compose ? (
-              <Link className="ui-btn ui-btn--ghost ui-btn--sm pw-detail__compose" href={compose} data-testid="writer-open-composer">
+              <Link className={cn(buttonVariants({ variant: "outline", size: "sm" }), "pw-detail__compose")} href={compose} data-testid="writer-open-composer">
                 Open in Composer
               </Link>
             ) : null}
@@ -330,7 +335,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
           <div className="pw-detail" data-testid="writer-show-now">
             {d.text ? <p className="pw-post">{d.text}</p> : null}
             {d.sources?.length ? <SourceList sources={d.sources} /> : null}
-            <p className="ui-t-sm ui-muted">
+            <p className="text-sm leading-normal text-muted-foreground">
               {d.cardState === "held"
                 ? `Held until ${d.heldUntil ? zoned(d.heldUntil, timezone, { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "tomorrow"}: you get about ten new cards a day, so the rest wait for the next one.`
                 : d.cardState === "missing"
@@ -339,14 +344,14 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
                     ? "Loading its card…"
                     : "Its card is not on Today yet."}
             </p>
-            <div className="ui-row">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               {d.ref && (d.cardState === "held" || d.cardState === "missing") ? (
-                <button type="button" className="ui-btn ui-btn--primary" disabled={showing === d.id} onClick={() => void showNow(d)}>
+                <button type="button" className={buttonVariants({ variant: "default" })} disabled={showing === d.id} onClick={() => void showNow(d)}>
                   {showing === d.id ? "Bringing it in…" : d.cardState === "held" ? "Show it now" : "Ask for the card again"}
                 </button>
               ) : null}
               {compose ? (
-                <Link className="ui-btn ui-btn--ghost" href={compose} data-testid="writer-open-composer">
+                <Link className={buttonVariants({ variant: "outline" })} href={compose} data-testid="writer-open-composer">
                   Open in Composer
                 </Link>
               ) : null}
@@ -377,19 +382,19 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
         <FreeLockedCard state={usageState} where="post" />
 
         <form
-          className="ui-card pw-ask"
+          className={cn(surface, "pw-ask")}
           onSubmit={(e) => {
             e.preventDefault();
             write();
           }}
         >
-          <label htmlFor="ask-writer" className="ui-label">
+          <label htmlFor="ask-writer" className={fieldLabel}>
             Ask for a post
           </label>
           <div className="pw-ask__row">
-            <input id="ask-writer" className="ui-input" type="text" placeholder="What should it be about?" value={ask} onChange={(e) => setAsk(e.target.value)} />
+            <input id="ask-writer" className={inputClassName} type="text" placeholder="What should it be about?" value={ask} onChange={(e) => setAsk(e.target.value)} />
             {/* Which platform, as the platforms' own icons: a toggle each instead of a select (owner, 2026-11-23). */}
-            <span role="group" aria-label="Write for" className="ui-seg pw-ask__kinds">
+            <span role="group" aria-label="Write for" className={cn(segment, "pw-ask__kinds")}>
               {ASK_KINDS.map((k) => (
                 <button
                   key={k.id}
@@ -405,7 +410,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
               ))}
             </span>
             {/* It fills the chat; the founder sends it there (`fillChat`). "Write it" read as if it wrote at once (28/11). */}
-            <button type="submit" className="ui-btn ui-btn--primary" title="The request opens in the chat: press Enter there and the draft comes back here.">
+            <button type="submit" className={buttonVariants({ variant: "default" })} title="The request opens in the chat: press Enter there and the draft comes back here.">
               Ask in chat
             </button>
           </div>
@@ -413,12 +418,12 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
 
         <div className="pw-bar">
           {!channel && platforms.length > 1 ? (
-            <div role="group" aria-label="Platform" className="ui-row pw-bar__filter">
+            <div role="group" aria-label="Platform" className="flex min-w-0 flex-wrap items-center gap-2 pw-bar__filter">
               {[null, ...platforms].map((p) => (
                 <button
                   key={p ?? "all"}
                   type="button"
-                  className="ui-chip pw-logo-chip"
+                  className={cn(chip, "pw-logo-chip")}
                   aria-pressed={active === p}
                   onClick={() => setPlatform(p)}
                   aria-label={p ? PLATFORM_LABEL[p] : undefined}
@@ -432,18 +437,18 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
           ) : null}
         </div>
 
-        {state.status === "error" ? <p className="ui-t-sm ui-muted pw-gap">{state.message}</p> : null}
+        {state.status === "error" ? <p className="text-sm leading-normal text-muted-foreground pw-gap">{state.message}</p> : null}
 
         {data ? (
-          <div className="ui-stack ui-stack--lg pw-gap">
+          <div className="flex min-w-0 flex-col gap-3 gap-6 pw-gap">
             {linkGone ? (
-              <p className="ui-t-sm ui-muted" role="status" data-testid="writer-link-gone">
+              <p className="text-sm leading-normal text-muted-foreground" role="status" data-testid="writer-link-gone">
                 That post is older than two weeks, so it is not listed here.
               </p>
             ) : null}
             {drafts.length === 0 ? (
-              <div className="ui-card ui-empty">
-                <p className="ui-empty__title">No posts yet</p>
+              <div className={cn(surface, empty)}>
+                <p className={emptyTitle}>No posts yet</p>
               </div>
             ) : null}
             {/* Four stacked sections made this page 2.6 screens (owner, 2026-12-13). An empty one is its heading and
@@ -455,7 +460,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
                   const head = (
                     <>
                       <span>{label}</span>
-                      <span className="ui-muted ui-num">{rows.length}</span>
+                      <span className="text-muted-foreground tabular-nums">{rows.length}</span>
                     </>
                   );
                   if (!rows.length) {
@@ -463,7 +468,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
                       <section key={id} className="pw-section is-empty" aria-label={label} data-testid={`writer-section-${id}`}>
                         <h2 className="pw-section__head">
                           {head}
-                          <span className="ui-t-sm ui-subtle pw-section__note">{active ? `No ${PLATFORM_LABEL[active as Draft["platform"]]} posts` : empty}</span>
+                          <span className="text-sm leading-normal text-muted-foreground/80 pw-section__note">{active ? `No ${PLATFORM_LABEL[active as Draft["platform"]]} posts` : empty}</span>
                         </h2>
                       </section>
                     );
@@ -490,16 +495,16 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
       </Frame>
 
       <aside className="pw-side">
-        <section className="ui-card" aria-labelledby="writer-week-title">
-          <div className="ui-card__head">
+        <section className={surface} aria-labelledby="writer-week-title">
+          <div className={surfaceHead}>
             <h2 id="writer-week-title">This week</h2>
             {channel ? (
-              <Link href={agentTabHref(channel, "calendar")} className="ui-t-xs">
+              <Link href={agentTabHref(channel, "calendar")} className="text-xs leading-snug">
                 Week view
               </Link>
             ) : null}
           </div>
-          {week.length === 0 ? <p className="ui-t-sm ui-muted">Nothing this week.</p> : null}
+          {week.length === 0 ? <p className="text-sm leading-normal text-muted-foreground">Nothing this week.</p> : null}
           {week.length ? (
             <ul className="pw-week">
               {week.map((d) => {
@@ -509,30 +514,30 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
                 return (
                   <li key={d.id} data-testid="writer-week-day">
                     {/* The same instant as the row's, in the founder's zone: day and time, never the plan's day alone. */}
-                    <span className="pw-week__when ui-num">{at ? zoned(at, timezone, { weekday: "short", hour: "2-digit", minute: "2-digit" }) : (d.dayText ?? "").slice(0, 3)}</span>
+                    <span className="pw-week__when tabular-nums">{at ? zoned(at, timezone, { weekday: "short", hour: "2-digit", minute: "2-digit" }) : (d.dayText ?? "").slice(0, 3)}</span>
                     <span className="pw-week__dot" data-done={done || undefined} aria-hidden="true"></span>
                     <span className="pw-week__what">
                       {hasLogo(d.platform) ? <PlatformMark platform={d.platform} size={13} /> : null}
                       <span className={hasLogo(d.platform) ? "v2-visually-hidden" : undefined}>{kindOf(d)}</span>
                       {hasLogo(d.platform) ? <span aria-hidden="true">{d.title}</span> : null}
                     </span>
-                    <span className="ui-t-xs ui-muted">{badgeOf(d)[0].toLowerCase()}</span>
+                    <span className="text-xs leading-snug text-muted-foreground">{badgeOf(d)[0].toLowerCase()}</span>
                   </li>
                 );
               })}
             </ul>
           ) : null}
         </section>
-        <section className="ui-card" aria-labelledby="writer-voice-title">
-          <div className="ui-card__head">
+        <section className={surface} aria-labelledby="writer-voice-title">
+          <div className={surfaceHead}>
             <h2 id="writer-voice-title">Your voice</h2>
           </div>
           {data?.voice.wordsCut.length ? (
             <div className="pw-side__group">
-              <p className="ui-label">Words you cut</p>
-              <div className="ui-row">
+              <p className={fieldLabel}>Words you cut</p>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {data.voice.wordsCut.map((w) => (
-                  <span key={w} className="ui-chip pw-cut">
+                  <span key={w} className={cn(chip, "pw-cut")}>
                     {w}
                   </span>
                 ))}
@@ -541,7 +546,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
           ) : null}
           {data?.voice.lines.length ? (
             <div className="pw-side__group">
-              <p className="ui-label">Rules it keeps</p>
+              <p className={fieldLabel}>Rules it keeps</p>
               <ul className="pw-rules">
                 {data.voice.lines.slice(0, 4).map((l) => (
                   <li key={l.text}>{l.text}</li>
@@ -566,34 +571,34 @@ function SchedulePanel({ draft, timezone, saving, onMove, onClose, channel }: { 
   const platform = PLATFORM_LABEL[draft.platform];
   return (
     <div className="pw-detail" data-testid="writer-schedule-panel">
-      <p className="ui-t-sm">
-        Goes out <b className="ui-num">{formatWhen(draft.at!, timezone)}</b> <span className="ui-muted">· {platform} · {timezone}</span>
+      <p className="text-sm leading-normal">
+        Goes out <b className="tabular-nums">{formatWhen(draft.at!, timezone)}</b> <span className="text-muted-foreground">· {platform} · {timezone}</span>
       </p>
       {draft.connected === false ? (
-        <p className="ui-t-sm ui-muted" data-testid="writer-not-connected">
+        <p className="text-sm leading-normal text-muted-foreground" data-testid="writer-not-connected">
           No {platform} account is connected, so this does not go out on its own. Post it yourself at this time, or connect {platform} and it goes out by itself.
         </p>
       ) : null}
       {draft.slotId ? (
         <div>
-          <label className="ui-label" htmlFor={`writer-at-${draft.id}`}>
+          <label className={fieldLabel} htmlFor={`writer-at-${draft.id}`}>
             New time ({timezone})
           </label>
-          <input id={`writer-at-${draft.id}`} className="ui-input pw-time" type="datetime-local" value={value} onChange={(e) => setValue(e.target.value)} data-testid="writer-time-input" />
+          <input id={`writer-at-${draft.id}`} className={cn(inputClassName, "pw-time")} type="datetime-local" value={value} onChange={(e) => setValue(e.target.value)} data-testid="writer-time-input" />
         </div>
       ) : (
-        <p className="ui-t-sm ui-muted">Its time is set in the calendar.</p>
+        <p className="text-sm leading-normal text-muted-foreground">Its time is set in the calendar.</p>
       )}
-      <div className="ui-row">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         {draft.slotId ? (
-          <button type="button" className="ui-btn ui-btn--primary" disabled={saving || !at || value === initial} onClick={() => at && onMove(at)} data-testid="writer-save-time">
+          <button type="button" className={buttonVariants({ variant: "default" })} disabled={saving || !at || value === initial} onClick={() => at && onMove(at)} data-testid="writer-save-time">
             {saving ? "Saving…" : "Save the time"}
           </button>
         ) : null}
-        <Link className="ui-btn ui-btn--ghost" href={`${agentTabHref((channel ?? (draft.platform as AgentChannel)), "calendar")}?from=${localMonday(Date.parse(draft.at!), timezone)}`} data-testid="writer-in-calendar">
+        <Link className={buttonVariants({ variant: "outline" })} href={`${agentTabHref((channel ?? (draft.platform as AgentChannel)), "calendar")}?from=${localMonday(Date.parse(draft.at!), timezone)}`} data-testid="writer-in-calendar">
           See it in the calendar
         </Link>
-        <button type="button" className="ui-btn ui-btn--quiet" onClick={onClose}>
+        <button type="button" className={buttonVariants({ variant: "ghost" })} onClick={onClose}>
           Close
         </button>
       </div>

@@ -41,6 +41,10 @@ import { CalendarView } from "./CalendarView";
 import { PageHeader } from "./PageHeader";
 import { dayLabel, draftsLeftOver, draftsThisWeek } from "./week";
 
+import { buttonVariants } from "@/components/shadcn/button";
+import { chip, segment, surface } from "@/components/shadcn/classes";
+import { cn } from "@/lib/utils";
+
 type Draft = WriterScreen["drafts"][number];
 
 /**
@@ -186,7 +190,7 @@ function Row({
     </>
   );
   return (
-    <div className="item ui-card ui-card--flush fd-item" data-active={open && children ? "" : undefined} data-testid={testId} data-card-id={cardId}>
+    <div className={cn(surface, "item overflow-hidden p-0 fd-item")} data-active={open && children ? "" : undefined} data-testid={testId} data-card-id={cardId}>
       {onToggle && !actions ? (
         <button type="button" className="row" onClick={onToggle} aria-expanded={open}>
           {line}
@@ -210,7 +214,7 @@ function CardRow({ card, open, onToggle, onLater, onDecide, sample }: { card: Ca
   const reach = card.body.kind === "reply" ? (card.body.reach ?? null) : null;
   const meta = reach ? (
     <>
-      <span className="ui-chip td-reach" data-tone={reach.level === "reply_first" ? undefined : "ok"} data-testid="feed-reach-level">
+      <span className={cn(chip, "td-reach")} data-tone={reach.level === "reply_first" ? undefined : "ok"} data-testid="feed-reach-level">
         {REACH_LEVEL_LABEL[reach.level]}
       </span>
       {when ? ` ${when}` : null}
@@ -539,7 +543,7 @@ export function Feed({ email }: { email?: string | null }) {
             }
             actions={
               <>
-                <button type="button" className="ui-btn ui-btn--quiet ui-btn--icon" aria-label="Refresh" title="Refresh" onClick={() => void reload()}>
+                <button type="button" className={buttonVariants({ variant: "ghost", size: "icon" })} aria-label="Refresh" title="Refresh" onClick={() => void reload()}>
                   <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
                     <path d="M21 3v5h-5" />
@@ -556,7 +560,7 @@ export function Feed({ email }: { email?: string | null }) {
               <div className="row" style={{ color: "var(--muted)" }}>
                 {state.message}
                 <div style={{ flex: "1 1 auto" }}></div>
-                <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => void reload()}>
+                <button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} onClick={() => void reload()}>
                   Try again
                 </button>
               </div>
@@ -580,7 +584,7 @@ export function Feed({ email }: { email?: string | null }) {
                   <Link key={a.channel} className="fd-agent" href={`/app/agents/${a.channel}`} data-state={a.state} data-testid={`feed-agent-${a.channel}`}>
                     <span className="fd-agent-top">
                       <PlatformBadge platform={a.channel} size={28} label={PLATFORM_LABEL[a.channel]} dim={a.state !== "active"} />
-                      <span className="ui-chip" data-tone={a.state === "active" ? undefined : "warn"}>
+                      <span className={chip} data-tone={a.state === "active" ? undefined : "warn"}>
                         {a.state === "off" ? (a.channel === "facebook" ? "Needs a Page" : "Not connected") : a.state === "paused" ? "Paused" : "Active"}
                       </span>
                     </span>
@@ -606,7 +610,7 @@ export function Feed({ email }: { email?: string | null }) {
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d={s.d} />
                 </svg>
-                <b className="ui-num">{counts[s.id]}</b>
+                <b className="tabular-nums">{counts[s.id]}</b>
                 <span className="fd-step-label">{s.label}</span>
               </button>
             ))}
@@ -683,7 +687,7 @@ export function Feed({ email }: { email?: string | null }) {
                 <h2>This week</h2>
                 <span className="meta">
                   {drafts.filter((d) => d.column === "scheduled" || d.column === "posted").length} of {drafts.length} approved
-                  <span className="ui-seg" role="group" aria-label="This week" data-testid="week-switch" style={{ marginLeft: "var(--sp-3)" }}>
+                  <span className={segment} role="group" aria-label="This week" data-testid="week-switch" style={{ marginLeft: "var(--sp-3)" }}>
                     <button type="button" aria-pressed={weekView === "list"} onClick={() => setWeekView("list")} data-testid="week-switch-list">
                       List
                     </button>

@@ -14,6 +14,8 @@ import type { CmoState, DocumentRow } from "@/lib/cmo/state";
 
 import { useWorkspace } from "./workspace";
 
+import { buttonVariants } from "@/components/shadcn/button";
+
 // The old Brain and Library parts, as panes: loaded only when one is open.
 const BrainPane = dynamic(() => import("./panes").then((m) => m.BrainPane), { ssr: false, loading: () => <p className="meta" style={{ marginTop: "16px" }}>Loading…</p> });
 const LibraryPane = dynamic(() => import("./panes").then((m) => m.LibraryPane), { ssr: false, loading: () => <p className="meta" style={{ marginTop: "16px" }}>Loading…</p> });
@@ -303,7 +305,7 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
               loadError ? (
                 <p role="alert" style={{ marginTop: "16px" }}>
                   Your documents could not be read.{" "}
-                  <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => setLoads((n) => n + 1)}>
+                  <button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} onClick={() => setLoads((n) => n + 1)}>
                     Try again
                   </button>
                 </p>
@@ -334,10 +336,10 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
               <span className="meta">{draft ? "Saving makes a new version." : "Changes apply from the next draft."}</span>
               {draft ? (
                 <>
-                  <button type="button" className="ui-btn ui-btn--ghost" onClick={() => setDraft(null)} disabled={saving}>
+                  <button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => setDraft(null)} disabled={saving}>
                     Cancel
                   </button>
-                  <button type="button" className="ui-btn ui-btn--primary" onClick={() => void save()} disabled={saving}>
+                  <button type="button" className={buttonVariants({ variant: "default" })} onClick={() => void save()} disabled={saving}>
                     {saving ? "Saving…" : "Save"}
                   </button>
                 </>
@@ -345,7 +347,7 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
                 <>
                   <button
                     type="button"
-                    className="ui-btn ui-btn--ghost"
+                    className={buttonVariants({ variant: "outline" })}
                     onClick={() => {
                       onClose();
                       focusChat();
@@ -354,7 +356,7 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
                   >
                     Ask Ferreto to change it
                   </button>
-                  <button type="button" className="ui-btn ui-btn--primary" disabled={!state} onClick={() => setDraft(structuredClone(written?.body ?? {}))}>
+                  <button type="button" className={buttonVariants({ variant: "default" })} disabled={!state} onClick={() => setDraft(structuredClone(written?.body ?? {}))}>
                     <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
                     </svg>
