@@ -3,9 +3,9 @@
   "routes": {
     "/": 231,
     "/app": 375,
-    "/app/writer": 326,
-    "/app/schedule": 325,
-    "/app/sales": 249,
+    "/app/agents/[channel]": 343,
+    "/app/agents/[channel]/composer": 326,
+    "/app/agents/[channel]/calendar": 325,
     "/app/settings": 290,
     "/app/editor/[clipId]": 589
   }

@@ -33,7 +33,8 @@ const CHANNEL_LABEL: Record<string, string> = { x: "X", linkedin: "LinkedIn", th
 const andList = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 /** Post plan is edited on Post › Plan (owner, 2026-11-29), with how often and the news days: not a tab here. */
 const BUSINESS_KINDS = DOCUMENT_KINDS.filter((k) => k !== "post_plan");
-const isKind = (value: string | null): value is DocumentKind => !!value && (BUSINESS_KINDS as readonly string[]).includes(value);
+// The post plan has no tab of its own, but `?d=post_plan` (the Calendar's "Edit plan", the bar's "What to write") opens it.
+const isKind = (value: string | null): value is DocumentKind => !!value && (DOCUMENT_KINDS as readonly string[]).includes(value);
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v.trim() !== "") : []);
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 

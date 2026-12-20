@@ -15,8 +15,8 @@ test.beforeAll(ensureOnboarded);
 const PAGES: [string, string][] = [
   ["/app/analytics", "This week"],
   ["/app/research", "Competitors"],
-  // Post's list view (four tabs, 2026-11-19).
-  ["/app/agents/x", "Drafts"],
+  // The X agent's Drafts tab: the layout's head names the channel (2026-12-19).
+  ["/app/agents/x", "X"],
   ["/app/studio", "Videos"],
   ["/app/library", "Library"],
   ["/app/settings", "Settings"],

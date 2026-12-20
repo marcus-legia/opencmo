@@ -19,28 +19,16 @@ const admin = () => {
   return createClient(url, service, { auth: { persistSession: false } });
 };
 
-test("the planner shows the three connectable post platforms, a logo each, and saves a change", async ({
-  page,
-}) => {
+test("an agent's Settings tab sets how often that channel posts, and saves it to the plan", async ({ page }) => {
   const { user } = await seedCoreDraft();
   await signIn(page, user);
-  await page.goto("/app/business?d=post_plan");
-  const planner = page.getByTestId("posting-plan");
-  await expect(planner).toBeVisible();
-  const rows = planner.locator(".pp-row");
-  // X, Threads, LinkedIn: Facebook Pages are not connectable since 2026-11-22, so a plan with it off hides its row.
-  await expect(rows).toHaveCount(3);
-  for (let i = 0; i < 3; i++)
-    await expect(rows.nth(i).locator(".pl-tile svg")).toHaveCount(1);
-  await expect(planner.getByTestId("posting-plan-line")).toBeVisible();
-  await expect(planner).toContainText("X, Threads and LinkedIn");
-
-  await planner
-    .getByRole("button", { name: "More posts a day on LinkedIn" })
-    .click();
-  await expect(planner.getByLabel("LinkedIn: posts a day")).toHaveText(
-    "2 a day",
-  );
+  // How often each channel posts lives on that agent's page since 2026-12-19; the business keeps what to write.
+  await page.goto("/app/agents/linkedin/settings");
+  const settings = page.getByTestId("agent-settings");
+  const cadence = settings.getByTestId("agent-cadence");
+  await expect(cadence).toContainText("1");
+  await cadence.getByRole("button", { name: "More posts" }).click();
+  await expect(cadence).toContainText("2");
   await expect
     .poll(
       async () =>
@@ -158,7 +146,7 @@ test("one Feed card for three platforms; approving it gives the three schedule c
     ).toBeVisible();
 });
 
-test("Post › Plan is the one place for the plan: news days and the content plan save, the Calendar links to it", async ({
+test("the post plan is a business document: news days and the content plan save, the Calendar links to it", async ({
   page,
 }) => {
   const { user } = await seedCoreDraft();
@@ -169,8 +157,8 @@ test("Post › Plan is the one place for the plan: news days and the content pla
   await page.goto("/app/agents/x/calendar");
   await expect(page.getByTestId("posting-plan")).toHaveCount(0);
   await page.getByTestId("calendar-plan-line").getByRole("link", { name: "Edit plan →" }).click();
-  await expect(page).toHaveURL(/\/app\/plan$/);
-  // The plan link left the calendar with the Post tabs; what to write is a business document now.
+  // What to write is a business document (owner, 2026-12-19): the plan link opens it.
+  await expect(page).toHaveURL(/\/app\/business\?d=post_plan$/);
 
   const days = page.getByTestId("plan-news-days");
   await days.getByRole("button", { name: "Mon" }).click();

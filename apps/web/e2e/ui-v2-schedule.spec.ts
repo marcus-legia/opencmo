@@ -220,7 +220,7 @@ test("a failed post shows why and Retry posts it again", async ({ page }) => {
 // platform got an `intent` slot to copy and post by hand; that slot could only settle `failed` with `no_account`, and
 // the failure asked for a new time, so one platform chosen at onboarding and never connected filled the calendar with
 // copies of a post that was never going to go out.
-test("no LinkedIn account: an approved post is scheduled nowhere, and the plan says to connect it", async ({ page }) => {
+test("no LinkedIn account: an approved post is scheduled nowhere, and the LinkedIn agent says it is off", async ({ page }) => {
   const db = admin();
   const user = await founder(db);
   const text = "Why we built the editor before anything else.";
@@ -236,8 +236,8 @@ test("no LinkedIn account: an approved post is scheduled nowhere, and the plan s
   const deliverable = (await db.from("deliverables").select("id").eq("ref_kind", "content_item").eq("ref_id", itemId).single()).data!.id;
   expect((await db.from("schedule_slots").select("id").eq("deliverable_id", deliverable)).data).toEqual([]);
 
-  // And the founder is told where to fix it, on the page that connects accounts.
+  // And the LinkedIn agent's own page says why it does nothing.
   await signIn(page, user);
-  await page.goto("/app/business?d=post_plan");
-  await expect(page.getByTestId("posting-plan")).toContainText("Not connected, so nothing is written for it.");
+  await page.goto("/app/agents/linkedin");
+  await expect(page.getByTestId("agent-linkedin")).toContainText("Off: no account is connected yet.");
 });
