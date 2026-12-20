@@ -21,7 +21,7 @@ import { PageHeader } from "./PageHeader";
 import { PlatformBadge } from "./platform-logos";
 
 import { buttonVariants } from "@/components/shadcn/button";
-import { chip, chipDot, disclosure, fieldLabel, segment, surface, surfaceHead } from "@/components/shadcn/classes";
+import { chip, chipDot, disclosure, fieldLabel, icon, segment, surface, surfaceHead } from "@/components/shadcn/classes";
 import { inputClassName } from "@/components/shadcn/input";
 import { cn } from "@/lib/utils";
 
@@ -794,7 +794,7 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
               {sample ? <span className={chip}>Sample data</span> : null}
               {onClose ? (
                 <button type="button" className={buttonVariants({ variant: "ghost", size: "icon" })} aria-label="Close" title="Close" onClick={onClose} data-testid="composer-close">
-                  <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
+                  <svg className={icon} viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M18 6 6 18M6 6l12 12" />
                   </svg>
                 </button>

@@ -41,6 +41,7 @@
 @theme inline {
   --font-sans: var(--ds-font-sans);
   --font-mono: "Geist Mono", ui-monospace, monospace;
+  --font-ui: Geist, ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--bg);
   --color-foreground: var(--text);
   --color-card: var(--panel);
@@ -72,6 +73,18 @@
   --radius-md: var(--r-md);
   --radius-lg: var(--r-lg);
   --radius-xl: calc(var(--r-lg) + 4px);
+}
+
+/* A live dot's ring: it grows and fades while something runs (the autopilot, a document updated today). */
+@theme {
+  --animate-live: live-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+  @keyframes live-ping {
+    75%,
+    100% {
+      transform: scale(2);
+      opacity: 0;
+    }
+  }
 }
 
 html {

@@ -65,7 +65,7 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
 
   return (
     <div data-testid="rules-library">
-      <p className="meta" style={{ marginBottom: "var(--sp-4)" }}>
+      <p className="text-[12.5px] text-subtle" style={{ marginBottom: "var(--sp-4)" }}>
         {error
           ? "The library could not be read. Refresh to try again."
           : rows.length === 0
@@ -89,7 +89,7 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
                       No AI-written posts
                     </span>
                   ) : null}
-                  <span className="meta ml-auto [&_.num[data-stale]]:text-warning">
+                  <span className="text-[12.5px] text-subtle ml-auto [&_.num[data-stale]]:text-warning">
                     {rules.length ? `${rules.length} ${rules.length === 1 ? "rule" : "rules"} · ` : ""}
                     <span className="num" data-stale={ago.stale ? "" : undefined}>
                       read {ago.text}
@@ -102,20 +102,20 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
                       {rules.map((r) => (
                         <li key={r.n} value={r.n}>
                           <b>{r.title}</b>
-                          {r.text ? <div className="meta max-w-[76ch] whitespace-pre-line">{r.text}</div> : null}
+                          {r.text ? <div className="text-[12.5px] text-subtle max-w-[76ch] whitespace-pre-line">{r.text}</div> : null}
                         </li>
                       ))}
                     </ol>
                   ) : (
-                    <p className="meta">{row.summary || "This community publishes no rules."}</p>
+                    <p className="text-[12.5px] text-subtle">{row.summary || "This community publishes no rules."}</p>
                   )}
                   {row.submit_text ? (
                     <div>
                       <p className={fieldLabel}>What r/{row.subreddit} asks before you post</p>
-                      <p className="meta max-w-[76ch] whitespace-pre-line">{row.submit_text}</p>
+                      <p className="text-[12.5px] text-subtle max-w-[76ch] whitespace-pre-line">{row.submit_text}</p>
                     </div>
                   ) : null}
-                  {asks ? <p className="meta">Also asks: {asks}</p> : null}
+                  {asks ? <p className="text-[12.5px] text-subtle">Also asks: {asks}</p> : null}
                 </div>
               </details>
             );
@@ -124,8 +124,8 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
       ) : null}
 
       <div className="mb-[26px] flex flex-col gap-1.5 rounded-lg border bg-card p-2" style={{ marginTop: "var(--sp-6)" }}>
-        <div className="item">
-          <div className="row" style={{ color: "var(--muted)" }}>
+        <div className="overflow-hidden rounded-[10px] border bg-card">
+          <div className="flex min-h-[46px] w-full items-center gap-2.5 border-0 bg-transparent py-1.5 pr-2 pl-2.5 text-left" style={{ color: "var(--muted)" }}>
             A community that forbids AI-written posts still gets a draft, with a warning on the card: rewrite it in
             your own words before you post it. The rule is the community&apos;s to enforce, and you are the one posting.
           </div>

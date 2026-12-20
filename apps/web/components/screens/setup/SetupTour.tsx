@@ -41,12 +41,12 @@ export function SetupTour({ step, onStep, paid }: { step: number; onStep: (next:
 
   return (
     <div data-testid="setup-tour" data-step={TOUR_STEPS[step]?.id}>
-      <div className="meta" style={{ marginBottom: "10px" }}>
+      <div className="text-[12.5px] text-subtle" style={{ marginBottom: "10px" }}>
         Step {step + 2} of {TOUR_STEPS.length + 1}
       </div>
       {step === 0 ? <BusinessStep /> : <PlanView embedded />}
       {error ? (
-        <p role="alert" className="meta" style={{ color: "var(--warn)" }}>
+        <p role="alert" className="text-[12.5px] text-subtle" style={{ color: "var(--warn)" }}>
           {error}
         </p>
       ) : null}
@@ -122,7 +122,7 @@ function BusinessStep() {
   return (
     <section data-testid="tour-business">
       <h1>{name ? `This is ${name}, as Ferreto read it.` : "Your business, as Ferreto read it."}</h1>
-      <p className="lead">Ferreto writes with these words. Fix anything it got wrong.</p>
+      <p className="mt-2 mb-0 max-w-[520px] text-[15px] leading-[1.55] text-muted-foreground">Ferreto writes with these words. Fix anything it got wrong.</p>
       <div style={{ display: "grid", gap: "14px", marginTop: "20px", maxWidth: "640px" }}>
         {FIELDS.map((f) => (
           <label key={`${f.kind}.${f.key}`} className="pl-field">
@@ -140,7 +140,7 @@ function BusinessStep() {
           </label>
         ))}
       </div>
-      {note ? <p className="meta" role="status">{note}</p> : null}
+      {note ? <p className="text-[12.5px] text-subtle" role="status">{note}</p> : null}
     </section>
   );
 }

@@ -2,9 +2,8 @@
 
 /**
  * The v2 shell (NEXT_PUBLIC_OPENCMO_UI=v2), built to the "Ferreto Today" canvas (docs/design/today-canvas): no rail and
- * no tab strip. Each screen is one artboard: the root carries `k pg-<artboard>` so the artboard's own CSS
- * (`styles/today.css`) applies, the top bar is that artboard's, and the CMO chat is the right column on the feed and a
- * drawer everywhere else.
+ * no tab strip. Each screen is one artboard: the root carries the `.k` tokens and the frame (components/today/frame.ts),
+ * the top bar is that artboard's, and the CMO chat is the right column on the feed and a drawer everywhere else.
  *
  * Same contract as `WebShell`: rendered by `app/app/layout.tsx`, so it lives across navigation and keeps one Realtime
  * channel for jobs, one toast, the account numbers and the chat, which keeps its draft and session across screens: the
@@ -32,6 +31,9 @@ import { WorkspaceProvider } from "@/components/today/workspace";
 import type { DepartmentName } from "./nav";
 import { Sash } from "./Sash";
 import { ShellStateContext, type ShellState } from "./ShellState";
+import { iconSm } from "@/components/shadcn/classes";
+import { ASSISTANT_COLUMN, CHAT_COLUMN, CHAT_DRAWER, FRAME_ROW, VIEW_COLUMN } from "@/components/today/frame";
+import { cn } from "@/lib/utils";
 
 type Props = {
   credits?: number | null;
@@ -60,12 +62,21 @@ const PLAN_ASKS_KEY = "ferreto.plan-asks-shown";
 
 /**
  * `view`: one of the four views of the working screen (owner, 2026-11-12). They share one frame: the Context column on
- * the left and the CMO chat on the right stay mounted, and only the centre changes. The frame keeps the feed's scope
- * (`pg-main`) and the view's own artboard styles apply inside its `pg-<view>` wrapper.
+ * the left and the CMO chat on the right stay mounted, and only the centre changes. `page` and `view` name the artboard
+ * (the frame's `data-screen`, the centre's `data-view`).
  */
 type Screen = { page: string; top: TopVariant | null; chat: "column" | "drawer" | "assistant"; legacy?: boolean; view?: string };
 
 /** Which artboard each route is. Screens the canvas has no artboard for wear the agent page's frame. */
+/**
+ * What a page's frame adds to the shared one. The editor keeps its own sheet (`pg-editor`, styles/today-app.css): a
+ * window-high column with its own top bar. Setup sets its headline as Setup.dc.html does.
+ */
+const FRAME_SCOPE: Partial<Record<Screen["page"], string>> = {
+  editor: "pg-editor",
+  setup: "min-h-screen [:where(&)_h1]:m-0 [:where(&)_h1]:text-[28px] [:where(&)_h1]:leading-[1.2] [:where(&)_h1]:font-semibold [:where(&)_h1]:tracking-[-0.6px]",
+};
+
 function screenFor(segment: string | null): Screen {
   switch (segment) {
     case null:
@@ -274,21 +285,21 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
     [message, jobToast, router],
   );
 
-  const chatClass = screen.chat === "column" ? "chat td-chat" : screen.chat === "assistant" ? "td-assistant" : "td-chat td-chatdrawer";
+  const chatClass = screen.chat === "column" ? CHAT_COLUMN : screen.chat === "assistant" ? ASSISTANT_COLUMN : CHAT_DRAWER;
 
   return (
     <ShellAccountContext.Provider value={{ credits: account.credits, plan: account.plan, userId: userId ?? null, refreshAccount }}>
       <ShellStateContext.Provider value={state}>
         <WorkspaceProvider>
-          <div className={`k pg-${screen.page} td-frame`} data-chat={chatOpen ? "open" : undefined} data-context={contextOpen ? "open" : undefined} data-screen={screen.page}>
+          <div className={cn("group/frame k relative bg-background font-ui text-sm leading-[1.45] text-foreground antialiased", FRAME_SCOPE[screen.page] ?? "min-h-screen")} data-chat={chatOpen ? "open" : undefined} data-context={contextOpen ? "open" : undefined} data-screen={screen.page}>
             {screen.top ? (
               <TopBar variant={screen.top} usage={account.usage} email={email ?? null} editor={editorLive} logsOpen={logsOpen} onLogs={openLogs} onChat={focusChat} contextOpen={contextOpen} onContext={screen.chat === "column" ? () => setContextOpen((was) => !was) : undefined} />
             ) : null}
-            <div className={screen.chat === "column" ? "cols" : "td-body"}>
+            <div className={screen.chat === "column" ? FRAME_ROW : cn("relative", screen.page === "editor" && "flex min-h-screen")}>
               {screen.chat === "column" ? <WorkspaceSide onClose={closeContext} /> : null}
               {screen.view ? (
-                <div className="mid td-view" data-view={screen.view}>
-                  <div className={`k pg-${screen.view}`}>{screen.legacy ? <div className="v2 td-legacy td-cardhost td-v2host">{children}</div> : children}</div>
+                <div className={VIEW_COLUMN} data-view={screen.view}>
+                  <div className="k min-h-full bg-background text-foreground">{screen.legacy ? <div className="v2 td-legacy td-cardhost td-v2host">{children}</div> : children}</div>
                 </div>
               ) : (
                 children
@@ -309,30 +320,30 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
               <aside className={chatClass} id="v2-chat" aria-label={screen.chat === "assistant" ? "Assistant" : "Ask Ferreto"} data-clip={screen.chat === "assistant" ? "" : undefined} data-folded={folded ? "" : undefined} ref={chatColumn}>
                 {folded ? (
                   <button type="button" className="flex w-full cursor-pointer flex-col items-center gap-1.5 border-0 bg-transparent py-3.5 text-[12.5px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none max-[900px]:h-11 max-[900px]:flex-row max-[900px]:justify-center max-[900px]:border-t max-[900px]:p-0" aria-label="Open the chat" aria-expanded="false" aria-controls="v2-chat-panel" onClick={focusChat}>
-                    <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                     </svg>
                     <span>Ask</span>
                   </button>
                 ) : null}
                 {foldsByDefault && !folded ? (
-                  <button type="button" className="ib absolute top-2 right-2 z-[2]" aria-label="Fold the chat" aria-expanded="true" aria-controls="v2-chat-panel" onClick={() => setChatFolded(true)}>
-                    <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+                  <button type="button" className="inline-flex size-7 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none absolute top-2 right-2 z-[2]" aria-label="Fold the chat" aria-expanded="true" aria-controls="v2-chat-panel" onClick={() => setChatFolded(true)}>
+                    <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
                       <path d="m13 17 5-5-5-5" />
                       <path d="m6 17 5-5-5-5" />
                     </svg>
                   </button>
                 ) : null}
                 {screen.chat === "drawer" ? (
-                  <button type="button" className="ib absolute top-2 right-2 z-[2]" aria-label="Close the chat" onClick={() => setChatOpen(false)}>
-                    <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+                  <button type="button" className="inline-flex size-7 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none absolute top-2 right-2 z-[2]" aria-label="Close the chat" onClick={() => setChatOpen(false)}>
+                    <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M18 6 6 18" />
                       <path d="m6 6 12 12" />
                     </svg>
                   </button>
                 ) : null}
                 {/* Hidden, not unmounted, in the editor: the CMO chat keeps its draft for the way back. */}
-                <div className="flex min-h-0 flex-auto flex-col [&[hidden]]:hidden [button+&_.cmo-chat-head]:pr-10 [.td-chatdrawer_&_.cmo-chat-head]:pr-10" id="v2-chat-panel" hidden={folded}>
+                <div className={cn("flex min-h-0 flex-auto flex-col [&[hidden]]:hidden [button+&>section>header]:pr-10", screen.chat === "drawer" && "[&>section>header]:pr-10")} id="v2-chat-panel" hidden={folded}>
                   <ChatPanel ws={chatSource} onToast={setMessage} onWorkStarted={() => setWorkVersion((n) => n + 1)} drivesPanel onOpenPanel={onChatOpensPanel} />
                 </div>
                 {screen.chat === "assistant" ? <div className="v2-clip-slot" ref={setClipAssistantSlot} /> : null}

@@ -6,6 +6,7 @@ import { useWorkspace } from "@/components/today/workspace";
 
 import { Panel } from "../parts";
 import { hasLogo, PlatformBadge } from "@/components/today/platform-logos";
+import { iconSm } from "@/components/shadcn/classes";
 
 /** Where a founder's link can sit: their profile and their posts on each place they reply or post (wave 3 §7). */
 export const TRACKING_SOURCES = [
@@ -62,8 +63,8 @@ export function TrackingPanel() {
                 <li key={src} style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }} data-testid="tracking-link">
                   {hasLogo(src) ? <PlatformBadge platform={src} size={28} label={label} /> : <span style={{ width: "120px", flex: "0 0 auto" }}>{label}</span>}
                   <code style={{ flex: "1 1 240px", minWidth: "0", overflowWrap: "anywhere", fontSize: "12.5px" }}>{link}</code>
-                  <button type="button" className="ib" onClick={() => void copy(src, link)} aria-label={`Copy the ${label} link`} title={copied === src ? "Copied" : "Copy"} style={copied === src ? { color: "var(--ok)", borderColor: "var(--ok)" } : undefined}>
-                    <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+                  <button type="button" className="inline-flex size-7 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none" onClick={() => void copy(src, link)} aria-label={`Copy the ${label} link`} title={copied === src ? "Copied" : "Copy"} style={copied === src ? { color: "var(--ok)", borderColor: "var(--ok)" } : undefined}>
+                    <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
                       {copied === src ? <path d="M20 6 9 17l-5-5" /> : <><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>}
                     </svg>
                     <span className="sr-only">{copied === src ? "Copied" : "Copy"}</span>

@@ -1,93 +1,14 @@
 /*
- * What the app needs on top of the canvas CSS (`today.css`, generated, never edited by hand): the parts a static
- * artboard does not have. Columns that scroll on their own, the drawers that open over a screen, the menus behind the
- * business name and the avatar, and the CMO chat (a real component, `ChatPanel`) drawn the way Main.dc.html draws it.
- * Every value here is one of the artboards' tokens or sizes.
+ * What is left of the canvas frame's own CSS: the page background, the hosts that dress the older v2 screens
+ * (`td-cardhost`, `td-v2host`, `td-legacy`, `td-settings-body`) in the `.k` tokens, and the editor's frame
+ * (`pg-editor`). The frame, its columns, the chat and the canvas pages are Tailwind now (components/today/frame.ts).
  */
 
 html[data-ui="v2"] body { margin: 0; background: #f7f6f3; }
 html[data-ui="v2"][data-theme="dark"] body { background: #121110; }
 
-/* ---- the frame ---- */
-.td-frame { position: relative; }
-.td-frame .top { position: sticky; top: 0; z-index: 30; }
-.td-body { position: relative; }
-
-/* Main: three columns of the window's height, each scrolling on its own (the artboard's mid column already does). */
-@media (min-width: 901px) {
-  .pg-main .cols { height: calc(100vh - 48px); }
-  .pg-main .cols > .left, .pg-main .cols > .chat { overflow: auto; }
-  .pg-main .cols > .mid { min-height: 0; }
-}
-/* Each column is the containing block of what it scrolls: an absolutely positioned child (a visually hidden label, say)
-   whose containing block sat outside the scroll box escaped it, made the document taller than the window, and a
-   scroll then moved the whole frame up over an empty band (owner, 2026-11-29). */
-@media (min-width: 901px) { .pg-main .cols > :is(.left, .mid, .chat) { position: relative; } }
-/* At phone width the artboards' toolbars wrap (the canvas's own rule) instead of pushing the page sideways. */
-@media (max-width: 640px) {
-  .td-frame .top { flex-wrap: wrap; height: auto; min-height: 48px; padding-block: 8px; row-gap: 6px; }
-  .td-frame .top > * { min-width: 0; }
-  /* Logs and Chat keep their icon and their name for screen readers; the words would push the account to a row of
-     its own. */
-  /* The business name and the trail give way first: one row, the views under it. */
-  .td-frame .top { column-gap: 4px; }
-}
-
-/* ---- the CMO chat: a column on Main, a drawer elsewhere ---- */
-.td-chat { position: relative; display: flex; flex-direction: column; min-height: 0; }
-.td-chatdrawer { display: none; }
-.td-frame[data-chat="open"] .td-chatdrawer { display: flex; position: fixed; z-index: 45; top: 48px; right: 0; bottom: 0; width: min(380px, 100vw); background: var(--panel); border-left: 1px solid var(--line); box-shadow: -12px 0 32px rgba(0, 0, 0, .18); }
-.td-chatdrawer .cmo-chat-head { padding-right: 40px; }
-@media (min-width: 901px) {
-  .pg-main .cols > .chat[data-folded] { flex: 0 0 56px; min-width: 56px; overflow: hidden; }
-}
-
-/* ChatPanel in the artboard's look (Main.dc.html .chat): 44 px head, plain answers, the founder's lines in a bubble, the
-   rounded composer with the dark send button. */
-.td-chat .cmo-chat { flex: 1 1 auto; min-height: 0; background: transparent; font-family: Geist, ui-sans-serif, system-ui, sans-serif; }
-.td-chat .cmo-chat-head { min-height: 44px; height: 44px; padding: 0 8px; gap: 4px; background: transparent; border-bottom: 1px solid var(--line); }
-.td-chat .cmo-chat-tab { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; color: var(--text); }
-.td-chat .cmo-chat-tab svg { display: none; }
-.td-chat .cmo-chat-tab h2 { margin: 0; font: 500 13.5px Geist, ui-sans-serif, system-ui, sans-serif; color: var(--text); }
-.td-chat .cmo-gem { display: none; }
-.td-chat .cmo-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
-.td-chat .cmo-icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
-.td-chat .cmo-messages { padding: 16px 14px; gap: 14px; }
-.td-chat .cmo-msg-body { font-size: 14.5px; line-height: 1.55; color: var(--text); }
-.td-chat .cmo-msg.is-cmo .cmo-msg-body { padding: 0; border: 0; border-radius: 0; background: transparent; }
-.td-chat .cmo-msg.is-user .cmo-msg-body { padding: 8px 11px; border: 1px solid var(--line); border-radius: 12px 12px 4px 12px; background: var(--raised); color: var(--text); }
-.td-chat .cmo-msg.is-note { font-size: 13px; color: var(--muted); }
-.td-chat .cmo-msg.is-note p, .td-chat .cmo-msg.is-note span { display: inline-flex; align-items: center; gap: 6px; }
-.td-chat .cmo-msg-tools { gap: 2px; margin-top: 4px; }
-.td-chat .cmo-msg-tools .cmo-icon-btn { border: 0; }
-.td-chat .cmo-muted { color: var(--subtle); font-size: 12.5px; }
-.td-chat .cmo-suggest { padding: 0 12px 10px; }
-.td-chat .cmo-suggest button { height: 26px; padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); font-size: 13px; }
-.td-chat .cmo-suggest button:hover:not(:disabled) { color: var(--text); border-color: var(--line-2); }
-.td-chat .cmo-ask { margin: 0 12px 12px; padding: 0; border: 1px solid var(--line-2); border-radius: 16px; background: var(--bg); }
-.td-chat .cmo-ask:focus-within { border-color: var(--line-2); }
-.td-chat .cmo-ask textarea { min-height: 52px; padding: 12px 14px 4px; font: 14.5px/1.5 Geist, ui-sans-serif, system-ui, sans-serif; color: var(--text); }
-.td-chat .cmo-ask textarea::placeholder { font-family: inherit; font-style: normal; color: var(--subtle); }
-.td-chat .cmo-ask-bar { padding: 4px 8px 8px; margin: 0; }
-.td-chat .cmo-send { width: 28px; height: 28px; border-radius: 8px; background: var(--text); color: var(--bg); }
-.td-chat .cmo-send:hover:not(:disabled) { background: var(--text); }
-.td-chat .cmo-send svg { width: 16px; height: 16px; }
-.td-chat .cmo-md p { margin: 0 0 8px; }
-.td-chat .cmo-confirm-card { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
-.td-chat .primary-button { height: 32px; padding: 0 14px; border-radius: 7px; border: 0; background: var(--accent); color: var(--accent-ink); font-size: 14px; font-weight: 600; }
-.td-chat .secondary-button { height: 32px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--line-2); background: transparent; color: var(--text); font-size: 14px; }
-
-/* The editor's Assistant takes the right column; the CMO chat stays mounted but hidden there. */
-.pg-editor .td-body { display: flex; min-height: 100vh; }
-.td-assistant { flex: 0 0 340px; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel); }
-
-@media (max-width: 900px) {
-  .pg-main .cols > .chat { max-width: none; }
-}
-
 /* The design system sets headings in its display serif for every signed-in page; the canvas inherits Geist from `.k`. */
 html[data-ui="v2"] .k :is(h1, h2, h3, h4) { font-family: Geist, ui-sans-serif, system-ui, sans-serif; }
-html[data-ui="v2"] .k .td-chat .cmo-chat-head h2 { font: 500 13.5px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; color: var(--text); }
 
 /* ---- an approval card opened in place: a feed row (Main.dc.html `.detail`) or the Calendar drawer ----
    The card is the real component (every kind keeps its actions); here it takes the artboard's look: no box of its own,
@@ -103,7 +24,6 @@ html[data-ui="v2"] .k .td-chat .cmo-chat-head h2 { font: 500 13.5px Geist, ui-sa
 /* The artboards rely on the browser's list markers; the app's base CSS turns them off. */
 html[data-ui="v2"] .k ul { list-style: disc; }
 html[data-ui="v2"] .k ol { list-style: decimal; }
-html[data-ui="v2"] .k :is(.td-menu, .cmo-messages) :is(ul, ol), html[data-ui="v2"] .k .cmo-messages { list-style: none; }
 
 /* ---- components of the classic v2 screens, inside a canvas frame ----
    Settings' parts, and the screens the canvas has no artboard for (Library, Research, Brain, the card page), keep their
@@ -129,12 +49,55 @@ html[data-ui="v2"] .k :is(.td-menu, .cmo-messages) :is(ul, ol), html[data-ui="v2
 
 /* Screens with no artboard of their own sit in the agent page's frame, centred like it. */
 .td-legacy { max-width: 1320px; margin: 0 auto; padding: 22px 24px 40px; }
-.pg-projects .proj .badge { white-space: nowrap; flex: none; }
+
+/* ---- the editor's frame (Editor.dc.html): its tokens, top bar, panels and timeline ---- */
+.k.pg-editor{--bg:#f7f6f3;--panel:#ffffff;--raised:#f1efeb;--hover:#ebe8e3;--line:#e7e3dc;--line-2:#d8d2c8;--text:#191816;--muted:#625b52;--subtle:#736c62;--accent:#3b4cca;--accent-hover:#2f3fb0;--accent-ink:#ffffff;--accent-wash:#e9ebfa;--ok:#1e8a5e;--ok-wash:#e3f3ec;--warn:#a86a12;--warn-wash:#f8eedc;--bad:#b4402f;--bad-wash:#f8e5e1;--top:#ffffff;--stage:#e9e6e0;--clip:#5a6fd6;--clip-2:#2f7d6b;--cap:#a86a12;--music:#7a6a9a;
+font-family:Geist,ui-sans-serif,system-ui,sans-serif;color:var(--text);background:var(--bg);height:100vh;min-height:820px;font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column}
+html[data-theme="dark"] .k.pg-editor{--bg:#121110;--panel:#181715;--raised:#201e1c;--hover:#262421;--line:#2a2825;--line-2:#36332f;--text:#f2efe9;--muted:#a59e93;--subtle:#8a847b;--accent:#8b97ff;--accent-hover:#a8b1ff;--accent-ink:#0e1024;--accent-wash:#22264a;--ok:#4cc497;--ok-wash:#173328;--warn:#e7a948;--warn-wash:#3a2c14;--bad:#ef7b6a;--bad-wash:#3a1d18;--top:#0e0d0c;--stage:#0b0a09;--clip:#6b7cf0;--clip-2:#3c9a85;--cap:#c98a2a;--music:#8d7cb3}
+:where(.k.pg-editor) *{box-sizing:border-box}
+:where(.k.pg-editor) button{font:inherit;color:inherit;cursor:pointer}
+:where(.k.pg-editor) svg.i{width:16px;height:16px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+:where(.k.pg-editor) svg.s{width:14px;height:14px}
+.pg-editor .top{height:48px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--top);flex-shrink:0}
+.pg-editor .pill{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:13.5px}
+.pg-editor .pill:hover{color:var(--text)}
+.pg-editor .primary{height:30px;padding:0 14px;border-radius:7px;border:0;background:var(--accent);color:var(--accent-ink);font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.pg-editor .ghost{height:30px;padding:0 12px;border-radius:7px;border:1px solid var(--line-2);background:transparent;color:var(--text);font-size:13.5px;display:inline-flex;align-items:center;gap:6px}
+.pg-editor .ghost:hover{background:var(--hover)}
+.pg-editor .meta{font-size:12.5px;color:var(--subtle)}
+.pg-editor .mono{font-family:"Geist Mono",ui-monospace,monospace}
+.pg-editor .work{flex:1 1 auto;display:flex;min-height:0}
+.pg-editor .lp{width:320px;flex-shrink:0;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.pg-editor .beat{display:flex;gap:10px;width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:9px 10px}
+.pg-editor .beat[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.pg-editor .st{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 6px;border-radius:4px;font-size:12px;font-weight:500}
+.pg-editor .said{background:var(--ok-wash);color:var(--ok)}
+.pg-editor .part{background:var(--warn-wash);color:var(--warn)}
+.pg-editor .miss{background:var(--bad-wash);color:var(--bad)}
+.pg-editor .center{flex:1 1 auto;display:flex;flex-direction:column;min-width:0}
+.pg-editor .stage{flex:1 1 auto;background:var(--stage);display:flex;align-items:center;justify-content:center;min-height:0;padding:16px;position:relative}
+.pg-editor .frame{height:100%;max-height:460px;aspect-ratio:9/16;border-radius:10px;background:linear-gradient(180deg,#3b3f4a,#23252b);position:relative;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.pg-editor .cap{position:absolute;left:8%;right:8%;bottom:16%;text-align:center;color:#fff;font-weight:700;font-size:17px;line-height:1.25;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+.pg-editor .cap b{color:#ffd166}
+.pg-editor .tl{height:220px;flex-shrink:0;background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column}
+.pg-editor .ruler{position:relative;height:22px;margin-left:96px;border-bottom:1px solid var(--line);font-size:12px;color:var(--subtle)}
+.pg-editor .track{display:flex;align-items:center;height:38px;border-bottom:1px solid var(--line)}
+.pg-editor .lane{position:relative;flex:1;height:100%}
+.pg-editor .mk{position:absolute;top:0;height:100%;border-left:1px dashed var(--accent);}
+.pg-editor .mk span{position:absolute;top:3px;left:3px;font-size:12px;white-space:nowrap;color:var(--accent);background:var(--panel);padding:0 4px;border-radius:3px}
+.pg-editor .mk[data-on="true"] span{background:var(--accent);color:var(--accent-ink)}
+.pg-editor .ph{position:absolute;top:0;bottom:0;width:2px;background:var(--text);left:calc(96px + 31%)}
+.pg-editor .rp{width:340px;flex-shrink:0;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.pg-editor .slash{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:6px;background:var(--raised);border:1px solid var(--line);font-size:13px;color:var(--text)}
+.pg-editor .composer{margin:0 12px 12px;border:1px solid var(--line-2);border-radius:16px;background:var(--bg)}
+.pg-editor .composer textarea{width:100%;min-height:48px;resize:none;border:0;background:transparent;color:var(--text);font:inherit;font-size:14px;padding:11px 14px 4px;outline:none}
+.pg-editor .composer textarea::placeholder{color:var(--subtle)}
+.pg-editor .send{width:28px;height:28px;border-radius:8px;border:0;background:var(--text);color:var(--bg);display:inline-flex;align-items:center;justify-content:center}
 
 /* ---- the editor (Editor.dc.html): the real editor, in the artboard's tokens and type ----
    Its design-system tokens point at the artboard's; the theme switch and the credits leave its top bar (the app sets
    the theme, Billing shows the credits). Lanes and media colours keep their own. */
-.pg-editor :is(.ed2, .td-assistant) {
+.pg-editor :is(.ed2, [data-clip]) {
   --ds-font-sans: Geist, ui-sans-serif, system-ui, sans-serif;
   --ds-font-display: Geist, ui-sans-serif, system-ui, sans-serif;
   --ds-font-mono: "Geist Mono", ui-monospace, monospace;
@@ -149,7 +112,6 @@ html[data-ui="v2"] .k :is(.td-menu, .cmo-messages) :is(ul, ol), html[data-ui="v2
   font-family: Geist, ui-sans-serif, system-ui, sans-serif;
 }
 .pg-editor .ed2-top :is(.ed2-theme, .ed2-credits) { display: none; }
-.pg-editor .td-body > :not(aside) { flex: 1 1 auto; min-width: 0; position: relative; }
 
 /* The editor's chrome in the artboard's shapes: the top bar (back to the feed, the clip, the save state, icon Undo and
    Redo, Mark finished, Export), the left panel's segmented tabs, the Script tab's beats with their take states and the
@@ -201,128 +163,15 @@ html[data-ui="v2"] .k :is(.td-menu, .cmo-messages) :is(ul, ol), html[data-ui="v2
 .pg-editor .ed2-center { background: var(--stage); }
 .pg-editor .ed2-framebar, .pg-editor .ed2-tl-wrap { background: var(--panel); border-color: var(--line); }
 
-/* Contrast (WCAG AA, 4.5:1 for small text). In light mode the artboards' green and amber read 3.8:1 on their own
-   washes, and every status tag, badge and "4.2×" sits on one. These shades keep the hue and pass on the washes, the
-   raised grey and the hover grey; dark mode already passes. */
-html:not([data-theme="dark"]) .k { --ok: #16744c; --warn: #8f5a0e; }
-
-/* The feed's columns (components/today/columns.ts): Context and the CMO chat take the widths their sashes set; the
-   feed takes the rest. Below 900 px the columns stack and the sashes go. */
-@media (min-width: 901px) {
-  .pg-main .cols { flex-wrap: nowrap; }
-  /* The chosen widths are a basis, not a fixed size: on a narrower window the side columns give way down to their
-     minimums, and the feed always keeps 420 px (200 + 280 + 420 fits the 901 px this layout starts at). */
-  .pg-main .cols > .left { flex: 0 1 var(--td-col-left, 288px); min-width: 200px; max-width: none; }
-  .pg-main .cols > .chat { flex: 0 1 var(--td-col-chat, 380px); min-width: 280px; max-width: none; }
-  .pg-main .cols > .mid { flex: 1 1 0; min-width: 420px; }
-  .pg-main .cols > .v2-sash { flex: 0 0 6px; margin: 0 -3px; position: relative; z-index: 5; cursor: col-resize; touch-action: none; background: transparent; }
-  .pg-main .cols > .v2-sash:hover, .pg-main .cols > .v2-sash:focus-visible, :root[data-v2-resizing] .pg-main .cols > .v2-sash:active { background: var(--accent); outline: none; }
-}
-@media (max-width: 900px) { .pg-main .cols > .v2-sash { display: none; } }
 :root[data-v2-resizing] { cursor: col-resize; user-select: none; }
-/* Five views (Photos joined, 2026-11-13) do not fit a phone with their icons: the words stay, and the row scrolls
-   inside itself rather than widening the page. */
-
-/* Phone: the feed comes first, then the Context column, then the chat; the bar keeps the business, credits, Logs and
-   the account on one line, with the views under it (accounts connect from Settings). */
-@media (max-width: 900px) {
-  .pg-main .cols > .mid { order: 1; }
-  .pg-main .cols > .left { order: 2; }
-  .pg-main .cols > .chat { order: 3; }
-}
-/* Writer's platform chips, pressed as the Calendar's are. */
-.pg-agentwriter [role="group"] .chip[aria-pressed="true"] { color: var(--text); border-color: var(--line-2); background: var(--raised); }
-
-/* The feed's week and activity (components/today/Feed.tsx): a stage on every piece of the week, and the last things
-   that happened. The washes are mixed from the page's own colours, which the feed's artboard does not carry as tokens. */
-.pg-main .stage { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; font-weight: 500; white-space: nowrap; flex-shrink: 0; }
-.pg-main .stage.plan { background: var(--raised); color: var(--muted); border: 1px solid var(--line); }
-.pg-main .stage.new { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
-.pg-main .stage.wait { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
-.pg-main .stage.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
-.pg-main [data-testid="week-row"] .meta { white-space: nowrap; flex-shrink: 0; }
-.pg-main .row > .do, .pg-main .row > .skip { white-space: nowrap; flex-shrink: 0; }
-.pg-main .row > .tile { flex-shrink: 0; }
-.pg-main .sec .meta a { color: inherit; }
+/* The editor's artboard green and amber read 3.8:1 on their washes in light mode; the `.k` shades pass (WCAG AA). */
+html:not([data-theme="dark"]) .k.pg-editor { --ok: #16744c; --warn: #8f5a0e; }
 @media (max-width: 640px) {
-  .pg-main [data-testid="week-row"] .meta { display: none; }
-}
-
-/* One working screen (owner, 2026-11-12): Calendar, Sales and Analytics are drawn in the feed's frame, between the
-   Context column and the chat. The view scrolls on its own, like the feed's centre, and keeps its artboard's styles
-   inside its own `pg-*` wrapper. */
-.pg-main .cols > .td-view { overflow: auto; }
-.pg-main .cols > .td-view > .k { min-height: 100%; background: var(--bg); color: var(--text); }
-/* The feed frame's `.mid` (its centre column) is also the name of Sales' middle score: only the column is a flex box. */
-.pg-main .td-view .score.mid { flex: 0 0 auto; display: inline-flex; flex-direction: row; min-width: 0; }
-/* A calendar item's detail opens over the chat column, where it sat when Calendar had the whole width: beside a
-   Context column and a chat it would wrap under the grid. */
-.pg-main .td-view[data-view="calendar"] .drawer {
-  position: fixed; top: 48px; right: 0; bottom: 0; z-index: 30;
-  width: var(--td-col-chat, 380px); max-width: 100vw; flex: none; overflow: auto;
-  box-shadow: -12px 0 32px rgb(0 0 0 / 8%);
-}
-/* The open drawer must not hide the week under it (28/11: a Sunday post was selected behind its own drawer): the grid
-   makes room for it. */
-
-/* A phone: a sheet over the bottom of the screen, not a block under the posting plan where nobody sees it open. */
-@media (max-width: 900px) {
-  .pg-main .td-view[data-view="calendar"] .drawer {
-    top: auto; left: 0; width: auto; max-height: 72vh;
-    border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -12px 32px rgb(0 0 0 / 14%);
-  }
-}
-.pg-main .td-view .drawer[hidden] { display: none; }
-@media (max-width: 640px) {
-  /* Every target a thumb presses is at least 44 px (WCAG 2.5.5). */
-  .td-frame .top .pill, .td-frame .top .ib, .td-frame .top summary { min-height: 44px; min-width: 44px; justify-content: center; }
-  .td-frame .top { padding-inline: 8px; }
-  /* The Context column folds into a sheet over the screen, opened from the top bar. */
-  .pg-main .cols > .left { display: none; }
-  .td-frame[data-context="open"] .cols > .left { display: block; position: fixed; z-index: 46; left: 0; right: 0; bottom: 0; max-height: 85vh; overflow: auto; border: 1px solid var(--line); border-radius: 14px 14px 0 0; background: var(--panel); box-shadow: 0 -12px 32px rgba(0, 0, 0, .2); padding: 14px 12px calc(14px + env(safe-area-inset-bottom)); }
-  /* The view's box must not be a scroll container on a phone: the window scrolls, and Sales' footer sticks to it. */
-  .pg-main .cols > .td-view { overflow: visible; overflow-x: clip; }
-  /* The sheet's own links and buttons grow to a thumb's size too. */
-  #td-context .ib { width: 44px; height: 44px; }
-  #td-context [data-testid="context-library"] { min-height: 44px; }
-  #td-context .sec a, #td-context > div > a.meta { display: inline-flex; align-items: center; min-height: 44px; }
-  .pg-agentsales :is(.primary, .ghost, .skip, .pill) { min-height: 44px; }
-  .pg-agentsales select { min-height: 44px; }
-}
-/* Feed on a phone: each card full width, its title on up to two lines, then its time and its actions in one row of
-   thumb-sized buttons (canvas "Sales on a phone", Feed). */
-@media (max-width: 640px) {
-  .pg-main .item > div.row { flex-wrap: wrap; row-gap: 4px; padding: 8px 10px; }
-  .pg-main .item > div.row > .ttl { flex: 1 1 calc(100% - 48px); }
-  .pg-main .item > .row > .ttl { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .pg-main .item > div.row > .meta { flex: 1 1 0; min-width: 0; margin-left: 38px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pg-main .item > div.row > :is(.skip, .do) { min-height: 44px; padding: 0 14px; }
-  .pg-main .item > div.row > .do:last-child { margin-left: auto; }
-  .pg-main .mid .ib { min-width: 44px; min-height: 44px; }
-  .pg-main .mid .flow button, .pg-main .mid .sec > :is(.skip, a) { min-height: 44px; display: inline-flex; align-items: center; }
   .td-cardhost .v2-actions { flex-wrap: wrap; }
 }
-/* The CMO chat on a phone (the Feed's last block): its buttons at a thumb's size. */
-@media (max-width: 640px) {
-  .td-chat :is(.cmo-icon-btn, .cmo-send) { width: 44px; height: 44px; }
-  .td-chat .cmo-suggest button { height: auto; min-height: 44px; }
-}
-/* With the autopilot switch as well, the business keeps its mark and menu and gives up its name below 420 px, so the
-   account stays on the first row. */
-
 /* Delete my account (wave 4 C3): a separate block under the account line, its refusal in the warning colour. */
 .scr-delete { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line, #e7e3dc); }
 .scr-delete-error { color: var(--warn, #a86a12); }
-@media (max-width: 640px) {
-  .pg-settings :is(.v2-button, select, .v2-input) { min-height: 44px; }
-}
-
-/* Small grey text on the hover wash takes --muted, which passes 4.5:1 there (axe, wave 4 look run). */
-.td-frame :is([data-testid="library-quote"], [data-testid="business-doc"][aria-pressed="true"]) .meta { color: var(--muted); }
-
-/* A disabled primary button reads as disabled (2026-11-23: "Copy and open thread" waits for the founder's own words). */
-.td-frame .primary:disabled { opacity: 0.45; cursor: not-allowed; }
-.td-frame .primary:disabled:hover { background: var(--accent); }
 
 /* Settings (2026-11-29): short choices take their own width, a text and its control share one row, autopilot as rows. */
  .td-settings-body .scr-input-short  { width: auto; min-width: 120px; max-width: 100%; flex: 0 0 auto; align-self: flex-start; }

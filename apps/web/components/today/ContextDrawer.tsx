@@ -15,15 +15,16 @@ import type { CmoState, DocumentRow } from "@/lib/cmo/state";
 import { useWorkspace } from "./workspace";
 
 import { buttonVariants } from "@/components/shadcn/button";
+import { iconSm } from "@/components/shadcn/classes";
 
 // The old Brain and Library parts, as panes: loaded only when one is open.
-const BrainPane = dynamic(() => import("./panes").then((m) => m.BrainPane), { ssr: false, loading: () => <p className="meta" style={{ marginTop: "16px" }}>Loading…</p> });
-const LibraryPane = dynamic(() => import("./panes").then((m) => m.LibraryPane), { ssr: false, loading: () => <p className="meta" style={{ marginTop: "16px" }}>Loading…</p> });
+const BrainPane = dynamic(() => import("./panes").then((m) => m.BrainPane), { ssr: false, loading: () => <p className="text-[12.5px] text-subtle" style={{ marginTop: "16px" }}>Loading…</p> });
+const LibraryPane = dynamic(() => import("./panes").then((m) => m.LibraryPane), { ssr: false, loading: () => <p className="text-[12.5px] text-subtle" style={{ marginTop: "16px" }}>Loading…</p> });
 
 // The Brand Kit's editor draws a frame with the clip renderer: loaded only when the Brand Kit is open.
 const BrandView = dynamic(() => import("@/components/clipping/web/BrandView").then((m) => m.BrandView), {
   ssr: false,
-  loading: () => <p className="meta" style={{ marginTop: "16px" }}>Loading your Brand Kit…</p>,
+  loading: () => <p className="text-[12.5px] text-subtle" style={{ marginTop: "16px" }}>Loading your Brand Kit…</p>,
 });
 
 /** What used to be the Brain and Library pages, now panes of this drawer (`components/today/panes.tsx`). */
@@ -72,7 +73,7 @@ export function missingDocument(written: Partial<Record<DocumentKind, unknown>>)
 }
 
 const DocIcon = ({ current }: { current: boolean }) => (
-  <svg className="i s" viewBox="0 0 24 24" aria-hidden="true" style={{ marginTop: "2px", color: current ? "var(--accent)" : "var(--muted)" }}>
+  <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true" style={{ marginTop: "2px", color: current ? "var(--accent)" : "var(--muted)" }}>
     <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
     <path d="M14 2v4a2 2 0 0 0 2 2h4" />
   </svg>
@@ -198,44 +199,44 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
 
   if (!mounted) return null;
   return createPortal(
-    <div className="fixed inset-x-0 top-12 bottom-0 z-60 flex min-h-0 bg-transparent justify-start overflow-auto k pg-context">
+    <div className="fixed inset-x-0 top-12 bottom-0 z-60 flex min-h-0 bg-transparent justify-start overflow-auto k font-ui text-sm leading-[1.45] text-foreground antialiased">
       <div style={{ display: "flex", minHeight: "calc(100vh - 48px)", position: "relative", flexWrap: "wrap", width: "100%" }}>
-        <aside className="[&_.doc[aria-current=true]]:bg-primary-wash [&_.doc[aria-current=true]_.u]:text-muted-foreground [&_.doc:focus-visible]:shadow-[var(--focus)] [&_.doc:focus-visible]:outline-none" style={{ flex: "0 0 288px", background: "var(--panel)", borderRight: "1px solid var(--line)", padding: "14px 12px", position: "relative", zIndex: "2", overflow: "auto" }}>
-          <div className="sec">
+        <aside style={{ flex: "0 0 288px", background: "var(--panel)", borderRight: "1px solid var(--line)", padding: "14px 12px", position: "relative", zIndex: "2", overflow: "auto" }}>
+          <div className="mb-1.5 flex items-center justify-between px-1.5 [&>h2]:m-0 [&>h2]:text-sm [&>h2]:font-semibold">
             <h2>
               Documents{" "}
-              <span className="meta" style={{ marginLeft: "4px" }}>
+              <span className="text-[12.5px] text-subtle" style={{ marginLeft: "4px" }}>
                 {DOC_ROWS.length}
               </span>
             </h2>
-            <button type="button" className="ib" aria-label="Write a missing document" hidden={!missing} onClick={() => missing && open(missing, true)}>
-              <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+            <button type="button" className="inline-flex size-7 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none" aria-label="Write a missing document" hidden={!missing} onClick={() => missing && open(missing, true)}>
+              <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M5 12h14" />
                 <path d="M12 5v14" />
               </svg>
             </button>
           </div>
           {DOC_ROWS.map((r) => (
-            <button key={r.id} type="button" className="doc" aria-current={r.id === doc} onClick={() => open(r.id)}>
+            <button key={r.id} type="button" className="group/doc flex w-full cursor-pointer items-start gap-2 rounded-sm border-0 bg-transparent px-1.5 py-2 text-left hover:bg-accent aria-[current=true]:bg-primary-wash focus-visible:shadow-[var(--focus)] focus-visible:outline-none" aria-current={r.id === doc} onClick={() => open(r.id)}>
               <DocIcon current={r.id === doc} />
               <span>
                 <span style={{ fontSize: "13.5px", fontWeight: r.id === doc ? "500" : undefined }}>{r.title}</span>
-                <span className="u">{r.readBy}</span>
+                <span className="mt-px block text-[12px] text-subtle group-aria-[current=true]/doc:text-muted-foreground">{r.readBy}</span>
               </span>
             </button>
           ))}
 
           {PANE_GROUPS.map((group) => (
             <div key={group.title} style={{ borderTop: "1px solid var(--line)", paddingTop: "12px", marginTop: "10px" }}>
-              <div className="sec">
+              <div className="mb-1.5 flex items-center justify-between px-1.5 [&>h2]:m-0 [&>h2]:text-sm [&>h2]:font-semibold">
                 <h2>{group.title}</h2>
               </div>
               {group.rows.map((r) => (
-                <button key={r.id} type="button" className="doc" aria-current={r.id === doc} onClick={() => open(r.id)}>
+                <button key={r.id} type="button" className="group/doc flex w-full cursor-pointer items-start gap-2 rounded-sm border-0 bg-transparent px-1.5 py-2 text-left hover:bg-accent aria-[current=true]:bg-primary-wash focus-visible:shadow-[var(--focus)] focus-visible:outline-none" aria-current={r.id === doc} onClick={() => open(r.id)}>
                   <DocIcon current={r.id === doc} />
                   <span>
                     <span style={{ fontSize: "13.5px", fontWeight: r.id === doc ? "500" : undefined }}>{r.title}</span>
-                    <span className="u">{r.readBy}</span>
+                    <span className="mt-px block text-[12px] text-subtle group-aria-[current=true]/doc:text-muted-foreground">{r.readBy}</span>
                   </span>
                 </button>
               ))}
@@ -244,15 +245,15 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
 
           {learned.length > 0 && doc !== "learned" ? (
             <div style={{ borderTop: "1px solid var(--line)", paddingTop: "12px", marginTop: "10px" }}>
-              <div className="sec">
+              <div className="mb-1.5 flex items-center justify-between px-1.5 [&>h2]:m-0 [&>h2]:text-sm [&>h2]:font-semibold">
                 <h2>What Ferreto learned</h2>
-                <span className="meta">this week</span>
+                <span className="text-[12.5px] text-subtle">this week</span>
               </div>
               {learned.map((l) => (
-                <div key={l.id} className="lesson">
-                  <span className="chip">{l.scope || l.kind}</span>
+                <div key={l.id} className="border-b px-1.5 py-2 last:border-0">
+                  <span className="inline-flex h-[22px] items-center gap-[5px] rounded-full border bg-muted px-2 text-[12.5px] text-muted-foreground">{l.scope || l.kind}</span>
                   <div style={{ fontSize: "13.5px", marginTop: "5px" }}>{l.text}</div>
-                  <div className="meta" style={{ marginTop: "3px" }}>
+                  <div className="text-[12.5px] text-subtle" style={{ marginTop: "3px" }}>
                     {l.source}
                   </div>
                 </div>
@@ -264,21 +265,21 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
         <div aria-hidden="true" onClick={close} style={{ position: "absolute", inset: "0 0 0 288px", background: "var(--scrim)", zIndex: "1" }}></div>
 
         <section
-          className="drawer"
+          className="[:where(&)_h3]:mt-[22px] [:where(&)_h3]:mb-1.5 [:where(&)_h3]:text-[13px] [:where(&)_h3]:font-semibold [:where(&)_h3]:text-muted-foreground [:where(&)_p]:mt-0 [:where(&)_p]:mb-2 [:where(&)_p]:text-[15px] [:where(&)_p]:leading-[1.6] [:where(&)_li]:mb-1 [:where(&)_li]:text-[15px] [:where(&)_li]:leading-[1.6]"
           aria-label={row.title}
           role="dialog"
           style={{ flex: pane ? "0 1 960px" : "0 1 640px", minWidth: "0", background: "var(--panel)", borderRight: "1px solid var(--line)", position: "relative", zIndex: "2", display: "flex", flexDirection: "column", boxShadow: "12px 0 32px rgba(0,0,0,.18)", maxHeight: "calc(100vh - 48px)" }}
         >
-          <div className="flex min-h-[52px] flex-none flex-wrap items-center gap-2 border-b pr-3 pl-5 [&>h2]:m-0 [&>h2]:text-[15.5px] [&>h2]:font-semibold [&_.meta]:text-xs [&_.meta]:text-muted-foreground">
+          <div className="flex min-h-[52px] flex-none flex-wrap items-center gap-2 border-b pr-3 pl-5 [&>h2]:m-0 [&>h2]:text-[15.5px] [&>h2]:font-semibold">
             <h2>{row.title}</h2>
             {written ? (
-              <span className="meta">
+              <span className="text-xs text-muted-foreground">
                 Version {written.version}, updated {ago(written.created_at)} by {written.created_by === "user" ? "you" : "Ferreto"}
               </span>
             ) : null}
             <div style={{ flex: "1 1 auto" }}></div>
-            <button type="button" className="ib" aria-label="Close" onClick={close}>
-              <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+            <button type="button" className="inline-flex size-7 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none" aria-label="Close" onClick={close}>
+              <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M18 6 6 18" />
                 <path d="m6 6 12 12" />
               </svg>
@@ -287,11 +288,11 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
           <div style={{ flex: "1 1 auto", overflow: "auto", padding: "4px 28px 24px" }}>
             {row.readers.length ? (
               <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "16px" }}>
-                <span className="meta" style={{ alignSelf: "center" }}>
+                <span className="text-[12.5px] text-subtle" style={{ alignSelf: "center" }}>
                   Read by
                 </span>
                 {row.readers.map((r) => (
-                  <span key={r} className="chip">
+                  <span key={r} className="inline-flex h-[22px] items-center gap-[5px] rounded-full border bg-muted px-2 text-[12.5px] text-muted-foreground">
                     {r}
                   </span>
                 ))}
@@ -310,7 +311,7 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
                   </button>
                 </p>
               ) : !state ? (
-                <p className="meta" style={{ marginTop: "16px" }}>Loading…</p>
+                <p className="text-[12.5px] text-subtle" style={{ marginTop: "16px" }}>Loading…</p>
               ) : draft ? (
                 <div className="mt-4 [&_.cmo-fields]:flex [&_.cmo-fields]:flex-col [&_.cmo-fields]:gap-3.5 [&_.cmo-field]:flex [&_.cmo-field]:flex-col [&_.cmo-field]:gap-1.5 [&_:is(.cmo-field>span,legend)]:text-[13px] [&_:is(.cmo-field>span,legend)]:font-semibold [&_:is(.cmo-field>span,legend)]:text-muted-foreground [&_.cmo-field_small]:ml-1.5 [&_.cmo-field_small]:font-normal [&_:is(input,textarea)]:w-full [&_:is(input,textarea)]:resize-y [&_:is(input,textarea)]:rounded-md [&_:is(input,textarea)]:border [&_:is(input,textarea)]:border-input [&_:is(input,textarea)]:bg-background [&_:is(input,textarea)]:px-[11px] [&_:is(input,textarea)]:py-[9px] [&_:is(input,textarea)]:text-[15px] [&_:is(input,textarea)]:leading-[1.55] [&_:is(input,textarea)]:text-foreground [&_:is(input,textarea):focus]:border-transparent [&_:is(input,textarea):focus]:outline-2 [&_:is(input,textarea):focus]:outline-offset-1 [&_:is(input,textarea):focus]:outline-primary [&_.cmo-group]:m-0 [&_.cmo-group]:flex [&_.cmo-group]:flex-col [&_.cmo-group]:gap-2.5 [&_.cmo-group]:rounded-[10px] [&_.cmo-group]:border [&_.cmo-group]:p-3 [&_.cmo-group-row]:flex [&_.cmo-group-row]:flex-col [&_.cmo-group-row]:gap-2 [&_.cmo-group-row]:border-b [&_.cmo-group-row]:pb-2.5 [&_.text-button]:cursor-pointer [&_.text-button]:self-start [&_.text-button]:border-0 [&_.text-button]:bg-transparent [&_.text-button]:p-0 [&_.text-button]:text-[13.5px] [&_.text-button]:text-primary">
                   <DocumentForm fields={DOCUMENTS[kind].fields} value={draft} onChange={setDraft} idPrefix={`ctx-${kind}`} />
@@ -332,8 +333,8 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
             )}
           </div>
           {kind ? (
-            <div className="flex flex-none flex-wrap items-center gap-2 border-t px-5 py-3 [&_.meta]:flex-[1_1_160px]">
-              <span className="meta">{draft ? "Saving makes a new version." : "Changes apply from the next draft."}</span>
+            <div className="flex flex-none flex-wrap items-center gap-2 border-t px-5 py-3">
+              <span className="flex-[1_1_160px] text-[12.5px] text-subtle">{draft ? "Saving makes a new version." : "Changes apply from the next draft."}</span>
               {draft ? (
                 <>
                   <button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => setDraft(null)} disabled={saving}>
@@ -357,7 +358,7 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
                     Ask Ferreto to change it
                   </button>
                   <button type="button" className={buttonVariants({ variant: "default" })} disabled={!state} onClick={() => setDraft(structuredClone(written?.body ?? {}))}>
-                    <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
                     </svg>
                     {written ? "Edit" : "Write it"}

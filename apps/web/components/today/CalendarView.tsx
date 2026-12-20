@@ -344,7 +344,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
         ) : null}
       </Frame>
 
-      <aside className="drawer flex min-w-0 flex-[0_0_380px] flex-col border-l bg-card max-[1000px]:flex-[1_1_100%] max-[1000px]:border-t max-[1000px]:border-l-0" aria-label="Selected item" hidden={!sel} data-testid="calendar-drawer">
+      <aside className="flex min-w-0 flex-[0_0_380px] flex-col border-l bg-card max-[1000px]:flex-[1_1_100%] max-[1000px]:border-t max-[1000px]:border-l-0" aria-label="Selected item" hidden={!sel} data-testid="calendar-drawer">
         {sel ? (
           <>
             <div className="flex min-h-[52px] items-center justify-between gap-2 border-b pr-3 pl-4">

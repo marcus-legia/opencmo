@@ -153,7 +153,7 @@ test("C1 + C2: the Feed on a phone, actions in one row, and a reply card's reach
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/app");
     await settled(page);
-    const row = page.locator(".item").filter({ hasText: "Is it normal to wait 45 days" });
+    const row = page.getByTestId("feed-row").filter({ hasText: "Is it normal to wait 45 days" });
     await expect(row).toBeVisible();
     // The time, Not now and Review share one row under the title.
     const [later, review] = [row.getByRole("button", { name: "Not now" }), row.getByRole("button", { name: "Review" })];
@@ -166,7 +166,7 @@ test("C1 + C2: the Feed on a phone, actions in one row, and a reply card's reach
     await page.screenshot({ path: join(OUT, `feed-${width}.png`), fullPage: true });
   }
   // Open, the card says why: the reach level and its reason.
-  const first = page.locator(".item").filter({ hasText: "Is it normal to wait 45 days" });
+  const first = page.getByTestId("feed-row").filter({ hasText: "Is it normal to wait 45 days" });
   await first.getByRole("button", { name: "Review" }).click();
   await expect(page.getByTestId("feed-reach-reason")).toContainText("Reply first ·");
 });

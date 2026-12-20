@@ -21,5 +21,5 @@ export function TourGate({ children }: { children: React.ReactNode }) {
     if (!allowed) router.replace(site ? `/app/setup?site=${encodeURIComponent(site)}` : "/app/setup");
   }, [allowed, router, site]);
 
-  return allowed ? <>{children}</> : <p className="meta" style={{ padding: "48px 24px" }}>Taking you to setup…</p>;
+  return allowed ? <>{children}</> : <p className="text-[12.5px] text-subtle" style={{ padding: "48px 24px" }}>Taking you to setup…</p>;
 }

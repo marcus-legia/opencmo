@@ -9,6 +9,9 @@ import type { KeyboardEvent, PointerEvent } from "react";
  *
  * While dragging only `onLive` runs (it writes a CSS variable); the shell's state changes once, on release.
  */
+/** A 6 px handle between two of the feed frame's columns, wider to the pointer than it looks; gone once they stack. */
+const SASH = "relative z-5 -mx-[3px] flex-[0_0_6px] cursor-col-resize touch-none bg-transparent before:absolute before:inset-y-0 before:-inset-x-1 before:content-[''] hover:bg-primary focus-visible:bg-primary focus-visible:outline-none active:in-data-[v2-resizing]:bg-primary data-[disabled]:cursor-default data-[disabled]:hover:bg-transparent max-[900px]:hidden";
+
 export function Sash({
   label,
   controls,
@@ -74,10 +77,10 @@ export function Sash({
     onCommit(clamp(next));
   };
 
-  if (disabled) return <div className="v2-sash" aria-hidden="true" data-disabled="" />;
+  if (disabled) return <div className={SASH} aria-hidden="true" data-disabled="" />;
   return (
     <div
-      className="v2-sash"
+      className={SASH}
       role="separator"
       aria-orientation="vertical"
       aria-label={label}

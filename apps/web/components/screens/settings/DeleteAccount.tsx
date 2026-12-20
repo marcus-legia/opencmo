@@ -61,7 +61,7 @@ export function DeleteAccount({ email, paid }: { email: string | null; paid: boo
                 Step 1: cancel your plan. It ends right away and you are not charged again. Billing records we must keep for tax stay with our
                 payment provider.
               </p>
-              <BillingButton path="/api/v1/billing/portal" label="Cancel plan" className="ghost" />
+              <BillingButton path="/api/v1/billing/portal" label="Cancel plan" className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[7px] border border-input bg-transparent px-3 text-sm text-foreground no-underline hover:bg-accent hover:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none disabled:cursor-default disabled:opacity-50" />
               <p style={{ margin: "0" }}>Step 2: come back here and delete the account.</p>
             </div>
           ) : null}

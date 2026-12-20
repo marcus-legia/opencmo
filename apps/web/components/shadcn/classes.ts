@@ -70,3 +70,7 @@ export const disclosure = cn(
   "[&>summary::-webkit-details-marker]:hidden [&>summary:hover]:text-foreground [&>summary:focus-visible]:ring-[3px] [&>summary:focus-visible]:ring-ring/50 pointer-coarse:[&>summary]:min-h-11 [&[open]>summary]:mb-2",
   "[&>summary]:before:mx-0.5 [&>summary]:before:size-1.5 [&>summary]:before:-rotate-45 [&>summary]:before:border-r-[1.5px] [&>summary]:before:border-b-[1.5px] [&>summary]:before:border-current [&>summary]:before:transition-transform [&>summary]:before:content-[''] [&[open]>summary]:before:rotate-45",
 );
+
+/** A line icon (24-unit viewBox, drawn by stroke) at 16 px; `iconSm` at 14. Lucide's own defaults. */
+export const icon = "size-4 shrink-0 fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.75]";
+export const iconSm = "size-3.5 shrink-0 fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.75]";

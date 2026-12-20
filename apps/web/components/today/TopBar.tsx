@@ -17,6 +17,7 @@ import { publishAutopilot, useAutopilotChanges } from "./autopilot";
 
 import { CompanyLogo } from "./company-logo";
 import { siteLabel, useWorkspace } from "./workspace";
+import { iconSm } from "@/components/shadcn/classes";
 
 /** The bar's buttons: shadcn's small outline button. */
 const pill = buttonVariants({ variant: "outline", size: "sm" });
@@ -32,7 +33,7 @@ const readAhead = (view: string) => () => VIEW_SCREENS[view]?.forEach((name) => 
 const AUTOPILOT_LABEL: Record<Autopilot["platforms"][number], string> = { x: "X", threads: "Threads", linkedin: "LinkedIn" };
 
 const BoltIcon = () => (
-  <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+  <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
     <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />
   </svg>
 );
@@ -86,15 +87,14 @@ function AutopilotSwitch() {
     >
       <BoltIcon />
       <span className="max-sm:sr-only">{on ? "Autopilot on" : "Autopilot off"}</span>
-      {on ? <span className="live" aria-hidden="true"></span> : null}
+      {on ? <span className="relative inline-block size-1.5 rounded-full bg-success after:absolute after:-inset-[3px] after:animate-live after:rounded-full after:bg-success after:opacity-35 after:content-[''] motion-reduce:after:animate-none" aria-hidden="true"></span> : null}
     </button>
   );
 }
 
 /**
  * The top bars of the Today canvas (docs/design/today-canvas). Each artboard has its own: `home` (Main), `views`
- * (Calendar, Analytics), `crumbs` (agent pages, Settings, Projects) and `logs`. Markup and inline styles are the
- * artboards' own; the classes come from `styles/today.css` under the screen's `pg-*` scope.
+ * (Calendar, Analytics), `crumbs` (agent pages, Settings, Projects) and `logs`, drawn in Tailwind on the `.k` tokens.
  */
 export type TopVariant =
   | { kind: "home" }
@@ -102,19 +102,19 @@ export type TopVariant =
   | { kind: "crumbs"; trail: { label: string; href?: string }[]; logs?: boolean; chat?: boolean; credits?: boolean; back?: boolean };
 
 const Chevron = () => (
-  <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+  <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
     <path d="m6 9 6 6 6-6" />
   </svg>
 );
 
 export const ChatIcon = () => (
-  <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+  <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
   </svg>
 );
 
 const LogsIcon = () => (
-  <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+  <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
     <polyline points="4 17 10 11 4 5" />
     <line x1="12" x2="20" y1="19" y2="19" />
   </svg>
@@ -240,7 +240,7 @@ export function TopBar({
         label: "Feed",
         href: "/app",
         icon: (
-          <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+          <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
             <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
             <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
           </svg>
@@ -251,7 +251,7 @@ export function TopBar({
         label: "Analytics",
         href: "/app/analytics",
         icon: (
-          <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+          <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 3v16a2 2 0 0 0 2 2h16" />
             <path d="M18 17V9" />
             <path d="M13 17V5" />
@@ -277,7 +277,7 @@ export function TopBar({
         <UsageChip usage={usage} />
         {onContext ? (
           <button type="button" className={cn(pill, "hidden max-sm:inline-flex")} aria-expanded={contextOpen} aria-controls="td-context" onClick={onContext}>
-            <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+            <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
               <rect width="18" height="18" x="3" y="3" rx="2" />
               <path d="M9 3v18" />
             </svg>
@@ -298,7 +298,7 @@ export function TopBar({
       <Project menu={MORE} />
       {variant.trail.map((step, index) => (
         <span key={step.label} className={index === variant.trail.length - 1 ? "contents" : "contents max-sm:hidden"}>
-          <span className="meta">/</span>
+          <span className="text-[12.5px] text-subtle">/</span>
           {step.href ? (
             <Link href={step.href} style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "var(--muted)", textDecoration: "none", fontSize: "13.5px" }}>
               {step.label}

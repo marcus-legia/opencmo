@@ -1,12 +1,12 @@
 /*
- * The app's tokens (redesign 2026-11-28) and the shell's restyle. The controls that used to live here (`.ui-btn`,
- * `.ui-card`, `.ui-chip`…) are shadcn/ui components now: `components/shadcn` maps its colours onto these tokens in
- * `app/globals.css`.
+ * The app's tokens (redesign 2026-11-28) and the base every `.k` root shares. The controls that used to live here
+ * (`.ui-btn`, `.ui-card`, `.ui-chip`…) are shadcn/ui components now: `components/shadcn` maps its colours onto these
+ * tokens in `app/globals.css`.
  *
  * ── Tokens (on every `.k` root, dark under html[data-theme="dark"]) ──────────────────────
  *   Colour   --bg --panel --raised --hover --line --line-2 --text --muted --subtle
  *            --accent --accent-hover --accent-ink (text on accent) --accent-wash (tinted background) --accent-text
- *            --ok --warn --danger (+ -wash for each)  --scrim  --focus
+ *            --ok --warn --danger (+ -wash for each)  --scrim  --focus  --top (the top bar)
  *   Type     --fs-xs 12.5 · --fs-sm 14 · --fs-md 15.5 · --fs-lg 18 · --fs-xl 22
  *   Space    --sp-1 4 · --sp-2 8 · --sp-3 12 · --sp-4 16 · --sp-5 20 · --sp-6 24 · --sp-8 32
  *   Radius   --r-sm 6 · --r-md 8 · --r-lg 12 · --r-pill 999
@@ -22,6 +22,7 @@
   --warn: #8f5a0e; --warn-wash: #f8eedc;
   --danger: #b4362c; --danger-wash: #f9e6e3;
   --scrim: rgba(25, 24, 22, .28);
+  --top: #ffffff;
   --focus: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent);
   --shadow-pop: 0 12px 32px rgba(25, 24, 22, .16);
 
@@ -39,40 +40,18 @@ html[data-theme="dark"] .k {
   --warn: #e7a948; --warn-wash: #3a2c14;
   --danger: #f08a7e; --danger-wash: #3d1c18;
   --scrim: rgba(0, 0, 0, .5);
+  --top: #0e0d0c;
   --shadow-pop: 0 12px 32px rgba(0, 0, 0, .45);
 }
 @media (pointer: coarse) { .k { --ui-h: 44px; } }
 
-/* ══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
- * Shell: top bar, Context column, chat, drawers. These restyle the shell's existing classes (kept for behaviour, tests
- * and the older responsive rules) onto the tokens above.
- * ══════════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
-
-/* Top bar */
-.k.td-frame > .top { gap: var(--sp-2); background: var(--top, var(--panel)); }
-.td-frame .top .pill { flex: 0 0 auto; white-space: nowrap; border-radius: var(--r-md); }
-.td-frame .top .pill:focus-visible, .td-frame .top summary:focus-visible { outline: none; box-shadow: var(--focus); }
-/* Phone: business, Upgrade, Context, Logs and the account must share one 375px row. */
-@media (max-width: 640px) {
-  .k.td-frame > .top { gap: 4px; }
-}
-
-/* ── Context column ────────────────────────────────────────────────────────────────────────────────────────────── */
-.pg-main .left { padding: var(--sp-3); }
-
-/* ── Chat column: the same cards and buttons as the pages ──────────────────────────────────────────────────────── */
-.td-chat .cmo-ask { border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--panel); }
-.td-chat .cmo-ask:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.td-chat .cmo-send { border-radius: var(--r-md); background: var(--accent); color: var(--accent-ink); }
-.td-chat .cmo-send:hover:not(:disabled) { background: var(--accent-hover); }
-.td-chat .cmo-send:disabled { background: var(--raised); color: var(--subtle); }
-.td-chat .cmo-send:focus-visible, .td-chat .cmo-icon-btn:focus-visible, .td-chat .cmo-suggest button:focus-visible { outline: none; box-shadow: var(--focus); }
-.td-chat .cmo-suggest button { height: auto; min-height: 28px; padding: 3px 10px; border-radius: var(--r-pill); background: var(--panel); white-space: normal; text-align: left; line-height: 1.35; }
-.td-chat .cmo-msg.is-user .cmo-msg-body { border-radius: var(--r-lg) var(--r-lg) 4px var(--r-lg); background: var(--raised); border-color: var(--line); }
-.td-chat .cmo-confirm-card { border-radius: var(--r-lg); background: var(--panel); border-color: var(--line); }
-.k.pg-context .drawer h3 { text-transform: none; letter-spacing: 0; color: var(--muted); }
-.k .ib:focus-visible { outline: none; box-shadow: var(--focus); }
+/* ── Base: every `.k` root draws its links in the accent and its buttons with a pointer ─────────────────────────── */
+@font-face { font-family: Geist; src: url("/fonts/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/fonts/geist-mono.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+.k a { color: var(--accent); }
+.k a:hover { color: var(--accent-hover); }
+.k button:not(:disabled) { cursor: pointer; }
 
 /* A link inside a line of text must not rely on colour alone (axe link-in-text-block, 2026-11-28). Buttons styled as
    links (.ui-btn) keep their own look. */
-.k :is(p, li, .ui-muted, .ui-subtle, .ui-t-xs, .ui-t-sm, .meta) a:not(.ui-btn):not(.ui-chip) { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+.k :is(p, li, .ui-muted, .ui-subtle, .ui-t-xs, .ui-t-sm) a:not(.ui-btn):not(.ui-chip) { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }

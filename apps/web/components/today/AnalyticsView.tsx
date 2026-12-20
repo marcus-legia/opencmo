@@ -114,8 +114,8 @@ export function AnalyticsView({ platform: only }: { platform?: string } = {}) {
       <div className="@container/uip mx-auto box-border flex w-full min-w-0 flex-col gap-4 px-6 pt-6 pb-12 max-sm:px-4 max-sm:pt-4 max-sm:pb-10 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text max-w-[1180px]" data-testid="v2-analytics">
         <PageHeader title="Numbers" level="h2" status={`No numbers for ${PLATFORM_LABEL[platform as keyof typeof PLATFORM_LABEL] ?? only} yet.`} />
         <div className="mb-[26px] flex flex-col gap-1.5 rounded-lg border bg-card p-2">
-          <div className="item">
-            <div className="row" style={{ color: "var(--muted)" }} data-testid="analytics-empty">
+          <div className="overflow-hidden rounded-[10px] border bg-card">
+            <div className="flex min-h-[46px] w-full items-center gap-2.5 border-0 bg-transparent py-1.5 pr-2 pl-2.5 text-left" style={{ color: "var(--muted)" }} data-testid="analytics-empty">
               Numbers appear here after the first post goes out on this channel.
             </div>
           </div>

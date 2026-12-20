@@ -2,11 +2,10 @@
  * The app's own stylesheets from before shadcn/ui (owner, 2026-12-20), in one cascade layer, `legacy`, which
  * app/globals.css orders after Tailwind's preflight and before its utilities. So these still win over the reset, and a
  * shadcn component's classes win over them: a page moved to shadcn needs no `!important` and no override of an old
- * selector such as `.pg-agentwriter a { color }`. A file leaves this list when no page uses its classes any more.
+ * selector such as `.k a { color }`. A file leaves this list when no page uses its classes any more.
  */
 @import "./ui-v2.css" layer(legacy);
 @import "./v2-layer.css" layer(legacy);
-@import "./today.css" layer(legacy);
 @import "./today-app.css" layer(legacy);
 @import "./redesign.css" layer(legacy);
 @import "./ui-system.css" layer(legacy);

@@ -8,7 +8,7 @@ import { api } from "@/components/clipping/api";
 import type { Department } from "@/lib/screens/common";
 
 import { buttonVariants } from "@/components/shadcn/button";
-import { segment } from "@/components/shadcn/classes";
+import { iconSm, segment } from "@/components/shadcn/classes";
 
 /** The canvas's filters (Logs.dc.html) and the departments each one covers. */
 const FILTERS = [
@@ -39,7 +39,7 @@ const dayOf = (iso: string) => {
 
 /**
  * The Logs drawer (Logs.dc.html): what the CMO did and what it cost, newest first. Its markup and classes are the
- * artboard's, so it renders inside its own `k pg-logs` layer over whichever screen opened it.
+ * artboard's, so it renders inside its own `.k` layer over whichever screen opened it.
  */
 export function LogsDrawer({ onClose, running = 0 }: { onClose: () => void; running?: number }) {
   const [logs, setLogs] = useState<Logs | null>(null);
@@ -121,7 +121,7 @@ export function LogsDrawer({ onClose, running = 0 }: { onClose: () => void; runn
 
   let lastDay = "";
   return createPortal(
-    <div className="k pg-logs fixed inset-x-0 top-12 bottom-0 z-60 flex min-h-0 bg-transparent justify-end">
+    <div className="k font-ui text-sm leading-[1.45] text-foreground antialiased fixed inset-x-0 top-12 bottom-0 z-60 flex min-h-0 bg-transparent justify-end">
       <div aria-hidden="true" className="absolute inset-0 bg-black/50" onClick={onClose}></div>
       <section
         aria-label="Logs"
@@ -131,12 +131,12 @@ export function LogsDrawer({ onClose, running = 0 }: { onClose: () => void; runn
         ref={panel}
         style={{ position: "relative", flex: "0 1 600px", minWidth: "0", background: "var(--panel)", borderLeft: "1px solid var(--line)", display: "flex", flexDirection: "column", boxShadow: "-12px 0 32px rgba(0,0,0,.18)" }}
       >
-        <div className="flex min-h-[52px] flex-none flex-wrap items-center gap-2 border-b pr-3 pl-5 [&>h2]:m-0 [&>h2]:text-[15.5px] [&>h2]:font-semibold [&_.meta]:text-xs [&_.meta]:text-muted-foreground">
+        <div className="flex min-h-[52px] flex-none flex-wrap items-center gap-2 border-b pr-3 pl-5 [&>h2]:m-0 [&>h2]:text-[15.5px] [&>h2]:font-semibold">
           <h2>Logs</h2>
-          <span className="meta">What Ferreto did, and what it cost</span>
+          <span className="text-xs text-muted-foreground">What Ferreto did, and what it cost</span>
           <div style={{ flex: "1 1 auto" }}></div>
-          <button type="button" className="ib" aria-label="Close" onClick={onClose}>
-            <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+          <button type="button" className="inline-flex size-7 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none" aria-label="Close" onClick={onClose}>
+            <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
               <path d="M18 6 6 18" />
               <path d="m6 6 12 12" />
             </svg>
@@ -159,20 +159,20 @@ export function LogsDrawer({ onClose, running = 0 }: { onClose: () => void; runn
 
         <div className="flex flex-wrap gap-4 border-b px-5 py-2.5 tabular-nums [&_b]:font-semibold">
           <span>
-            <b style={{ fontWeight: "600" }}>{logs?.week.spent ?? 0}</b> <span className="meta">credits spent this week</span>
+            <b style={{ fontWeight: "600" }}>{logs?.week.spent ?? 0}</b> <span className="text-[12.5px] text-subtle">credits spent this week</span>
           </span>
           <span>
-            <b style={{ fontWeight: "600" }}>{logs?.week.returned ?? 0}</b> <span className="meta">refunded</span>
+            <b style={{ fontWeight: "600" }}>{logs?.week.returned ?? 0}</b> <span className="text-[12.5px] text-subtle">refunded</span>
           </span>
           <span>
-            <b style={{ fontWeight: "600" }}>{running}</b> <span className="meta">running now</span>
+            <b style={{ fontWeight: "600" }}>{running}</b> <span className="text-[12.5px] text-subtle">running now</span>
           </span>
         </div>
 
         <div style={{ flex: "1 1 auto", overflow: "auto" }}>
-          {failed ? <div className="meta" style={{ padding: "12px 20px" }}>Could not load the logs. Close and open them again.</div> : null}
-          {!failed && !logs ? <div className="meta" style={{ padding: "12px 20px" }}>Loading…</div> : null}
-          {logs && rows.length === 0 ? <div className="meta" style={{ padding: "12px 20px" }}>Nothing here yet. Lines show up as Ferreto works.</div> : null}
+          {failed ? <div className="text-[12.5px] text-subtle" style={{ padding: "12px 20px" }}>Could not load the logs. Close and open them again.</div> : null}
+          {!failed && !logs ? <div className="text-[12.5px] text-subtle" style={{ padding: "12px 20px" }}>Loading…</div> : null}
+          {logs && rows.length === 0 ? <div className="text-[12.5px] text-subtle" style={{ padding: "12px 20px" }}>Nothing here yet. Lines show up as Ferreto works.</div> : null}
           {rows.map((e) => {
             const day = dayOf(e.at);
             const heading = day !== lastDay ? day : null;
@@ -185,50 +185,50 @@ export function LogsDrawer({ onClose, running = 0 }: { onClose: () => void; runn
                     {heading}
                   </h3>
                 ) : null}
-                <div className="ev">
-                  <button type="button" className="evr" onClick={() => setOpen(isOpen ? null : e.key)} aria-expanded={isOpen}>
-                    <span className={e.tone === "bad" ? "st s-bad" : "st s-ok"}>
+                <div className="border-b">
+                  <button type="button" className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-5 py-2 text-left hover:bg-accent focus-visible:shadow-[var(--focus)] focus-visible:outline-none" onClick={() => setOpen(isOpen ? null : e.key)} aria-expanded={isOpen}>
+                    <span className={e.tone === "bad" ? "inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-destructive-wash text-destructive" : "inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-success-wash text-success"}>
                       {e.tone === "ok" ? (
-                        <svg className="i s" viewBox="0 0 24 24" aria-hidden="true" style={{ width: "12px", height: "12px" }}>
+                        <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true" style={{ width: "12px", height: "12px" }}>
                           <path d="M20 6 9 17l-5-5" />
                         </svg>
                       ) : (
-                        <svg className="i s" viewBox="0 0 24 24" aria-hidden="true" style={{ width: "12px", height: "12px" }}>
+                        <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true" style={{ width: "12px", height: "12px" }}>
                           <path d="M12 8v4" />
                           <path d="M12 16h.01" />
                         </svg>
                       )}
                     </span>
-                    <span className="mono meta" style={{ width: "40px" }}>
+                    <span className="font-mono text-[12.5px] text-subtle" style={{ width: "40px" }}>
                       {timeOf.format(new Date(e.at))}
                     </span>
-                    <span className="ag">{e.agent}</span>
+                    <span className="inline-flex h-5 shrink-0 items-center rounded-[5px] border bg-muted px-[7px] text-xs text-muted-foreground">{e.agent}</span>
                     <span style={{ flex: "1 1 auto", minWidth: "0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{e.what}</span>
-                    <span className="mono meta" style={{ minWidth: "52px", textAlign: "right" }}>
+                    <span className="font-mono text-[12.5px] text-subtle" style={{ minWidth: "52px", textAlign: "right" }}>
                       {e.cost}
                     </span>
                   </button>
                   {isOpen ? (
                     <>
                       {e.who === null ? (
-                        <div className="ledger">
+                        <div className="mr-5 mb-3.5 ml-[50px] grid grid-cols-3 gap-2 [&>div]:rounded-md [&>div]:border [&>div]:bg-card [&>div]:px-2.5 [&>div]:py-2">
                           <div>
-                            <div className="meta">Held</div>
-                            <div className="mono" style={{ fontSize: "14px" }}>{e.held}</div>
+                            <div className="text-[12.5px] text-subtle">Held</div>
+                            <div className="font-mono" style={{ fontSize: "14px" }}>{e.held}</div>
                           </div>
                           <div>
-                            <div className="meta">Spent</div>
-                            <div className="mono" style={{ fontSize: "14px" }}>{e.spent}</div>
+                            <div className="text-[12.5px] text-subtle">Spent</div>
+                            <div className="font-mono" style={{ fontSize: "14px" }}>{e.spent}</div>
                           </div>
                           <div>
-                            <div className="meta">Back to you</div>
-                            <div className="mono" style={{ fontSize: "14px" }}>{e.back}</div>
+                            <div className="text-[12.5px] text-subtle">Back to you</div>
+                            <div className="font-mono" style={{ fontSize: "14px" }}>{e.back}</div>
                           </div>
                         </div>
                       ) : null}
-                      <div className="steps">
-                        <div className="step">
-                          <span className="t mono">{timeOf.format(new Date(e.at))}</span>
+                      <div className="mr-5 mb-3 ml-[50px] flex flex-col gap-1.5 rounded-md border bg-background px-3 py-2.5">
+                        <div className="flex gap-2.5 text-[13.5px]">
+                          <span className="w-[58px] shrink-0 text-subtle font-mono">{timeOf.format(new Date(e.at))}</span>
                           <span>{e.what}</span>
                         </div>
                       </div>

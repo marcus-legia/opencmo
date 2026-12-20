@@ -145,12 +145,6 @@ html[data-ui="v2"] body { background: var(--v2-paper); -webkit-font-smoothing: a
 .scr .scr-title { font-size: 22px; line-height: 1.25; font-weight: 600; letter-spacing: -.02em; }
 .scr-art.is-slides { background: var(--v2-char); color: var(--v2-char-ink); border-radius: 8px; }
 
-/* ---------- 3. shell ---------- */
-
-/* Hiding the panel (the chat takes its space) is a desktop layout: below 1100 px the chat is a drawer, so the page stays. */
-.v2 .v2-sash { background: var(--v2-line); }
-.v2 .v2-sash:hover, :root[data-v2-resizing] .v2 .v2-sash:active { background: var(--v2-brand); }
-
 /* ---------- 3b. screens that change layout ---------- */
 
 /* Page frame used by every screen: a centred column, like the canvas. */

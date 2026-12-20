@@ -159,7 +159,7 @@ export function PaywallScreen({ email }: { email: string | null }) {
               The plans could not be loaded. Reload the page, or write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
             </p>
           ) : (
-            <p className="meta">Loading plans…</p>
+            <p className="text-[12.5px] text-subtle">Loading plans…</p>
           )}
           <details className="[&_summary]:cursor-pointer [&_summary]:text-[13px] [&_summary]:text-muted-foreground">
             <summary>Delete my account</summary>

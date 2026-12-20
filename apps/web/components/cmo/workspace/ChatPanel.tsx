@@ -18,12 +18,20 @@ import { PlanSheet, isPlanRequired } from "@/components/billing/PlanSheet";
 import { useLive } from "@/components/clipping/useLive";
 import { Markdown } from "@/components/editor/assistant/Markdown";
 import { Icon } from "@/components/icons";
+import { buttonVariants } from "@/components/shadcn/button";
+import { cn } from "@/lib/utils";
 import { panelHref, screenOfPath, targetIds, type ScreenContext } from "@/lib/agent/panel";
 import { isFinished, runLine, runStepLine, startedRunIds, type RunRow } from "@/lib/agent/run-line";
 import { createClient } from "@/lib/supabase/client";
 import type { ChatMessage, Workspace } from "@/lib/cmo/workspace";
 
 import { ago } from "./time";
+
+const ICON_BUTTON = "inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground hover:enabled:bg-accent hover:enabled:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none disabled:cursor-default disabled:opacity-50 aria-pressed:bg-muted aria-pressed:text-foreground max-sm:size-11";
+const MESSAGE_BODY = "text-[14.5px] leading-[1.55] text-foreground";
+const MUTED = "text-[12.5px] leading-normal text-subtle";
+const NOTE = "flex items-center gap-2.5 rounded-sm border border-dashed px-3 py-1.5 text-[13px] text-muted-foreground [&>p]:m-0 [&>p]:inline-flex [&>p]:flex-1 [&>p]:items-center [&>p]:gap-1.5";
+
 
 const SUGGESTIONS = ["Plan my week", "Draft a post for X about what we shipped", "What should I post today?", "Who is my ideal customer?"];
 
@@ -447,22 +455,20 @@ export function ChatPanel({
   }
 
   return (
-    <section className="cmo-panel cmo-chat" aria-labelledby="cmo-chat-title">
+    <section className="grid min-h-0 min-w-0 flex-auto grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto_auto] font-ui" aria-labelledby="cmo-chat-title">
       <PlanSheet open={planSheet} onClose={() => setPlanSheet(false)} action="keep asking Ferreto" />
-      <header className="cmo-chat-head">
-        <span className="cmo-chat-tab">
-          <Icon name="message-circle" size={15} />
-          <h2 id="cmo-chat-title">{title ?? "Ask Ferreto"}</h2>
+      <header className="flex h-11 min-h-11 items-center gap-1 border-b bg-transparent px-2">
+        <span className="inline-flex h-7 min-w-0 flex-1 items-center px-2.5 text-foreground">
+          <h2 id="cmo-chat-title" className="m-0 truncate font-ui text-[13.5px] font-medium tracking-normal text-foreground">{title ?? "Ask Ferreto"}</h2>
         </span>
-        <span className={`cmo-gem ${enabled ? "is-on" : ""}`} title={enabled ? "Connected" : "Not connected yet"} />
-        <button type="button" className="cmo-icon-btn" aria-label="New conversation" title="New conversation" disabled={!enabled || busy || messages.length === 0} onClick={() => void newChat()}>
+        <button type="button" className={ICON_BUTTON} aria-label="New conversation" title="New conversation" disabled={!enabled || busy || messages.length === 0} onClick={() => void newChat()}>
           <Icon name="plus" size={16} />
         </button>
         {live ? (
-          <div className="cmo-history" ref={historyRef}>
+          <div className="relative" ref={historyRef}>
             <button
               type="button"
-              className="cmo-icon-btn"
+              className={ICON_BUTTON}
               aria-label="Past conversations"
               title="Past conversations"
               aria-expanded={historyOpen}
@@ -480,17 +486,17 @@ export function ChatPanel({
               <Icon name="history" size={16} />
             </button>
             {historyOpen ? (
-              <div id="cmo-history-list" className="cmo-menu cmo-history-menu" role="menu" aria-label="Past conversations">
-                <p className="cmo-menu-label">Past conversations</p>
+              <div id="cmo-history-list" className="absolute top-[calc(100%+8px)] right-0 z-40 flex max-h-[60vh] w-[min(320px,calc(100vw-32px))] flex-col gap-0.5 overflow-y-auto rounded-lg border bg-card p-1.5 shadow-[var(--shadow-pop)]" role="menu" aria-label="Past conversations">
+                <p className="m-0 px-2 pt-1.5 pb-1 text-xs font-semibold text-muted-foreground">Past conversations</p>
                 {past.length ? (
                   past.map((item) => (
-                    <button key={item.id} type="button" role="menuitem" className={`cmo-menu-item${item.id === session?.id ? " is-current" : ""}`} onClick={() => void openPast(item.id)}>
-                      <span className="cmo-history-title">{item.title}</span>
+                    <button key={item.id} type="button" role="menuitem" className={cn("grid w-full cursor-pointer grid-cols-[1fr_auto] items-center gap-2.5 rounded-sm border-0 bg-transparent p-2 text-left text-[13.5px] text-foreground hover:bg-accent [&>time]:text-[11.5px] [&>time]:text-subtle", item.id === session?.id && "font-semibold")} onClick={() => void openPast(item.id)}>
+                      <span className="truncate">{item.title}</span>
                       <time dateTime={item.created_at} suppressHydrationWarning>{ago(item.created_at)}</time>
                     </button>
                   ))
                 ) : (
-                  <p className="cmo-muted cmo-history-empty">No conversations yet.</p>
+                  <p className="m-0 px-2 pt-1.5 pb-2 text-[12.5px] text-subtle">No conversations yet.</p>
                 )}
               </div>
             ) : null}
@@ -498,17 +504,17 @@ export function ChatPanel({
         ) : null}
       </header>
 
-      <ol className="cmo-messages" aria-live="polite" ref={listRef}>
+      <ol className="m-0 grid list-none content-start gap-3.5 overflow-y-auto px-3.5 py-4 [&_:is(ul,ol)]:list-none" aria-live="polite" ref={listRef}>
         {loading ? (
-          <li className="cmo-skeleton" aria-label="Loading conversation">
+          <li className="grid gap-2.5 py-1 [&>span]:block [&>span]:h-3 [&>span]:animate-pulse [&>span]:rounded-xs [&>span]:bg-muted [&>span:nth-child(2)]:w-4/5 [&>span:nth-child(3)]:w-3/5" aria-label="Loading conversation">
             <span />
             <span />
             <span />
           </li>
         ) : messages.length === 0 ? (
           enabled ? null : (
-            <li className="cmo-msg is-cmo">
-              <div className="cmo-msg-body">
+            <li className="min-w-0" data-role="cmo">
+              <div className={MESSAGE_BODY}>
                 <p>Chat is not connected on this server yet.</p>
               </div>
             </li>
@@ -516,26 +522,26 @@ export function ChatPanel({
         ) : (
           messages.map((m) =>
             m.note ? (
-              <li key={m.id} className="cmo-msg is-note">
+              <li key={m.id} className={NOTE}>
                 <p>{m.text}</p>
               </li>
             ) : (
             <Fragment key={m.id}>
-            <li className={`cmo-msg is-${m.role}`}>
-              <div className="cmo-msg-body">
-                {m.role === "cmo" ? (m.text ? <Markdown text={m.text} className="cmo-md" /> : <p className="cmo-muted">Thinking…</p>) : <p>{m.text}</p>}
+            <li className={m.role === "user" ? "max-w-[85%] justify-self-end" : "min-w-0"} data-role={m.role}>
+              <div className={m.role === "user" ? cn(MESSAGE_BODY, "rounded-[12px_12px_4px_12px] border bg-muted px-[11px] py-2") : MESSAGE_BODY}>
+                {m.role === "cmo" ? (m.text ? <Markdown text={m.text} className="text-[14.5px] [&_p]:mt-0 [&_p]:mb-2" /> : <p className={MUTED}>Thinking…</p>) : <p>{m.text}</p>}
               </div>
               {m.role === "cmo" && m.text ? (
-                <div className="cmo-msg-tools">
-                  <button type="button" className="cmo-icon-btn" aria-label="Copy" onClick={() => copy(m.text)}>
+                <div className="mt-1 inline-flex gap-0.5">
+                  <button type="button" className={ICON_BUTTON} aria-label="Copy" onClick={() => copy(m.text)}>
                     <Icon name="copy" size={14} />
                   </button>
                   {m.turn && live ? (
                     <>
-                      <button type="button" className="cmo-icon-btn" aria-label="Good answer" aria-pressed={rated[m.turn] === "up"} onClick={() => void rate(m.turn!, "up")}>
+                      <button type="button" className={ICON_BUTTON} aria-label="Good answer" aria-pressed={rated[m.turn] === "up"} onClick={() => void rate(m.turn!, "up")}>
                         <Icon name="thumbs-up" size={14} />
                       </button>
-                      <button type="button" className="cmo-icon-btn" aria-label="Bad answer" aria-pressed={rated[m.turn] === "down"} onClick={() => void rate(m.turn!, "down")}>
+                      <button type="button" className={ICON_BUTTON} aria-label="Bad answer" aria-pressed={rated[m.turn] === "down"} onClick={() => void rate(m.turn!, "down")}>
                         <Icon name="thumbs-down" size={14} />
                       </button>
                     </>
@@ -551,14 +557,14 @@ export function ChatPanel({
                     // Still working: the step it is on, so the wait shows progress instead of one unchanging line.
                     if (!line) {
                       const step = runStepLine(run);
-                      return step ? [<li key={`run-${run.id}`} className="cmo-msg is-note" data-testid="run-step"><p className="cmo-muted">{step}…</p></li>] : [];
+                      return step ? [<li key={`run-${run.id}`} className={NOTE} data-testid="run-step"><p className={MUTED}>{step}…</p></li>] : [];
                     }
                     const href = line.open && drivesPanel ? panelHref(line.open) : null;
                     return [
-                      <li key={`run-${run.id}`} className={`cmo-msg is-note${line.status === "failed" ? " is-failed" : ""}`} data-testid="run-line">
+                      <li key={`run-${run.id}`} className={cn(NOTE, line.status === "failed" && "border-destructive")} data-testid="run-line">
                         <p>{line.text}</p>
                         {href ? (
-                          <button type="button" className="cmo-note-open" onClick={() => openPanel(line.open, true)}>
+                          <button type="button" className="flex-none cursor-pointer rounded-sm border bg-transparent px-2.5 py-0.5 text-[12.5px] text-foreground hover:bg-accent focus-visible:shadow-[var(--focus)] focus-visible:outline-none" onClick={() => openPanel(line.open, true)}>
                             Open
                           </button>
                         ) : null}
@@ -570,27 +576,27 @@ export function ChatPanel({
             ),
           )
         )}
-        {working ? <li className="cmo-msg is-cmo"><p className="cmo-muted">{working}</p></li> : null}
+        {working ? <li className="min-w-0" data-role="cmo"><p className={MUTED}>{working}</p></li> : null}
       </ol>
 
       {confirm.length && session ? (
-        <div className="cmo-confirm" role="group" aria-label="Confirm">
+        <div className="mx-3 mb-2.5 flex flex-col gap-2 rounded-lg border-l-2 border-input bg-muted px-3 py-2.5 text-[13px]" role="group" aria-label="Confirm">
           {confirm.map((card) => (
-            <div key={card.id} className="cmo-confirm-card">
+            <div key={card.id} className="rounded-lg border bg-card px-3 py-2 [&_li+li]:mt-0.5 [&_ul]:m-0 [&_ul]:list-disc [&_ul]:pl-[18px]">
               <ul>
                 {card.changes.map((line, i) => (
                   <li key={i}>{line}</li>
                 ))}
               </ul>
               {/* Scans and research are included work (wave 2: one fair-use bar, no price per click). */}
-              {card.credits && card.name !== "create_task" ? <p className="cmo-muted">{card.credits} {card.credits === 1 ? "credit" : "credits"}</p> : null}
+              {card.credits && card.name !== "create_task" ? <p className={MUTED}>{card.credits} {card.credits === 1 ? "credit" : "credits"}</p> : null}
             </div>
           ))}
-          <div className="cmo-confirm-actions">
-            <button type="button" className="primary-button" disabled={busy} onClick={() => void decide(true)} data-testid="cmo-confirm-approve">
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={buttonVariants({ size: "sm" })} disabled={busy} onClick={() => void decide(true)} data-testid="cmo-confirm-approve">
               {confirm.length > 1 ? `Approve all ${confirm.length}` : "Approve"}
             </button>
-            <button type="button" className="secondary-button" disabled={busy} onClick={() => void decide(false)}>
+            <button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} disabled={busy} onClick={() => void decide(false)}>
               Cancel
             </button>
           </div>
@@ -598,24 +604,24 @@ export function ChatPanel({
       ) : null}
 
       {extend !== null && session ? (
-        <div className="cmo-extend">
+        <div className="mx-3 mb-2.5 flex flex-wrap items-center gap-2.5 rounded-lg border-l-2 border-input bg-muted px-3 py-2.5 text-[13px] [&>p]:m-0">
           <p>This answer used the credits held for it.</p>
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => void stream(session.id, "continue", { extend: true }, null)}>
+          <button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} disabled={busy} onClick={() => void stream(session.id, "continue", { extend: true }, null)}>
             Continue for {extend} credits
           </button>
         </div>
       ) : null}
 
       {messages.length === 0 && !loading ? (
-        <div className="cmo-suggest">
+        <div className="flex flex-wrap gap-1.5 px-3 pb-2.5">
           {SUGGESTIONS.map((s) => (
-            <button key={s} type="button" disabled={!enabled || busy} onClick={() => void send(s)}>{s}</button>
+            <button key={s} type="button" className="min-h-7 cursor-pointer rounded-full border bg-card px-2.5 py-[3px] text-left text-[13px] leading-[1.35] whitespace-normal text-muted-foreground hover:enabled:border-input hover:enabled:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none disabled:cursor-default disabled:opacity-50 max-sm:min-h-11" disabled={!enabled || busy} onClick={() => void send(s)}>{s}</button>
           ))}
         </div>
       ) : null}
 
       <form
-        className="cmo-ask"
+        className="mx-3 mb-3 rounded-lg border border-input bg-card focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
         onSubmit={(e) => {
           e.preventDefault();
           void send(draft);
@@ -624,6 +630,7 @@ export function ChatPanel({
         <label htmlFor="cmo-ask-input" className="sr-only">Ask Ferreto</label>
         <textarea
           id="cmo-ask-input"
+          className="block min-h-[52px] w-full resize-none border-0 bg-transparent px-3.5 pt-3 pb-1 font-ui text-[14.5px] leading-normal text-foreground outline-none placeholder:text-subtle"
           rows={3}
           placeholder={enabled ? "Ask Ferreto…" : "Chat is not connected yet"}
           value={draft}
@@ -636,9 +643,9 @@ export function ChatPanel({
             }
           }}
         />
-        <div className="cmo-ask-bar">
-          <span className="cmo-muted">{!enabled ? "" : busy ? "Ferreto is answering…" : "Enter to send"}</span>
-          <button type="submit" className="cmo-send" aria-label="Send" disabled={!enabled || busy || !draft.trim()}>
+        <div className="flex items-center gap-0.5 px-2 pt-1 pb-2">
+          <span className={MUTED}>{!enabled ? "" : busy ? "Ferreto is answering…" : "Enter to send"}</span>
+          <button type="submit" className="ml-auto grid size-7 cursor-pointer place-items-center rounded-md border-0 bg-primary text-primary-foreground hover:enabled:bg-[var(--accent-hover)] focus-visible:shadow-[var(--focus)] focus-visible:outline-none disabled:cursor-default disabled:bg-muted disabled:text-subtle max-sm:size-11 [&_svg]:size-4" aria-label="Send" disabled={!enabled || busy || !draft.trim()}>
             <Icon name="arrow-up" size={18} />
           </button>
         </div>

@@ -22,6 +22,7 @@ import { StudioDrawer } from "./StudioDrawer";
 import { cutShorts, finishedNote, markFinished, type EditState } from "./finish";
 import { SORTS, projectCard, screenCard, sortCards, type Card, type Sort } from "./model";
 import { useProjects } from "./useProjects";
+import { icon, iconSm, segment } from "@/components/shadcn/classes";
 
 type Kind = (typeof STUDIO_KINDS)[number];
 const TABS: { id: "all" | Kind; label: string }[] = [
@@ -159,14 +160,14 @@ export function StudioScreen() {
     stateFilter === "all" ? true : stateFilter === "finished" ? c.status === "finished" || c.status === "ready" : !(c.status === "finished" || c.status === "ready"),
   );
   const BADGE: Record<Card["status"], [string, string]> = {
-    uploading: ["Uploading", "badge b-run"],
-    processing: ["Transcribing", "badge b-run"],
-    running: ["Being made", "badge b-run"],
-    waiting_founder: ["Waits on you", "badge b-edit"],
-    ready: ["Editing", "badge b-edit"],
-    finished: ["Finished", "badge b-ok"],
-    failed: ["Failed", "badge b-edit"],
-    cancelled: ["Cancelled", "badge b-edit"],
+    uploading: ["Uploading", "inline-flex h-5 shrink-0 items-center gap-[5px] rounded-[5px] px-[7px] text-xs font-medium whitespace-nowrap bg-primary-wash text-primary"],
+    processing: ["Transcribing", "inline-flex h-5 shrink-0 items-center gap-[5px] rounded-[5px] px-[7px] text-xs font-medium whitespace-nowrap bg-primary-wash text-primary"],
+    running: ["Being made", "inline-flex h-5 shrink-0 items-center gap-[5px] rounded-[5px] px-[7px] text-xs font-medium whitespace-nowrap bg-primary-wash text-primary"],
+    waiting_founder: ["Waits on you", "inline-flex h-5 shrink-0 items-center gap-[5px] rounded-[5px] px-[7px] text-xs font-medium whitespace-nowrap border bg-muted text-muted-foreground"],
+    ready: ["Editing", "inline-flex h-5 shrink-0 items-center gap-[5px] rounded-[5px] px-[7px] text-xs font-medium whitespace-nowrap border bg-muted text-muted-foreground"],
+    finished: ["Finished", "inline-flex h-5 shrink-0 items-center gap-[5px] rounded-[5px] px-[7px] text-xs font-medium whitespace-nowrap bg-success-wash text-success"],
+    failed: ["Failed", "inline-flex h-5 shrink-0 items-center gap-[5px] rounded-[5px] px-[7px] text-xs font-medium whitespace-nowrap border bg-muted text-muted-foreground"],
+    cancelled: ["Cancelled", "inline-flex h-5 shrink-0 items-center gap-[5px] rounded-[5px] px-[7px] text-xs font-medium whitespace-nowrap border bg-muted text-muted-foreground"],
   };
 
   // Projects.dc.html: the editor's home. Scripts to film first (the founder makes the videos), then the projects.
@@ -180,8 +181,8 @@ export function StudioScreen() {
         <span className="v2">
           <NewMenu label="Blank edit" onOpen={(href) => router.push(href)} onError={setError} />
         </span>
-        <Link href="/app/editor?panel=upload" className="primary" style={{ textDecoration: "none" }}>
-          <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
+        <Link href="/app/editor?panel=upload" className="inline-flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[7px] border-0 bg-primary px-3.5 text-sm font-semibold text-primary-foreground no-underline hover:bg-[var(--accent-hover)] hover:text-primary-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-primary" style={{ textDecoration: "none" }}>
+          <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
             <polyline points="17 8 12 3 7 8" />
             <line x1="12" x2="12" y1="3" y2="15" />
@@ -191,18 +192,18 @@ export function StudioScreen() {
       </div>
 
 
-      {(error || projects.error) ? <p className="meta" role="alert">{error ?? projects.error}</p> : null}
-      {sampleItems && cards.some((c) => !c.project) ? <p className="meta">Generated videos, shorts and slides below are sample data; your uploads are real.</p> : null}
+      {(error || projects.error) ? <p className="text-[12.5px] text-subtle" role="alert">{error ?? projects.error}</p> : null}
+      {sampleItems && cards.some((c) => !c.project) ? <p className="text-[12.5px] text-subtle">Generated videos, shorts and slides below are sample data; your uploads are real.</p> : null}
 
-      <div className="sec" style={{ flexWrap: "wrap" }}>
+      <div className="mb-2.5 flex items-center gap-2 [&>h2]:m-0 [&>h2]:text-sm [&>h2]:font-semibold" style={{ flexWrap: "wrap" }}>
         <h2>Projects</h2>
-        <span className="meta">{cards.length}</span>
+        <span className="text-[12.5px] text-subtle">{cards.length}</span>
         <div style={{ flex: "1 1 auto" }}></div>
         <label htmlFor="project-search" style={{ position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)" }}>
           Search videos, shorts, uploads
         </label>
         <input id="project-search" type="search" data-project-search placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} className={cn(inputClassName, "h-8 w-40")} />
-        <div className="seg" role="tablist" aria-label="Filter projects">
+        <div className={segment} role="tablist" aria-label="Filter projects">
           {STATE_FILTERS.map((f) => (
             <button key={f.id} type="button" role="tab" aria-selected={stateFilter === f.id} onClick={() => setStateFilter(f.id)}>
               {f.label}
@@ -212,24 +213,24 @@ export function StudioScreen() {
       </div>
       {/* Only once both reads are in: uploads come first, generated items with the screen. */}
       {shownCards.length === 0 && projects.loaded && screen.status !== "loading" ? (
-        <p className="meta" role="status">
+        <p className="text-[12.5px] text-subtle" role="status">
           {query.trim() ? "Nothing matches." : "Nothing here yet. Upload a video, or start a blank edit."}
         </p>
       ) : null}
-      <div className="grid">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(232px,1fr))] gap-3.5">
         {shownCards.map((p) => {
           const tall = p.kind === "short";
           return (
-            <button key={p.id} type="button" className="proj" onClick={() => actions.open(p)} style={{ textAlign: "left", font: "inherit", padding: "0", cursor: "pointer" }}>
-              <span className="thumb" style={p.thumbnailUrl ? { backgroundImage: `url(${p.thumbnailUrl})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
-                {p.thumbnailUrl ? null : tall ? <span className="frame"></span> : <span className="wide"></span>}
-                {p.subtitle.match(/\d+:\d{2}/) ? <span className="dur">{p.subtitle.match(/\d+:\d{2}/)![0]}</span> : null}
+            <button key={p.id} type="button" data-testid="studio-item" className="flex flex-col overflow-hidden rounded-[10px] border bg-card text-foreground no-underline hover:border-input hover:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none" onClick={() => actions.open(p)} style={{ textAlign: "left", font: "inherit", padding: "0", cursor: "pointer" }}>
+              <span className="relative flex aspect-[16/10] items-center justify-center bg-neutral-800 text-white/80" style={p.thumbnailUrl ? { backgroundImage: `url(${p.thumbnailUrl})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
+                {p.thumbnailUrl ? null : tall ? <span className="aspect-[9/16] h-[82%] rounded-[4px] bg-white/10"></span> : <span className="aspect-video w-[82%] rounded-[4px] bg-white/10"></span>}
+                {p.subtitle.match(/\d+:\d{2}/) ? <span className="absolute right-2 bottom-2 inline-flex h-5 items-center rounded-[4px] bg-black/60 px-1.5 font-mono text-xs text-white">{p.subtitle.match(/\d+:\d{2}/)![0]}</span> : null}
               </span>
               <span style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: "6px" }}>
                 <span style={{ fontWeight: "500", fontSize: "14px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.title}</span>
                 <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                   <span className={BADGE[p.status][1]}>{p.progress !== null && p.status !== "ready" && p.status !== "finished" ? `${BADGE[p.status][0]} ${Math.round(p.progress)}%` : BADGE[p.status][0]}</span>
-                  <span className="meta" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.failure ?? p.subtitle}</span>
+                  <span className="text-[12.5px] text-subtle" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.failure ?? p.subtitle}</span>
                 </span>
               </span>
             </button>
@@ -238,23 +239,23 @@ export function StudioScreen() {
       </div>
       {projects.hasMore ? (
         <div style={{ marginTop: "12px" }}>
-          <button type="button" className="ghost" disabled={projects.loading} onClick={projects.loadMore}>
+          <button type="button" className="inline-flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-input bg-transparent px-3 text-sm text-foreground no-underline hover:bg-accent hover:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none disabled:cursor-default disabled:opacity-50" disabled={projects.loading} onClick={projects.loadMore}>
             {projects.loading ? "Loading…" : "Load more"}
           </button>
         </div>
       ) : null}
 
-      <div className="drop" style={{ marginTop: "20px" }}>
-        <svg className="i" viewBox="0 0 24 24" aria-hidden="true" style={{ width: "20px", height: "20px", color: "var(--muted)" }}>
+      <div className="flex flex-wrap items-center gap-3.5 rounded-[10px] border border-dashed border-input bg-card p-4" style={{ marginTop: "20px" }}>
+        <svg className={icon} viewBox="0 0 24 24" aria-hidden="true" style={{ width: "20px", height: "20px", color: "var(--muted)" }}>
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
           <polyline points="17 8 12 3 7 8" />
           <line x1="12" x2="12" y1="3" y2="15" />
         </svg>
         <div style={{ flex: "1 1 300px" }}>
           <div style={{ fontWeight: "500" }}>Drop your own video here</div>
-          <div className="meta">Any video file, up to 15 minutes. It gets a transcript so you can cut by words.</div>
+          <div className="text-[12.5px] text-subtle">Any video file, up to 15 minutes. It gets a transcript so you can cut by words.</div>
         </div>
-        <Link href="/app/editor?panel=upload" className="ghost" style={{ textDecoration: "none" }}>
+        <Link href="/app/editor?panel=upload" className="inline-flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-input bg-transparent px-3 text-sm text-foreground no-underline hover:bg-accent hover:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none disabled:cursor-default disabled:opacity-50" style={{ textDecoration: "none" }}>
           Choose a file
         </Link>
       </div>
