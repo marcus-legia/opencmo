@@ -321,7 +321,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
           <SchedulePanel draft={d} timezone={timezone} saving={saving === d.id} onMove={(at) => void move(d, at)} onClose={() => setTiming(null)} channel={channel} />
         ) : null}
         {isOpen && card ? (
-          <div className="flex flex-col gap-3 border-t p-4 sm:pl-[calc(12px+28px+12px)] td-cardhost">
+          <div className="flex flex-col gap-3 border-t p-4 sm:pl-[calc(12px+28px+12px)]">
             <ApprovalCard card={card} sample={sample} onDecide={onDecide} open />
             {d.sources?.length ? <SourceList sources={d.sources} /> : null}
             {compose ? (

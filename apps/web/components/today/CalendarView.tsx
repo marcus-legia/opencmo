@@ -377,7 +377,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                 </p>
               ) : null}
               {selCard ? (
-                <div className="td-cardhost">
+                <div>
                   <ApprovalCard card={selCard} sample={sampleCards} onDecide={onDecide} open />
                 </div>
               ) : null}

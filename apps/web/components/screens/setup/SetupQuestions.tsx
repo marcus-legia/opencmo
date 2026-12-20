@@ -39,7 +39,7 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
   if (state === "skipped") return null;
   if (state === "saved") {
     return (
-      <aside className="v2-panel td-setup-next" data-testid="setup-questions-saved">
+      <aside className="v2-panel max-w-[400px] flex-[1_1_300px]" data-testid="setup-questions-saved">
         <div className="v2-panel-body">
           <p role="status">Saved. Ferreto plans with these answers.</p>
         </div>
@@ -73,9 +73,9 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
   }
 
   return (
-    <aside className="v2-panel td-setup-next" aria-labelledby="setup-questions-title" data-testid="setup-questions">
+    <aside className="v2-panel max-w-[400px] flex-[1_1_300px]" aria-labelledby="setup-questions-title" data-testid="setup-questions">
       <form
-        className="v2-panel-body td-setup-questions"
+        className="v2-panel-body flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           void save();
@@ -84,7 +84,7 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
         <h2 id="setup-questions-title" className="v2-panel-title">
           While you wait (optional)
         </h2>
-        <fieldset className="td-setup-fieldset" data-testid="setup-buyers">
+        <fieldset className="m-0 flex flex-wrap gap-x-3.5 gap-y-1.5 border-0 p-0 [&_legend]:pb-1.5 [&_legend]:text-[13px]" data-testid="setup-buyers">
           <legend>Who do you sell to?</legend>
           {chips.map((chip) => {
             const on = buyers.includes(chip);
@@ -92,7 +92,7 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
               <button
                 key={chip}
                 type="button"
-                className={`td-setup-chip${on ? " is-on" : ""}`}
+                className="h-7 cursor-pointer rounded-full border bg-transparent px-3 text-[13px] text-inherit [font:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
                 aria-pressed={on}
                 onClick={() => setBuyers((list) => (on ? list.filter((b) => b !== chip) : [...list, chip]))}
               >
@@ -101,7 +101,7 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
             );
           })}
           <input
-            className={cn(inputClassName, "td-setup-buyer-input")}
+            className={cn(inputClassName, "min-w-0 flex-[1_1_220px]")}
             type="text"
             aria-label="Who you sell to, in your words"
             placeholder={chips.length ? "Or say it in your words" : "Freelance designers, small agencies…"}
@@ -125,10 +125,10 @@ export function SetupQuestions({ status }: { status: OnboardingStatus }) {
             }}
           />
         </label>
-        <fieldset className="td-setup-fieldset">
+        <fieldset className="m-0 flex flex-wrap gap-x-3.5 gap-y-1.5 border-0 p-0 [&_legend]:pb-1.5 [&_legend]:text-[13px]">
           <legend>Where do you post?</legend>
           {POST_PLATFORMS.map((platform) => (
-            <label key={platform.id} className="td-setup-check">
+            <label key={platform.id} className="inline-flex items-center gap-1.5 text-sm">
               <input
                 type="checkbox"
                 checked={platforms.includes(platform.id)}

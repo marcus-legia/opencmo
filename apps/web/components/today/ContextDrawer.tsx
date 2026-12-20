@@ -198,9 +198,9 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
 
   if (!mounted) return null;
   return createPortal(
-    <div className="k pg-context td-layer td-ctx">
+    <div className="fixed inset-x-0 top-12 bottom-0 z-60 flex min-h-0 bg-transparent justify-start overflow-auto k pg-context">
       <div style={{ display: "flex", minHeight: "calc(100vh - 48px)", position: "relative", flexWrap: "wrap", width: "100%" }}>
-        <aside className="td-pane-list" style={{ flex: "0 0 288px", background: "var(--panel)", borderRight: "1px solid var(--line)", padding: "14px 12px", position: "relative", zIndex: "2", overflow: "auto" }}>
+        <aside className="[&_.doc[aria-current=true]]:bg-primary-wash [&_.doc[aria-current=true]_.u]:text-muted-foreground [&_.doc:focus-visible]:shadow-[var(--focus)] [&_.doc:focus-visible]:outline-none" style={{ flex: "0 0 288px", background: "var(--panel)", borderRight: "1px solid var(--line)", padding: "14px 12px", position: "relative", zIndex: "2", overflow: "auto" }}>
           <div className="sec">
             <h2>
               Documents{" "}
@@ -269,7 +269,7 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
           role="dialog"
           style={{ flex: pane ? "0 1 960px" : "0 1 640px", minWidth: "0", background: "var(--panel)", borderRight: "1px solid var(--line)", position: "relative", zIndex: "2", display: "flex", flexDirection: "column", boxShadow: "12px 0 32px rgba(0,0,0,.18)", maxHeight: "calc(100vh - 48px)" }}
         >
-          <div className="td-drawer-head">
+          <div className="flex min-h-[52px] flex-none flex-wrap items-center gap-2 border-b pr-3 pl-5 [&>h2]:m-0 [&>h2]:text-[15.5px] [&>h2]:font-semibold [&_.meta]:text-xs [&_.meta]:text-muted-foreground">
             <h2>{row.title}</h2>
             {written ? (
               <span className="meta">
@@ -298,7 +298,7 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
               </div>
             ) : null}
             {pane ? (
-              <div className="v2 td-cardhost td-v2host td-pane">
+              <div className="v2 td-cardhost td-v2host mt-4 flex flex-col gap-3.5 [&_.scr-split]:flex [&_.scr-split]:flex-col [&_.scr-split]:gap-3.5 [&_.scr-split>*]:min-w-0 [&_.scr-side]:flex [&_.scr-side]:max-w-none [&_.scr-side]:flex-col [&_.scr-side]:gap-3.5">
                 {pane === "voice" || pane === "skills" ? <LibraryPane pane={pane} /> : <BrainPane pane={pane} state={brain} />}
               </div>
             ) : kind ? (
@@ -312,10 +312,10 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
               ) : !state ? (
                 <p className="meta" style={{ marginTop: "16px" }}>Loading…</p>
               ) : draft ? (
-                <div className="td-docform">
+                <div className="mt-4 [&_.cmo-fields]:flex [&_.cmo-fields]:flex-col [&_.cmo-fields]:gap-3.5 [&_.cmo-field]:flex [&_.cmo-field]:flex-col [&_.cmo-field]:gap-1.5 [&_:is(.cmo-field>span,legend)]:text-[13px] [&_:is(.cmo-field>span,legend)]:font-semibold [&_:is(.cmo-field>span,legend)]:text-muted-foreground [&_.cmo-field_small]:ml-1.5 [&_.cmo-field_small]:font-normal [&_:is(input,textarea)]:w-full [&_:is(input,textarea)]:resize-y [&_:is(input,textarea)]:rounded-md [&_:is(input,textarea)]:border [&_:is(input,textarea)]:border-input [&_:is(input,textarea)]:bg-background [&_:is(input,textarea)]:px-[11px] [&_:is(input,textarea)]:py-[9px] [&_:is(input,textarea)]:text-[15px] [&_:is(input,textarea)]:leading-[1.55] [&_:is(input,textarea)]:text-foreground [&_:is(input,textarea):focus]:border-transparent [&_:is(input,textarea):focus]:outline-2 [&_:is(input,textarea):focus]:outline-offset-1 [&_:is(input,textarea):focus]:outline-primary [&_.cmo-group]:m-0 [&_.cmo-group]:flex [&_.cmo-group]:flex-col [&_.cmo-group]:gap-2.5 [&_.cmo-group]:rounded-[10px] [&_.cmo-group]:border [&_.cmo-group]:p-3 [&_.cmo-group-row]:flex [&_.cmo-group-row]:flex-col [&_.cmo-group-row]:gap-2 [&_.cmo-group-row]:border-b [&_.cmo-group-row]:pb-2.5 [&_.text-button]:cursor-pointer [&_.text-button]:self-start [&_.text-button]:border-0 [&_.text-button]:bg-transparent [&_.text-button]:p-0 [&_.text-button]:text-[13.5px] [&_.text-button]:text-primary">
                   <DocumentForm fields={DOCUMENTS[kind].fields} value={draft} onChange={setDraft} idPrefix={`ctx-${kind}`} />
                   {error ? (
-                    <p role="alert" className="td-docform-error">
+                    <p role="alert" className="mt-3 mb-0 text-[13.5px] text-destructive">
                       {error}
                     </p>
                   ) : null}
@@ -326,13 +326,13 @@ export function ContextDrawer({ doc, edit = false, onClose, onOpen }: { doc: Doc
                 <p style={{ marginTop: "16px" }}>Not written yet. Ferreto writes it from your website, or you can write it yourself.</p>
               )
             ) : (
-              <div className="td-brandhost v2" style={{ marginTop: "16px" }}>
+              <div className="text-foreground v2" style={{ marginTop: "16px" }}>
                 <BrandView />
               </div>
             )}
           </div>
           {kind ? (
-            <div className="td-drawer-foot">
+            <div className="flex flex-none flex-wrap items-center gap-2 border-t px-5 py-3 [&_.meta]:flex-[1_1_160px]">
               <span className="meta">{draft ? "Saving makes a new version." : "Changes apply from the next draft."}</span>
               {draft ? (
                 <>

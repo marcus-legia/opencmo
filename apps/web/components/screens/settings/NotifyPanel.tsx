@@ -265,15 +265,15 @@ export function NotifyPanel({ digestDays, digestHour, emailLog, timezone, live }
             <span className="scr-small scr-muted">Nothing yet.</span>
           ) : (
             // A list, not a table: at phone width four columns squeeze the subject into one word a line.
-            <ul className="td-emaillog">
+            <ul className="m-0 flex list-none flex-col border-t p-0 [&>li]:flex [&>li]:min-w-0 [&>li]:flex-col [&>li]:gap-0.5 [&>li]:border-b [&>li]:py-2.5 [&>li]:[overflow-wrap:anywhere]">
               {emailLog.map((entry) => {
                 const line = summaryLine(entry);
                 return (
                   <li key={entry.id} data-status={entry.status}>
-                    <span className="td-emaillog-head">
+                    <span className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
                       <span className="scr-num">{when(entry.at, timezone)}</span>
                       <span>{KIND[entry.kind]}</span>
-                      <span className="td-emaillog-status">{entry.status === "sent" ? "Sent" : "Skipped"}</span>
+                      <span className="ml-auto [li[data-status=sent]_&]:text-success">{entry.status === "sent" ? "Sent" : "Skipped"}</span>
                     </span>
                     <span>{entry.subject ?? <span className="scr-muted">No email</span>}</span>
                     {line ? <span className="scr-tiny scr-muted">{line}</span> : null}

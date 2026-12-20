@@ -202,7 +202,7 @@ function Row({
           {actions}
         </div>
       )}
-      {open && children ? <div className="detail td-cardhost">{children}</div> : null}
+      {open && children ? <div className="detail">{children}</div> : null}
     </div>
   );
 }
@@ -214,7 +214,7 @@ function CardRow({ card, open, onToggle, onLater, onDecide, sample }: { card: Ca
   const reach = card.body.kind === "reply" ? (card.body.reach ?? null) : null;
   const meta = reach ? (
     <>
-      <span className={cn(chip, "td-reach")} data-tone={reach.level === "reply_first" ? undefined : "ok"} data-testid="feed-reach-level">
+      <span className={cn(chip, "mr-1 flex-none whitespace-nowrap")} data-tone={reach.level === "reply_first" ? undefined : "ok"} data-testid="feed-reach-level">
         {REACH_LEVEL_LABEL[reach.level]}
       </span>
       {when ? ` ${when}` : null}
@@ -301,10 +301,10 @@ function Box({ children, testId, keep = false }: { children: ReactNode; testId: 
   const open = all || keep;
   const more = rows.length - BOX_ROWS;
   return (
-    <div className="td-box" data-testid={testId}>
+    <div className="mb-[26px] flex flex-col gap-1.5 rounded-lg border bg-card p-2" data-testid={testId}>
       {open ? rows : rows.slice(0, BOX_ROWS)}
       {more > 0 && !keep ? (
-        <button type="button" className="td-box-more" aria-expanded={all} onClick={() => setAll(!all)} data-testid={`${testId}-more`}>
+        <button type="button" className="mt-0.5 cursor-pointer self-center rounded-sm border-0 bg-transparent px-3 py-1 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground max-sm:min-h-11 max-sm:min-w-11" aria-expanded={all} onClick={() => setAll(!all)} data-testid={`${testId}-more`}>
           {all ? "Show less" : `Show ${more} more`}
         </button>
       ) : null}
@@ -472,7 +472,7 @@ export function Feed({ email }: { email?: string | null }) {
                   Review
                 </button>
               ) : (
-                <Link className="do td-rowlink" href={agentTabHref(d.platform as AgentChannel, "drafts")}>
+                <Link className="do inline-flex shrink-0 items-center no-underline" href={agentTabHref(d.platform as AgentChannel, "drafts")}>
                   Open in {PLATFORM_LABEL[d.platform] ?? "its channel"}
                 </Link>
               )
@@ -698,7 +698,7 @@ export function Feed({ email }: { email?: string | null }) {
                 </span>
               </div>
               {weekView === "week" ? (
-                <Suspense fallback={<div className="td-box" />}>
+                <Suspense fallback={<div className="mb-[26px] flex flex-col gap-1.5 rounded-lg border bg-card p-2" />}>
                   <CalendarView embedded />
                 </Suspense>
               ) : (
@@ -725,7 +725,7 @@ export function Feed({ email }: { email?: string | null }) {
                   All activity
                 </button>
               </div>
-              <ul className="td-activity" data-testid="feed-activity">
+              <ul className="m-0 mb-[26px] list-none rounded-[10px] border bg-card px-3 py-1 [&>li]:flex [&>li]:items-center [&>li]:gap-2.5 [&>li]:py-2 [&>li]:text-[13.5px] [&>li+li]:border-t [&_.who]:inline-grid [&_.who]:size-[26px] [&_.who]:flex-[0_0_26px] [&_.who]:place-items-center [&_.who]:rounded-full [&_.who]:bg-muted [&_.who]:text-muted-foreground [&_.who_svg]:size-3.5 [&_.who.you]:bg-primary-wash [&_.who.you]:text-primary-text [&_.what]:min-w-0 [&_.what]:flex-auto [&_time]:shrink-0 [&_time]:text-[12.5px] [&_time]:text-subtle" data-testid="feed-activity">
                 {data.log.slice(0, 6).map((line) => {
                   // A decision is logged under the department it was for; the line itself starts with "You".
                   const you = line.who === "you" || line.text.startsWith("You ");

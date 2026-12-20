@@ -51,97 +51,14 @@ html[data-theme="dark"] .k {
 /* Top bar */
 .k.td-frame > .top { gap: var(--sp-2); background: var(--top, var(--panel)); }
 .td-frame .top .pill { flex: 0 0 auto; white-space: nowrap; border-radius: var(--r-md); }
-.td-frame .top .pill:focus-visible, .td-frame .top summary:focus-visible, .td-views a:focus-visible { outline: none; box-shadow: var(--focus); }
-.td-frame .top .td-acct {
-  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
-  background: var(--raised); border: 1px solid var(--line-2); color: var(--text); font-size: 13px; font-weight: 600; list-style: none; cursor: pointer;
-}
-.td-frame .top .td-project { color: var(--text); gap: 8px; border: 0; padding: 0 8px; list-style: none; }
-.td-frame .top .td-project-name { font-weight: 600; }
-
-/* The views: plain tabs, the open one underlined in the accent at the bar's bottom edge. */
-.k .td-views { gap: var(--sp-1); padding: 0; border: 0; background: transparent; border-radius: 0; }
-.k .td-views a { position: relative; height: 32px; padding: 0 10px; border-radius: var(--r-sm); color: var(--muted); font-weight: 500; }
-.k .td-views a svg { color: inherit; }
-.k .td-views a:hover { color: var(--text); background: var(--hover); }
-.k .td-views a[aria-current="page"], .k .td-views a[data-sec][aria-current="page"] { color: var(--text); background: transparent; box-shadow: none; font-weight: 600; }
-.k .td-views a[aria-current="page"] svg, .k .td-views a[data-sec] svg { color: inherit; }
-@media (min-width: 641px) {
-  .k .td-views a[aria-current="page"]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -8px; height: 2px; border-radius: 2px; background: var(--accent); }
-}
-@media (max-width: 640px) {
-  .k .td-views { padding: 2px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--raised); }
-  .k .td-views a[aria-current="page"] { background: var(--panel); box-shadow: 0 0 0 1px var(--line-2); }
-}
-
-/* Usage and autopilot: never cut; Upgrade is the bar's one filled button, in the accent. */
-.td-frame .top .td-usage { gap: 8px; color: var(--muted); text-decoration: none; }
-.td-frame .top .td-usage-meter { display: inline-block; width: 36px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
-.td-frame .top .td-usage-meter > span { display: block; height: 100%; background: var(--accent); }
-.td-frame .top .td-usage[data-paused] .td-usage-meter > span { background: var(--danger); }
-.k .td-upgrade, .td-upgrade {
-  height: 28px; padding: 0 12px 0 10px; border-radius: var(--r-md); background: var(--accent); color: var(--accent-ink) !important;
-  font-weight: 600; box-shadow: none; flex: 0 0 auto; white-space: nowrap;
-}
-.k .td-upgrade:hover, .td-upgrade:hover { background: var(--accent-hover); transform: none; }
-.td-upgrade:focus-visible { outline: none; box-shadow: var(--focus); }
-.td-frame .top .td-autopilot[aria-pressed="true"] { color: var(--text); border-color: var(--line-2); }
-.td-frame .top .td-autopilot .live { background: var(--ok); }
+.td-frame .top .pill:focus-visible, .td-frame .top summary:focus-visible { outline: none; box-shadow: var(--focus); }
 /* Phone: business, Upgrade, Context, Logs and the account must share one 375px row. */
 @media (max-width: 640px) {
   .k.td-frame > .top { gap: 4px; }
-  .td-upgrade { min-height: 44px; padding: 0 10px 0 8px; }
 }
-
-/* Menus from the top bar */
-.td-menu { border-color: var(--line); border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--shadow-pop); }
-.td-menu a:focus-visible, .td-menu button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 
 /* ── Context column ────────────────────────────────────────────────────────────────────────────────────────────── */
 .pg-main .left { padding: var(--sp-3); }
-.k .td-ctx-sec { border-top: 1px solid var(--line); padding-top: var(--sp-3); margin-top: var(--sp-4); }
-.k .td-ctx-sec .sec { padding: 0 4px; }
-.k .td-ctx-sec .sec h2 { font-size: 13px; font-weight: 600; color: var(--text); }
-.k .td-ctx-sec .sec a { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--fs-xs); text-decoration: none; border-radius: var(--r-sm); }
-.k .td-ctx-sec .sec a:hover { color: var(--text); }
-.k .td-ctx-sec .sec a:focus-visible { outline: none; box-shadow: var(--focus); }
-
-.k .td-ctx-product { display: flex; align-items: center; gap: 10px; padding: 6px 4px 6px 6px; margin: 0 0 var(--sp-3); }
-.k .td-ctx-product b { font-size: var(--fs-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.k .td-ctx-product .td-ctx-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); min-width: 0; }
-
-/* Business and Library: two quiet rows */
-.k .td-ctx-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
-.k .td-ctx-link {
-  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md);
-  background: transparent; color: var(--text); font: inherit; text-align: left; text-decoration: none; cursor: pointer; min-width: 0;
-}
-.k .td-ctx-link:hover { background: var(--hover); }
-.k .td-ctx-link:focus-visible { outline: none; box-shadow: var(--focus); }
-.k .td-ctx-link[aria-current="page"] { border-color: var(--accent); }
-.k .td-ctx-link > svg { width: 16px; height: 16px; flex: 0 0 auto; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.k .td-ctx-link > span { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
-.k .td-ctx-link b { font-size: 13px; font-weight: 600; }
-.k .td-ctx-link .meta { font-size: 12px; font-variant-numeric: tabular-nums; }
-
-/* This week: four labelled numbers */
-.k .td-week { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--line); overflow: hidden; }
-.k .td-week-step { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--panel); min-width: 0; }
-.k .td-week-step b { font-size: var(--fs-lg); font-weight: 600; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; }
-.k .td-week-step span { font-size: 12px; color: var(--muted); line-height: 1.3; }
-.k .td-goal { display: flex; align-items: center; gap: 8px; padding: var(--sp-2) 4px 0; font-size: var(--fs-xs); color: var(--muted); }
-.k .td-goal .ui-meter { flex: 1 1 auto; }
-.k .td-goal b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-
-/* Competitors: a plain list, you first */
-.k .td-rivals { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; list-style: none; }
-.k .td-rival { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px; border-radius: var(--r-sm); font-size: 13.5px; color: var(--text); min-width: 0; }
-.k .td-rival-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.k .td-rival.is-you .td-rival-name { font-weight: 600; }
-.k .td-you { font-size: 12px; color: var(--subtle); flex: 0 0 auto; }
-.k .td-ctx-more { display: inline-flex; padding: 4px; font-size: var(--fs-xs); color: var(--accent-text); text-decoration: none; border-radius: var(--r-sm); }
-.k .td-ctx-more:hover { text-decoration: underline; }
-.k .td-ctx-more:focus-visible { outline: none; box-shadow: var(--focus); }
 
 /* ── Chat column: the same cards and buttons as the pages ──────────────────────────────────────────────────────── */
 .td-chat .cmo-ask { border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--panel); }
@@ -153,27 +70,8 @@ html[data-theme="dark"] .k {
 .td-chat .cmo-suggest button { height: auto; min-height: 28px; padding: 3px 10px; border-radius: var(--r-pill); background: var(--panel); white-space: normal; text-align: left; line-height: 1.35; }
 .td-chat .cmo-msg.is-user .cmo-msg-body { border-radius: var(--r-lg) var(--r-lg) 4px var(--r-lg); background: var(--raised); border-color: var(--line); }
 .td-chat .cmo-confirm-card { border-radius: var(--r-lg); background: var(--panel); border-color: var(--line); }
-.td-askrail:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
-
-/* ── Drawers (Context documents, Logs) ─────────────────────────────────────────────────────────────────────────── */
-.k .td-drawer-head { display: flex; align-items: center; gap: var(--sp-2); min-height: 52px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--line); flex: none; flex-wrap: wrap; }
-.k .td-drawer-head > h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
-.k .td-drawer-head .meta { font-size: var(--fs-xs); color: var(--muted); }
-.k .td-drawer-foot { display: flex; gap: var(--sp-2); align-items: center; padding: 12px 20px; border-top: 1px solid var(--line); flex: none; flex-wrap: wrap; }
-.k .td-drawer-foot .meta { flex: 1 1 160px; }
-.k .td-day { padding: var(--sp-4) 20px var(--sp-1); font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
-.k .td-ledger-sum { display: flex; gap: var(--sp-4); padding: 10px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; font-variant-numeric: tabular-nums; }
-.k .td-ledger-sum b { font-weight: 600; }
-.k .td-pane-list .doc[aria-current="true"] { background: var(--accent-wash); }
-.k .td-pane-list .doc[aria-current="true"] .u { color: var(--muted); }
-.k .td-pane-list .doc:focus-visible { outline: none; box-shadow: var(--focus); }
 .k.pg-context .drawer h3 { text-transform: none; letter-spacing: 0; color: var(--muted); }
-.td-docform .cmo-field > span, .td-docform legend { text-transform: none; letter-spacing: 0; color: var(--muted); }
 .k .ib:focus-visible { outline: none; box-shadow: var(--focus); }
-
-@media (prefers-reduced-motion: reduce) {
-  .k .ui-btn, .k .ui-disclosure > summary::before { transition: none; }
-}
 
 /* A link inside a line of text must not rely on colour alone (axe link-in-text-block, 2026-11-28). Buttons styled as
    links (.ui-btn) keep their own look. */

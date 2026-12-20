@@ -23,61 +23,23 @@ html[data-ui="v2"][data-theme="dark"] body { background: #121110; }
    whose containing block sat outside the scroll box escaped it, made the document taller than the window, and a
    scroll then moved the whole frame up over an empty band (owner, 2026-11-29). */
 @media (min-width: 901px) { .pg-main .cols > :is(.left, .mid, .chat) { position: relative; } }
-
-/* ---- menus behind the business name and the avatar ---- */
-.td-menuwrap { position: relative; }
-.td-menuwrap > summary::-webkit-details-marker { display: none; }
-.td-menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 50; min-width: 200px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 12px 32px rgba(0, 0, 0, .18); display: flex; flex-direction: column; gap: 2px; }
-.td-menuwrap.is-right .td-menu { left: auto; right: 0; }
-/* Chrome lays out a closed <details>' content (content-visibility: hidden keeps its box): an off-screen menu then
-   widens the page at phone width. Closed means gone. */
-.td-menuwrap:not([open]) > .td-menu { display: none; }
 /* At phone width the artboards' toolbars wrap (the canvas's own rule) instead of pushing the page sideways. */
 @media (max-width: 640px) {
   .td-frame .top { flex-wrap: wrap; height: auto; min-height: 48px; padding-block: 8px; row-gap: 6px; }
   .td-frame .top > * { min-width: 0; }
-  .td-menu { max-width: calc(100vw - 24px); }
   /* Logs and Chat keep their icon and their name for screen readers; the words would push the account to a row of
      its own. */
   /* The business name and the trail give way first: one row, the views under it. */
   .td-frame .top { column-gap: 4px; }
-  .td-frame .top .td-project-name { display: inline-block; max-width: 16vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* `!important`: the crumb sets `display: contents` inline. */
-  .td-frame .top .td-crumb:not(.is-last) { display: none !important; }
-  .td-frame .top .td-pill-more,
-  .td-frame .top .td-pill-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-.td-menu-note { padding: 6px 8px; font-size: 12.5px; color: var(--subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.td-menu a, .td-menu button { display: flex; align-items: center; height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 14px; text-align: left; text-decoration: none; cursor: pointer; width: 100%; }
-.td-menu a:hover, .td-menu button:hover { background: var(--hover); color: var(--text); }
-.td-menu form { margin: 0; }
-
-/* ---- layers over a screen: Logs (its own `k pg-logs` scope) ---- */
-.k.td-layer { position: fixed; inset: 48px 0 0 0; z-index: 60; min-height: 0; background: transparent; display: flex; justify-content: flex-end; }
-.k.td-ctx { justify-content: flex-start; overflow: auto; }
-.td-layer-scrim { position: absolute; inset: 0; background: rgba(25, 24, 22, .28); }
-html[data-theme="dark"] .k.td-ctx { justify-content: flex-start; overflow: auto; }
-.td-layer-scrim { background: rgba(0, 0, 0, .5); }
 
 /* ---- the CMO chat: a column on Main, a drawer elsewhere ---- */
 .td-chat { position: relative; display: flex; flex-direction: column; min-height: 0; }
 .td-chatdrawer { display: none; }
 .td-frame[data-chat="open"] .td-chatdrawer { display: flex; position: fixed; z-index: 45; top: 48px; right: 0; bottom: 0; width: min(380px, 100vw); background: var(--panel); border-left: 1px solid var(--line); box-shadow: -12px 0 32px rgba(0, 0, 0, .18); }
-.td-scrim { position: fixed; inset: 48px 0 0 0; z-index: 44; background: rgba(25, 24, 22, .28); }
-html[data-theme="dark"] .td-scrim { background: rgba(0, 0, 0, .5); }
-.td-chat-close { position: absolute; top: 8px; right: 8px; z-index: 2; }
-.td-chatdrawer .cmo-chat-head, .td-chat-close + .td-chatpanel .cmo-chat-head { padding-right: 40px; }
-/* The panel's wrapper keeps the column's flex layout; `hidden` folds it without unmounting the chat. */
-.td-chatpanel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.td-chatpanel[hidden] { display: none; }
-/* Off the Feed the chat folds to a 56 px "Ask" rail (wave 2). */
-.td-askrail { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 14px 0; border: 0; background: transparent; color: var(--muted); font: 500 12.5px Geist, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
-.td-askrail:hover, .td-askrail:focus-visible { color: var(--text); background: var(--hover); outline: none; }
+.td-chatdrawer .cmo-chat-head { padding-right: 40px; }
 @media (min-width: 901px) {
   .pg-main .cols > .chat[data-folded] { flex: 0 0 56px; min-width: 56px; overflow: hidden; }
-}
-@media (max-width: 900px) {
-  .td-askrail { flex-direction: row; justify-content: center; height: 44px; padding: 0; border-top: 1px solid var(--line); }
 }
 
 /* ChatPanel in the artboard's look (Main.dc.html .chat): 44 px head, plain answers, the founder's lines in a bubble, the
@@ -118,7 +80,6 @@ html[data-theme="dark"] .td-scrim { background: rgba(0, 0, 0, .5); }
 /* The editor's Assistant takes the right column; the CMO chat stays mounted but hidden there. */
 .pg-editor .td-body { display: flex; min-height: 100vh; }
 .td-assistant { flex: 0 0 340px; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel); }
-.td-assistant > .td-chatpanel { display: none; }
 
 @media (max-width: 900px) {
   .pg-main .cols > .chat { max-width: none; }
@@ -137,36 +98,8 @@ html[data-ui="v2"] .k .td-chat .cmo-chat-head h2 { font: 500 13.5px Geist, ui-sa
   --v2-paper: var(--bg); --v2-paper2: var(--panel); --v2-paper3: var(--raised); --v2-card: var(--bg); --v2-hover: var(--hover);
   --v2-brand: var(--accent); --v2-brand-deep: var(--accent); --v2-sans: Geist, ui-sans-serif, system-ui, sans-serif; --v2-mono: "Geist Mono", ui-monospace, monospace;
 }
-.td-cardhost .v2-card { border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; color: inherit; font-family: Geist, ui-sans-serif, system-ui, sans-serif; }
-.td-cardhost .v2-card-heading { display: none; }
-.td-cardhost .v2-card-heading + .v2-card-body, .td-cardhost .v2-card-body { padding: 0; gap: 12px; }
-.td-cardhost .v2-card-text { margin: 0; font-size: 15.5px; line-height: 1.55; color: var(--text); }
-.td-cardhost :is(.v2-mono, .v2-card-meta, .v2-muted, .v2-card-captions-head, .v2-card-options legend, .v2-card-edit-label, .v2-numeral) { font: 400 12.5px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--subtle); }
-.td-cardhost .v2-card-meta a, .td-cardhost .v2-card-link { color: var(--text); }
-.td-cardhost :is(.v2-card-draft, .v2-card-quote, .v2-card-facts > div, .v2-card-caption, .v2-card-edits li, .v2-card-slides li, .v2-card-beats li[data-editing]) { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
-.td-cardhost .v2-card-quote { border-width: 0 0 0 2px; border-color: var(--line-2); border-radius: 0 6px 6px 0; color: var(--muted); }
-.td-cardhost .v2-card-state { border-radius: 8px; font-size: 13.5px; }
-.td-cardhost .v2-card-state b { font: 600 13px Geist, ui-sans-serif, system-ui, sans-serif; text-transform: none; }
-.td-cardhost .v2-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); color: var(--muted); font: 400 12.5px Geist, ui-sans-serif, system-ui, sans-serif; }
+.td-cardhost :is(.v2-mono, .v2-muted, .v2-numeral) { font: 400 12.5px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--subtle); }
 .td-cardhost .v2-actions { justify-content: flex-end; gap: 8px; }
-.td-cardhost .v2-button { min-height: 0; height: 32px; padding: 0 12px; border-radius: 7px; font: 400 14px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
-.td-cardhost .v2-button.is-primary { padding: 0 14px; border: 0; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
-.td-cardhost .v2-button.is-primary:hover { background: var(--accent-hover); }
-.td-cardhost .v2-button.is-secondary { border: 1px solid var(--line-2); background: transparent; color: var(--text); }
-.td-cardhost .v2-button.is-secondary:hover { background: var(--hover); }
-.td-cardhost .v2-button.is-quiet { padding: 0 10px; border: 0; background: transparent; color: var(--muted); }
-.td-cardhost .v2-button.is-danger { border: 1px solid var(--line-2); background: transparent; color: var(--text); }
-.td-cardhost .v2-input { min-height: 0; height: 32px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: 400 14px Geist, ui-sans-serif, system-ui, sans-serif; }
-.td-cardhost textarea.v2-input { height: auto; min-height: 96px; font-size: 15px; line-height: 1.55; }
-.td-cardhost .v2-field { color: var(--muted); font-size: 13px; }
-.td-cardhost .v2-toggle-track { width: 30px; height: 18px; border: 0; border-radius: 999px; background: var(--line-2); }
-.td-cardhost .v2-toggle-track::after { top: 2px; left: 2px; width: 14px; height: 14px; background: #fff; box-shadow: none; }
-.td-cardhost .v2-toggle[aria-checked="true"] .v2-toggle-track { background: var(--accent); }
-.td-cardhost .v2-toggle[aria-checked="true"] .v2-toggle-track::after { transform: translateX(12px); }
-.td-cardhost .v2-toggle { min-height: 32px; color: var(--text); font-size: 13.5px; }
-/* The version switch of a post card as the artboard's `.vt`. */
-.td-cardhost .v2-card-versions { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--bg); border: 1px solid var(--line); }
-.td-cardhost .v2-card-versions .v2-card-link { height: 24px; min-height: 0; padding: 0 9px; border-radius: 5px; color: var(--muted); font-size: 13px; text-decoration: none; }
 /* The artboards rely on the browser's list markers; the app's base CSS turns them off. */
 html[data-ui="v2"] .k ul { list-style: disc; }
 html[data-ui="v2"] .k ol { list-style: decimal; }
@@ -177,31 +110,18 @@ html[data-ui="v2"] .k :is(.td-menu, .cmo-messages) :is(ul, ol), html[data-ui="v2
    components; here they take the artboard's tokens (the --v2-* names map onto them, `.td-cardhost` above) and its
    cards, heads, tabs and type. */
 .td-v2host { --v2-radius: 12px; color: var(--text); font-family: Geist, ui-sans-serif, system-ui, sans-serif; }
-.td-v2host .v2-panel, .td-v2host .v2-card, .td-v2host .v2-empty, .td-v2host .settings-card { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: none; }
+.td-v2host .v2-panel, .td-v2host .settings-card  { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: none; }
 .td-v2host .v2-panel-head { padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .td-v2host .v2-panel-title { margin: 0; font: 600 15px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--text); }
 .td-v2host .v2-panel-body { padding: 16px 18px; }
-.td-v2host .v2-panel-sub, .td-v2host .scr-head-sub { color: var(--muted); font-size: 14px; }
-.td-v2host .v2-panel.scr-dark { background: var(--panel); color: var(--text); border-color: var(--line); }
-.td-v2host .scr-dark :is(h2, p, span, b) { color: inherit; }
-/* The panel is light here: its links keep the dark panel's near-white ink otherwise. */
-.td-v2host .scr-dark .scr-off-links a { color: var(--accent); }
+ .td-v2host .scr-head-sub  { color: var(--muted); font-size: 14px; }
 .td-v2host :is(h1, h2, h3) { color: var(--text); }
 .td-v2host .v2-title, .td-v2host .scr-title { font: 600 22px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: -.4px; }
-.td-v2host .v2-tabs { gap: 18px; border-bottom: 1px solid var(--line); }
-.td-v2host .v2-tab { min-height: 0; padding: 0 0 10px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); font: 500 14px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
-.td-v2host .v2-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
-.td-v2host .v2-segmented { gap: 2px; padding: 2px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
-.td-v2host .v2-segment { min-height: 26px; padding: 0 10px; border-radius: 6px; font: 500 13.5px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--muted); }
-.td-v2host .v2-segment[aria-pressed="true"] { background: var(--raised); color: var(--text); }
 .td-v2host .scr-pill { min-height: 24px; height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font: 400 13px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
 .td-v2host .scr-pill[aria-pressed="true"] { color: var(--text); border-color: var(--line-2); background: var(--raised); }
 .td-v2host .scr-mono, .td-v2host .scr-status { font: 400 12.5px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--subtle); }
 .td-v2host .v2-table th { font: 500 12.5px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--subtle); }
 .td-v2host .v2-table td { border-top-color: var(--line); }
-.td-v2host .v2-kpi-value { font: 600 22px Geist, ui-sans-serif, system-ui, sans-serif; }
-.td-v2host .scr-radio { border-radius: 10px; border-color: var(--line); background: var(--bg); }
-.td-v2host .scr-radio:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .td-v2host a { color: var(--accent); }
 .td-v2host .v2-page { padding: 0; max-width: none; }
 /* Settings' parts stack like the artboard's cards. */
@@ -209,12 +129,6 @@ html[data-ui="v2"] .k :is(.td-menu, .cmo-messages) :is(ul, ol), html[data-ui="v2
 
 /* Screens with no artboard of their own sit in the agent page's frame, centred like it. */
 .td-legacy { max-width: 1320px; margin: 0 auto; padding: 22px 24px 40px; }
-/* The inbox card's own page is a legacy page, both a card host and a v2 host: the host takes the card's padding away,
-   the v2 host gives its border back, and the text touched the edge (visual regression, round 4). Pad it again. */
-.td-legacy .v2-inbox .v2-card-body { padding: 14px 16px; }
-.td-newmenu .v2-button { height: 32px; min-height: 0; padding: 0 12px; border-radius: 7px; border: 1px solid var(--line-2); background: transparent; color: var(--text); font: 400 14px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
-.v2.td-newmenu .v2-button.v2-button { height: 32px; min-height: 0; padding: 0 12px; border-radius: 7px; border: 1px solid var(--line-2); background: transparent; color: var(--text); font: 400 14px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
-.v2.td-newmenu .v2-button.v2-button:hover { background: var(--hover); }
 .pg-projects .proj .badge { white-space: nowrap; flex: none; }
 
 /* ---- the editor (Editor.dc.html): the real editor, in the artboard's tokens and type ----
@@ -292,18 +206,6 @@ html[data-ui="v2"] .k :is(.td-menu, .cmo-messages) :is(ul, ol), html[data-ui="v2
    raised grey and the hover grey; dark mode already passes. */
 html:not([data-theme="dark"]) .k { --ok: #16744c; --warn: #8f5a0e; }
 
-/* The old v2 queue drew its first card inverted (charcoal). In the Today frame only the feed's first row is inverted
-   (Main.dc.html); a queue in a legacy screen (Inbox) keeps every card on the panel, or its text, set in --text, sits
-   dark on charcoal. */
-.td-cardhost.v2 .v2-queue .v2-card:first-of-type { background: var(--panel); border-color: var(--line); color: var(--text); }
-.td-cardhost.v2 .v2-queue .v2-card:first-of-type :is(.v2-card-head, .v2-card-meta, .v2-card-numeral, .v2-muted, .v2-button.is-quiet) { color: var(--muted); }
-.td-cardhost.v2 .v2-queue .v2-card:first-of-type :is(.v2-card-toggle, .v2-card-link, .v2-button.is-secondary) { color: var(--text); }
-.td-cardhost.v2 .v2-queue .v2-card:first-of-type .v2-card-toggle:hover { background: var(--hover); }
-.td-cardhost.v2 .v2-queue .v2-card:first-of-type[data-open] .v2-card-body { background: transparent; border-top-color: var(--line); }
-.td-cardhost.v2 .v2-queue .v2-card:first-of-type :is(.v2-card-draft, .v2-card-quote, .v2-card-facts > div, .v2-card-caption, .v2-card-slides li, .v2-input) { background: var(--bg); border-color: var(--line); color: var(--text); }
-.td-cardhost.v2 .v2-queue .v2-card:first-of-type .v2-button.is-primary { background: var(--accent); color: var(--accent-ink); }
-.td-cardhost.v2 .v2-queue .v2-card:first-of-type .v2-button.is-secondary { border-color: var(--line-2); }
-
 /* The feed's columns (components/today/columns.ts): Context and the CMO chat take the widths their sashes set; the
    feed takes the rest. Below 900 px the columns stack and the sashes go. */
 @media (min-width: 901px) {
@@ -318,35 +220,8 @@ html:not([data-theme="dark"]) .k { --ok: #16744c; --warn: #8f5a0e; }
 }
 @media (max-width: 900px) { .pg-main .cols > .v2-sash { display: none; } }
 :root[data-v2-resizing] { cursor: col-resize; user-select: none; }
-
-/* One bar for Feed, Calendar and Analytics (TopBar `td-viewsbar`): the views are links in the Calendar artboard's
-   segmented control, so every screen that has them draws them the same way. */
-.td-views { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
-.td-views a { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 6px; color: var(--muted); font-size: 13.5px; font-weight: 500; text-decoration: none; }
-.td-views a:hover { color: var(--text); }
-.td-views a[aria-current="page"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
-@media (max-width: 640px) { .td-viewsbar .td-views { order: 10; flex: 1 1 100%; justify-content: center; } }
 /* Five views (Photos joined, 2026-11-13) do not fit a phone with their icons: the words stay, and the row scrolls
    inside itself rather than widening the page. */
-@media (max-width: 480px) {
-  .td-viewsbar .td-views { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; justify-content: flex-start; }
-  .td-viewsbar .td-views a { flex: 0 0 auto; padding: 0 9px; }
-  .td-viewsbar .td-views a svg { display: none; }
-}
-
-/* A document's form in the Context drawer, in the artboard's fields. */
-.td-docform { margin-top: 16px; }
-.td-docform .cmo-fields { display: flex; flex-direction: column; gap: 14px; }
-.td-docform .cmo-field { display: flex; flex-direction: column; gap: 6px; }
-.td-docform .cmo-field > span, .td-docform legend { font-size: 13px; font-weight: 600; color: var(--subtle); text-transform: uppercase; letter-spacing: .04em; }
-.td-docform .cmo-field small { font-weight: 400; text-transform: none; letter-spacing: 0; margin-left: 6px; }
-.td-docform :is(input, textarea) { width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg); color: var(--text); font: 400 15px/1.55 Geist, ui-sans-serif, system-ui, sans-serif; resize: vertical; }
-.td-docform :is(input, textarea):focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
-.td-docform .cmo-group { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 0; display: flex; flex-direction: column; gap: 10px; }
-.td-docform .cmo-group-row { border-bottom: 1px solid var(--line); padding-bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
-.td-docform .text-button { align-self: flex-start; border: 0; background: transparent; color: var(--accent); font-size: 13.5px; padding: 0; cursor: pointer; }
-.td-docform-error { margin: 12px 0 0; color: var(--bad, #b4402f); font-size: 13.5px; }
-.td-brandhost { color: var(--text); }
 
 /* Phone: the feed comes first, then the Context column, then the chat; the bar keeps the business, credits, Logs and
    the account on one line, with the views under it (accounts connect from Settings). */
@@ -355,23 +230,8 @@ html:not([data-theme="dark"]) .k { --ok: #16744c; --warn: #8f5a0e; }
   .pg-main .cols > .left { order: 2; }
   .pg-main .cols > .chat { order: 3; }
 }
-@media (max-width: 640px) {
-  .td-viewsbar > a.pill[href*="settings-connected-accounts"], .td-viewsbar > span.pill, .td-viewsbar > a.ib[aria-label="Open the editor"], .td-viewsbar > span[style*="width: 1px"], .td-viewsbar > span[style*="width:1px"] { display: none; }
-}
-
-/* Brain and Library's parts as panes of the Context drawer (components/today/panes.tsx). */
-.td-pane { margin-top: 16px; display: flex; flex-direction: column; gap: 14px; }
-.td-pane-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.td-pane .scr-split { display: flex; flex-direction: column; gap: 14px; }
-.td-pane .scr-split > * { min-width: 0; }
-.td-pane .scr-side { display: flex; flex-direction: column; gap: 14px; max-width: none; }
 /* Writer's platform chips, pressed as the Calendar's are. */
 .pg-agentwriter [role="group"] .chip[aria-pressed="true"] { color: var(--text); border-color: var(--line-2); background: var(--raised); }
-/* The drawer's open row sits on the accent wash: its second line takes --muted, which passes 4.5:1 there. */
-.td-ctx .doc[aria-current="true"] .u { color: var(--muted); }
-
-/* The screens' loading state (components/today/TodayLoading.tsx): the column's width and padding, never the page's. */
-.td-frame .td-loading { flex: 1 1 600px; min-width: 0; max-width: 1080px; margin: 0 auto; padding: 22px 24px 40px; display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; }
 
 /* The feed's week and activity (components/today/Feed.tsx): a stage on every piece of the week, and the last things
    that happened. The washes are mixed from the page's own colours, which the feed's artboard does not carry as tokens. */
@@ -383,24 +243,10 @@ html:not([data-theme="dark"]) .k { --ok: #16744c; --warn: #8f5a0e; }
 .pg-main [data-testid="week-row"] .meta { white-space: nowrap; flex-shrink: 0; }
 .pg-main .row > .do, .pg-main .row > .skip { white-space: nowrap; flex-shrink: 0; }
 .pg-main .row > .tile { flex-shrink: 0; }
-.pg-main .td-rowlink { display: inline-flex; align-items: center; text-decoration: none; flex-shrink: 0; }
 .pg-main .sec .meta a { color: inherit; }
-.pg-main .td-activity { list-style: none; margin: 0 0 26px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-.pg-main .td-activity li { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 13.5px; }
-.pg-main .td-activity li + li { border-top: 1px solid var(--line); }
-.pg-main .td-activity .who { flex: 0 0 26px; height: 26px; display: inline-grid; place-items: center; border-radius: 50%; background: var(--raised); color: var(--muted); }
-.pg-main .td-activity .who svg { width: 14px; height: 14px; }
-.pg-main .td-activity .who.you { background: var(--accent-wash); color: var(--accent-text); }
-.pg-main .td-activity .what { flex: 1 1 auto; min-width: 0; }
-.pg-main .td-activity time { flex-shrink: 0; color: var(--subtle); font-size: 12.5px; }
 @media (max-width: 640px) {
   .pg-main [data-testid="week-row"] .meta { display: none; }
 }
-
-/* One frame per feed section (Today, This week, From last week), five rows before "Show more" (owner, 2026-11-12). */
-.pg-main .td-box { display: flex; flex-direction: column; gap: 6px; margin-bottom: 26px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-.pg-main .td-box-more { align-self: center; margin-top: 2px; padding: 4px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
-.pg-main .td-box-more:hover { color: var(--text); background: var(--raised); }
 
 /* One working screen (owner, 2026-11-12): Calendar, Sales and Analytics are drawn in the feed's frame, between the
    Context column and the chat. The view scrolls on its own, like the feed's centre, and keeps its artboard's styles
@@ -418,9 +264,7 @@ html:not([data-theme="dark"]) .k { --ok: #16744c; --warn: #8f5a0e; }
 }
 /* The open drawer must not hide the week under it (28/11: a Sunday post was selected behind its own drawer): the grid
    makes room for it. */
-@media (min-width: 901px) {
-  .pg-main .td-view[data-view="calendar"] .pc:has(.pc-drawer:not([hidden])) .pc-main { padding-right: calc(var(--td-col-chat, 380px) + 16px); }
-}
+
 /* A phone: a sheet over the bottom of the screen, not a block under the posting plan where nobody sees it open. */
 @media (max-width: 900px) {
   .pg-main .td-view[data-view="calendar"] .drawer {
@@ -429,80 +273,22 @@ html:not([data-theme="dark"]) .k { --ok: #16744c; --warn: #8f5a0e; }
   }
 }
 .pg-main .td-view .drawer[hidden] { display: none; }
-
-/* Autopilot's switch on the top bar (owner, 2026-11-13): on, it reads like the connected-account pill with its live
-   dot; off, it is muted, so a glance tells which way it is. The words go on a phone, the bolt and the dot stay. */
-.td-frame .top .td-autopilot { white-space: nowrap; flex-shrink: 0; }
-.td-frame .top .td-autopilot[aria-pressed="true"] { color: var(--text); }
-.td-frame .top .td-autopilot.is-off { color: var(--subtle); border-style: dashed; }
-.td-frame .top .td-autopilot:disabled { opacity: .6; cursor: progress; }
-
-/* The fair-use chip on the top bar (wave 2): a small meter, the plan and the percentage used. */
-.td-usage { gap: 7px; }
-.td-usage-meter { display: inline-block; width: 28px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
-.td-usage-meter > span { display: block; height: 100%; background: var(--accent); }
-.td-usage[data-paused] .td-usage-meter > span { background: var(--bad, #b4402f); }
-/* Billing's fair-use bar: the same meter, full width. */
-.td-usage-panel { flex: 1 1 260px; border-left: 1px solid var(--line); padding-left: 24px; }
-@media (max-width: 640px) { .td-usage-panel { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 16px; } }
-.td-usage-bar { margin-top: 12px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
-.td-usage-bar > span { display: block; height: 100%; background: var(--accent); }
-.td-usage-bar[data-paused] > span { background: var(--bad, #b4402f); }
-
-/* Settings › Notifications: the email log as rows that wrap on a phone (wave 2 C3). */
-.td-emaillog { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-.td-emaillog > li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
-.td-emaillog-head { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--muted); }
-.td-emaillog-status { margin-left: auto; }
-.td-emaillog > li[data-status="sent"] .td-emaillog-status { color: var(--ok, inherit); }
-
-/* ---- phone (wave 4 C1, canvas board "Sales on a phone") ---- */
-/* The Context button lives in the top bar on a phone only; on a wide screen the column is always there. */
-.td-frame .top .td-ctxbtn, .pg-main .left .td-ctx-close { display: none; }
-.td-ctx-scrim { display: none; }
 @media (max-width: 640px) {
   /* Every target a thumb presses is at least 44 px (WCAG 2.5.5). */
   .td-frame .top .pill, .td-frame .top .ib, .td-frame .top summary { min-height: 44px; min-width: 44px; justify-content: center; }
-  .td-viewsbar .td-views a { height: 44px; }
-  /* The bar's two spacers give way so the account stays on the first row at 360 px. */
-  .td-viewsbar > div:not([class]) { display: none; }
-  .td-viewsbar > .td-menuwrap:first-child { margin-right: auto; }
-  .td-viewsbar > .td-menuwrap:first-child > summary { padding: 0 4px !important; }
   .td-frame .top { padding-inline: 8px; }
-  .td-viewsbar .td-views { padding: 2px; }
-  .td-frame .top .td-ctxbtn { display: inline-flex; }
   /* The Context column folds into a sheet over the screen, opened from the top bar. */
   .pg-main .cols > .left { display: none; }
   .td-frame[data-context="open"] .cols > .left { display: block; position: fixed; z-index: 46; left: 0; right: 0; bottom: 0; max-height: 85vh; overflow: auto; border: 1px solid var(--line); border-radius: 14px 14px 0 0; background: var(--panel); box-shadow: 0 -12px 32px rgba(0, 0, 0, .2); padding: 14px 12px calc(14px + env(safe-area-inset-bottom)); }
-  .td-frame[data-context="open"] .td-ctx-scrim { display: block; inset: 0; z-index: 45; }
-  .pg-main .left .td-ctx-close { display: inline-flex; position: sticky; top: 0; float: right; width: 44px; height: 44px; margin: -8px -4px 0 8px; z-index: 1; background: var(--panel); }
   /* The view's box must not be a scroll container on a phone: the window scrolls, and Sales' footer sticks to it. */
   .pg-main .cols > .td-view { overflow: visible; overflow-x: clip; }
   /* The sheet's own links and buttons grow to a thumb's size too. */
   #td-context .ib { width: 44px; height: 44px; }
   #td-context [data-testid="context-library"] { min-height: 44px; }
-  #td-context .sec a, #td-context > div > a.meta, #td-context .td-ctx-more { display: inline-flex; align-items: center; min-height: 44px; }
-
-  .pg-agentsales .sales-page { padding: 16px 16px 32px !important; }
+  #td-context .sec a, #td-context > div > a.meta { display: inline-flex; align-items: center; min-height: 44px; }
   .pg-agentsales :is(.primary, .ghost, .skip, .pill) { min-height: 44px; }
   .pg-agentsales select { min-height: 44px; }
-  /* The reach tabs are one segmented control. */
-  .pg-agentsales .reach-tabs { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px !important; padding: 2px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
-  .pg-agentsales .reach-tabs button { border: 0 !important; border-radius: 8px; justify-content: center; min-height: 44px; }
-  .pg-agentsales .reach-tabs button[aria-selected="true"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
 }
-/* The open person, full width: a back row, the title, the thread, and the actions held at the bottom of the screen. */
-.pg-agentsales .sales-phone { padding: 0 16px; }
-.pg-agentsales .th-person { border: 0; border-radius: 0; background: transparent; overflow: visible; }
-.pg-agentsales .th-person > .row { display: none; }
-.pg-agentsales .th-person .th-body { border-top: 0; padding: 0 0 0; }
-.pg-agentsales .th-phonehead { display: flex; align-items: center; gap: 8px; min-height: 52px; margin: 0 -4px; border-bottom: 1px solid var(--line); }
-.pg-agentsales .th-back { width: 44px; height: 44px; color: var(--text); }
-.pg-agentsales .th-title { margin: 14px 0 12px; font-size: 17px; font-weight: 600; line-height: 1.35; }
-.pg-agentsales .th-person .th-actions { position: sticky; bottom: 0; z-index: 5; display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px !important; margin: 0 -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
-.pg-agentsales .th-person .th-actions > * { justify-content: center; min-height: 44px; }
-.pg-agentsales .th-person .th-actions > .primary { grid-column: 1 / -1; order: -1; height: 48px; font-size: 15px; }
-.pg-agentsales .th-person .th-actions > label { align-self: center; }
 /* Feed on a phone: each card full width, its title on up to two lines, then its time and its actions in one row of
    thumb-sized buttons (canvas "Sales on a phone", Feed). */
 @media (max-width: 640px) {
@@ -512,9 +298,8 @@ html:not([data-theme="dark"]) .k { --ok: #16744c; --warn: #8f5a0e; }
   .pg-main .item > div.row > .meta { flex: 1 1 0; min-width: 0; margin-left: 38px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pg-main .item > div.row > :is(.skip, .do) { min-height: 44px; padding: 0 14px; }
   .pg-main .item > div.row > .do:last-child { margin-left: auto; }
-  .pg-main .mid :is(.ib, .td-box-more) { min-width: 44px; min-height: 44px; }
+  .pg-main .mid .ib { min-width: 44px; min-height: 44px; }
   .pg-main .mid .flow button, .pg-main .mid .sec > :is(.skip, a) { min-height: 44px; display: inline-flex; align-items: center; }
-  .td-cardhost .v2-button, .td-cardhost .v2-actions .v2-button { height: auto; min-height: 44px; }
   .td-cardhost .v2-actions { flex-wrap: wrap; }
 }
 /* The CMO chat on a phone (the Feed's last block): its buttons at a thumb's size. */
@@ -524,31 +309,10 @@ html:not([data-theme="dark"]) .k { --ok: #16744c; --warn: #8f5a0e; }
 }
 /* With the autopilot switch as well, the business keeps its mark and menu and gives up its name below 420 px, so the
    account stays on the first row. */
-@media (max-width: 420px) {
-  .td-viewsbar:has(.td-autopilot) .td-project-name { display: none !important; }
-}
-
-/* ---- 100% used and free scan used (wave 4 C2, components/billing/UsageNotice.tsx) ---- */
-.td-frame .td-usage-notice { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-.td-frame .td-usage-notice b { font-weight: 600; }
-.td-frame .td-usage-notice .meta { margin-top: 2px; line-height: 1.5; }
-.td-frame .td-usage-notice[data-testid="usage-allowance-used"], .td-frame .td-usage-notice[data-testid="sales-paused"] { border-color: var(--warn); background: var(--warn-wash, color-mix(in srgb, var(--warn) 12%, var(--panel))); }
-.td-frame .td-usage-notice:is([data-testid="usage-allowance-used"], [data-testid="sales-paused"]) .meta { color: var(--muted); }
-.td-frame .td-locked { border-style: dashed; }
-.td-frame .td-lock { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border-radius: 8px; background: var(--raised); color: var(--muted); }
-.td-frame .td-reach { margin-right: 4px; color: var(--ok); white-space: nowrap; flex: none; }
-@media (max-width: 640px) {
-  .td-frame .td-usage-notice > :is(a, button) { min-height: 44px; flex: 1 1 100%; justify-content: center; }
-}
-@media (max-width: 640px) {
-  /* The share used is in the chip's words; its little bar gives way so the account keeps the first row. */
-  .td-frame .top .td-usage-meter { display: none; }
-}
 
 /* Delete my account (wave 4 C3): a separate block under the account line, its refusal in the warning colour. */
 .scr-delete { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line, #e7e3dc); }
 .scr-delete-error { color: var(--warn, #a86a12); }
-@media (max-width: 640px) { .scr-delete .v2-button { min-height: 44px; } }
 @media (max-width: 640px) {
   .pg-settings :is(.v2-button, select, .v2-input) { min-height: 44px; }
 }
@@ -556,20 +320,12 @@ html:not([data-theme="dark"]) .k { --ok: #16744c; --warn: #8f5a0e; }
 /* Small grey text on the hover wash takes --muted, which passes 4.5:1 there (axe, wave 4 look run). */
 .td-frame :is([data-testid="library-quote"], [data-testid="business-doc"][aria-pressed="true"]) .meta { color: var(--muted); }
 
-/* Reach out tabs (owner, 2026-11-20): a segmented control at every width, and a closed tab that still shows what it is for. */
-.pg-agentsales .reach-tabs { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px !important; padding: 2px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
-.pg-agentsales .reach-tabs button { border: 0 !important; border-radius: 8px; justify-content: center; }
-/* 36 px on a wide screen only: this rule comes after the phone block, so a bare min-height here undid its 44 px. */
-@media (min-width: 641px) { .pg-agentsales .reach-tabs button { min-height: 36px; } }
-.pg-agentsales .reach-tabs button[aria-selected="true"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
-.pg-agentsales .reach-locked { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px dashed var(--line-2); border-radius: 10px; font-size: 13.5px; }
-
 /* A disabled primary button reads as disabled (2026-11-23: "Copy and open thread" waits for the founder's own words). */
 .td-frame .primary:disabled { opacity: 0.45; cursor: not-allowed; }
 .td-frame .primary:disabled:hover { background: var(--accent); }
 
 /* Settings (2026-11-29): short choices take their own width, a text and its control share one row, autopilot as rows. */
-.td-settings-body select.v2-input, .td-settings-body .scr-input-short { width: auto; min-width: 120px; max-width: 100%; flex: 0 0 auto; align-self: flex-start; }
+ .td-settings-body .scr-input-short  { width: auto; min-width: 120px; max-width: 100%; flex: 0 0 auto; align-self: flex-start; }
 .td-settings-body #timezone { min-width: min(320px, 100%); }
 .td-settings-body .scr-inline-field { flex-wrap: wrap; }
 .td-settings-body .st-row { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }

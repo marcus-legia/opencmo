@@ -123,7 +123,7 @@ export default async function RulesLibraryPage({ params }: { params: Promise<{ c
         </div>
       ) : null}
 
-      <div className="td-box" style={{ marginTop: "var(--sp-6)" }}>
+      <div className="mb-[26px] flex flex-col gap-1.5 rounded-lg border bg-card p-2" style={{ marginTop: "var(--sp-6)" }}>
         <div className="item">
           <div className="row" style={{ color: "var(--muted)" }}>
             A community that forbids AI-written posts still gets a draft, with a warning on the card: rewrite it in

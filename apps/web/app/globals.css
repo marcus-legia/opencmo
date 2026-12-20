@@ -40,6 +40,7 @@
  */
 @theme inline {
   --font-sans: var(--ds-font-sans);
+  --font-mono: "Geist Mono", ui-monospace, monospace;
   --color-background: var(--bg);
   --color-foreground: var(--text);
   --color-card: var(--panel);

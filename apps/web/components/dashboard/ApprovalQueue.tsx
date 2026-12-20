@@ -13,18 +13,18 @@ import type { DashboardScreen } from "@/lib/screens/dashboard";
 /** The morning digest at the top of the queue: what waits (each opens its card), what went out, what is stuck. */
 function Digest({ digest }: { digest: NonNullable<DashboardScreen["digest"]> }) {
   return (
-    <details className="v2-digest" data-testid="digest">
+    <details className="rounded-xl border bg-card [&>summary]:flex [&>summary]:min-h-9 [&>summary]:cursor-pointer [&>summary]:items-center [&>summary]:px-4" data-testid="digest">
       <summary>
         <span className="text-xs font-medium tracking-wide uppercase text-[11px] text-muted-foreground">Morning digest · {digest.dateLabel}</span>
       </summary>
-      <div className="v2-digest-body">
+      <div className="flex flex-col gap-2.5 px-4 pb-3.5 text-[13px] [&_ul]:mt-1 [&_ul]:mb-0 [&_ul]:flex [&_ul]:flex-col [&_ul]:gap-0.5 [&_ul]:pl-[18px]">
         {digest.waiting.length > 0 ? (
           <div>
             <b>Waiting on you</b>
             <ul>
               {digest.waiting.map((item) => (
                 <li key={item.id}>
-                  <Link href={`/app/inbox/${encodeURIComponent(item.id)}`}>{item.title}</Link> <span className="v2-muted">· {DEPARTMENT_LABEL[item.department]}</span>
+                  <Link href={`/app/inbox/${encodeURIComponent(item.id)}`}>{item.title}</Link> <span className="text-muted-foreground">· {DEPARTMENT_LABEL[item.department]}</span>
                 </li>
               ))}
             </ul>
@@ -36,7 +36,7 @@ function Digest({ digest }: { digest: NonNullable<DashboardScreen["digest"]> }) 
             <ul>
               {digest.wentOut.map((item, index) => (
                 <li key={index}>
-                  {item.title} <span className="v2-muted">· {item.where}</span>
+                  {item.title} <span className="text-muted-foreground">· {item.where}</span>
                 </li>
               ))}
             </ul>
@@ -48,7 +48,7 @@ function Digest({ digest }: { digest: NonNullable<DashboardScreen["digest"]> }) 
             <ul>
               {digest.stuck.map((item, index) => (
                 <li key={index}>
-                  {item.title} <span className="v2-muted">· {DEPARTMENT_LABEL[item.department]}: {item.reason}</span>
+                  {item.title} <span className="text-muted-foreground">· {DEPARTMENT_LABEL[item.department]}: {item.reason}</span>
                 </li>
               ))}
             </ul>
@@ -79,14 +79,14 @@ export function ApprovalQueue({
   const count = cards.filter((card) => card.status === "waiting").length;
 
   return (
-    <aside aria-labelledby="wait-title" className="v2-queue" data-testid="approval-queue">
-      <div className="v2-queue-head">
-        <h2 id="wait-title" className="v2-panel-title">
-          <span className="v2-mark is-small" aria-hidden="true" />
+    <aside aria-labelledby="wait-title" className="flex flex-col gap-1.5" data-testid="approval-queue">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="wait-title" className="m-0 flex flex-wrap items-center gap-2.5 text-[13px] font-semibold">
+          <span className="inline-block size-1.5 flex-none rounded-full bg-success" aria-hidden="true" />
           Everything waiting · <span data-testid="queue-count">{count}</span>
           {live ? null : <SampleTag />}
         </h2>
-        <span className="v2-queue-note">The only approval queue</span>
+        <span className="text-xs text-muted-foreground">The only approval queue</span>
       </div>
       {digest ? <Digest digest={digest} /> : null}
       {cards.length === 0 ? (
@@ -95,6 +95,7 @@ export function ApprovalQueue({
         cards.map((card) => (
           <ApprovalCard
             key={card.id}
+            framed
             card={card}
             sample={!live}
             onDecide={onDecide}

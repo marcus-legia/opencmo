@@ -26,7 +26,7 @@ export function BrainPane({ pane, state }: { pane: BrainPaneId; state: ScreenSta
   return (
     <>
       {pane === "plan" ? (
-        <div className="td-pane-actions">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="meta">
             {pausedAt
               ? `Paused since ${new Date(pausedAt).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })}. Nothing runs until you resume.`

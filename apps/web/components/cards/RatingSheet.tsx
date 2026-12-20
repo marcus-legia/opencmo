@@ -20,6 +20,7 @@ import { ReasonChips } from "./ReasonChips";
 
 import { inputClassName } from "@/components/shadcn/input";
 import { cn } from "@/lib/utils";
+import { cardState, reasonChip } from "./card-classes";
 
 type Rating = { verdict: "up" | "down" | null; reasonCode: DraftReason | null; note: string };
 type Edit = { on: boolean; text: string };
@@ -131,13 +132,13 @@ export function RatingSheet({ open, onClose }: { open: boolean; onClose: () => v
   const ready = latest?.state === "ready" && latest.rules.length > 0;
 
   return (
-    <dialog ref={ref} className="v2-dialog v2-rating-sheet" aria-labelledby="rating-sheet-title" data-testid="rating-sheet" onClose={onClose}>
-      <div className="v2-dialog-body">
-        <h2 id="rating-sheet-title" className="v2-dialog-title">
+    <dialog ref={ref} className="m-auto max-h-[calc(100dvh-32px)] w-[min(560px,calc(100vw-32px))] overflow-y-auto rounded-xl border bg-card p-6 text-foreground shadow-lg backdrop:bg-black/30" aria-labelledby="rating-sheet-title" data-testid="rating-sheet" onClose={onClose}>
+      <div className="flex flex-col gap-3">
+        <h2 id="rating-sheet-title" className="m-0 text-[17px] font-semibold">
           {ready ? "What Ferreto learned" : "Rate your first drafts"}
         </h2>
         {error ? (
-          <p className="v2-card-state is-failed" role="alert">
+          <p className={cardState("failed")} role="alert">
             <b>Not saved</b>
             <span>{error}</span>
           </p>
@@ -146,7 +147,7 @@ export function RatingSheet({ open, onClose }: { open: boolean; onClose: () => v
         {saved !== null ? (
           <>
             <p>{saved === 0 ? "No rules kept. Your drafts stay as they are." : `${saved} ${saved === 1 ? "rule" : "rules"} saved. Every draft from now on follows ${saved === 1 ? "it" : "them"}.`}</p>
-            <div className="v2-actions">
+            <div className="flex flex-wrap gap-1.5">
               <ButtonLink variant="secondary" compact href="/app?doc=voice">
                 See your voice
               </ButtonLink>
@@ -157,8 +158,8 @@ export function RatingSheet({ open, onClose }: { open: boolean; onClose: () => v
           </>
         ) : ready ? (
           <>
-            <p className="v2-muted">From your ratings. Untick a rule you do not want, or change its words.</p>
-            <ul className="v2-rating-rules">
+            <p className="text-muted-foreground">From your ratings. Untick a rule you do not want, or change its words.</p>
+            <ul className="m-0 flex list-none flex-col gap-3 p-0 [&_li]:flex [&_li]:items-center [&_li]:gap-2 [&_input[type=checkbox]]:size-[18px] [&_input[type=checkbox]]:flex-none">
               {latest.rules.map((rule) => {
                 const edit = edits[rule.id] ?? { on: true, text: rule.rule };
                 return (
@@ -182,7 +183,7 @@ export function RatingSheet({ open, onClose }: { open: boolean; onClose: () => v
                 );
               })}
             </ul>
-            <div className="v2-actions">
+            <div className="flex flex-wrap gap-1.5">
               <Button variant="primary" compact disabled={busy} onClick={() => void accept()}>
                 Use these rules
               </Button>
@@ -194,7 +195,7 @@ export function RatingSheet({ open, onClose }: { open: boolean; onClose: () => v
         ) : latest?.state === "learning" ? (
           <p aria-live="polite">{polls.current >= POLL_LIMIT ? "Still reading your ratings. Come back in a minute." : "Ferreto is reading your ratings…"}</p>
         ) : !sheet ? (
-          <p className="v2-muted" aria-busy="true">
+          <p className="text-muted-foreground" aria-busy="true">
             Loading your drafts…
           </p>
         ) : sheet.drafts.length === 0 ? (
@@ -208,7 +209,7 @@ export function RatingSheet({ open, onClose }: { open: boolean; onClose: () => v
                     ? "You rated drafts today. Rate again tomorrow."
                     : "No drafts wait for you right now. They come with your next plan."}
             </p>
-            <div className="v2-actions">
+            <div className="flex flex-wrap gap-1.5">
               <Button variant="primary" compact onClick={() => ref.current?.close()}>
                 Close
               </Button>
@@ -216,20 +217,20 @@ export function RatingSheet({ open, onClose }: { open: boolean; onClose: () => v
           </>
         ) : (
           <>
-            <p className="v2-muted">Rating does not approve anything, and the drafts stay in your queue. Ferreto turns your ratings into a few rules for you to check.</p>
-            <ol className="v2-rating-list">
+            <p className="text-muted-foreground">Rating does not approve anything, and the drafts stay in your queue. Ferreto turns your ratings into a few rules for you to check.</p>
+            <ol className="m-0 flex list-none flex-col gap-3 p-0">
               {sheet.drafts.map((draft) => {
                 const k = key(draft);
                 const r = ratings[k] ?? { verdict: null, reasonCode: null, note: "" };
                 return (
-                  <li key={k} className="v2-rating" data-testid="rating-draft">
-                    <p className="v2-rating-words">{draft.words}</p>
-                    <div className="v2-actions" role="group" aria-label="Your rating">
-                      <button type="button" className="v2-reason" aria-pressed={r.verdict === "up"} disabled={busy} onClick={() => set(k, { verdict: r.verdict === "up" ? null : "up", reasonCode: null })}>
-                        👍 <span className="v2-visually-hidden">Good</span>
+                  <li key={k} className="flex flex-col gap-2 rounded-xl border bg-background p-3" data-testid="rating-draft">
+                    <p className="m-0 text-sm leading-[1.45] whitespace-pre-wrap [overflow-wrap:anywhere]">{draft.words}</p>
+                    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Your rating">
+                      <button type="button" className={reasonChip} aria-pressed={r.verdict === "up"} disabled={busy} onClick={() => set(k, { verdict: r.verdict === "up" ? null : "up", reasonCode: null })}>
+                        👍 <span className="sr-only">Good</span>
                       </button>
-                      <button type="button" className="v2-reason" aria-pressed={r.verdict === "down"} disabled={busy} onClick={() => set(k, { verdict: r.verdict === "down" ? null : "down" })}>
-                        👎 <span className="v2-visually-hidden">Not good</span>
+                      <button type="button" className={reasonChip} aria-pressed={r.verdict === "down"} disabled={busy} onClick={() => set(k, { verdict: r.verdict === "down" ? null : "down" })}>
+                        👎 <span className="sr-only">Not good</span>
                       </button>
                     </div>
                     {r.verdict === "down" ? <ReasonChips label="What is wrong with it? (optional)" value={r.reasonCode} onChange={(code) => set(k, { reasonCode: code })} disabled={busy} /> : null}
@@ -243,7 +244,7 @@ export function RatingSheet({ open, onClose }: { open: boolean; onClose: () => v
                 );
               })}
             </ol>
-            <div className="v2-actions">
+            <div className="flex flex-wrap gap-1.5">
               <Button variant="primary" compact disabled={busy || rated.length === 0} onClick={() => void send()}>
                 {rated.length ? `Send ${rated.length} ${rated.length === 1 ? "rating" : "ratings"}` : "Rate a draft first"}
               </Button>

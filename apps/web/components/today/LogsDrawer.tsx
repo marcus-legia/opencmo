@@ -121,8 +121,8 @@ export function LogsDrawer({ onClose, running = 0 }: { onClose: () => void; runn
 
   let lastDay = "";
   return createPortal(
-    <div className="k pg-logs td-layer">
-      <div aria-hidden="true" className="td-layer-scrim" onClick={onClose}></div>
+    <div className="k pg-logs fixed inset-x-0 top-12 bottom-0 z-60 flex min-h-0 bg-transparent justify-end">
+      <div aria-hidden="true" className="absolute inset-0 bg-black/50" onClick={onClose}></div>
       <section
         aria-label="Logs"
         role="dialog"
@@ -131,7 +131,7 @@ export function LogsDrawer({ onClose, running = 0 }: { onClose: () => void; runn
         ref={panel}
         style={{ position: "relative", flex: "0 1 600px", minWidth: "0", background: "var(--panel)", borderLeft: "1px solid var(--line)", display: "flex", flexDirection: "column", boxShadow: "-12px 0 32px rgba(0,0,0,.18)" }}
       >
-        <div className="td-drawer-head">
+        <div className="flex min-h-[52px] flex-none flex-wrap items-center gap-2 border-b pr-3 pl-5 [&>h2]:m-0 [&>h2]:text-[15.5px] [&>h2]:font-semibold [&_.meta]:text-xs [&_.meta]:text-muted-foreground">
           <h2>Logs</h2>
           <span className="meta">What Ferreto did, and what it cost</span>
           <div style={{ flex: "1 1 auto" }}></div>
@@ -157,7 +157,7 @@ export function LogsDrawer({ onClose, running = 0 }: { onClose: () => void; runn
           </button>
         </div>
 
-        <div className="td-ledger-sum">
+        <div className="flex flex-wrap gap-4 border-b px-5 py-2.5 tabular-nums [&_b]:font-semibold">
           <span>
             <b style={{ fontWeight: "600" }}>{logs?.week.spent ?? 0}</b> <span className="meta">credits spent this week</span>
           </span>
@@ -181,7 +181,7 @@ export function LogsDrawer({ onClose, running = 0 }: { onClose: () => void; runn
             return (
               <div key={e.key}>
                 {heading ? (
-                  <h3 className="td-day" style={{ margin: 0 }}>
+                  <h3 className="px-5 pt-4 pb-1 text-xs font-semibold text-muted-foreground" style={{ margin: 0 }}>
                     {heading}
                   </h3>
                 ) : null}

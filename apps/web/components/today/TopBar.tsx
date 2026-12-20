@@ -77,7 +77,7 @@ function AutopilotSwitch() {
   return (
     <button
       type="button"
-      className={cn(pill, "td-autopilot", !on && "is-off")}
+      className={cn(pill, "shrink-0 whitespace-nowrap disabled:cursor-progress disabled:opacity-60 [&_.live]:bg-success", !on && "border-dashed text-subtle")}
       aria-pressed={on}
       disabled={busy}
       title={on ? `Autopilot is on for ${names}. Press to turn it off: every post waits for your Approve.` : `Autopilot is off. Press to turn it back on for ${names}.`}
@@ -85,7 +85,7 @@ function AutopilotSwitch() {
       data-testid="autopilot-switch"
     >
       <BoltIcon />
-      <span className="td-pill-label">{on ? "Autopilot on" : "Autopilot off"}</span>
+      <span className="max-sm:sr-only">{on ? "Autopilot on" : "Autopilot off"}</span>
       {on ? <span className="live" aria-hidden="true"></span> : null}
     </button>
   );
@@ -128,11 +128,11 @@ function UsageChip({ usage }: { usage: PlanUsage }) {
   if (usage.plan !== "pro") {
     return (
       // The bar's one filled button, in the accent, not a grey pill (owner, 2026-11-23: "I can't see the Upgrade button anywhere").
-      <Link href="/app/billing#billing-plans" className={cn(buttonVariants({ size: "sm" }), "td-upgrade")} aria-label="Free plan: upgrade" data-testid="usage-chip">
+      <Link href="/app/billing#billing-plans" className={cn(buttonVariants({ size: "sm" }), "shrink-0 font-semibold whitespace-nowrap [&_svg]:size-3.5 max-sm:min-h-11")} aria-label="Free plan: upgrade" data-testid="usage-chip">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M12 19V5M5 12l7-7 7 7" />
         </svg>
-        <span className="td-pill-more">Free · </span>
+        <span className="max-sm:sr-only">Free · </span>
         <span>Upgrade</span>
       </Link>
     );
@@ -140,15 +140,15 @@ function UsageChip({ usage }: { usage: PlanUsage }) {
   return (
     <Link
       href="/app/billing"
-      className={cn(pill, "td-usage")}
+      className={cn(pill, "group/usage shrink-0 gap-2 whitespace-nowrap text-muted-foreground no-underline")}
       aria-label={`Pro plan: ${usage.percent}% of this month's allowance used`}
       data-testid="usage-chip"
       data-paused={usage.paused ? "" : undefined}
     >
-      <span className="td-usage-meter" aria-hidden="true">
+      <span className="inline-block h-1 w-9 overflow-hidden rounded-xs bg-border max-sm:hidden [&>span]:block [&>span]:h-full [&>span]:bg-primary group-data-[paused]/usage:[&>span]:bg-destructive" aria-hidden="true">
         <span style={{ width: `${usage.percent}%` }} />
       </span>
-      <span className="td-pill-more">Pro · </span>
+      <span className="max-sm:sr-only">Pro · </span>
       <span>{usage.percent}% used</span>
     </Link>
   );
@@ -161,14 +161,14 @@ function Project({ menu }: { menu: ReactNode }) {
   const name = ws.ready ? (ws.name ?? siteLabel(ws.site) ?? "Your business") : "";
   const ref = useRef<HTMLDetailsElement>(null);
   return (
-    <details className="td-menuwrap" ref={ref} onClick={(e) => (e.target as HTMLElement).closest("a") && ref.current?.removeAttribute("open")}>
+    <details className="relative [&>summary::-webkit-details-marker]:hidden [&:not([open])>div]:hidden" ref={ref} onClick={(e) => (e.target as HTMLElement).closest("a") && ref.current?.removeAttribute("open")}>
       {/* Named for screen readers: on a phone the name is hidden and the logo is decorative. */}
-      <summary className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "td-project")} aria-label={name || "Business menu"}>
+      <summary className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "list-none gap-2 border-0 px-2 text-foreground")} aria-label={name || "Business menu"}>
         <CompanyLogo name={name} site={ws.site} size={24} />
-        <span className="td-project-name">{name}</span>
+        <span className="font-semibold max-sm:inline-block max-sm:max-w-[16vw] max-sm:truncate max-[420px]:group-has-[[data-testid=autopilot-switch]]/bar:hidden">{name}</span>
         <Chevron />
       </summary>
-      <div className="td-menu">{menu}</div>
+      <div className="absolute top-[calc(100%+6px)] left-0 z-50 flex min-w-[200px] flex-col gap-0.5 rounded-lg border bg-card p-1.5 shadow-[var(--shadow-pop)] max-sm:max-w-[calc(100vw-24px)] [&_form]:m-0 [&_hr]:my-1 [&_hr]:border-0 [&_hr]:border-t [&_:is(a,button)]:flex [&_:is(a,button)]:h-8 [&_:is(a,button)]:w-full [&_:is(a,button)]:cursor-pointer [&_:is(a,button)]:items-center [&_:is(a,button)]:rounded-sm [&_:is(a,button)]:border-0 [&_:is(a,button)]:bg-transparent [&_:is(a,button)]:px-2 [&_:is(a,button)]:text-left [&_:is(a,button)]:text-sm [&_:is(a,button)]:text-foreground [&_:is(a,button)]:no-underline [&_:is(a,button):hover]:bg-accent [&_:is(a,button):focus-visible]:shadow-[inset_0_0_0_2px_var(--accent)] [&_:is(a,button):focus-visible]:outline-none">{menu}</div>
     </details>
   );
 }
@@ -176,12 +176,12 @@ function Project({ menu }: { menu: ReactNode }) {
 function Avatar({ email, editor }: { email: string | null; editor: boolean }) {
   const ref = useRef<HTMLDetailsElement>(null);
   return (
-    <details className="td-menuwrap is-right" ref={ref} onClick={(e) => (e.target as HTMLElement).closest("a") && ref.current?.removeAttribute("open")}>
-      <summary aria-label="Account" className="td-acct">
+    <details className="relative [&>summary::-webkit-details-marker]:hidden [&:not([open])>div]:hidden [&>div]:right-0 [&>div]:left-auto" ref={ref} onClick={(e) => (e.target as HTMLElement).closest("a") && ref.current?.removeAttribute("open")}>
+      <summary aria-label="Account" className="inline-flex size-7 cursor-pointer list-none items-center justify-center rounded-full border border-input bg-muted text-[13px] font-semibold text-foreground">
         {(email ?? "?").charAt(0).toUpperCase()}
       </summary>
-      <div className="td-menu">
-        <span className="td-menu-note">{email ?? "Signed in"}</span>
+      <div className="absolute top-[calc(100%+6px)] left-0 z-50 flex min-w-[200px] flex-col gap-0.5 rounded-lg border bg-card p-1.5 shadow-[var(--shadow-pop)] max-sm:max-w-[calc(100vw-24px)] [&_form]:m-0 [&_hr]:my-1 [&_hr]:border-0 [&_hr]:border-t [&_:is(a,button)]:flex [&_:is(a,button)]:h-8 [&_:is(a,button)]:w-full [&_:is(a,button)]:cursor-pointer [&_:is(a,button)]:items-center [&_:is(a,button)]:rounded-sm [&_:is(a,button)]:border-0 [&_:is(a,button)]:bg-transparent [&_:is(a,button)]:px-2 [&_:is(a,button)]:text-left [&_:is(a,button)]:text-sm [&_:is(a,button)]:text-foreground [&_:is(a,button)]:no-underline [&_:is(a,button):hover]:bg-accent [&_:is(a,button):focus-visible]:shadow-[inset_0_0_0_2px_var(--accent)] [&_:is(a,button):focus-visible]:outline-none">
+        <span className="truncate px-2 py-1.5 text-[12.5px] text-subtle">{email ?? "Signed in"}</span>
         {editor ? <a href="/app/studio" target="_blank" rel="noopener">Editor ↗</a> : null}
         <Link href="/app/settings">Settings</Link>
         <Link href="/app/billing">Billing</Link>
@@ -261,10 +261,10 @@ export function TopBar({
       },
     ] as const;
     return (
-      <header className="top td-viewsbar">
+      <header className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b bg-[var(--top,var(--panel))] px-3 [&_summary:focus-visible]:shadow-[var(--focus)] [&_summary:focus-visible]:outline-none max-sm:h-auto max-sm:min-h-12 max-sm:flex-wrap max-sm:gap-x-1 max-sm:gap-y-1.5 max-sm:px-2 max-sm:py-2 max-sm:[&>*]:min-w-0 max-sm:[&_summary]:min-h-11 max-sm:[&_summary]:min-w-11 max-sm:[&_summary]:justify-center group/bar max-sm:[&>details:first-child]:mr-auto max-sm:[&>details:first-child>summary]:px-1!">
         <Project menu={MORE} />
-        <div style={{ flex: "1 1 auto" }}></div>
-        <nav className="td-views" aria-label="View">
+        <div className="flex-auto max-sm:hidden" />
+        <nav className="inline-flex gap-1 max-sm:rounded-md max-sm:border max-sm:bg-muted max-sm:p-0.5 max-sm:order-10 max-sm:flex-auto max-sm:basis-full max-[480px]:max-w-full max-[480px]:min-w-0 max-[480px]:justify-start max-[480px]:overflow-x-auto max-[480px]:[scrollbar-width:none] [&>a]:relative [&>a]:inline-flex [&>a]:h-8 [&>a]:items-center [&>a]:gap-1.5 [&>a]:rounded-sm [&>a]:px-2.5 [&>a]:text-[13.5px] [&>a]:font-medium [&>a]:text-muted-foreground [&>a]:no-underline [&>a:hover]:bg-accent [&>a:hover]:text-foreground [&>a:focus-visible]:shadow-[var(--focus)] [&>a:focus-visible]:outline-none [&>a[aria-current=page]]:font-semibold [&>a[aria-current=page]]:text-foreground sm:[&>a[aria-current=page]]:after:absolute sm:[&>a[aria-current=page]]:after:right-2.5 sm:[&>a[aria-current=page]]:after:-bottom-2 sm:[&>a[aria-current=page]]:after:left-2.5 sm:[&>a[aria-current=page]]:after:h-0.5 sm:[&>a[aria-current=page]]:after:rounded-xs sm:[&>a[aria-current=page]]:after:bg-primary sm:[&>a[aria-current=page]]:after:content-[''] max-sm:[&>a[aria-current=page]]:bg-card max-sm:[&>a[aria-current=page]]:shadow-[0_0_0_1px_var(--line-2)] max-[480px]:[&>a]:flex-none max-[480px]:[&>a]:px-[9px] max-[480px]:[&>a_svg]:hidden" aria-label="View">
           {views.map((v) => (
             <Link key={v.id} href={v.href} aria-current={current === v.id ? "page" : undefined} onMouseEnter={readAhead(v.id)} onFocus={readAhead(v.id)}>
               {v.icon}
@@ -272,21 +272,21 @@ export function TopBar({
             </Link>
           ))}
         </nav>
-        <div style={{ flex: "1 1 auto" }}></div>
+        <div className="flex-auto max-sm:hidden" />
         <AutopilotSwitch />
         <UsageChip usage={usage} />
         {onContext ? (
-          <button type="button" className={cn(pill, "td-ctxbtn")} aria-expanded={contextOpen} aria-controls="td-context" onClick={onContext}>
+          <button type="button" className={cn(pill, "hidden max-sm:inline-flex")} aria-expanded={contextOpen} aria-controls="td-context" onClick={onContext}>
             <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
               <rect width="18" height="18" x="3" y="3" rx="2" />
               <path d="M9 3v18" />
             </svg>
-            <span className="td-pill-label">Context</span>
+            <span className="max-sm:sr-only">Context</span>
           </button>
         ) : null}
         <button type="button" className={pill} aria-pressed={logsOpen} onClick={onLogs}>
           <LogsIcon />
-          <span className="td-pill-label">Logs</span>
+          <span className="max-sm:sr-only">Logs</span>
         </button>
         <Avatar email={email} editor={editor} />
       </header>
@@ -294,10 +294,10 @@ export function TopBar({
   }
 
   return (
-    <header className="top">
+    <header className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b bg-[var(--top,var(--panel))] px-3 [&_summary:focus-visible]:shadow-[var(--focus)] [&_summary:focus-visible]:outline-none max-sm:h-auto max-sm:min-h-12 max-sm:flex-wrap max-sm:gap-x-1 max-sm:gap-y-1.5 max-sm:px-2 max-sm:py-2 max-sm:[&>*]:min-w-0 max-sm:[&_summary]:min-h-11 max-sm:[&_summary]:min-w-11 max-sm:[&_summary]:justify-center">
       <Project menu={MORE} />
       {variant.trail.map((step, index) => (
-        <span key={step.label} className={index === variant.trail.length - 1 ? "td-crumb is-last" : "td-crumb"} style={{ display: "contents" }}>
+        <span key={step.label} className={index === variant.trail.length - 1 ? "contents" : "contents max-sm:hidden"}>
           <span className="meta">/</span>
           {step.href ? (
             <Link href={step.href} style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "var(--muted)", textDecoration: "none", fontSize: "13.5px" }}>
@@ -308,25 +308,25 @@ export function TopBar({
           )}
         </span>
       ))}
-      <div style={{ flex: "1 1 auto" }}></div>
+      <div className="flex-auto" />
       {variant.credits ? <UsageChip usage={usage} /> : null}
       {variant.logs ? (
         <button type="button" className={pill} aria-pressed={logsOpen} onClick={onLogs}>
           <LogsIcon />
-          <span className="td-pill-label">Logs</span>
+          <span className="max-sm:sr-only">Logs</span>
         </button>
       ) : null}
       {variant.back ? (
         <Link href="/app" className={pill}>
           <span>
-            Back<span className="td-pill-more"> to today</span>
+            Back<span className="max-sm:sr-only"> to today</span>
           </span>
         </Link>
       ) : null}
       {variant.chat ? (
         <button type="button" className={pill} onClick={onChat}>
           <ChatIcon />
-          <span className="td-pill-label">Chat</span>
+          <span className="max-sm:sr-only">Chat</span>
         </button>
       ) : null}
       <Avatar email={email} editor={editor} />

@@ -41,9 +41,9 @@ export function PageHeader({
 }) {
   const icon = HEAD_ICON[eyebrow.toLowerCase()];
   return (
-    <header className="scr-head td-head">
+    <header className="scr-head flex-wrap items-start justify-start gap-3.5 [&_.scr-head-text]:gap-0.5 [&_.scr-eyebrow_.v2-numeral]:text-subtle [&_.scr-head-actions]:ml-auto [&_.scr-head-actions]:self-center">
       {icon ? (
-        <span className="td-head-tile" aria-hidden="true">
+        <span className="inline-flex size-10 flex-none items-center justify-center rounded-[10px] border bg-muted text-foreground" aria-hidden="true">
           <Icon name={icon} size={20} />
         </span>
       ) : null}

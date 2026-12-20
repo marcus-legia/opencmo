@@ -10,6 +10,7 @@ import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
 import type { TodayData, TodayRowData } from "@/lib/screens/dashboard";
 
 import { buttonVariants } from "@/components/shadcn/button";
+import { cn } from "@/lib/utils";
 
 const LEVEL_LABEL: Record<TodayRowData["level"], string | null> = { critical: "Critical", high: "High", normal: null };
 
@@ -58,10 +59,10 @@ export function TodayBlock({
   const rows = today.rows;
 
   return (
-    <section aria-labelledby="today-title" className="td-today" data-testid="today">
-      <div className="td-today-head">
-        <h2 id="today-title" className="v2-panel-title">
-          <span className="v2-mark is-small" aria-hidden="true" />
+    <section aria-labelledby="today-title" className="mb-4 flex flex-col gap-2" data-testid="today">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="today-title" className="m-0 flex flex-wrap items-center gap-2.5 text-[13px] font-semibold">
+          <span className="inline-block size-1.5 flex-none rounded-full bg-success" aria-hidden="true" />
           Today
           {live ? null : <SampleTag />}
         </h2>
@@ -72,24 +73,24 @@ export function TodayBlock({
         ) : null}
       </div>
       {rows.length === 0 ? (
-        <p className="td-today-empty v2-muted" data-testid="today-empty">
+        <p className="m-0 rounded-xl border border-dashed p-3 text-muted-foreground" data-testid="today-empty">
           {today.done > 0 ? "You are done for today. Your team keeps working." : "Nothing needs you today. Your team keeps working."}
         </p>
       ) : (
-        <ol className="td-today-list">
+        <ol className="m-0 flex list-none flex-col rounded-xl border bg-card p-0">
           {rows.map((row) => {
             const card = row.action.type === "card" ? byId.get(row.action.approvalId) : undefined;
             const level = LEVEL_LABEL[row.level];
             const isOpen = card !== undefined && open === row.id;
             return (
-              <li key={row.id} className={`td-today-row is-${row.level}`} data-testid="today-row" data-reason={row.reason}>
-                <div className="td-today-line">
-                  <div className="td-today-text">
-                    <span className="td-today-title">
+              <li key={row.id} className={cn("border-t px-3 py-2.5 first:border-t-0", row.level === "critical" && "shadow-[inset_3px_0_0_var(--danger)]")} data-testid="today-row" data-reason={row.reason}>
+                <div className="flex items-center justify-between gap-3 max-[560px]:flex-col max-[560px]:items-stretch">
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="flex flex-wrap items-center gap-1.5 text-sm [overflow-wrap:anywhere]">
                       {level ? <Chip tone={row.level === "critical" ? "stuck" : "waiting"}>{level}</Chip> : null}
                       {row.title}
                     </span>
-                    {row.detail ? <span className="v2-muted td-today-detail">{row.detail}</span> : null}
+                    {row.detail ? <span className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{row.detail}</span> : null}
                   </div>
                   {row.action.type === "card" ? (
                     card ? (
@@ -124,7 +125,7 @@ export function TodayBlock({
                   )}
                 </div>
                 {isOpen && card ? (
-                  <div className="td-today-card">
+                  <div className="mt-2.5">
                     <ApprovalCard card={card} sample={!live} onDecide={onDecide} open onToggle={() => setOpen(null)} />
                   </div>
                 ) : null}
@@ -134,7 +135,7 @@ export function TodayBlock({
         </ol>
       )}
       {today.more > 0 ? (
-        <a href="#approval-queue" className="text-xs font-medium tracking-wide uppercase text-muted-foreground td-today-more" data-testid="today-more">
+        <a href="#approval-queue" className="text-xs font-medium tracking-wide uppercase text-muted-foreground self-start" data-testid="today-more">
           {today.more} more waiting
         </a>
       ) : null}

@@ -88,13 +88,13 @@ test("the old photo-post and prompter addresses land on the app (deleted in wave
     await page.goto(path);
     await expect(page).toHaveURL(/\/app$/);
   }
-  await expect(page.locator(".td-views").getByRole("link", { name: "Photos" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "View" }).getByRole("link", { name: "Photos" })).toHaveCount(0);
 
   // Four views in the bar: on a phone the row fits, never the page scrolling sideways.
   await page.setViewportSize({ width: 390, height: 844 });
   for (const path of ["/app", "/app/agents/x/calendar"]) {
     await page.goto(path);
-    await expect(page.locator(".td-views")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "View" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `no sideways scroll on ${path}`).toBeLessThanOrEqual(390);
   }
 });

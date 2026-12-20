@@ -21,7 +21,7 @@ function Failed({ message, reload }: { message: string; reload: () => void }) {
     <div className={empty} role="alert">
       <b className={emptyTitle}>The queue did not load.</b>
       <span>{message}</span>
-      <div className="v2-actions">
+      <div className="flex flex-wrap gap-1.5">
         <Button variant="secondary" onClick={reload}>
           Try again
         </Button>
@@ -34,14 +34,14 @@ function Failed({ message, reload }: { message: string; reload: () => void }) {
 export function InboxQueue() {
   const { state, decideCard, reload, planSheet, closePlanSheet } = useDashboard();
   return (
-    <div className="v2-page v2-inbox">
+    <div className="flex flex-col gap-[18px]">
       <PlanSheet open={planSheet} onClose={closePlanSheet} />
       {state.status === "ready" ? (
         <ApprovalQueue cards={state.data.queue} live={state.live.queue} digest={null} onDecide={decideCard} />
       ) : state.status === "error" ? (
         <Failed message={state.message} reload={() => void reload()} />
       ) : (
-        <p className="v2-muted" aria-busy="true">
+        <p className="text-muted-foreground" aria-busy="true">
           Loading…
         </p>
       )}
@@ -98,13 +98,13 @@ export function InboxCardPage({ id, sampleCard }: { id: string; sampleCard: Card
   );
 
   return (
-    <div className="v2-page v2-inbox" data-testid="inbox-card-page">
+    <div className="flex flex-col gap-[18px]" data-testid="inbox-card-page">
       <PlanSheet open={planSheet} onClose={() => setPlanSheet(false)} />
-      <Link href="/app" className="v2-back">
+      <Link href="/app" className="self-start text-xs font-medium">
         ← Dashboard
       </Link>
       {state.status === "ready" ? (
-        <ApprovalCard key={`${state.card.id}-${state.card.status}`} card={state.card} sample={state.sample} onDecide={onDecide} headingLevel="h2" />
+        <ApprovalCard key={`${state.card.id}-${state.card.status}`} card={state.card} sample={state.sample} onDecide={onDecide} headingLevel="h2" framed />
       ) : state.status === "missing" ? (
         <EmptyState title="This card is no longer here." action={<Link href="/app">Open the queue</Link>}>
           It may have been replaced by a newer version. Whatever still waits is on the Dashboard.
@@ -112,7 +112,7 @@ export function InboxCardPage({ id, sampleCard }: { id: string; sampleCard: Card
       ) : state.status === "error" ? (
         <Failed message={state.message} reload={() => void load()} />
       ) : (
-        <p className="v2-muted" aria-busy="true">
+        <p className="text-muted-foreground" aria-busy="true">
           Loading…
         </p>
       )}

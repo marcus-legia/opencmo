@@ -41,6 +41,7 @@ import { PlatformMark, hasLogo } from "@/components/today/platform-logos";
 
 import { inputClassName } from "@/components/shadcn/input";
 import { cn } from "@/lib/utils";
+import { cardState } from "./card-classes";
 
 export type DecideHandler = (card: Card, decision: Decision) => Promise<boolean>;
 
@@ -107,18 +108,18 @@ function PostWhen({ proposed }: { proposed: NonNullable<Extract<Card["body"], { 
   const sentence = postWhen(proposed);
   if (proposed.mode !== "publish" || new Date(proposed.at).getTime() <= Date.now()) {
     return (
-      <p className="v2-card-meta" data-testid="post-when">
+      <p className="m-0 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] font-normal text-subtle [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-2" data-testid="post-when">
         {sentence}
       </p>
     );
   }
   const handle = proposed.handle ? (proposed.handle.startsWith("@") ? proposed.handle : `@${proposed.handle}`) : null;
   return (
-    <p className="pcx-when" data-testid="post-when" title={sentence}>
+    <p className="m-0 flex items-center gap-2 text-[13px] text-muted-foreground" data-testid="post-when" title={sentence}>
       {hasLogo(proposed.platform) ? <PlatformMark platform={proposed.platform} size={16} /> : null}
-      <span className="v2-visually-hidden">Goes out on {PLATFORM_LABEL[proposed.platform]}</span>
-      {handle ? <span className="pcx-handle">{handle}</span> : null}
-      <span className="pcx-time tabular-nums">
+      <span className="sr-only">Goes out on {PLATFORM_LABEL[proposed.platform]}</span>
+      {handle ? <span className="font-semibold text-foreground">{handle}</span> : null}
+      <span className="ml-auto inline-flex items-center gap-1 tabular-nums">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="10" />
           <path d="M12 6v6l4 2" />
@@ -144,6 +145,7 @@ export function ApprovalCard({
   open = true,
   onToggle,
   headingLevel = "h3",
+  framed = false,
 }: {
   card: Card;
   /** Fixture card (outside production only): decisions change this screen and nothing else. */
@@ -154,6 +156,8 @@ export function ApprovalCard({
   /** Queue only: makes the head a toggle. */
   onToggle?: () => void;
   headingLevel?: "h2" | "h3";
+  /** A card standing on its own (the queue, its own page) draws its box; opened inside a row or a drawer it has none. */
+  framed?: boolean;
 }) {
   const { toast } = useShellState();
   // A saved caption changes the card in place (new hash); a newer card from the parent replaces it.
@@ -451,9 +455,9 @@ export function ApprovalCard({
   const pickerZone = card.body.kind === "schedule" ? card.body.timezone : proposed?.timezone ?? null;
 
   const headRow = (
-    <span className="v2-card-head">
+    <span className="flex justify-between gap-3 text-[11.5px] font-normal text-subtle">
       <span>
-        {numeral ? <span className="v2-card-numeral">{numeral} </span> : null}
+        {numeral ? <span className="text-[12.5px] font-normal text-subtle">{numeral} </span> : null}
         {head}
       </span>
       {note ? <span>{note}</span> : null}
@@ -461,23 +465,23 @@ export function ApprovalCard({
   );
 
   return (
-    <article className="v2-card" data-open={open || undefined} data-status={card.status} data-testid="approval-card" data-card-id={card.id} aria-label={`${head}: ${card.title}`}>
+    <article className={cn("flex min-w-0 flex-col", framed && "overflow-hidden rounded-xl border bg-card")} data-open={open || undefined} data-status={card.status} data-testid="approval-card" data-card-id={card.id} aria-label={`${head}: ${card.title}`}>
       {onToggle ? (
-        <Heading className="v2-card-heading">
-          <button type="button" className="v2-card-toggle" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
+        <Heading className="m-0 [font:inherit]">
+          <button type="button" className="flex min-h-[46px] w-full cursor-pointer flex-col items-stretch gap-0.5 border-0 bg-transparent px-4 py-2 text-left text-foreground [font:inherit] hover:bg-accent" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
             {headRow}
-            <span className="v2-card-title">{card.title}</span>
+            <span className="text-[13.5px] font-medium">{card.title}</span>
           </button>
         </Heading>
       ) : (
-        <Heading className="v2-card-heading is-static">
+        <Heading className="sr-only">
           {headRow}
-          <span className="v2-visually-hidden">{card.title}</span>
+          <span>{card.title}</span>
         </Heading>
       )}
 
       {open ? (
-        <div id={bodyId} className="v2-card-body">
+        <div id={bodyId} className={cn("flex flex-col gap-3", framed && (onToggle ? "px-4 pt-1 pb-4" : "p-4"))}>
           {proposed ? <PostWhen proposed={proposed} /> : null}
           {card.body.kind === "post" ? (
             <PostBody
@@ -557,24 +561,24 @@ export function ApprovalCard({
             <ReasonChips label="What did you fix? Optional. Ferreto learns from it." value={fixCode} onChange={setFixCode} only={FIX_REASONS} disabled={busy} />
           ) : null}
           {card.autoAt && card.status === "waiting" ? (
-            <p className="v2-card-state is-decided_elsewhere" data-testid="post-auto">
+            <p className={cardState("decided_elsewhere")} data-testid="post-auto">
               <b>Autopilot</b>
               <span>{autoLabel(card.autoAt)}. Edit or skip it before then; Approve sends it to the schedule now.</span>
             </p>
           ) : null}
           {/* A post card's time line already names where and when; its "2 versions · X · goes out…" repeated it. */}
           {/* A time card's "Posts from @handle" repeats its Where box. */}
-          {foot && !((proposed || card.kind === "schedule") && card.priceCredits === null) ? <div className="v2-card-meta">{foot}</div> : null}
+          {foot && !((proposed || card.kind === "schedule") && card.priceCredits === null) ? <div className="m-0 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] font-normal text-subtle [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-2">{foot}</div> : null}
 
           {"lookNote" in card.body && card.body.lookNote ? (
-            <p className="v2-card-state is-expired" data-testid="look-note">
+            <p className={cardState("expired")} data-testid="look-note">
               <b>Look check</b>
               <span>{card.body.lookNote.replace(/^look check:\s*/i, "").replace(/^./, (c) => c.toUpperCase())}</span>
             </p>
           ) : null}
 
           {card.body.kind === "schedule" && card.body.lastError && !card.problem && card.status === "waiting" && card.body.state !== "waiting" ? (
-            <p className={`v2-card-state ${card.body.state === "failed" || card.body.state === "unconfirmed" ? "is-failed" : "is-expired"}`}>
+            <p className={cardState(card.body.state === "failed" || card.body.state === "unconfirmed" ? "failed" : "expired")}>
               <b>{STATE_LABEL[card.body.state]}</b>
               <span>
                 {card.body.lastError}
@@ -583,7 +587,7 @@ export function ApprovalCard({
             </p>
           ) : null}
           {card.body.kind === "schedule" && card.body.publishedUrl ? (
-            <p className="v2-card-state is-decided_elsewhere">
+            <p className={cardState("decided_elsewhere")}>
               <b>Published</b>
               <a href={card.body.publishedUrl} target="_blank" rel="noopener noreferrer">
                 Open the post
@@ -592,13 +596,13 @@ export function ApprovalCard({
           ) : null}
 
           {card.problem ? (
-            <p className={`v2-card-state is-${card.problem.kind}`}>
+            <p className={cardState(card.problem.kind)}>
               <b>{PROBLEM_LABEL[card.problem.kind]}</b>
               <span>{card.problem.text}</span>
               {card.problem.kind === "needs_credits" ? <Link href="/app/billing">Top up</Link> : null}
             </p>
           ) : decided ? (
-            <p className="v2-card-state is-decided_elsewhere">
+            <p className={cardState("decided_elsewhere")}>
               <b>Decided</b>
               <span>{decided}</span>
             </p>
@@ -606,7 +610,7 @@ export function ApprovalCard({
 
           {moving && pickerZone ? (
             <form
-              className="v2-card-decline"
+              className="flex flex-col gap-2 [&_fieldset]:m-0 [&_fieldset]:min-w-0 [&_fieldset]:border-0 [&_fieldset]:p-0 [&_legend]:mb-1.5 [&_legend]:p-0 [&_legend]:text-[13px]"
               onSubmit={(event) => {
                 event.preventDefault();
                 const at = fromLocalInput(newTime, pickerZone);
@@ -621,7 +625,7 @@ export function ApprovalCard({
                 </span>
                 <input id={`${card.id}-time`} className={cn(inputClassName, "h-8")} type="datetime-local" required value={newTime} autoFocus onChange={(event) => setNewTime(event.target.value)} />
               </label>
-              <div className="v2-actions">
+              <div className="flex flex-wrap justify-end gap-2">
                 <Button type="submit" variant="primary" compact disabled={busy || !fromLocalInput(newTime, pickerZone)}>
                   Save new time
                 </Button>
@@ -632,7 +636,7 @@ export function ApprovalCard({
             </form>
           ) : declining && decline ? (
             <form
-              className="v2-card-decline"
+              className="flex flex-col gap-2 [&_fieldset]:m-0 [&_fieldset]:min-w-0 [&_fieldset]:border-0 [&_fieldset]:p-0 [&_legend]:mb-1.5 [&_legend]:p-0 [&_legend]:text-[13px]"
               onSubmit={(event) => {
                 event.preventDefault();
                 if (card.kind === "post") {
@@ -653,7 +657,7 @@ export function ApprovalCard({
                   <input className={inputClassName} value={reason} maxLength={400} autoFocus onChange={(event) => setReason(event.target.value)} />
                 </label>
               ) : null}
-              <div className="v2-actions">
+              <div className="flex flex-wrap justify-end gap-2">
                 <Button type="submit" variant="primary" compact disabled={busy}>
                   {decline.label}
                 </Button>
@@ -663,7 +667,7 @@ export function ApprovalCard({
               </div>
             </form>
           ) : card.status !== "waiting" || card.problem?.kind === "decided_elsewhere" ? null : (
-            <div className="v2-actions">
+            <div className="flex flex-wrap justify-end gap-2">
               {actions.map((action) =>
                 "href" in action ? (
                   <ButtonLink key={action.label} variant={action.variant} compact href={action.href}>
@@ -684,7 +688,7 @@ export function ApprovalCard({
               )}
             </div>
           )}
-          {blocked && card.status === "waiting" && !card.problem ? <p className="v2-card-meta">{blocked}</p> : null}
+          {blocked && card.status === "waiting" && !card.problem ? <p className="m-0 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] font-normal text-subtle [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-2">{blocked}</p> : null}
         </div>
       ) : null}
     </article>

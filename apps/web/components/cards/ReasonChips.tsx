@@ -6,6 +6,7 @@
  */
 
 import { DRAFT_REASONS, type DraftReason } from "./labels";
+import { reasonChip } from "./card-classes";
 
 export function ReasonChips({
   label,
@@ -23,14 +24,14 @@ export function ReasonChips({
 }) {
   const reasons = only ? DRAFT_REASONS.filter((r) => only.includes(r.code)) : DRAFT_REASONS;
   return (
-    <div className="v2-reasons" role="group" aria-label={label}>
-      <span className="v2-reasons-label">{label}</span>
-      <div className="v2-reasons-list">
+    <div className="flex flex-col gap-1.5" role="group" aria-label={label}>
+      <span className="text-[13px] text-muted-foreground">{label}</span>
+      <div className="flex flex-wrap gap-1.5">
         {reasons.map((reason) => (
           <button
             key={reason.code}
             type="button"
-            className="v2-reason"
+            className={reasonChip}
             aria-pressed={value === reason.code}
             disabled={disabled}
             data-reason={reason.code}

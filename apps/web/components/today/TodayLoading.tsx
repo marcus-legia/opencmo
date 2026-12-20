@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/clipping/Skeleton";
  */
 export function TodayLoading({ label = "Loading" }: { label?: string }) {
   return (
-    <div className="td-loading" role="status" aria-label={label} aria-busy="true">
+    <div className="mx-auto box-border flex max-w-[1080px] min-w-0 flex-[1_1_600px] flex-col gap-3.5 px-6 pt-[22px] pb-10" role="status" aria-label={label} aria-busy="true">
       <Skeleton width={220} height={26} />
       <Skeleton width="60%" height={14} />
       <Skeleton height={112} radius={12} />

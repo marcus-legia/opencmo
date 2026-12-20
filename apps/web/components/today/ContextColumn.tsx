@@ -69,7 +69,7 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
   return (
     <aside className="left" id="td-context" aria-label="Context">
       {onClose ? (
-        <button type="button" className="ib td-ctx-close" aria-label="Close context" onClick={onClose}>
+        <button type="button" className="ib hidden max-sm:sticky max-sm:top-0 max-sm:z-[1] max-sm:float-right max-sm:-mt-2 max-sm:-mr-1 max-sm:ml-2 max-sm:inline-flex max-sm:size-11 max-sm:bg-card" aria-label="Close context" onClick={onClose}>
           <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M18 6 6 18" />
             <path d="m6 6 12 12" />
@@ -77,11 +77,11 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
         </button>
       ) : null}
       {/* The product, by its own logo (owner, 2026-11-23: fewer words; the summary lives in the Product document). */}
-      <div className="td-ctx-product" data-testid="context-product">
+      <div className="mb-3 flex items-center gap-2.5 py-1.5 pr-1 pl-1.5 [&_b]:truncate [&_b]:text-[15.5px] [&_b]:font-semibold" data-testid="context-product">
         <CompanyLogo name={name} site={ws.site} size={32} />
         <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px" }}>
           <b>{name}</b>
-          <span className="td-ctx-sub">
+          <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             {site ? <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{site}</span> : null}
             {site && ws.category ? <span aria-hidden="true">·</span> : null}
             {ws.category ? <span style={{ flex: "0 0 auto" }}>{ws.category}</span> : null}
@@ -95,10 +95,10 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
       </div>
 
       {/* Your business and Library side by side. */}
-      <div className="td-ctx-links">
+      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          className="td-ctx-link"
+          className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md border bg-transparent px-2.5 py-2 text-left text-foreground no-underline [font:inherit] hover:bg-accent focus-visible:shadow-[var(--focus)] focus-visible:outline-none aria-[current=page]:border-primary max-sm:min-h-11 [&>svg]:size-4 [&>svg]:flex-none [&>svg]:fill-none [&>svg]:stroke-current [&>svg]:text-muted-foreground [&>svg]:[stroke-width:1.8] [&>svg]:[stroke-linecap:round] [&>svg]:[stroke-linejoin:round] [&>span]:flex [&>span]:min-w-0 [&>span]:flex-col [&>span]:leading-[1.25] [&_b]:text-[13px] [&_b]:font-semibold [&_.meta]:text-xs [&_.meta]:tabular-nums"
           onClick={() => router.push(`/app/business${missing ? `?d=${missing}` : ""}`)}
           data-testid="context-documents"
           title={missing ? "Your business: one document still to write" : `Your business: ${docCount} documents every step reads`}
@@ -113,7 +113,7 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
           </span>
           {DOC_ROWS.some((row) => (DOCUMENT_KINDS as readonly string[]).includes(row.id) && isToday(ws.documents[row.id as DocumentKind]?.at)) ? <span className="live" title="Updated today" style={{ marginLeft: "auto" }}></span> : null}
         </button>
-        <a href="/app/library" className="td-ctx-link" data-testid="context-library" aria-current={pathname === "/app/library" ? "page" : undefined} title="Library: the hooks your agents write from">
+        <a href="/app/library" className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md border bg-transparent px-2.5 py-2 text-left text-foreground no-underline [font:inherit] hover:bg-accent focus-visible:shadow-[var(--focus)] focus-visible:outline-none aria-[current=page]:border-primary max-sm:min-h-11 [&>svg]:size-4 [&>svg]:flex-none [&>svg]:fill-none [&>svg]:stroke-current [&>svg]:text-muted-foreground [&>svg]:[stroke-width:1.8] [&>svg]:[stroke-linecap:round] [&>svg]:[stroke-linejoin:round] [&>span]:flex [&>span]:min-w-0 [&>span]:flex-col [&>span]:leading-[1.25] [&_b]:text-[13px] [&_b]:font-semibold [&_.meta]:text-xs [&_.meta]:tabular-nums" data-testid="context-library" aria-current={pathname === "/app/library" ? "page" : undefined} title="Library: the hooks your agents write from">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14ZM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
           </svg>
@@ -130,7 +130,7 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
 
       {/* The week: its goal and how far along it is. The funnel above it (found, replied, answered back, signed up)
           went with the Sales scan on 2026-12-18: nothing counts those steps now. */}
-      <div className="td-ctx-sec" data-testid="context-week">
+      <div className="mt-4 border-t pt-3 [&_.sec]:px-1 [&_.sec_h2]:text-[13px] [&_.sec_h2]:font-semibold [&_.sec_h2]:text-foreground [&_.sec_a]:inline-flex [&_.sec_a]:items-center [&_.sec_a]:gap-1 [&_.sec_a]:rounded-sm [&_.sec_a]:text-xs [&_.sec_a]:text-muted-foreground [&_.sec_a]:no-underline [&_.sec_a:hover]:text-foreground [&_.sec_a:focus-visible]:shadow-[var(--focus)] [&_.sec_a:focus-visible]:outline-none max-sm:[&_.sec_a]:min-h-11" data-testid="context-week">
         <div className="sec">
           <h2>This week</h2>
           <a href="/app/analytics" aria-label="Analytics" title="Analytics">
@@ -139,7 +139,7 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
             </svg>
           </a>
         </div>
-        <div className="td-goal" title={goal?.text ? `Goal: ${goal.text}` : "No goal yet. It comes with the week's plan."}>
+        <div className="mb-2 flex items-center gap-2 px-1 pt-2 text-xs text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground [&_b]:tabular-nums" title={goal?.text ? `Goal: ${goal.text}` : "No goal yet. It comes with the week's plan."}>
           <svg viewBox="0 0 24 24" aria-hidden="true" style={{ width: "14px", height: "14px", flex: "0 0 auto", ...ICON }}>
             <circle cx="12" cy="12" r="9" />
             <circle cx="12" cy="12" r="5" />
@@ -161,7 +161,7 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
         </div>
       </div>
 
-      <div className="td-ctx-sec" data-testid="context-competitors">
+      <div className="mt-4 border-t pt-3 [&_.sec]:px-1 [&_.sec_h2]:text-[13px] [&_.sec_h2]:font-semibold [&_.sec_h2]:text-foreground [&_.sec_a]:inline-flex [&_.sec_a]:items-center [&_.sec_a]:gap-1 [&_.sec_a]:rounded-sm [&_.sec_a]:text-xs [&_.sec_a]:text-muted-foreground [&_.sec_a]:no-underline [&_.sec_a:hover]:text-foreground [&_.sec_a:focus-visible]:shadow-[var(--focus)] [&_.sec_a:focus-visible]:outline-none max-sm:[&_.sec_a]:min-h-11" data-testid="context-competitors">
         <div className="sec">
           <h2>
             Competitors{" "}
@@ -175,25 +175,25 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
             </svg>
           </a>
         </div>
-        <ul className="td-rivals">
-          <li className="td-rival is-you">
+        <ul className="m-0 flex list-none flex-col p-0">
+          <li className="flex min-h-[30px] min-w-0 items-center gap-2 rounded-sm p-1 text-[13.5px] text-foreground">
             <CompanyLogo name={name} site={ws.site} size={20} />
-            <span className="td-rival-name">{name}</span>
-            <span className="td-you">You</span>
+            <span className="min-w-0 flex-auto truncate font-semibold">{name}</span>
+            <span className="flex-none text-xs text-subtle">You</span>
           </li>
           {rivals.slice(0, 8).map((c) => (
-            <li key={c.key} className="td-rival">
+            <li key={c.key} className="flex min-h-[30px] min-w-0 items-center gap-2 rounded-sm p-1 text-[13.5px] text-foreground">
               <CompanyLogo name={c.name} site={c.site} size={20} />
-              <span className="td-rival-name">{c.name}</span>
+              <span className="min-w-0 flex-auto truncate">{c.name}</span>
             </li>
           ))}
         </ul>
         {rivals.length > 8 ? (
-          <a href="/app/research" className="td-ctx-more">
+          <a href="/app/research" className="inline-flex rounded-sm p-1 text-xs text-primary-text no-underline hover:underline focus-visible:shadow-[var(--focus)] focus-visible:outline-none max-sm:min-h-11 max-sm:items-center">
             {rivals.length - 8} more
           </a>
         ) : ws.ready && kept !== null && rivals.length === 0 ? (
-          <a href="/app/research" className="td-ctx-more">
+          <a href="/app/research" className="inline-flex rounded-sm p-1 text-xs text-primary-text no-underline hover:underline focus-visible:shadow-[var(--focus)] focus-visible:outline-none max-sm:min-h-11 max-sm:items-center">
             Add the tools your customers compare you with
           </a>
         ) : null}

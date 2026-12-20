@@ -167,7 +167,7 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
   const [contextOpen, setContextOpen] = useState(false);
   const closeContext = useCallback(() => setContextOpen(false), []);
   useEffect(() => {
-    if (contextOpen) requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("#td-context .td-ctx-close")?.focus());
+    if (contextOpen) requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('#td-context button[aria-label="Close context"]')?.focus());
   }, [contextOpen]);
   const chatColumn = useRef<HTMLElement>(null);
   const focusChat = useCallback(() => {
@@ -308,7 +308,7 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
               ) : null}
               <aside className={chatClass} id="v2-chat" aria-label={screen.chat === "assistant" ? "Assistant" : "Ask Ferreto"} data-clip={screen.chat === "assistant" ? "" : undefined} data-folded={folded ? "" : undefined} ref={chatColumn}>
                 {folded ? (
-                  <button type="button" className="td-askrail" aria-label="Open the chat" aria-expanded="false" aria-controls="v2-chat-panel" onClick={focusChat}>
+                  <button type="button" className="flex w-full cursor-pointer flex-col items-center gap-1.5 border-0 bg-transparent py-3.5 text-[12.5px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none max-[900px]:h-11 max-[900px]:flex-row max-[900px]:justify-center max-[900px]:border-t max-[900px]:p-0" aria-label="Open the chat" aria-expanded="false" aria-controls="v2-chat-panel" onClick={focusChat}>
                     <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                     </svg>
@@ -316,7 +316,7 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
                   </button>
                 ) : null}
                 {foldsByDefault && !folded ? (
-                  <button type="button" className="ib td-chat-close" aria-label="Fold the chat" aria-expanded="true" aria-controls="v2-chat-panel" onClick={() => setChatFolded(true)}>
+                  <button type="button" className="ib absolute top-2 right-2 z-[2]" aria-label="Fold the chat" aria-expanded="true" aria-controls="v2-chat-panel" onClick={() => setChatFolded(true)}>
                     <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
                       <path d="m13 17 5-5-5-5" />
                       <path d="m6 17 5-5-5-5" />
@@ -324,7 +324,7 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
                   </button>
                 ) : null}
                 {screen.chat === "drawer" ? (
-                  <button type="button" className="ib td-chat-close" aria-label="Close the chat" onClick={() => setChatOpen(false)}>
+                  <button type="button" className="ib absolute top-2 right-2 z-[2]" aria-label="Close the chat" onClick={() => setChatOpen(false)}>
                     <svg className="i s" viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M18 6 6 18" />
                       <path d="m6 6 12 12" />
@@ -332,14 +332,14 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
                   </button>
                 ) : null}
                 {/* Hidden, not unmounted, in the editor: the CMO chat keeps its draft for the way back. */}
-                <div className="td-chatpanel" id="v2-chat-panel" hidden={folded}>
+                <div className="flex min-h-0 flex-auto flex-col [&[hidden]]:hidden [button+&_.cmo-chat-head]:pr-10 [.td-chatdrawer_&_.cmo-chat-head]:pr-10" id="v2-chat-panel" hidden={folded}>
                   <ChatPanel ws={chatSource} onToast={setMessage} onWorkStarted={() => setWorkVersion((n) => n + 1)} drivesPanel onOpenPanel={onChatOpensPanel} />
                 </div>
                 {screen.chat === "assistant" ? <div className="v2-clip-slot" ref={setClipAssistantSlot} /> : null}
               </aside>
             </div>
-            {chatOpen && screen.chat === "drawer" ? <div className="td-scrim" aria-hidden="true" onClick={() => setChatOpen(false)} /> : null}
-            {contextOpen ? <div className="td-scrim td-ctx-scrim" aria-hidden="true" onClick={closeContext} /> : null}
+            {chatOpen && screen.chat === "drawer" ? <div className="fixed inset-x-0 top-12 bottom-0 z-44 bg-[rgb(25_24_22/.28)] dark:bg-black/50" aria-hidden="true" onClick={() => setChatOpen(false)} /> : null}
+            {contextOpen ? <div className="hidden bg-[rgb(25_24_22/.28)] dark:bg-black/50 max-sm:fixed max-sm:inset-0 max-sm:z-45 max-sm:block" aria-hidden="true" onClick={closeContext} /> : null}
             {logsOpen ? <LogsDrawer onClose={closeLogs} running={active.length} /> : null}
           </div>
         </WorkspaceProvider>

@@ -177,7 +177,7 @@ export function StudioScreen() {
           <h1 style={{ margin: "0", fontSize: "22px", fontWeight: "600", letterSpacing: "-0.4px" }}>Videos</h1>
           <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: "14px" }}>Film from the script, upload the take, fine-tune it here. Cut short clips from a finished video and Post schedules them.</p>
         </div>
-        <span className="v2 td-newmenu">
+        <span className="v2">
           <NewMenu label="Blank edit" onOpen={(href) => router.push(href)} onError={setError} />
         </span>
         <Link href="/app/editor?panel=upload" className="primary" style={{ textDecoration: "none" }}>
