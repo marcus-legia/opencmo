@@ -69,7 +69,10 @@ function composeHref(d: Draft, card: Card | undefined): string | null {
   const tab = card?.body.kind === "post" ? (card.body.platforms.find((p) => p.platform === d.platform) ?? card.body.platforms[0]) : undefined;
   const text = tab?.versions[0] ?? d.text ?? "";
   if (!text.trim()) return null;
-  return `${agentTabHref(d.platform as AgentChannel, "composer")}?${new URLSearchParams({ text })}`;
+  // A draft not yet out is replaced by what the founder schedules there; one already posted only lends its words.
+  const q = new URLSearchParams({ text });
+  if (d.column !== "posted") q.set("replaces", d.id);
+  return `${agentTabHref(d.platform as AgentChannel, "composer")}?${q}`;
 }
 const kindOf = (d: Draft) => (d.kind === "post" ? `${PLATFORM_LABEL[d.platform]} post` : KIND_LABEL[d.kind]);
 const iconOf = (d: Draft) => (d.kind === "caption" ? KIND_ICON.price : (PLATFORM_ICON[d.platform] ?? KIND_ICON.post));

@@ -7849,10 +7849,51 @@ $$;
 
 
 --
--- Name: composer_schedule(text, text, jsonb, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+-- Name: composer_replace_draft(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.composer_schedule(p_platform text, p_text text, p_chain jsonb DEFAULT NULL::jsonb, p_at timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS jsonb
+CREATE FUNCTION public.composer_replace_draft(p_user uuid, p_item uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_row public.content_items;
+begin
+  select * into v_row from public.content_items
+  where id = p_item and user_id = p_user and department = 'post'
+  for update;
+  if not found then
+    raise exception 'The draft you opened is gone. Open it again from Drafts.' using errcode = 'P0002';
+  end if;
+  if v_row.status = 'published' then
+    raise exception 'That draft already went out. Clear the Composer to schedule this as a new post.' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from public.schedule_slots s join public.deliverables d on d.id = s.deliverable_id
+             where d.ref_kind = 'content_item' and d.ref_id = p_item and s.status = 'publishing') then
+    raise exception 'That draft is going out right now. Try again in a minute.' using errcode = 'P0001';
+  end if;
+  update public.approvals a set status = 'cancelled', decided_at = now()
+  from public.schedule_slots s join public.deliverables d on d.id = s.deliverable_id
+  where a.ref_kind = 'schedule_slot' and a.ref_id = s.id and a.status in ('waiting', 'held')
+    and d.ref_kind = 'content_item' and d.ref_id = p_item and s.status in ('proposed', 'waiting', 'due', 'reminded', 'failed');
+  update public.schedule_slots s set status = 'cancelled', updated_at = now()
+  from public.deliverables d
+  where d.id = s.deliverable_id and d.ref_kind = 'content_item' and d.ref_id = p_item
+    and s.status in ('proposed', 'waiting', 'due', 'reminded', 'failed');
+  -- Skipped closes its card, if one still waits. Marked, so it does not read as a draft the founder turned down.
+  update public.content_items
+  set status = 'skipped', decided_at = coalesce(decided_at, now()), updated_at = now(),
+    body = body || jsonb_build_object('replaced_in_composer', true)
+  where id = p_item and status <> 'skipped';
+end;
+$$;
+
+
+--
+-- Name: composer_schedule(text, text, jsonb, timestamp with time zone, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.composer_schedule(p_platform text, p_text text, p_chain jsonb DEFAULT NULL::jsonb, p_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_replaces uuid DEFAULT NULL::uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -7896,6 +7937,12 @@ begin
     if char_length(v_text) not between 1 and v_limit then
       raise exception 'A % post is 1 to % characters.', v_label, v_limit using errcode = '22023';
     end if;
+  end if;
+
+  -- A draft opened with "Open in Composer" is replaced by what the founder wrote, before a time is picked, so its time is
+  -- free again for auto-schedule.
+  if p_replaces is not null then
+    perform public.composer_replace_draft(v_user, p_replaces);
   end if;
 
   if p_at is not null then
