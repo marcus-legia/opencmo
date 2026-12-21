@@ -165,12 +165,14 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
   const timezone = data?.timezone ?? "UTC";
   const liveDrafts = state.status === "ready" && state.live.drafts;
   const drafts = data?.drafts ?? [];
-  const waiting = drafts.filter((d) => d.column === "waiting");
+  // On a channel's page every count is that channel's: the line read "2 waiting" over sections that held none.
+  const scoped = channel ? drafts.filter((d) => (d.targets?.length ? d.targets.includes(channel) : d.platform === channel)) : drafts;
+  const waiting = scoped.filter((d) => d.column === "waiting");
   // Held past the day's ten new cards: the founder's turn tomorrow unless they show it now.
   const held = waiting.filter((d) => d.cardState === "held").length;
   // In review with no live card (cancelled, never raised again): not on Today until the founder asks for it.
   const lost = waiting.filter((d) => d.cardState === "missing").length;
-  const approved = draftsThisWeek(drafts).filter((d) => d.column === "scheduled" || d.column === "posted").length;
+  const approved = draftsThisWeek(scoped).filter((d) => d.column === "scheduled" || d.column === "posted").length;
   const platforms = [...new Set(drafts.map((d) => d.platform))];
   // "This week" is this week's drafts by their day; older ones still open show apart, under "From last week".
   const thisWeek = draftsThisWeek(drafts);
@@ -228,20 +230,21 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
 
   function write() {
     focusChat();
-    fillChat(`${askPrompt.prompt}${ask.trim() ? `: ${ask.trim()}` : "."}`);
+    const prompt = channel ? `Write a ${PLATFORM_LABEL[channel]} post` : askPrompt.prompt;
+    fillChat(`${prompt}${ask.trim() ? `: ${ask.trim()}` : "."}`);
     setAsk("");
   }
 
   const cardOf = (d: Draft) => (d.approvalId ? queue.find((c) => c.id === d.approvalId) : undefined);
   const statusLine = data
     ? [
-        `${waiting.length - held - lost} waiting for your OK`,
+        waiting.length - held - lost ? `${waiting.length - held - lost} waiting for your OK` : null,
         held ? `${held} held until tomorrow` : null,
         lost ? `${lost} without a card` : null,
-        `${approved} approved this week`,
+        approved ? `${approved} approved this week` : null,
       ]
         .filter(Boolean)
-        .join(" · ")
+        .join(" · ") || "Nothing waits on you"
     : state.status === "loading"
       ? "Loading…"
       : null;
@@ -374,11 +377,15 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
           title="Drafts"
           level={channel ? "h2" : "h1"}
           status={statusLine}
-          platforms={[
-            { id: "x", label: "X" },
-            { id: "linkedin", label: "LinkedIn" },
-            { id: "threads", label: "Threads" },
-          ]}
+          platforms={
+            channel
+              ? undefined
+              : [
+                  { id: "x", label: "X" },
+                  { id: "linkedin", label: "LinkedIn" },
+                  { id: "threads", label: "Threads" },
+                ]
+          }
         />
 
         <AllowanceBanner state={usageState} />
@@ -397,6 +404,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
           <div className="flex flex-wrap items-center gap-2 [&>input]:min-w-0 [&>input]:flex-[1_1_220px]">
             <input id="ask-writer" className={inputClassName} type="text" placeholder="What should it be about?" value={ask} onChange={(e) => setAsk(e.target.value)} />
             {/* Which platform, as the platforms' own icons: a toggle each instead of a select (owner, 2026-11-23). */}
+            {channel ? null : (
             <span role="group" aria-label="Write for" className={cn(segment, "[&>button]:min-w-9 [&>button]:justify-center [&>button]:gap-1.5 [&>button]:px-2 [&_.pl-badge]:!rounded-[4px]")}>
               {ASK_KINDS.map((k) => (
                 <button
@@ -412,6 +420,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
                 </button>
               ))}
             </span>
+            )}
             {/* It fills the chat; the founder sends it there (`fillChat`). "Write it" read as if it wrote at once (28/11). */}
             <button type="submit" className={buttonVariants({ variant: "default" })} title="The request opens in the chat: press Enter there and the draft comes back here.">
               Ask in chat
@@ -419,8 +428,9 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
           </div>
         </form>
 
+        {channel ? null : (
         <div className="flex flex-wrap items-end gap-3 border-b [&>[role=tablist]]:border-b-0">
-          {!channel && platforms.length > 1 ? (
+          {platforms.length > 1 ? (
             <div role="group" aria-label="Platform" className="flex min-w-0 flex-wrap items-center gap-2 ml-auto pb-1.5">
               {[null, ...platforms].map((p) => (
                 <button
@@ -439,6 +449,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
             </div>
           ) : null}
         </div>
+        )}
 
         {state.status === "error" ? <p className="text-sm leading-normal text-muted-foreground mt-4">{state.message}</p> : null}
 
@@ -449,9 +460,9 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
                 That post is older than two weeks, so it is not listed here.
               </p>
             ) : null}
-            {drafts.length === 0 ? (
+            {(channel ? scoped : drafts).length === 0 ? (
               <div className={cn(surface, empty)}>
-                <p className={emptyTitle}>No posts yet</p>
+                <p className={emptyTitle}>{channel ? `No ${PLATFORM_LABEL[channel]} drafts yet` : "No posts yet"}</p>
               </div>
             ) : null}
             {/* Four stacked sections made this page 2.6 screens (owner, 2026-12-13). An empty one is its heading and
@@ -466,6 +477,8 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
                       <span className="text-muted-foreground tabular-nums">{rows.length}</span>
                     </>
                   );
+                  // An empty section is noise on a channel's page; the index keeps its headings elsewhere.
+                  if (!rows.length && channel) return null;
                   if (!rows.length) {
                     return (
                       <section key={id} className="[&>h2]:m-0 [&>h2]:font-medium" aria-label={label} data-testid={`writer-section-${id}`}>
@@ -498,6 +511,8 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
       </Frame>
 
       <aside className="flex max-w-[360px] flex-[1_1_300px] flex-col gap-4 max-sm:max-w-none">
+        {/* On a channel's page the week is its Calendar tab, one click away; only the voice stays here. */}
+        {channel ? null : (
         <section className={surface} aria-labelledby="writer-week-title">
           <div className={surfaceHead}>
             <h2 id="writer-week-title">This week</h2>
@@ -531,6 +546,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
             </ul>
           ) : null}
         </section>
+        )}
         <section className={surface} aria-labelledby="writer-voice-title">
           <div className={surfaceHead}>
             <h2 id="writer-voice-title">Your voice</h2>

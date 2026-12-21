@@ -154,6 +154,12 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
   const { toast } = useShellState();
   const [chan, setChan] = useState<ChanId>("all");
   const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    if (!picked) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setPicked(null);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [picked]);
   const [moving, setMoving] = useState<string | null>(null);
   const [moved, setMoved] = useState<Record<string, string>>({});
   const data = state.status === "ready" ? state.data : null;
@@ -214,7 +220,8 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
   const chanName = (s: Slot) => PLATFORM_LABEL[s.where.platform];
   const waitingCount = slots.filter((s) => s.status === "waiting_founder" || s.status === "proposed").length;
   const status = data
-    ? [waitingCount ? `${waitingCount} waiting on you` : "Nothing waiting on you", `times in ${data.timezone}`].join(" · ")
+    ? // Only what asks for something: the count that waits, and the zone when it is not the one this screen is in.
+      [waitingCount ? `${waitingCount} waiting on you` : null, data.timezone !== localZone() ? `times in ${data.timezone}` : null].filter(Boolean).join(" · ") || null
     : state.status === "loading"
       ? "Loading the week…"
       : null;
@@ -278,7 +285,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
               {days.map((key) => {
                 const items = slots.filter((s) => zone.dayKey(s.at) === key).sort((a, b) => a.at.localeCompare(b.at));
                 return (
-                  <div key={key} className="group/day flex min-h-[420px] min-w-0 flex-col gap-1.5 border-r px-1.5 py-2 nth-[7n]:border-r-0 group-data-[range=month]/grid:min-h-[140px] group-data-[range=month]/grid:border-b max-[1000px]:min-h-[120px] max-[1000px]:border-b max-[1000px]:nth-[7n]:border-r max-[1000px]:nth-[2n]:border-r-0 max-[1000px]:group-data-[range=month]/grid:min-h-[120px] max-[560px]:min-h-0 max-[560px]:border-r-0 max-[560px]:nth-[7n]:border-r-0 max-[560px]:group-data-[range=month]/grid:min-h-0 max-[560px]:data-[empty]:pb-0.5" data-today={key === today || undefined} data-empty={items.length ? undefined : ""} data-day={key} data-testid="calendar-day" onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e, key)}>
+                  <div key={key} className="group/day flex min-h-[240px] min-w-0 flex-col gap-1.5 border-r px-1.5 py-2 nth-[7n]:border-r-0 group-data-[range=month]/grid:min-h-[140px] group-data-[range=month]/grid:border-b max-[1000px]:min-h-[120px] max-[1000px]:border-b max-[1000px]:nth-[7n]:border-r max-[1000px]:nth-[2n]:border-r-0 max-[1000px]:group-data-[range=month]/grid:min-h-[120px] max-[560px]:min-h-0 max-[560px]:border-r-0 max-[560px]:nth-[7n]:border-r-0 max-[560px]:group-data-[range=month]/grid:min-h-0 max-[560px]:data-[empty]:pb-0.5" data-today={key === today || undefined} data-empty={items.length ? undefined : ""} data-day={key} data-testid="calendar-day" onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e, key)}>
                     <div className="mb-0.5 flex items-baseline justify-between border-b px-1 pt-0.5 pb-1.5 text-xs text-muted-foreground [&_b]:rounded-sm [&_b]:px-1.5 [&_b]:text-sm [&_b]:font-semibold [&_b]:text-foreground group-data-[today]/day:[&_b]:bg-primary group-data-[today]/day:[&_b]:text-primary-foreground max-[560px]:justify-start max-[560px]:gap-2 max-[560px]:group-data-[empty]/day:m-0 max-[560px]:group-data-[empty]/day:border-b-0">
                       <span>{label(key, { weekday: "short" })}</span>
                       <b className="tabular-nums">{label(key, { day: "numeric" })}</b>
@@ -312,9 +319,9 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                               {stLabel}
                             </span>
                           ) : (
-                            <span className="flex items-center gap-1">
+                            <span className="flex min-w-0 items-center gap-1">
                               {e.status === "failed" ? <FailedMark /> : null}
-                              <span className={chip} data-tone={tone} data-testid="slot-state">
+                              <span className="truncate text-[11px] font-medium text-muted-foreground data-[tone=accent]:text-primary-text data-[tone=danger]:text-destructive data-[tone=ok]:text-success data-[tone=warn]:text-warning" data-tone={tone} data-testid="slot-state">
                                 {stLabel}
                               </span>
                             </span>
@@ -344,7 +351,9 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
         ) : null}
       </Frame>
 
-      <aside className="flex min-w-0 flex-[0_0_380px] flex-col border-l bg-card max-[1000px]:flex-[1_1_100%] max-[1000px]:border-t max-[1000px]:border-l-0" aria-label="Selected item" hidden={!sel} data-testid="calendar-drawer">
+      {sel ? <button type="button" className="fixed inset-0 z-30 cursor-default bg-foreground/10" aria-label="Close" tabIndex={-1} onClick={() => setPicked(null)} /> : null}
+      {/* Over the page, not beside the grid: beside it, seven columns were squeezed to a letter each (2026-12-21). */}
+      <aside className="fixed inset-y-0 right-0 z-40 flex w-[min(400px,100vw)] flex-col border-l bg-card shadow-lg" aria-label="Selected item" hidden={!sel} data-testid="calendar-drawer">
         {sel ? (
           <>
             <div className="flex min-h-[52px] items-center justify-between gap-2 border-b pr-3 pl-4">
@@ -465,4 +474,13 @@ function MoveForm({ slot, timezone, onMove, onCancel }: { slot: Slot; timezone: 
       </div>
     </div>
   );
+}
+
+/** The zone this browser shows times in; the calendar names its own zone only when they differ. */
+function localZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return "";
+  }
 }
