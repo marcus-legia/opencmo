@@ -64,6 +64,14 @@ test("X: a draft opened from Posts keeps its words; no title; the platform's len
   await expect(page.getByTestId("composer-count")).toContainText("/4,000 characters");
   // X posts from the connected account (2026-12-19), so the Composer schedules instead of copying.
   await expect(page.getByRole("group", { name: "When it goes out" }).getByRole("button", { name: "Auto-schedule" })).toBeVisible();
+  // Opened from a draft: scheduling replaces that draft, so its unedited words never go out beside the rewrite.
+  await expect(page.getByTestId("composer-replaces")).toHaveCount(0);
+  const draft = "3f2a9c1e-5b7d-4e2a-9c1f-0a1b2c3d4e5f";
+  await page.goto(`/app/agents/x/composer?sample=1&text=${encodeURIComponent("A rewrite.")}&replaces=${draft}`);
+  await expect(page.getByTestId("composer-replaces")).toContainText("Replaces the draft you opened");
+  await expect(page).not.toHaveURL(/replaces=/);
+  await page.getByTestId("composer-replaces").getByRole("button", { name: "Keep both" }).click();
+  await expect(page.getByTestId("composer-replaces")).toHaveCount(0);
 });
 
 test("the Composer has no sideways scroll at 390 px", async ({ page }) => {

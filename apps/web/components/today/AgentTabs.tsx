@@ -5,7 +5,6 @@ import { useSelectedLayoutSegment } from "next/navigation";
 
 import { useDashboard } from "@/components/dashboard/useDashboard";
 import { Badge } from "@/components/shadcn/badge";
-import { Button } from "@/components/shadcn/button";
 import { cn } from "@/lib/utils";
 import { AGENT_TAB_LABEL, agentTabHref, agentTabs, parseAgentTab } from "@/lib/cmo/agent-tabs";
 import type { AgentChannel } from "@/lib/cmo/agent-flags";
@@ -34,7 +33,10 @@ export function AgentTabs({ channel }: { channel: AgentChannel }) {
           ? channel === "facebook"
             ? "Off: connect a Facebook Page in Settings and this agent starts writing."
             : "Off: no account is connected yet."
-          : `${agent.waiting} ${agent.waiting === 1 ? "draft waits" : "drafts wait"} on you · ${agent.account ?? "no account yet"}`;
+          : // The count only when something waits: "0 drafts wait on you" says nothing.
+            [agent.waiting ? `${agent.waiting} ${agent.waiting === 1 ? "draft waits" : "drafts wait"} on you` : null, agent.account ?? "no account yet"]
+              .filter(Boolean)
+              .join(" · ");
 
   return (
     <div className="mb-5 flex flex-col gap-4">
@@ -45,7 +47,8 @@ export function AgentTabs({ channel }: { channel: AgentChannel }) {
             <div className="flex items-center gap-2">
               <h1 className="font-sans text-xl font-semibold tracking-tight text-foreground">{label}</h1>
               {agent ? (
-                <Badge variant={agent.state === "active" ? "default" : "secondary"} data-testid="agent-state">
+                <Badge variant="outline" className="gap-1.5 text-muted-foreground" data-testid="agent-state">
+                  <span className={cn("size-1.5 rounded-full", agent.state === "active" ? "bg-success" : agent.state === "paused" ? "bg-warning" : "bg-border")} aria-hidden="true" />
                   {agent.state === "active" ? "Active" : agent.state === "paused" ? "Paused" : "Off"}
                 </Badge>
               ) : null}
@@ -53,11 +56,6 @@ export function AgentTabs({ channel }: { channel: AgentChannel }) {
             <p className="truncate text-sm text-muted-foreground">{status}</p>
           </div>
         </div>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/app" data-testid="agent-back">
-            Feed
-          </Link>
-        </Button>
       </div>
       <nav
         aria-label={`${label} agent`}

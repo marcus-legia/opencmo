@@ -162,7 +162,7 @@ insert into allowed values
   ('retry_job(uuid)'),
   ('revoke_api_key(uuid)'),
   ('save_autopilot(text[],smallint)'),
-  ('composer_schedule(text,text,jsonb,timestamp with time zone)'),  -- 2026-12-20: schedule what the founder wrote in the Composer
+  ('composer_schedule(text,text,jsonb,timestamp with time zone,uuid)'),  -- 2026-12-20: schedule what the founder wrote in the Composer; 2026-12-21: and the draft it replaces
   ('set_agent_flags(text,boolean,boolean)'),  -- 2026-12-17: pause one channel's agent, or let it write its own posts
   ('set_autopilot_paused(boolean)'),
   ('save_brand_kit(uuid,text,jsonb)'),

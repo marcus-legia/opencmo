@@ -2322,8 +2322,10 @@ begin
     return v;
   end if;
   if p_ref_kind = 'content_item' then
-    -- A thread (P6 W4) and the time the post goes out (cmo-review-3 1.2): both are what the founder approves.
+    -- A thread (P6 W4), the time the post goes out (cmo-review-3 1.2), and Reddit's title and warning (2026-12-17):
+    -- all of them are what the founder approves.
     select coalesce(case when public.thread_valid(c.body) then jsonb_build_object('thread', c.body->'thread') end, '{}'::jsonb)
+        || public.reddit_post_snapshot(c.body)
         || case when p.proposed is null then '{}'::jsonb else jsonb_build_object('proposed', p.proposed) end
       into v_extra
     from public.content_items c cross join lateral (select public.post_proposal_snapshot(c.body) as proposed) p
@@ -3583,6 +3585,22 @@ $$;
 
 
 --
+-- Name: chain_valid(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.chain_valid(p_body jsonb) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'public'
+    AS $$
+  select jsonb_typeof(p_body->'chain') = 'array'
+    and jsonb_array_length(p_body->'chain') between 2 and 25
+    and not exists (select 1 from jsonb_array_elements(p_body->'chain') p
+                    where jsonb_typeof(p) <> 'string' or char_length(btrim(p #>> '{}')) not between 1 and 500)
+    and p_body->>'text' = (select string_agg(p #>> '{}', E'\n\n' order by o) from jsonb_array_elements(p_body->'chain') with ordinality as u(p, o));
+$$;
+
+
+--
 -- Name: charge_caption_translation(uuid, numeric); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3750,7 +3768,7 @@ CREATE TABLE public.cmo_runs (
     CONSTRAINT cmo_runs_credits_check CHECK ((credits >= 0)),
     CONSTRAINT cmo_runs_error_check CHECK ((char_length(error) <= 500)),
     CONSTRAINT cmo_runs_input_check CHECK (((jsonb_typeof(input) = 'object'::text) AND (octet_length((input)::text) <= 4096))),
-    CONSTRAINT cmo_runs_kind_check CHECK ((kind = ANY (ARRAY['onboard'::text, 'plan_week'::text, 'post_draft'::text, 'sales_scan'::text, 'competitor_research'::text, 'pull_metrics'::text, 'summarize_memory'::text, 'review_week'::text, 'write_caption'::text, 'write_video_brief'::text, 'write_slides'::text, 'publish_post'::text, 'niche_video_research'::text, 'distill_ratings'::text, 'repurpose_post'::text, 'photo_caption'::text, 'sales_reply_drafts'::text, 'compose_check'::text]))),
+    CONSTRAINT cmo_runs_kind_check CHECK ((kind = ANY (ARRAY['onboard'::text, 'plan_week'::text, 'post_draft'::text, 'sales_scan'::text, 'competitor_research'::text, 'pull_metrics'::text, 'summarize_memory'::text, 'review_week'::text, 'write_caption'::text, 'write_video_brief'::text, 'write_slides'::text, 'publish_post'::text, 'niche_video_research'::text, 'distill_ratings'::text, 'repurpose_post'::text, 'photo_caption'::text, 'sales_reply_drafts'::text, 'compose_check'::text, 'reddit_draft'::text, 'reddit_scan'::text]))),
     CONSTRAINT cmo_runs_output_check CHECK (((output IS NULL) OR ((jsonb_typeof(output) = 'object'::text) AND (octet_length((output)::text) <= 16384)))),
     CONSTRAINT cmo_runs_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'running'::text, 'done'::text, 'failed'::text]))),
     CONSTRAINT cmo_runs_steps_check CHECK (((jsonb_typeof(steps) = 'array'::text) AND (octet_length((steps)::text) <= 16384)))
@@ -4906,31 +4924,39 @@ CREATE FUNCTION public.cmo_first_run_free(p_user uuid, p_kind text) RETURNS bool
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
+  -- `reddit_scan` and `sales_scan` are read as one kind throughout: a founder who used the free scan before today
+  -- gets no second free run under the new name, and the "one more after one that found no one" rule of
+  -- 20270131020001 is kept (this body replaces that one whole, so dropping a clause here would drop it in production).
   select p_user is not null
-    and p_kind in ('plan_week', 'post_draft', 'sales_scan')
+    and p_kind in ('plan_week', 'post_draft', 'sales_scan', 'reddit_scan')
     and not public.cmo_paid(p_user)
-    -- The free scan searches from the documents onboarding writes: none yet, no free scan.
-    and (p_kind <> 'sales_scan' or exists (
+    -- The free run reads a community named in the documents onboarding writes: none yet, no free run.
+    and (p_kind not in ('sales_scan', 'reddit_scan') or exists (
       select 1 from public.marketing_documents d where d.user_id = p_user and d.kind = 'product'
     ))
     and (
       not exists (
         select 1 from public.cmo_runs r
-        where r.user_id = p_user and r.kind = p_kind and r.status in ('queued', 'running', 'done')
+        where r.user_id = p_user and r.status in ('queued', 'running', 'done')
+          and (r.kind = p_kind
+            or (p_kind in ('sales_scan', 'reddit_scan') and r.kind in ('sales_scan', 'reddit_scan')))
       )
-      -- One more free scan after one that found no one (wave 2): the founder edits Strategy and tries again.
-      or (p_kind = 'sales_scan'
+      -- One more free run after one that found no one (wave 2): the founder edits Strategy and tries again.
+      or (p_kind in ('sales_scan', 'reddit_scan')
         and not exists (
           select 1 from public.cmo_runs r
-          where r.user_id = p_user and r.kind = 'sales_scan' and r.status in ('queued', 'running', 'done')
-            -- coalesce: a done scan with no verdict (an older run) is not one that found no one.
+          where r.user_id = p_user and r.kind in ('sales_scan', 'reddit_scan') and r.status in ('queued', 'running', 'done')
+            -- coalesce: a done run with no verdict (an older run) is not one that found no one.
             and not coalesce(r.status = 'done' and r.credits = 0 and r.output->>'verdict' = 'none', false)
         )
         and (select count(*) from public.cmo_runs r
-             where r.user_id = p_user and r.kind = 'sales_scan' and r.status = 'done') < 2)
+             where r.user_id = p_user and r.kind in ('sales_scan', 'reddit_scan') and r.status = 'done') < 2)
     )
     -- A failed run gives the free run back, at most twice: runs made to fail cannot become free work every day.
-    and (select count(*) from public.cmo_runs r where r.user_id = p_user and r.kind = p_kind and r.status = 'failed') < 3;
+    and (select count(*) from public.cmo_runs r
+         where r.user_id = p_user and r.status = 'failed'
+           and (r.kind = p_kind
+             or (p_kind in ('sales_scan', 'reddit_scan') and r.kind in ('sales_scan', 'reddit_scan')))) < 3;
 $$;
 
 
@@ -5054,6 +5080,10 @@ CREATE FUNCTION public.cmo_job_daily_limit(p_kind text) RETURNS integer
     when 'repurpose_post' then 20
     when 'sales_reply_drafts' then 5
     when 'compose_check' then 30
+    -- The same cap as a post draft: the founder reads these one at a time either way.
+    when 'reddit_draft' then 20
+    -- A community's rules are fresh for a week, so there is no reason to read many a day.
+    when 'reddit_scan' then 10
     else 0 end
 $$;
 
@@ -5075,6 +5105,10 @@ CREATE FUNCTION public.cmo_job_price(p_kind text) RETURNS integer
     when 'sales_reply_drafts' then 0
     -- The Composer's AI check (2026-11-25).
     when 'compose_check' then 1
+    -- A Reddit post costs what a post costs: one draft, one community's rules read from the shared library.
+    when 'reddit_draft' then 1
+    -- Reading a community (2026-12-18): one listing and one rules read.
+    when 'reddit_scan' then 1
     else 0 end
 $$;
 
@@ -7810,6 +7844,150 @@ begin
     where id = p_task_id and status = 'done'
       and attempt_id is not distinct from p_attempt_id
   );
+end;
+$$;
+
+
+--
+-- Name: composer_replace_draft(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.composer_replace_draft(p_user uuid, p_item uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_row public.content_items;
+begin
+  select * into v_row from public.content_items
+  where id = p_item and user_id = p_user and department = 'post'
+  for update;
+  if not found then
+    raise exception 'The draft you opened is gone. Open it again from Drafts.' using errcode = 'P0002';
+  end if;
+  if v_row.status = 'published' then
+    raise exception 'That draft already went out. Clear the Composer to schedule this as a new post.' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from public.schedule_slots s join public.deliverables d on d.id = s.deliverable_id
+             where d.ref_kind = 'content_item' and d.ref_id = p_item and s.status = 'publishing') then
+    raise exception 'That draft is going out right now. Try again in a minute.' using errcode = 'P0001';
+  end if;
+  update public.approvals a set status = 'cancelled', decided_at = now()
+  from public.schedule_slots s join public.deliverables d on d.id = s.deliverable_id
+  where a.ref_kind = 'schedule_slot' and a.ref_id = s.id and a.status in ('waiting', 'held')
+    and d.ref_kind = 'content_item' and d.ref_id = p_item and s.status in ('proposed', 'waiting', 'due', 'reminded', 'failed');
+  update public.schedule_slots s set status = 'cancelled', updated_at = now()
+  from public.deliverables d
+  where d.id = s.deliverable_id and d.ref_kind = 'content_item' and d.ref_id = p_item
+    and s.status in ('proposed', 'waiting', 'due', 'reminded', 'failed');
+  -- Skipped closes its card, if one still waits. Marked, so it does not read as a draft the founder turned down.
+  update public.content_items
+  set status = 'skipped', decided_at = coalesce(decided_at, now()), updated_at = now(),
+    body = body || jsonb_build_object('replaced_in_composer', true)
+  where id = p_item and status <> 'skipped';
+end;
+$$;
+
+
+--
+-- Name: composer_schedule(text, text, jsonb, timestamp with time zone, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.composer_schedule(p_platform text, p_text text, p_chain jsonb DEFAULT NULL::jsonb, p_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_replaces uuid DEFAULT NULL::uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_platform text := lower(btrim(coalesce(p_platform, '')));
+  v_label text;
+  v_limit integer;
+  v_text text := btrim(coalesce(p_text, ''));
+  v_chain jsonb;
+  v_account public.social_accounts;
+  v_at timestamptz;
+  v_root public.work_orders;
+  v_order public.work_orders;
+  v_item uuid;
+  v_deliverable uuid;
+  v_slot public.schedule_slots;
+begin
+  if v_platform not in ('x', 'threads', 'linkedin', 'facebook') then
+    raise exception 'The Composer posts to X, Threads, LinkedIn or a Facebook Page.' using errcode = '22023';
+  end if;
+  v_label := public.schedule_platform_label(v_platform);
+  select * into v_account from public.social_accounts
+  where user_id = v_user and platform = v_platform and status = 'connected' order by connected_at, id limit 1;  -- the same account `post_proposal` picks
+  if not found then
+    raise exception 'Connect your % account first.', v_label using errcode = 'P0001';
+  end if;
+
+  if p_chain is not null and jsonb_typeof(p_chain) = 'array' and jsonb_array_length(p_chain) > 1 then
+    if v_platform <> 'threads' then
+      raise exception 'Only a Threads post goes out as a chain.' using errcode = '22023';
+    end if;
+    select jsonb_agg(to_jsonb(btrim(p #>> '{}')) order by o) into v_chain
+    from jsonb_array_elements(p_chain) with ordinality as u(p, o);
+    v_text := (select string_agg(p #>> '{}', E'\n\n' order by o) from jsonb_array_elements(v_chain) with ordinality as u(p, o));
+    if not public.chain_valid(jsonb_build_object('chain', v_chain, 'text', v_text)) then
+      raise exception 'A Threads chain is 2 to 25 posts, each 1 to 500 characters.' using errcode = '22023';
+    end if;
+  else
+    v_limit := coalesce((public.platform_profile(v_platform)->>'limit')::integer, 3000);
+    if char_length(v_text) not between 1 and v_limit then
+      raise exception 'A % post is 1 to % characters.', v_label, v_limit using errcode = '22023';
+    end if;
+  end if;
+
+  -- A draft opened with "Open in Composer" is replaced by what the founder wrote, before a time is picked, so its time is
+  -- free again for auto-schedule.
+  if p_replaces is not null then
+    perform public.composer_replace_draft(v_user, p_replaces);
+  end if;
+
+  if p_at is not null then
+    if p_at < now() + interval '1 minute' then
+      raise exception 'Pick a time that has not passed yet.' using errcode = '22023';
+    end if;
+    v_at := p_at;
+  else
+    v_at := public.schedule_pick_time(v_user, v_platform, null::uuid, null::uuid);
+    if v_at is null then
+      raise exception 'Your calendar has no free time on % in the next two weeks. Pick a time.', v_label using errcode = 'P0001';
+    end if;
+  end if;
+
+  v_root := public.work_order_week_root(v_user);
+  v_order := public.work_order_create(v_user, v_root.week, v_root.id, 'compose_post',
+    left('Your ' || v_label || ' post from the Composer', 200),
+    jsonb_build_object('objective', 'Post what the founder wrote in the Composer.'), 0, null, '{}', 'founder', null, 'publish');
+
+  insert into public.content_items (user_id, department, platform, day, idea, reason, status, body, decided_at)
+  values (v_user, 'post', left(coalesce(public.platform_profile(v_platform)->>'label', v_label), 20),
+    (v_at at time zone public.schedule_timezone(v_user))::date,
+    left(coalesce(nullif(split_part(v_text, E'\n', 1), ''), v_text), 300), 'Written by you in the Composer.', 'approved',
+    jsonb_build_object('text', v_text, 'targets', jsonb_build_array(v_platform), 'source', 'composer',
+      'proposed', jsonb_build_object('platform', v_platform, 'at', to_char(v_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'account_id', v_account.id,
+        'handle', left(v_account.handle, 100), 'mode', 'publish', 'picked', case when p_at is null then 'ferreto' else 'founder' end))
+      || case when v_chain is not null then jsonb_build_object('chain', v_chain) else '{}'::jsonb end,
+    now())
+  returning id into v_item;
+
+  -- `decided` fires `schedule_follow_deliverable`, which takes the proposed time (`schedule_take_proposal`).
+  insert into public.deliverables (user_id, order_id, kind, ref_kind, ref_id, status)
+  values (v_user, v_order.id, 'post', 'content_item', v_item, 'decided')
+  returning id into v_deliverable;
+  -- An order goes queued → running → done; done needs the deliverable, which it now has.
+  perform public.work_order_move(v_order.id, 'running');
+  perform public.work_order_move(v_order.id, 'done', 'Scheduled from the Composer');
+
+  select * into v_slot from public.schedule_slots where deliverable_id = v_deliverable and platform = v_platform
+  order by created_at desc limit 1;
+  if not found then
+    raise exception 'That time could not be booked on %. Pick another time.', v_label using errcode = 'P0001';
+  end if;
+  return jsonb_build_object('item_id', v_item, 'slot_id', v_slot.id, 'platform', v_platform, 'publish_at', v_slot.publish_at,
+    'status', v_slot.status, 'note', v_slot.error->>'message');
 end;
 $$;
 
@@ -10618,34 +10796,34 @@ begin
       -- `cmo_usage_paused_check` refuses these kinds at 100%; drafts of what the founder already has still run.
       v_blocked := true;
       v_reason := 'allowance_used';
-      v_stopped := array['sales_scan', 'research'];
-      v_works := v_works || array['post_drafts', 'reply_drafts'];
+      v_stopped := array['reddit_scan', 'research'];
+      v_works := v_works || array['post_drafts'];
     else
-      v_works := v_works || array['sales_scan', 'research', 'post_drafts', 'reply_drafts'];
+      v_works := v_works || array['reddit_scan', 'research', 'post_drafts'];
     end if;
   elsif not v_paid then
     v_free_scan := case
       when exists (select 1 from public.cmo_runs r
-                   where r.user_id = v_user and r.kind = 'sales_scan' and r.status in ('queued', 'running'))
+                   where r.user_id = v_user and r.kind in ('sales_scan', 'reddit_scan') and r.status in ('queued', 'running'))
         then 'running'
-      when public.cmo_first_run_free(v_user, 'sales_scan') then 'available'
+      when public.cmo_first_run_free(v_user, 'reddit_scan') then 'available'
       when not exists (select 1 from public.cmo_runs r
-                       where r.user_id = v_user and r.kind = 'sales_scan' and r.status = 'done')
+                       where r.user_id = v_user and r.kind in ('sales_scan', 'reddit_scan') and r.status = 'done')
            and not exists (select 1 from public.marketing_documents d
                            where d.user_id = v_user and d.kind = 'product')
-        -- Onboarding has not written the product document yet: the free scan is still to come.
+        -- Onboarding has not written the product document yet: the free run is still to come.
         then 'not_ready'
       -- Review of #241: three failed runs also end the free run (`cmo_first_run_free`), but nothing was found, so it
-      -- is not "used": the screens lock nothing and the scan's own refusal says what happened.
+      -- is not "used": the screens lock nothing and the run's own refusal says what happened.
       when not exists (select 1 from public.cmo_runs r
-                       where r.user_id = v_user and r.kind = 'sales_scan' and r.status = 'done')
+                       where r.user_id = v_user and r.kind in ('sales_scan', 'reddit_scan') and r.status = 'done')
         then 'failed'
       else 'used'
     end;
     if v_free_scan = 'used' then
       v_blocked := true;
       v_reason := 'free_scan_used';
-      v_stopped := array['sales_scan', 'reply_drafts'];
+      v_stopped := array['reddit_scan'];
     end if;
     if public.cmo_first_run_free(v_user, 'post_draft') then
       v_works := v_works || array['post_drafts'];
@@ -11590,6 +11768,7 @@ CREATE FUNCTION public.platform_profile(p_id text) RETURNS jsonb
     when 'threads' then '{"kind": "post", "limit": 500, "title": null, "hashtags": 0, "label": "Threads"}'::jsonb
     when 'linkedin' then '{"kind": "post", "limit": 3000, "title": null, "hashtags": 0, "label": "LinkedIn"}'::jsonb
     when 'facebook' then '{"kind": "post", "limit": 4000, "title": null, "hashtags": 0, "label": "Facebook"}'::jsonb
+    when 'reddit' then '{"kind": "post", "limit": 4000, "title": 300, "hashtags": 0, "label": "Reddit"}'::jsonb
     when 'core' then '{"kind": "core", "limit": 3000, "title": null, "hashtags": 0, "label": "Post"}'::jsonb
     when 'youtube' then '{"kind": "youtube", "limit": 5000, "title": 100, "hashtags": 3, "label": "YouTube title and description"}'::jsonb
   end
@@ -11613,6 +11792,7 @@ CREATE FUNCTION public.platform_profile_id(p_label text) RETURNS text
     when 'youtube' then 'youtube'
     when 'shorts' then 'youtube'
     when 'youtube shorts' then 'youtube'
+    when 'reddit' then 'reddit'
     else null end
 $$;
 
@@ -14168,6 +14348,23 @@ $_$;
 
 
 --
+-- Name: reddit_post_snapshot(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.reddit_post_snapshot(p_body jsonb) RETURNS jsonb
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'public'
+    AS $$
+  select coalesce(
+      case when jsonb_typeof(p_body->'title') = 'string' and char_length(p_body->>'title') between 1 and 300
+        then jsonb_build_object('title', p_body->'title') end, '{}'::jsonb)
+    || coalesce(
+      case when p_body->'no_ai' = 'true'::jsonb
+        then jsonb_build_object('no_ai', true) end, '{}'::jsonb)
+$$;
+
+
+--
 -- Name: refund_caption_translation(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14992,6 +15189,70 @@ $$;
 
 
 --
+-- Name: retarget_planned_posts(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.retarget_planned_posts(p_user uuid) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_plan jsonb;
+  v_own text[];
+  v_shared text[];
+  v_slots jsonb[];
+  v_n integer;
+  v_most integer;
+  v_moved integer;
+begin
+  select posting_plan, coalesce(agents_own_posts, '{}'::text[]) into v_plan, v_own
+  from public.profiles where id = p_user;
+  if v_plan is null or jsonb_typeof(v_plan->'text') is distinct from 'object' then
+    return 0;
+  end if;
+
+  -- The day's slots as `dayTargets` builds them (TS `posting-plan.ts`, kept in step with this body):
+  --   * a channel that does NOT write its own posts shares the day's story: slot i goes to every such platform (in
+  --     X, Threads, LinkedIn, Facebook order) whose count is above i;
+  --   * a channel in `agents_own_posts` leaves that pool and takes one slot of its own per post a day, after the
+  --     shared ones, so the shared slots keep their numbers and nobody's planned posts move under them.
+  -- Reddit is in neither: it is its own track, never a target of the day's core post.
+  v_shared := array(select p from unnest(array['x', 'threads', 'linkedin', 'facebook']) p where not (p = any(v_own)));
+  v_most := (select coalesce(max((v_plan->'text'->>p)::int), 0) from unnest(v_shared) p);
+  v_slots := array(
+    select (select jsonb_agg(p order by o) from unnest(v_shared) with ordinality as u(p, o)
+            where (v_plan->'text'->>p)::int > i)
+    from generate_series(0, v_most - 1) i order by i);
+  v_slots := v_slots || array(
+    select jsonb_build_array(u.p)
+    from unnest(array['x', 'threads', 'linkedin', 'facebook']) with ordinality as u(p, o)
+      cross join lateral generate_series(1, (v_plan->'text'->>u.p)::int) g
+    where u.p = any(v_own)
+    order by u.o, g);
+  v_n := coalesce(array_length(v_slots, 1), 0);
+  if v_n > 0 then
+    update public.content_items c
+    -- body.slot stays the planner's: a retarget that caps two posts onto one slot must not tie them for the next save.
+    set body = c.body || jsonb_build_object('targets', v_slots[least(r.rank, v_n)]),
+        platform = public.platform_profile(v_slots[least(r.rank, v_n)]->>0)->>'label',
+        updated_at = now()
+    from (
+      select id, row_number() over (
+               partition by day
+               order by case when jsonb_typeof(body->'slot') = 'number' then (body->>'slot')::numeric end nulls last, created_at, id
+             )::int as rank
+      from public.content_items
+      where user_id = p_user and department = 'post' and status = 'planned' and day > current_date
+    ) r
+    where c.id = r.id;
+    get diagnostics v_moved = row_count;
+  end if;
+  return coalesce(v_moved, 0);
+end;
+$$;
+
+
+--
 -- Name: retry_job(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -15610,19 +15871,21 @@ $$;
 CREATE FUNCTION public.save_posting_plan(p_plan jsonb) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
-    AS $$
+    AS $_$
 declare
   v_user uuid := public.require_user();
   v_key text;
   v_val jsonb;
-  v_slots jsonb[];
-  v_n integer;
-  v_most integer;
   v_old_text jsonb;
+  v_keys text[];
 begin
   if p_plan is null or jsonb_typeof(p_plan) <> 'object'
-     or jsonb_typeof(p_plan->'text') is distinct from 'object' or jsonb_typeof(p_plan->'video') is distinct from 'object'
-     or (select count(*) from jsonb_object_keys(p_plan)) <> 2 then
+     or jsonb_typeof(p_plan->'text') is distinct from 'object' or jsonb_typeof(p_plan->'video') is distinct from 'object' then
+    raise exception 'The posting plan needs a text and a video section.' using errcode = '22023';
+  end if;
+  -- `reddit` is optional: a plan saved before the Reddit agent has only text and video, and reads as none.
+  select array_agg(k order by k) into v_keys from jsonb_object_keys(p_plan) k;
+  if v_keys is distinct from array['text', 'video'] and v_keys is distinct from array['reddit', 'text', 'video'] then
     raise exception 'The posting plan needs a text and a video section.' using errcode = '22023';
   end if;
 
@@ -15647,6 +15910,31 @@ begin
     end if;
   end loop;
 
+  -- Reddit: posts a week per subreddit, 0 to 3. Three a week in one community is already more than most allow;
+  -- the community's own rule caps it lower at draft time (`subreddit_rules`).
+  if p_plan ? 'reddit' then
+    if jsonb_typeof(p_plan->'reddit') <> 'object'
+       or ((select array_agg(k order by k) from jsonb_object_keys(p_plan->'reddit') k) is distinct from array['perWeekPerSub']
+           and (select array_agg(k order by k) from jsonb_object_keys(p_plan->'reddit') k) is distinct from array['perWeekPerSub', 'subs']) then
+      raise exception 'The Reddit section holds perWeekPerSub and subs only.' using errcode = '22023';
+    end if;
+    -- The communities the Reddit agent writes for (owner, 2026-12-20): at most 5, each a community name without "r/",
+    -- no repeats. Absent means "the first five of Where they ask" (`lib/cmo/reddit-subs.ts`).
+    if p_plan->'reddit' ? 'subs' then
+      if jsonb_typeof(p_plan->'reddit'->'subs') <> 'array' or jsonb_array_length(p_plan->'reddit'->'subs') > 5
+         or exists (select 1 from jsonb_array_elements(p_plan->'reddit'->'subs') e
+                    where jsonb_typeof(e) <> 'string' or (e #>> '{}') !~ '^[a-z0-9_]{2,21}$')
+         or (select count(distinct e #>> '{}') from jsonb_array_elements(p_plan->'reddit'->'subs') e) <> jsonb_array_length(p_plan->'reddit'->'subs') then
+        raise exception 'Up to 5 communities, each a name like saas, no repeats.' using errcode = '22023';
+      end if;
+    end if;
+    v_val := p_plan->'reddit'->'perWeekPerSub';
+    if jsonb_typeof(v_val) <> 'number' or (v_val #>> '{}')::numeric <> trunc((v_val #>> '{}')::numeric)
+       or (v_val #>> '{}')::numeric not between 0 and 3 then
+      raise exception 'Reddit takes 0 to 3 posts a week in one community.' using errcode = '22023';
+    end if;
+  end if;
+
   select posting_plan->'text' into v_old_text from public.profiles where id = v_user for update;
   update public.profiles set posting_plan = p_plan where id = v_user;
   if not found then
@@ -15656,34 +15944,10 @@ begin
     return p_plan;
   end if;
 
-  -- The day's slots as `dayTargets` builds them: slot i goes to every platform (in X, Threads, LinkedIn order) whose
-  -- count is above i.
-  v_most := greatest((p_plan->'text'->>'x')::int, (p_plan->'text'->>'threads')::int, (p_plan->'text'->>'linkedin')::int,
-    (p_plan->'text'->>'facebook')::int);
-  v_slots := array(
-    select (select jsonb_agg(p order by o) from unnest(array['x', 'threads', 'linkedin', 'facebook']) with ordinality as u(p, o)
-            where (p_plan->'text'->>p)::int > i)
-    from generate_series(0, v_most - 1) i order by i);
-  v_n := coalesce(array_length(v_slots, 1), 0);
-  if v_n > 0 then
-    update public.content_items c
-    -- body.slot stays the planner's: a retarget that caps two posts onto one slot must not tie them for the next save.
-    set body = c.body || jsonb_build_object('targets', v_slots[least(r.rank, v_n)]),
-        platform = public.platform_profile(v_slots[least(r.rank, v_n)]->>0)->>'label',
-        updated_at = now()
-    from (
-      select id, row_number() over (
-               partition by day
-               order by case when jsonb_typeof(body->'slot') = 'number' then (body->>'slot')::numeric end nulls last, created_at, id
-             )::int as rank
-      from public.content_items
-      where user_id = v_user and department = 'post' and status = 'planned' and day > current_date
-    ) r
-    where c.id = r.id;
-  end if;
+  perform public.retarget_planned_posts(v_user);
   return p_plan;
 end;
-$$;
+$_$;
 
 
 --
@@ -15760,6 +16024,34 @@ CREATE FUNCTION public.schedule_approval_holds(p_slot public.schedule_slots) RET
     where a.id = p_slot.approval_id and a.ref_kind = 'schedule_slot' and a.ref_id = p_slot.id
       and a.status in ('approved', 'edited')
       and a.content_hash = public.approval_hash(public.approval_snapshot('schedule_slot', p_slot.id)))
+$$;
+
+
+--
+-- Name: schedule_approval_resnapshot(uuid[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.schedule_approval_resnapshot(p_slots uuid[]) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_slot public.schedule_slots;
+  v_snapshot jsonb;
+  v_count integer := 0;
+begin
+  for v_slot in select * from public.schedule_slots where id = any(p_slots) and approval_id is not null loop
+    v_snapshot := public.approval_snapshot('schedule_slot', v_slot.id);
+    continue when v_snapshot is null;
+    update public.approvals set snapshot = v_snapshot, content_hash = public.approval_hash(v_snapshot)
+    where id = v_slot.approval_id and ref_kind = 'schedule_slot' and ref_id = v_slot.id and status in ('approved', 'edited')
+      and content_hash is distinct from public.approval_hash(v_snapshot);
+    if found then
+      v_count := v_count + 1;
+    end if;
+  end loop;
+  return v_count;
+end;
 $$;
 
 
@@ -16037,7 +16329,14 @@ begin
     return null;
   end if;
   if v_d.ref_kind = 'content_item' then
-    select coalesce(body->>'text', ''), case when public.thread_valid(body) then body->'thread' end, photos
+    -- The words the founder approved: an edit, or the alternate they picked, is `final_text`. Read from `body` alone,
+    -- an edited post went out as the draft it replaced (owner, 2026-12-21). A thread or chain is approved as written,
+    -- so words that differ from the draft leave it behind.
+    select coalesce(nullif(btrim(final_text), ''), body->>'text', ''),
+      case when final_text is not null and final_text is distinct from body->>'text' then null
+      when public.thread_valid(body) then body->'thread'
+      -- A Threads chain written box by box in the Composer (owner, 2026-12-20): each box is one post of the chain.
+      when p_platform = 'threads' and public.chain_valid(body) then body->'chain' end, photos
     into v_text, v_thread, v_photos from public.content_items where id = v_d.ref_id;
     -- The founder had the post rewritten for this platform: its slot there carries the rewrite, the others the core.
     v_variant := public.post_variant_text(v_d.ref_id, p_platform);
@@ -16805,6 +17104,55 @@ begin
   values (v_user, p_clip_id, p_category, btrim(p_summary), nullif(btrim(coalesce(p_details, '')), ''), p_severity)
   returning id into v_id;
   return v_id;
+end;
+$$;
+
+
+--
+-- Name: set_agent_flags(text, boolean, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_agent_flags(p_platform text, p_paused boolean DEFAULT NULL::boolean, p_own_posts boolean DEFAULT NULL::boolean) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_platform text := lower(btrim(coalesce(p_platform, '')));
+  v_paused text[];
+  v_own text[];
+begin
+  if v_platform is null or v_platform not in ('x', 'threads', 'linkedin', 'facebook', 'reddit') then
+    raise exception 'An agent is one of X, Threads, LinkedIn, Facebook or Reddit.' using errcode = '22023';
+  end if;
+  if p_paused is null and p_own_posts is null then
+    raise exception 'Say what to change: paused, writes its own posts, or both.' using errcode = '22023';
+  end if;
+
+  select agents_paused, agents_own_posts into v_paused, v_own from public.profiles where id = v_user for update;
+  if not found then
+    raise exception 'Profile not found.' using errcode = 'P0002';
+  end if;
+
+  if p_paused is not null then
+    v_paused := case when p_paused
+      then (select array(select distinct unnest(v_paused || array[v_platform]) order by 1))
+      else array_remove(v_paused, v_platform) end;
+  end if;
+  if p_own_posts is not null then
+    v_own := case when p_own_posts
+      then (select array(select distinct unnest(v_own || array[v_platform]) order by 1))
+      else array_remove(v_own, v_platform) end;
+  end if;
+
+  update public.profiles set agents_paused = v_paused, agents_own_posts = v_own where id = v_user;
+  -- A channel that just started (or stopped) writing its own posts changes the week's slots, and the week is already
+  -- on the calendar: the planned days are retargeted now rather than at the next Monday (2026-12-19). Only the days
+  -- still ahead move, and `body.slot` stays the planner's.
+  if p_own_posts is not null then
+    perform public.retarget_planned_posts(v_user);
+  end if;
+  return jsonb_build_object('paused', to_jsonb(v_paused), 'ownPosts', to_jsonb(v_own));
 end;
 $$;
 
@@ -19781,6 +20129,10 @@ CREATE TABLE public.profiles (
     reddit_created_at date,
     setup_done_at timestamp with time zone,
     trial_used_at timestamp with time zone,
+    agents_paused text[] DEFAULT '{}'::text[] NOT NULL,
+    agents_own_posts text[] DEFAULT '{}'::text[] NOT NULL,
+    CONSTRAINT profiles_agents_own_posts_check CHECK ((agents_own_posts <@ ARRAY['x'::text, 'threads'::text, 'linkedin'::text, 'facebook'::text, 'reddit'::text])),
+    CONSTRAINT profiles_agents_paused_check CHECK ((agents_paused <@ ARRAY['x'::text, 'threads'::text, 'linkedin'::text, 'facebook'::text, 'reddit'::text])),
     CONSTRAINT profiles_autopilot_hours_check CHECK ((autopilot_hours = ANY (ARRAY[6, 12, 24]))),
     CONSTRAINT profiles_autopilot_note_check CHECK ((char_length(autopilot_note) <= 200)),
     CONSTRAINT profiles_autopilot_platforms_check CHECK ((autopilot_platforms <@ ARRAY['x'::text, 'threads'::text, 'linkedin'::text])),
@@ -20760,16 +21112,13 @@ CREATE TABLE public.subreddit_rules (
     verdict text NOT NULL,
     summary text DEFAULT ''::text NOT NULL,
     read_at timestamp with time zone DEFAULT now() NOT NULL,
-    min_karma integer,
-    min_account_age_days integer,
     megathread boolean DEFAULT false NOT NULL,
     no_dms boolean DEFAULT false NOT NULL,
     rules_text text,
     submit_text text,
     guide jsonb,
+    no_ai_posts boolean DEFAULT false NOT NULL,
     CONSTRAINT subreddit_rules_guide_check CHECK (((guide IS NULL) OR (jsonb_typeof(guide) = 'object'::text))),
-    CONSTRAINT subreddit_rules_min_account_age_days_check CHECK (((min_account_age_days >= 0) AND (min_account_age_days <= 3650))),
-    CONSTRAINT subreddit_rules_min_karma_check CHECK (((min_karma >= 0) AND (min_karma <= 1000000))),
     CONSTRAINT subreddit_rules_rules_text_check CHECK (((rules_text IS NULL) OR (char_length(rules_text) <= 6000))),
     CONSTRAINT subreddit_rules_submit_text_check CHECK (((submit_text IS NULL) OR (char_length(submit_text) <= 2000))),
     CONSTRAINT subreddit_rules_subreddit_check CHECK ((subreddit ~ '^[a-z0-9_]{2,21}$'::text)),

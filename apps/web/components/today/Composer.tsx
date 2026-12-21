@@ -25,6 +25,9 @@ import { chip, chipDot, disclosure, fieldLabel, icon, segment, surface, surfaceH
 import { inputClassName } from "@/components/shadcn/input";
 import { cn } from "@/lib/utils";
 
+/** A content item id, checked before it goes back to the server in `replaces`. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * The Composer (spec docs/superpowers/specs/2026-11-25-composer-design.md): the founder writes the post; Ferreto shows
  * the sub's rules and whether the account is ready before they start, flags sentences in code on every change, and on
@@ -434,6 +437,8 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
   const [when, setWhen] = useState("");
   const [scheduling, setScheduling] = useState<"" | "picked" | "auto">("");
   const [scheduled, setScheduled] = useState<string | null>(null);
+  /** The draft "Open in Composer" came from: scheduling this replaces it, so the unedited draft never goes out. */
+  const [replaces, setReplaces] = useState<string | null>(null);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [products, setProducts] = useState<string[]>([]);
   const [context, setContext] = useState<ComposerContext>(() => localContext("reddit"));
@@ -476,10 +481,13 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
     setSub(startSub);
     const text = onClose ? null : q.get("text");
     const saved = loadDraft(draftKey(start, startSub));
+    const draft = onClose ? null : q.get("replaces");
     if (text) {
       setBody(text.slice(0, 40_000));
       setTitle("");
+      if (draft && UUID.test(draft)) setReplaces(draft);
       q.delete("text");
+      q.delete("replaces");
       window.history.replaceState(null, "", `${window.location.pathname}${q.toString() ? `?${q}` : ""}`);
     } else if (saved) {
       setTitle(saved.title);
@@ -727,6 +735,7 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
           text: body,
           ...(platform === "threads" && parts.length > 1 ? { chain: parts } : {}),
           ...(mode === "picked" ? { at: new Date(when).toISOString() } : {}),
+          ...(replaces ? { replaces } : {}),
         }),
       );
       const at = new Date(out.publish_at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -737,6 +746,7 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
       );
       setBody("");
       setChain([""]);
+      setReplaces(null);
       saveDraft(key, "", "");
       saveChain(key, []);
       setWhen("");
@@ -890,6 +900,14 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
             <button type="button" className={buttonVariants({ variant: "default" })} disabled={!canSchedule} onClick={() => void schedule("auto")} data-testid="composer-auto-schedule">
               {scheduling === "auto" ? "Scheduling…" : "Auto-schedule"}
             </button>
+            {replaces ? (
+              <p className="flex-[1_1_100%] text-right text-xs leading-snug text-muted-foreground max-sm:text-left" data-testid="composer-replaces">
+                Replaces the draft you opened: it comes off your calendar.{" "}
+                <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => setReplaces(null)}>
+                  Keep both
+                </button>
+              </p>
+            ) : null}
             <p className="text-xs leading-snug text-muted-foreground flex-[1_1_100%] text-right max-sm:text-left">
               Goes out from your connected {LABEL[platform]} account{platform === "threads" ? ", as one chain" : ""}. Auto-schedule puts it in the next free slot of your plan.
             </p>
