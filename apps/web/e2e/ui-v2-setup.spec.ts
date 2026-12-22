@@ -102,6 +102,18 @@ for (const width of [1280, 390]) {
   });
 }
 
+test("a run that fails comes back to the lines the founder corrected", async ({ page }) => {
+  const user = await newFounder();
+  await signIn(page, user);
+  await page.route("**/api/v1/cmo/onboarding", (route) => (route.request().method() === "POST" ? route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: "We could not write your plan. Try again in a minute." }) }) : route.continue()));
+  await page.goto("/app/setup?site=paylane.test");
+  const confirm = page.getByTestId("confirm-business");
+  await confirm.getByLabel("Customers").fill("Studios that bill by the hour");
+  await confirm.getByRole("button", { name: "Confirm" }).click();
+  await expect(confirm.getByRole("alert")).toBeVisible();
+  await expect(confirm.getByLabel("Customers")).toHaveValue("Studios that bill by the hour");
+});
+
 test("Skip hides the questions and saves nothing", async ({ page }) => {
   test.setTimeout(240_000);
   const user = await newFounder();

@@ -327,6 +327,8 @@ export function BusinessView() {
 
   // The chat's "read my website again" opens this page with the site to read; the button reads the one on file.
   const [scanning, setScanning] = useState<string | null>(null);
+  // How many times this page had the documents written again: the Post plan below keeps its own copy.
+  const [rescans, setRescans] = useState(0);
   const askedScan = params.get("scan");
   useEffect(() => {
     if (!askedScan) return;
@@ -337,6 +339,7 @@ export function BusinessView() {
   async function rescanned() {
     setScanning(null);
     setDraft(null);
+    setRescans((n) => n + 1);
     ws.reload();
     toast("Your documents are written again.");
     setState(await api<CmoState>("/cmo/documents").catch(() => state));
@@ -392,7 +395,7 @@ export function BusinessView() {
         <article aria-labelledby="business-title" className="flex min-w-0 flex-col gap-3 [&>div:first-child]:mb-0" data-testid="business-post-plan">
           {/* What to write about: the business's, not one channel's, so it lives
               with the business documents (owner, 2026-12-19). How often each channel posts is on that agent's page. */}
-          <PlanView embedded cadence={false} />
+          <PlanView embedded cadence={false} version={rescans} />
           <VoiceCard />
         </article>
       ) : (

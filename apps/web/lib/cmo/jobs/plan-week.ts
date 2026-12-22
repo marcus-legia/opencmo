@@ -25,7 +25,7 @@ import { escapeForTag } from "../untrusted";
 import type { LibraryTopTheme } from "../library";
 import { libraryBlock, libraryRefs, sourcesFor, themeSources, type SourceRef } from "./library-sources";
 import { NO_PILLARS, pillarsBlock, readPillars } from "./pillar-sources";
-import { untouchedContentPlan, type PlanFields } from "../generate";
+import { founderPlanLines, type PlanFields } from "../generate";
 import { grounded } from "../grounded";
 
 /** A planned item with the Library conversations a post is written from (wave 3 B3). */
@@ -253,6 +253,19 @@ export function fitStage<T extends { idea: string; reason: string }>(items: T[],
 }
 
 /**
+ * The idea names its pillar and rests on one of that pillar's lines. Words alone are not enough: in a trade every
+ * sentence says "clean" or "hot water".
+ */
+const fromPillar = (idea: string, docs: Documents): boolean =>
+  readPillars(docs).some((p) => idea.trim().toLowerCase().startsWith(p.name.toLowerCase()) && p.evidence.some((line) => grounded(idea.trim().slice(p.name.length), line)));
+
+/** The idea is about the business itself, from what the Product document says, and not a pillar's line. */
+export function aboutBusiness(idea: string, docs: Documents): boolean {
+  const about = ["one_liner", "description", "features", "pricing"].flatMap((key) => docs.product?.[key] ?? []).join("\n");
+  return !fromPillar(idea, docs) && grounded(idea, about);
+}
+
+/**
  * The posts that rest on the founder's material: a line of a pillar, a conversation the plan cites, or the content plan
  * once the founder has written their own. The planner is told to use nothing else; this is where it is held to it. A
  * dropped idea's slot is filled from the pillars. The one post in five about the business rests on what the business
@@ -262,17 +275,11 @@ export function fitStage<T extends { idea: string; reason: string }>(items: T[],
  * Post plan's topics, which came from the website. With the mark alone, 2026-12-22, a third of a week was the model's own tips marked as cta.
  */
 export function onMaterial<T extends { department: string; idea: string; sources?: readonly string[]; angle?: string }>(items: T[], docs: Documents): T[] {
-  const pillars = readPillars(docs);
-  // The idea names its pillar and rests on one of that pillar's lines. Words alone are not enough: in a trade every
-  // sentence says "clean" or "hot water".
-  const fromPillar = (idea: string) => pillars.some((p) => idea.trim().toLowerCase().startsWith(p.name.toLowerCase()) && p.evidence.some((line) => grounded(idea.trim().slice(p.name.length), line)));
-  const lines: string[] = [];
   const plan = typeof docs.post_plan?.content_plan === "string" ? docs.post_plan.content_plan : "";
-  if (plan && !untouchedContentPlan(plan, docs.post_plan as PlanFields)) lines.push(...plan.split("\n"));
-  const about = ["one_liner", "description", "features", "pricing"].flatMap((key) => docs.product?.[key] ?? []).join("\n");
+  const lines = plan ? founderPlanLines(plan, docs.post_plan as PlanFields) : [];
   let own = maxCta(items.filter((item) => item.department === "post").length);
   return items.filter(
-    (item) => item.department !== "post" || Boolean(item.sources?.length) || fromPillar(item.idea) || lines.some((line) => grounded(item.idea, line)) || (item.angle === "cta" && grounded(item.idea, about) && own-- > 0),
+    (item) => item.department !== "post" || Boolean(item.sources?.length) || fromPillar(item.idea, docs) || lines.some((line) => grounded(item.idea, line)) || (item.angle === "cta" && aboutBusiness(item.idea, docs) && own-- > 0),
   );
 }
 
@@ -282,11 +289,18 @@ export const realSources = (ids: readonly string[] | undefined, library: Library
   return (ids ?? []).filter((id) => sourcesFor([id], refs).length > 0);
 };
 
-/** The next pillar line (with no pillars, topic) no recent idea has used; the first again once all have been. */
+/**
+ * The next pillar line (with no pillars, topic) no recent idea was written from, in whatever words; once all have been,
+ * the one used longest ago. `recent` is newest first.
+ */
 export function nextPillarIdea(docs: Documents, recent: readonly string[]): string | null {
-  const lines = pillarIdeas(docs).map((p) => p.idea);
-  const ideas = lines.length ? lines : hasTopics(docs) ? topicIdeas(docs).map((t) => t.idea) : [];
-  return ideas.find((idea) => !recent.includes(idea)) ?? ideas[0] ?? null;
+  const lines = pillarIdeas(docs).map((p) => ({ idea: p.idea, line: p.idea.slice(p.pillar.length + 1) }));
+  const ideas = lines.length ? lines : hasTopics(docs) ? topicIdeas(docs).map((t) => ({ idea: t.idea, line: t.idea })) : [];
+  const lastUsed = ({ idea, line }: { idea: string; line: string }) => {
+    const at = recent.findIndex((old) => old === idea || (lines.length > 0 && grounded(old, line)));
+    return at < 0 ? Infinity : at;
+  };
+  return ideas.map((i) => ({ idea: i.idea, at: lastUsed(i) })).reduce<{ idea: string; at: number } | null>((best, i) => (!best || i.at > best.at ? i : best), null)?.idea ?? null;
 }
 
 /** The slots the week asks for, as the planner reads them. */

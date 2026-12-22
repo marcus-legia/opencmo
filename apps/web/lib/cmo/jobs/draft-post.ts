@@ -39,7 +39,7 @@ import { isoDay, type ItemRow, type PostSource } from "./types";
 import type { LibraryTopTheme } from "../library";
 import { libraryBlock, libraryRefs, NO_LIBRARY, sourcesBlock, sourcesFor, storedSources, themeSources } from "./library-sources";
 import { NO_PILLARS, pickPillar, pillarsBlock, pillarBlock, readPillars, type Pillar } from "./pillar-sources";
-import { nextPillarIdea, onMaterial, contentPlanBlock, hasTopics, withoutOwnBlocks } from "./plan-week";
+import { aboutBusiness, nextPillarIdea, onMaterial, contentPlanBlock, hasTopics, withoutOwnBlocks } from "./plan-week";
 
 /** The Library theme an older item (planned before sources) is closest to: most words in common, else the top one. */
 export function closestTheme(idea: string, themes: LibraryTopTheme[]): LibraryTopTheme | null {
@@ -246,12 +246,15 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
   // founder who has pillars (owner, 2026-12-13): the planner already marks which slots are conversation posts and gives
   // them their sources, so every other slot is a pillar slot. Matching it to a theme instead sent a week of posts back
   // to whatever a stale scan last found, each under a first line taken from the pillar it was planned from.
-  const closest = planned.length || fromFounder || dayFill || pillars.length ? null : closestTheme(idea, library);
+  // The one post in five about the business rests on the Product document, which the writer reads anyway: a pillar or a
+  // theme would turn it into a tip that may not even name the business (review, 2026-12-22).
+  const aboutUs = !fromFounder && !planned.length && due?.body?.angle === "cta" && aboutBusiness(idea, docs);
+  const closest = planned.length || fromFounder || dayFill || aboutUs || pillars.length ? null : closestTheme(idea, library);
   let sources: PostSource[] = picked ? [picked] : planned.length ? planned : closest ? themeSources(closest.name, libraryRefs(library)) : [];
   // The first week's drafts (onboarding) are the one exception: they are written before Sales has found anyone. So is
   // a post the plan made from the founder's brief or in the first week (`planned_from`), drafted on its day later.
   const plannedWithout = due?.body?.planned_from === "brief" || due?.body?.planned_from === "onboarding";
-  const needsNothing = fromFounder || plannedWithout || run.input.source === "onboarding";
+  const needsNothing = fromFounder || aboutUs || plannedWithout || run.input.source === "onboarding";
 
   // The Library theme closest to the idea, for a founder whose pillars all fail to fit, or who has none.
   const closestSources = () => {
@@ -263,7 +266,7 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
   // post is still written. A founder's own brief is not given one: its facts are theirs, and a pillar's would compete.
   // Unless they named the pillar themselves in the chat, which asks for exactly that.
   let pillar: { pillar: Pillar; evidence: string[] } | null = null;
-  if (!sources.length && (!fromFounder || askedPillar)) {
+  if (!sources.length && !aboutUs && (!fromFounder || askedPillar)) {
     pillar = await ctx.step(
       "pillar",
       "Taking today's post from your content pillars",

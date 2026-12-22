@@ -50,8 +50,15 @@ export function applyBusiness(drafts: OnboardingDrafts, business: Business): Onb
   };
 }
 
-/** The Product document is still about this field: material read for it earlier is still theirs. */
-export function sameField(product: Record<string, unknown> | null, business: Business): boolean {
+/** "https://www.acme.com/about" and "acme.com" are one website. */
+export const siteHost = (site: string): string => site.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#]/)[0]!.toLowerCase();
+
+/**
+ * Still the business the documents are about, so what was read for it is still theirs: the same website, or the same
+ * field. The field alone does not tell: every scan words it again ("House cleaning", "Cleaning services").
+ */
+export function sameBusiness(was: { site: string | null; field: unknown }, now: { site: string; business: Business }): boolean {
   const plain = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : "");
-  return plain(product?.category) !== "" && plain(product?.category) === plain(business.field);
+  if (was.site && siteHost(was.site) === siteHost(now.site)) return true;
+  return plain(was.field) !== "" && plain(was.field) === plain(now.business.field);
 }

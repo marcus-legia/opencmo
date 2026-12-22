@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 
-import { applyBusiness, BusinessSchema, clampBusiness, sameField } from "./business";
+import { applyBusiness, BusinessSchema, clampBusiness, sameBusiness } from "./business";
 import type { OnboardingDrafts } from "./documents";
 
 const cleaner = { name: "BrightNest", offer: "House cleaning", field: "House cleaning", customers: "Busy families", area: "Austin, TX" };
@@ -32,8 +32,11 @@ assert.deepEqual(
 assert.equal(applied.strategy.icp, "Busy families");
 assert.deepEqual(applied.strategy.pains, ["kept"]);
 
-assert.equal(sameField({ category: " house Cleaning " }, cleaner), true);
-assert.equal(sameField({ category: "SaaS" }, cleaner), false);
-assert.equal(sameField(null, cleaner), false);
+// The same website is the same business, however the scan words its field this time (review, 2026-12-22).
+const now = { site: "https://www.brightnest.com/", business: cleaner };
+assert.equal(sameBusiness({ site: "brightnest.com/about", field: "Cleaning services" }, now), true);
+assert.equal(sameBusiness({ site: "dunly.com", field: " house Cleaning " }, now), true, "a new website in the same field");
+assert.equal(sameBusiness({ site: "dunly.com", field: "SaaS" }, now), false);
+assert.equal(sameBusiness({ site: null, field: undefined }, now), false);
 
 console.log("business.check: ok");

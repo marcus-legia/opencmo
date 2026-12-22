@@ -41,7 +41,7 @@ export function SetupScreen() {
   const [docs, setDocs] = useState<CmoState | null>(null);
   const [status, setStatus] = useState<OnboardingStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // What the scan read, waiting for the founder's Confirm.
+  // What the scan read, then what the founder confirmed: a run that fails comes back to it, corrections and all.
   const [scan, setScan] = useState<Scan | null>(null);
   // "form": the website step; "scanning" and "confirm": who they are, before anything is written; "working": a run this page started or found running; "tour": the documents exist.
   const [phase, setPhase] = useState<"loading" | "form" | "scanning" | "confirm" | "working" | "tour">("loading");
@@ -54,6 +54,8 @@ export function SetupScreen() {
   // `?site=` from the landing starts reading once per page load, and only for an account that never onboarded: a reload
   // after a failed run shows the form instead of spending the one retry (`start_cmo_run` refuses a second running one).
   const autoStarted = useRef(false);
+  // The founder confirmed on this page (not a run found running after a reload): there are lines to come back to.
+  const confirmed = useRef(false);
 
   const read = useCallback(async () => {
     const next = await api<OnboardingStatus>("/cmo/onboarding");
@@ -91,7 +93,7 @@ export function SetupScreen() {
         if (!alive || (next.run && next.run.id === previousRun.current)) return;
         if (next.run?.status === "failed") {
           setSubmitError(next.run.error ?? "We could not build your plan. Try again in a minute.");
-          setPhase("form");
+          setPhase(confirmed.current ? "confirm" : "form");
           return;
         }
         if (next.run?.status === "done") setPhase("tour");
@@ -107,10 +109,10 @@ export function SetupScreen() {
     };
   }, [phase, read]);
 
-  const failed = (err: unknown) => {
+  const failed = (err: unknown, back: "form" | "confirm") => {
     if (isPlanRequired(err)) setPlanSheet(true);
     else setSubmitError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
-    setPhase("form");
+    setPhase(back);
   };
 
   async function start(site: string) {
@@ -120,18 +122,21 @@ export function SetupScreen() {
       setScan(await scanSite(site));
       setPhase("confirm");
     } catch (err) {
-      failed(err);
+      failed(err, "form");
     }
   }
 
   async function confirm(site: string, business: Business) {
     previousRun.current = status?.run?.id ?? null;
+    confirmed.current = true;
+    setScan({ site, business });
+    setSubmitError(null);
     setPhase("working");
     try {
       // The request lasts as long as the documents take; the steps arrive meanwhile through the poll above.
       await api("/cmo/onboarding", jsonBody({ site, business }));
     } catch (err) {
-      failed(err);
+      failed(err, "confirm");
     }
   }
 
@@ -184,7 +189,7 @@ export function SetupScreen() {
         {phase === "loading" && !error ? <p className="text-[12.5px] text-subtle">Loading…</p> : null}
         {phase === "form" && docs ? <WebsiteStep initial={site || docs.site || docs.lastRun?.input.site || ""} error={submitError} onStart={(value) => void start(value)} /> : null}
         {phase === "scanning" ? <p role="status" className="text-[15px] text-muted-foreground" data-testid="setup-scanning">Reading your website…</p> : null}
-        {phase === "confirm" && scan ? <ConfirmBusiness site={scan.site} initial={scan.business} onConfirm={(business) => void confirm(scan.site, business)} onCancel={() => setPhase("form")} /> : null}
+        {phase === "confirm" && scan ? <ConfirmBusiness site={scan.site} initial={scan.business} error={submitError} onConfirm={(business) => void confirm(scan.site, business)} onCancel={() => { setSubmitError(null); setPhase("form"); }} /> : null}
         {onTour ? <SetupTour step={tourStep} onStep={setTourStep} paid={paid} /> : null}
         {phase === "working" ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: "32px", alignItems: "flex-start" }}>

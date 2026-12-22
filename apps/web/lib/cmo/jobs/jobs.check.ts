@@ -326,6 +326,21 @@ async function main() {
         assert.ok(card.body.pillar, "the card records the pillar it used");
       }
 
+      // The post about the business is written from the Product document, not from the pillar that shares most words
+      // with it, and it may end with the invitation (review, 2026-12-22).
+      {
+        const shop = memoryStore({ ...pillarDocs, product: { ...pillarDocs.product, features: ["Reminder schedules for every client"], pricing: "$12 a month" } } as Documents);
+        const item = calendarItem("about-us", { slot: 0, targets: ["x"] }, "How reminder schedules work for every client");
+        shop.items.push({ ...item, body: { ...item.body, angle: "cta" } });
+        const prompts: string[] = [];
+        const ru = await draftOne(shop, "about-us", prompts);
+        assert.equal(ru.status, "done", `the business post is written (${ru.error})`);
+        assert.equal((ru.output as { refund?: boolean }).refund, undefined);
+        assert.ok(!ru.steps.some((st) => st.tool === "pillar"), "no pillar for the business post");
+        assert.ok(prompts.some((p) => p.includes("End with one plain line inviting them to try the product.")), "it invites");
+        assert.ok(!prompts.some((p) => p.includes("This post is not about the product")));
+      }
+
       // An idea that names the product turns the gate off: it is an instruction, and refusing every version would
       // cost the founder the post (2026-12-13).
       {

@@ -96,6 +96,8 @@ test("unpaid onboarding: two runs ever, then the plan code", async ({ page }) =>
   ]);
   const refused = await post(page, "/api/v1/cmo/onboarding", { site: "paylane.test", business: { name: "Paylane", offer: "Invoice reminders", field: "Invoicing", customers: "Freelancers", area: "" } });
   expect(refused.status()).toBe(402);
+  // The scan before it says so too, before it reads the website (review, 2026-12-22).
+  expect((await post(page, "/api/v1/cmo/onboarding/scan", { site: "paylane.test" })).status()).toBe(402);
   expect(((await refused.json()) as { detail: { code: string } }).detail.code).toBe("plan_required");
 });
 

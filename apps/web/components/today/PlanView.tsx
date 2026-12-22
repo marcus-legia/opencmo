@@ -52,9 +52,9 @@ export function planSummary(plan: PostingPlan, accounts: ScheduleScreen["account
 /**
  * The Post plan (owner, 2026-11-29; moved in with the business documents 2026-12-19). How often (the posting plan, saved
  * as it changes) and what to write about (the Post plan document's content plan). The
- * Calendar and the Feed only point here.
+ * Calendar and the Feed only point here. `version`: raised when something else wrote the document, to read it again.
  */
-export function PlanView({ embedded = false, cadence = true }: { embedded?: boolean; cadence?: boolean } = {}) {
+export function PlanView({ embedded = false, cadence = true, version = 0 }: { embedded?: boolean; cadence?: boolean; version?: number } = {}) {
   const [state, reload] = useScreen("schedule");
   const { toast } = useShellState();
   const data = state.status === "ready" ? state.data : null;
@@ -93,7 +93,7 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
     return () => {
       alive = false;
     };
-  }, []);
+  }, [version]);
 
   const savedPlan = typeof doc?.body.content_plan === "string" ? doc.body.content_plan : "";
   const savedPillars = readPillars(doc?.body.pillars);
@@ -116,13 +116,15 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
         .then((s) => s.documents.post_plan?.body ?? doc?.body ?? {})
         .catch(() => doc?.body ?? {});
       // The pillars keep every field the founder does not edit here (proof, formats, sources, the product mark).
-      const edited = (Array.isArray(latest.pillars) ? latest.pillars : []) as Record<string, unknown>[];
+      // By the name they were loaded with, never by position: a plan written meanwhile holds other pillars.
+      const stored = (Array.isArray(latest.pillars) ? latest.pillars : []) as Record<string, unknown>[];
+      const storedAs = (i: number) => stored.find((row) => text(row?.name) === savedPillars[i]?.name) ?? { quotes: pillars[i]!.quotes, sources: pillars[i]!.sources };
       const body = {
         ...latest,
         content_plan: contentPlan.trim(),
         // A person looked at this plan: what stops the reminder, whether they changed anything or not.
         reviewed_at: new Date().toISOString(),
-        pillars: pillars.map((pillar, i) => ({ ...(edited[i] ?? {}), name: pillar.name, promise: pillar.promise, evidence: pillar.evidence })),
+        pillars: pillars.map((pillar, i) => ({ ...storedAs(i), name: pillar.name, promise: pillar.promise, evidence: pillar.evidence })),
       };
       const saved = await api<DocumentRow>("/cmo/documents/post_plan", jsonBody({ body }, "PUT"));
       setDoc(saved);

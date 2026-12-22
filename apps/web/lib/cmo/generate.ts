@@ -232,9 +232,30 @@ function contentPlanWith(postPlan: PlanFields, hook: string, never: string, writ
   ].join("\n");
 }
 
+const TEMPLATES = [firstContentPlan, firstContentPlan20261222, firstContentPlan20261212, firstContentPlan20261208, firstContentPlan20261201, firstContentPlan20261130, legacyFirstContentPlan];
+
 /** The content plan is still one that onboarding wrote, from any of its templates: the founder never changed it. */
 export function untouchedContentPlan(plan: string, postPlan: PlanFields): boolean {
-  return [firstContentPlan, firstContentPlan20261222, firstContentPlan20261212, firstContentPlan20261208, firstContentPlan20261201, firstContentPlan20261130, legacyFirstContentPlan].some((write) => plan.trim() === write(postPlan).trim());
+  return TEMPLATES.some((write) => plan.trim() === write(postPlan).trim());
+}
+
+/** A pillar as the templates list it, also one renamed since. */
+const PILLAR_LINE = /^- .+ \((?:measured|observed|reasoned)(?:, the product pillar)?\)$/;
+
+/** The lines of the content plan the founder wrote: not the template's, which stay ours when they change one line. */
+export function founderPlanLines(plan: string, postPlan: PlanFields): string[] {
+  const ours = new Set(TEMPLATES.flatMap((write) => [...write(postPlan).split("\n"), ...write({ ...postPlan, pillars: [] }).split("\n")]).map((line) => line.trim()));
+  return plan.split("\n").map((line) => line.trim()).filter((line) => line && !ours.has(line) && !PILLAR_LINE.test(line));
+}
+
+/**
+ * The Post plan as saved with changed pillars: a content plan the founder never touched is written again from them, so
+ * it still names the right pillars and still reads as untouched. `before`: the version it replaces.
+ */
+export function followPillars(before: Record<string, unknown> | null, after: Record<string, unknown>): Record<string, unknown> {
+  const plan = typeof before?.content_plan === "string" ? before.content_plan.trim() : "";
+  if (!plan || typeof after.content_plan !== "string" || after.content_plan.trim() !== plan || !untouchedContentPlan(plan, before as PlanFields)) return after;
+  return clampDocument("post_plan", { ...after, content_plan: firstContentPlan(after as PlanFields) });
 }
 
 /** The first content plan as onboarding wrote it until 2026-11-30, so re-onboarding still knows it was never edited. */

@@ -8,11 +8,9 @@ import { Button } from "@/components/shadcn/button";
 import { Card } from "@/components/shadcn/card";
 import { Label } from "@/components/shadcn/label";
 import { Textarea } from "@/components/shadcn/textarea";
-import { BUSINESS_FIELDS, type Business } from "@/lib/cmo/business";
+import { BUSINESS_FIELDS, siteHost as host, type Business } from "@/lib/cmo/business";
 
 export type Scan = { site: string; business: Business };
-/** "https://www.acme.com/about" and "acme.com" are one website. */
-const host = (site: string) => site.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#]/)[0]!.toLowerCase();
 export const scanSite = (site: string) => api<Scan>("/cmo/onboarding/scan", jsonBody({ site }));
 
 /**
