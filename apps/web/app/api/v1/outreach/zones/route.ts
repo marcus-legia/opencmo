@@ -27,9 +27,14 @@ const ZonesBody = z.object({
 });
 
 export const PUT = withApi(
-  { body: ZonesBody, rateLimit: { bucket: "presets", limit: 60, windowSeconds: 3600 } },
+  {
+    body: ZonesBody,
+    rateLimit: { bucket: "presets", limit: 60, windowSeconds: 3600 },
+  },
   async ({ supabase, user, body }) => {
-    await rpcOrThrow(supabase, "outreach_zones_save", { p_zones: body.zones.map((z) => ({ ...z, location: z.location || null })) });
+    await rpcOrThrow(supabase, "outreach_zones_save", {
+      p_zones: body.zones.map((z) => ({ ...z, location: z.location || null })),
+    });
     return loadRadar(supabase, user.id);
   },
 );

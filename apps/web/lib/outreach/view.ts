@@ -5,11 +5,24 @@
 
 export const ZONE_SOURCES = ["maps", "launches", "hiring"] as const;
 export type ZoneSource = (typeof ZONE_SOURCES)[number];
-export const SOURCE_LABEL: Record<ZoneSource, string> = { maps: "Google Maps", launches: "New launches", hiring: "Job posts" };
+export const SOURCE_LABEL: Record<ZoneSource, string> = {
+  maps: "Google Maps",
+  launches: "New launches",
+  hiring: "Job posts",
+};
 export const PER_DAY_MAX = 500;
 export const MAX_ZONES = 12;
 
-export type RadarStatus = "idle" | "reading" | "running" | "enough" | "waiting_for_you" | "no_credits" | "short" | "failed" | "off";
+export type RadarStatus =
+  | "idle"
+  | "reading"
+  | "running"
+  | "enough"
+  | "waiting_for_you"
+  | "no_credits"
+  | "short"
+  | "failed"
+  | "off";
 
 export type RadarSettings = {
   enabled: boolean;
@@ -20,7 +33,15 @@ export type RadarSettings = {
   edited: boolean;
 };
 
-export type RadarZone = { id: string; who: string; why: string; source: ZoneSource; query: string; location: string | null; enabled: boolean };
+export type RadarZone = {
+  id: string;
+  who: string;
+  why: string;
+  source: ZoneSource;
+  query: string;
+  location: string | null;
+  enabled: boolean;
+};
 
 export type RadarPerson = {
   id: string;
@@ -34,8 +55,14 @@ export type RadarPerson = {
   emailSource: string;
   state: "unchecked" | "waiting" | "dropped" | "sent" | "skipped" | "not_fit";
   dropReason: string | null;
+  notFitReason: NotFitReason | null;
+  /** Other addresses the radar saw on the same site; the founder can write to one instead. */
+  backups: string[];
+  zoneId: string | null;
   zone: string | null;
   createdAt: string;
+  /** The first email (spec 04); `edited`: the founder's own words, never written over. */
+  draft: { subject: string; body: string; edited: boolean } | null;
 };
 
 export type RadarView = {
@@ -44,23 +71,42 @@ export type RadarView = {
   people: RadarPerson[];
   /** People with an address the founder has not looked at yet. */
   waiting: number;
+  /** How many sit behind each filter of the Drafts tab (spec 03 §3). */
+  counts: Record<PeopleTab, number>;
+  /** Ferreto is writing first emails right now (spec 04). */
+  drafting: boolean;
   /** Ferreto is reading the founder's website into zones right now. */
   reading: boolean;
   /** The founder onboarded with a website, so there is something to read. */
   hasSite: boolean;
 };
 
-export const DEFAULT_SETTINGS: RadarSettings = { enabled: true, perDay: 30, location: null, status: "idle", detail: {}, edited: false };
+export const DEFAULT_SETTINGS: RadarSettings = {
+  enabled: true,
+  perDay: 30,
+  location: null,
+  status: "idle",
+  detail: {},
+  edited: false,
+};
 
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 /** The status line (spec 01 §1). */
-export function statusLine(view: Pick<RadarView, "settings" | "zones" | "waiting" | "reading" | "hasSite">): string {
+export function statusLine(
+  view: Pick<
+    RadarView,
+    "settings" | "zones" | "waiting" | "reading" | "hasSite"
+  >,
+): string {
   const { settings } = view;
-  if (!settings.enabled || settings.status === "off") return "The radar is off.";
+  if (!settings.enabled || settings.status === "off")
+    return "The radar is off.";
   if (view.reading) return "Reading your website to see who buys from you…";
   if (!view.zones.some((z) => z.enabled)) {
-    return view.hasSite ? "No zones yet. Add one, or let Ferreto read your website again." : "No zones yet. Add the kinds of customers to look for.";
+    return view.hasSite
+      ? "No zones yet. Add one, or let Ferreto read your website again."
+      : "No zones yet. Add the kinds of customers to look for.";
   }
   const found = settings.detail.found ?? 0;
   switch (settings.status) {
@@ -73,7 +119,9 @@ export function statusLine(view: Pick<RadarView, "settings" | "zones" | "waiting
     case "no_credits":
       return "Stopped: you are out of credits.";
     case "short":
-      return found > 0 ? `Only ${people(found)} today. Adding a zone finds more.` : "Nobody new today. Adding a zone finds more.";
+      return found > 0
+        ? `Only ${people(found)} today. Adding a zone finds more.`
+        : "Nobody new today. Adding a zone finds more.";
     case "failed":
       return "Today's search stopped before it finished. It tries again tomorrow.";
     default:
@@ -82,6 +130,91 @@ export function statusLine(view: Pick<RadarView, "settings" | "zones" | "waiting
 }
 
 /** The page asks Ferreto to read the website on its own (no button) when there is nothing else to show. */
-export function shouldReadSite(view: Pick<RadarView, "settings" | "zones" | "reading" | "hasSite">): boolean {
-  return view.settings.enabled && view.hasSite && !view.reading && view.zones.length === 0 && !view.settings.edited;
+export function shouldReadSite(
+  view: Pick<RadarView, "settings" | "zones" | "reading" | "hasSite">,
+): boolean {
+  return (
+    view.settings.enabled &&
+    view.hasSite &&
+    !view.reading &&
+    view.zones.length === 0 &&
+    !view.settings.edited
+  );
+}
+
+/** The Drafts tab's filters (spec 03 §3, §4). Sent people move to Replies with spec 05. */
+export const PEOPLE_TABS = [
+  "waiting",
+  "skipped",
+  "not_fit",
+  "dropped",
+] as const;
+export type PeopleTab = (typeof PEOPLE_TABS)[number];
+export const PEOPLE_TAB_LABEL: Record<PeopleTab, string> = {
+  waiting: "Waiting",
+  skipped: "Skipped",
+  not_fit: "Not a fit",
+  dropped: "Dropped",
+};
+
+/** Not a fit asks for one optional reason, kept for the radar to learn from (spec 07). */
+export const NOT_FIT_REASONS = [
+  "wrong_kind",
+  "too_big",
+  "wrong_place",
+  "other",
+] as const;
+export type NotFitReason = (typeof NOT_FIT_REASONS)[number];
+export const NOT_FIT_LABEL: Record<NotFitReason, string> = {
+  wrong_kind: "Wrong kind of business",
+  too_big: "Too big",
+  wrong_place: "Wrong place",
+  other: "Something else",
+};
+
+export type PeopleFilter = {
+  tab: PeopleTab;
+  zone: string | "all";
+  label: "all" | "sure" | "unclear";
+};
+export const ALL_PEOPLE: PeopleFilter = {
+  tab: "waiting",
+  zone: "all",
+  label: "all",
+};
+
+const inTab = (p: RadarPerson, tab: PeopleTab) =>
+  tab === "waiting"
+    ? p.state === "waiting" || p.state === "unchecked"
+    : p.state === tab;
+
+/**
+ * The people one filter shows, newest first, numbered #1 from the top like Sales and Post (rule of 23/11): a new
+ * person takes #1 and the others move down.
+ */
+export function filterPeople(
+  people: RadarPerson[],
+  filter: PeopleFilter,
+): { n: number; person: RadarPerson }[] {
+  return people
+    .filter((p) => inTab(p, filter.tab))
+    .filter((p) => filter.zone === "all" || p.zoneId === filter.zone)
+    .filter((p) => filter.label === "all" || p.label === filter.label)
+    .sort((a, b) =>
+      a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0,
+    )
+    .map((person, i) => ({ n: i + 1, person }));
+}
+
+/** The page asks for first emails on its own (no button) when someone waits without one and none are being written. */
+export function shouldDraft(
+  view: Pick<RadarView, "people" | "drafting">,
+): boolean {
+  return (
+    !view.drafting &&
+    view.people.some(
+      (p) =>
+        (p.state === "waiting" || p.state === "unchecked") && p.draft === null,
+    )
+  );
 }

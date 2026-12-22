@@ -7,7 +7,7 @@ import type { LibrarySaveItem, LibraryTopTheme } from "../library";
 import { personKey, reachLevel, type ReachCheck, type ReachLevel } from "../reach";
 import type { VideoSource } from "../writer/types";
 import { latestPerTopic } from "./context";
-import { isoDay, type CmoStore, type DraftRating, type CompetitorInsight, type ConnectedAccountRow, type ReplyOutcomeDue, type MetricRow, type ZernioPostRow, type NicheVideoInsight, type SalesSettings, type SubredditRule, type OutreachZone, type Documents, type Goal, type ItemRow, type Lesson, type MemoryEvent, type Opportunity, type PostSource, type QueuedRun, type Step, type VoiceNoteRow, type WeekResults } from "./types";
+import { isoDay, type CmoStore, type DraftRating, type CompetitorInsight, type ConnectedAccountRow, type ReplyOutcomeDue, type MetricRow, type ZernioPostRow, type NicheVideoInsight, type SalesSettings, type SubredditRule, type OutreachZone, type OutreachDraftTarget, type Documents, type Goal, type ItemRow, type Lesson, type MemoryEvent, type Opportunity, type PostSource, type QueuedRun, type Step, type VoiceNoteRow, type WeekResults } from "./types";
 import type { AccountMetricRow } from "./metrics-source";
 import { chosenChannels, defaultPostingPlan, type PostingPlan } from "../posting-plan";
 import type { AgentChannel } from "../agent-flags";
@@ -48,8 +48,13 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
   const decided = new Set<string>();
   const rules = new Map<string, SubredditRule>();
   /** Cold outreach: the founder's site, and the zones Ferreto wrote (`edited`: the founder's own list, never rewritten). */
-  const outreach: { site: string | null; timezone: string | null; edited: boolean; zones: OutreachZone[]; location: string | null; started: number } = {
+  const outreach: {
+    site: string | null; timezone: string | null; edited: boolean; zones: OutreachZone[]; location: string | null; started: number;
+    /** Spec 04: people waiting for a first email, the drafts saved (by person id), ids the founder edited, runs queued. */
+    waiting: OutreachDraftTarget[]; drafts: Map<string, { subject: string; body: string }>; edited_drafts: Set<string>; queued: string[];
+  } = {
     site: null, timezone: null, edited: false, zones: [], location: null, started: 0,
+    waiting: [], drafts: new Map(), edited_drafts: new Set(), queued: [],
   };
   const salesSettings: SalesSettings = { excluded: [], pairs: [], platforms: [...SALES_PLATFORMS], cadence: "mwf" };
   const mentions = { used: 0 };
@@ -244,6 +249,18 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
       }
       outreach.started += 1;
       return { saved: !outreach.edited, started: true };
+    },
+    outreachDraftTargets: async (_u, limit, person) =>
+      outreach.waiting.filter((p) => !outreach.drafts.has(p.id) && (!person || p.id === person)).slice(0, limit),
+    async saveOutreachDraft(_u, personId, subject, body) {
+      if (outreach.edited_drafts.has(personId) || !outreach.waiting.some((p) => p.id === personId)) return false;
+      outreach.drafts.set(personId, { subject, body });
+      return true;
+    },
+    async queueOutreachDrafts(_u, after) {
+      if (!outreach.waiting.some((p) => !outreach.drafts.has(p.id))) return false;
+      outreach.queued.push(after);
+      return true;
     },
     paid: async () => account.paid,
     agentFlags: async () => ({ paused: posting.paused ?? [], ownPosts: posting.ownPosts ?? [] }),

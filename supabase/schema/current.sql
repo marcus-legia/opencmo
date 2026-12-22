@@ -3768,7 +3768,7 @@ CREATE TABLE public.cmo_runs (
     CONSTRAINT cmo_runs_credits_check CHECK ((credits >= 0)),
     CONSTRAINT cmo_runs_error_check CHECK ((char_length(error) <= 500)),
     CONSTRAINT cmo_runs_input_check CHECK (((jsonb_typeof(input) = 'object'::text) AND (octet_length((input)::text) <= 4096))),
-    CONSTRAINT cmo_runs_kind_check CHECK ((kind = ANY (ARRAY['onboard'::text, 'plan_week'::text, 'post_draft'::text, 'sales_scan'::text, 'competitor_research'::text, 'pull_metrics'::text, 'summarize_memory'::text, 'review_week'::text, 'write_caption'::text, 'write_video_brief'::text, 'write_slides'::text, 'publish_post'::text, 'niche_video_research'::text, 'distill_ratings'::text, 'repurpose_post'::text, 'photo_caption'::text, 'sales_reply_drafts'::text, 'compose_check'::text, 'reddit_draft'::text, 'reddit_scan'::text, 'outreach_zones'::text]))),
+    CONSTRAINT cmo_runs_kind_check CHECK ((kind = ANY (ARRAY['onboard'::text, 'plan_week'::text, 'post_draft'::text, 'sales_scan'::text, 'competitor_research'::text, 'pull_metrics'::text, 'summarize_memory'::text, 'review_week'::text, 'write_caption'::text, 'write_video_brief'::text, 'write_slides'::text, 'publish_post'::text, 'niche_video_research'::text, 'distill_ratings'::text, 'repurpose_post'::text, 'photo_caption'::text, 'sales_reply_drafts'::text, 'compose_check'::text, 'reddit_draft'::text, 'reddit_scan'::text, 'outreach_zones'::text, 'outreach_draft'::text]))),
     CONSTRAINT cmo_runs_output_check CHECK (((output IS NULL) OR ((jsonb_typeof(output) = 'object'::text) AND (octet_length((output)::text) <= 16384)))),
     CONSTRAINT cmo_runs_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'running'::text, 'done'::text, 'failed'::text]))),
     CONSTRAINT cmo_runs_steps_check CHECK (((jsonb_typeof(steps) = 'array'::text) AND (octet_length((steps)::text) <= 16384)))
@@ -5086,6 +5086,9 @@ CREATE FUNCTION public.cmo_job_daily_limit(p_kind text) RETURNS integer
     when 'reddit_scan' then 10
     -- The zones change when the website does; three a day covers a retry and an edit.
     when 'outreach_zones' then 3
+    -- One run drafts up to ten people and queues the next: 60 runs cover the 500 a day the radar allows, plus
+    -- the founder's "write it again".
+    when 'outreach_draft' then 60
     else 0 end
 $$;
 
@@ -5113,6 +5116,9 @@ CREATE FUNCTION public.cmo_job_price(p_kind text) RETURNS integer
     when 'reddit_scan' then 1
     -- Reading the founder's business into outreach zones (2026-12-22): free, Ferreto starts it on its own.
     when 'outreach_zones' then 0
+    -- The first emails (2026-12-22): free until the pricing week, like the radar. The job itself drafts only for an
+    -- account that has a plan (`cmo_paid`).
+    when 'outreach_draft' then 0
     else 0 end
 $$;
 
@@ -11483,6 +11489,115 @@ $_$;
 
 
 --
+-- Name: outreach_draft_edit(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_draft_edit(p_person uuid, p_subject text, p_body text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+begin
+  if char_length(coalesce(btrim(p_subject), '')) not between 1 and 150 then
+    raise exception 'The subject must be 1 to 150 characters.' using errcode = '22023';
+  end if;
+  if char_length(coalesce(btrim(p_body), '')) not between 1 and 5000 then
+    raise exception 'The email must be 1 to 5,000 characters.' using errcode = '22023';
+  end if;
+  update public.outreach_people
+  set draft_subject = btrim(p_subject), draft_body = btrim(p_body), draft_at = coalesce(draft_at, now()),
+    draft_edited_at = now(), updated_at = now()
+  where id = p_person and user_id = v_user and state in ('waiting', 'unchecked');
+  if not found then
+    raise exception 'That person is no longer on your list.' using errcode = 'P0002';
+  end if;
+end;
+$$;
+
+
+--
+-- Name: outreach_draft_redo(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_draft_redo(p_person uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+begin
+  update public.outreach_people
+  set draft_subject = null, draft_body = null, draft_at = null, draft_edited_at = null, updated_at = now()
+  where id = p_person and user_id = v_user and state in ('waiting', 'unchecked');
+  if not found then
+    raise exception 'That person is no longer on your list.' using errcode = 'P0002';
+  end if;
+  perform public.cmo_enqueue(v_user, 'outreach_draft', jsonb_build_object('person', p_person));
+end;
+$$;
+
+
+--
+-- Name: outreach_draft_save(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_draft_save(p_user uuid, p_person uuid, p_subject text, p_body text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if char_length(coalesce(btrim(p_subject), '')) not between 1 and 150
+     or char_length(coalesce(btrim(p_body), '')) not between 1 and 5000 then
+    raise exception 'A draft needs a subject and a body.' using errcode = '22023';
+  end if;
+  update public.outreach_people
+  set draft_subject = btrim(p_subject), draft_body = btrim(p_body), draft_at = now(), updated_at = now()
+  where id = p_person and user_id = p_user and state in ('waiting', 'unchecked') and draft_edited_at is null;
+  return found;
+end;
+$$;
+
+
+--
+-- Name: outreach_drafts_request(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_drafts_request() RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  return public.outreach_drafts_start(public.require_user(), '{}'::jsonb);
+end;
+$$;
+
+
+--
+-- Name: outreach_drafts_start(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_drafts_start(p_user uuid, p_input jsonb DEFAULT '{}'::jsonb) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if not exists (select 1 from public.outreach_people where user_id = p_user and draft_at is null
+      and state in ('waiting', 'unchecked')) then
+    return false;
+  end if;
+  if not public.cmo_paid(p_user) or public.cmo_paused(p_user) then
+    return false;
+  end if;
+  perform public.cmo_enqueue(p_user, 'outreach_draft', coalesce(p_input, '{}'::jsonb));
+  return true;
+exception when sqlstate 'P0001' then
+  return false;
+end;
+$$;
+
+
+--
 -- Name: outreach_local_now(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11496,6 +11611,50 @@ begin
   return now() at time zone v_tz;
 exception when invalid_parameter_value then
   return now() at time zone 'UTC';
+end;
+$$;
+
+
+--
+-- Name: outreach_person_decide(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_person_decide(p_person uuid, p_choice text, p_reason text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_row public.outreach_people;
+begin
+  if p_choice is null or p_choice not in ('skip', 'not_fit', 'back') then
+    raise exception 'Choose skip, not a fit or back.' using errcode = '22023';
+  end if;
+  if p_reason is not null and (p_choice <> 'not_fit' or p_reason not in ('wrong_kind', 'too_big', 'wrong_place', 'other')) then
+    raise exception 'That reason is not one of the choices.' using errcode = '22023';
+  end if;
+  select * into v_row from public.outreach_people where id = p_person and user_id = v_user for update;
+  if not found then
+    raise exception 'That person is no longer on your list.' using errcode = 'P0002';
+  end if;
+  if p_choice = 'back' then
+    if v_row.state not in ('skipped', 'not_fit') then
+      raise exception 'That person is already on your list.' using errcode = '22023';
+    end if;
+    -- Back where the radar left them: checked by the mail server or not yet.
+    update public.outreach_people
+    set state = case when checked_at is null then 'unchecked' else 'waiting' end, not_fit_reason = null,
+      decided_at = null, updated_at = now()
+    where id = p_person;
+  else
+    if v_row.state not in ('waiting', 'unchecked') then
+      raise exception 'Only people waiting for you can be skipped or marked not a fit.' using errcode = '22023';
+    end if;
+    update public.outreach_people
+    set state = case when p_choice = 'skip' then 'skipped' else 'not_fit' end,
+      not_fit_reason = case when p_choice = 'not_fit' then p_reason end, decided_at = now(), updated_at = now()
+    where id = p_person;
+  end if;
 end;
 $$;
 
@@ -11543,6 +11702,43 @@ begin
     updated_at = now()
   where user_id = v_task.user_id;
   return v_id;
+end;
+$$;
+
+
+--
+-- Name: outreach_person_use_email(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_person_use_email(p_person uuid, p_email text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_row public.outreach_people;
+  v_email text := lower(btrim(coalesce(p_email, '')));
+begin
+  select * into v_row from public.outreach_people where id = p_person and user_id = v_user for update;
+  if not found then
+    raise exception 'That person is no longer on your list.' using errcode = 'P0002';
+  end if;
+  if v_row.state not in ('waiting', 'unchecked') then
+    raise exception 'Only people waiting for you can change address.' using errcode = '22023';
+  end if;
+  if not (v_row.backups ? v_email) then
+    raise exception 'That address is not one the radar found for them.' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.email_invalid_addresses where email = v_email) then
+    raise exception 'That address does not exist: mail to it comes back.' using errcode = '22023';
+  end if;
+  update public.outreach_people
+  set email = v_email, email_label = 'unclear', email_source = 'another address on ' || v_row.site || ', not checked',
+    verify = null,
+    backups = (select coalesce(jsonb_agg(e), '[]'::jsonb) from jsonb_array_elements_text(v_row.backups) e where e <> v_email)
+      || to_jsonb(v_row.email),
+    updated_at = now()
+  where id = p_person;
 end;
 $$;
 
@@ -11605,6 +11801,7 @@ begin
   set status = p_status, updated_at = now(),
     status_detail = coalesce(p_detail, '{}'::jsonb) || jsonb_build_object('found', v_found)
   where user_id = v_task.user_id and status <> 'off';
+  perform public.outreach_drafts_start(v_task.user_id, '{}'::jsonb);
 end;
 $$;
 
@@ -21240,14 +21437,25 @@ CREATE TABLE public.outreach_people (
     drop_reason text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    not_fit_reason text,
+    decided_at timestamp with time zone,
+    draft_subject text,
+    draft_body text,
+    draft_at timestamp with time zone,
+    draft_edited_at timestamp with time zone,
     CONSTRAINT outreach_people_backups_check CHECK (((jsonb_typeof(backups) = 'array'::text) AND (octet_length((backups)::text) <= 4096))),
+    CONSTRAINT outreach_people_draft_body_check CHECK (((draft_body IS NULL) OR ((char_length(draft_body) >= 1) AND (char_length(draft_body) <= 5000)))),
+    CONSTRAINT outreach_people_draft_subject_check CHECK (((draft_subject IS NULL) OR ((char_length(draft_subject) >= 1) AND (char_length(draft_subject) <= 150)))),
+    CONSTRAINT outreach_people_draft_whole CHECK ((((draft_subject IS NULL) = (draft_body IS NULL)) AND ((draft_subject IS NULL) = (draft_at IS NULL)))),
     CONSTRAINT outreach_people_drop_reason_check CHECK (((drop_reason IS NULL) OR (char_length(drop_reason) <= 120))),
     CONSTRAINT outreach_people_email_check CHECK (((email IS NULL) OR ((char_length(email) <= 254) AND (email = lower(email)) AND (email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'::text)))),
     CONSTRAINT outreach_people_email_has_label CHECK (((email IS NULL) = (email_label IS NULL))),
     CONSTRAINT outreach_people_email_label_check CHECK ((email_label = ANY (ARRAY['sure'::text, 'unclear'::text]))),
     CONSTRAINT outreach_people_email_source_check CHECK ((char_length(email_source) <= 300)),
     CONSTRAINT outreach_people_name_check CHECK ((char_length(name) <= 200)),
+    CONSTRAINT outreach_people_not_fit_reason_check CHECK ((not_fit_reason = ANY (ARRAY['wrong_kind'::text, 'too_big'::text, 'wrong_place'::text, 'other'::text]))),
     CONSTRAINT outreach_people_person_name_check CHECK (((person_name IS NULL) OR ((char_length(person_name) >= 1) AND (char_length(person_name) <= 120)))),
+    CONSTRAINT outreach_people_reason_is_not_fit CHECK (((not_fit_reason IS NULL) OR (state = 'not_fit'::text))),
     CONSTRAINT outreach_people_signal_check CHECK ((char_length(signal) <= 300)),
     CONSTRAINT outreach_people_site_check CHECK ((((char_length(site) >= 3) AND (char_length(site) <= 253)) AND (site ~ '^[a-z0-9.-]+$'::text))),
     CONSTRAINT outreach_people_source_check CHECK ((source = ANY (ARRAY['maps'::text, 'launches'::text, 'hiring'::text]))),
@@ -23617,6 +23825,13 @@ CREATE INDEX outreach_people_state_idx ON public.outreach_people USING btree (us
 --
 
 CREATE INDEX outreach_people_task_idx ON public.outreach_people USING btree (task_id);
+
+
+--
+-- Name: outreach_people_undrafted_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_people_undrafted_idx ON public.outreach_people USING btree (user_id, created_at DESC) WHERE ((draft_at IS NULL) AND (state = ANY (ARRAY['waiting'::text, 'unchecked'::text])));
 
 
 --

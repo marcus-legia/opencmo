@@ -361,6 +361,27 @@ export function supabaseStore(admin: BaseClient): CmoStore {
       const task = await rpc<string | null>("outreach_radar_start", { p_user: userId, p_any_hour: true });
       return { saved: saved === true, started: Boolean(task) };
     },
+    async outreachDraftTargets(userId, limit, person) {
+      let query = admin
+        .from("outreach_people")
+        .select("id, name, site, signal, person_name, email, outreach_zones(who)")
+        .eq("user_id", userId)
+        .is("draft_at", null)
+        .in("state", ["waiting", "unchecked"])
+        .order("created_at", { ascending: false })
+        .limit(limit);
+      if (person) query = query.eq("id", person);
+      const { data, error } = await query;
+      if (error) throw new Error(`outreach_people: ${error.message}`);
+      type Row = { id: string; name: string; site: string; signal: string; person_name: string | null; email: string; outreach_zones: { who: string } | null };
+      return ((data ?? []) as unknown as Row[]).map((r) => ({
+        id: r.id, name: r.name, site: r.site, signal: r.signal, personName: r.person_name, email: r.email, zone: r.outreach_zones?.who ?? null,
+      }));
+    },
+    saveOutreachDraft: (userId, personId, subject, body) =>
+      rpc<boolean>("outreach_draft_save", { p_user: userId, p_person: personId, p_subject: subject, p_body: body }).then((ok) => ok === true),
+    queueOutreachDrafts: (userId, after) =>
+      rpc<boolean>("outreach_drafts_start", { p_user: userId, p_input: { after } }).then((ok) => ok === true),
     async subredditRule(subreddit) {
       const { data, error } = await admin
         .from("subreddit_rules")

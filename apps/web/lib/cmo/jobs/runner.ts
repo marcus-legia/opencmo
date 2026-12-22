@@ -12,6 +12,7 @@ import { competitorResearch } from "./competitor-research";
 import { distillRatings } from "./distill-ratings";
 import { redditDraft } from "./reddit-draft";
 import { redditScan } from "./reddit-scan";
+import { outreachDraft } from "./outreach-draft";
 import { outreachZones } from "./outreach-zones";
 import { repurposePost } from "./repurpose-post";
 import { draftPost } from "./draft-post";
@@ -89,6 +90,7 @@ export const JOBS: Record<CmoJobKind, Job> = {
   compose_check: composeCheck,
   // Cold outreach (2026-12-22): the founder's site read into the radar's zones, once; the radar runs on the worker.
   outreach_zones: outreachZones,
+  outreach_draft: outreachDraft,
 };
 
 /** The run was claimed again by another worker (its lease ran out): stop quietly and write nothing more. */
