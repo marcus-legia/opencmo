@@ -5,6 +5,7 @@ import { rpcOrThrow, withApi } from "@/lib/api/handler";
 import { kickCmoQueue } from "@/lib/cmo/jobs/start";
 import { PAUSED_EVERYWHERE, cmoPausedEverywhere } from "@/lib/cmo/pause";
 import { loadRadar } from "@/lib/outreach/load";
+import { sendFirstEmail } from "@/lib/outreach/sending";
 import { NOT_FIT_REASONS } from "@/lib/outreach/view";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,12 @@ const Body = z.discriminatedUnion("action", [
     body: z.string().trim().min(1).max(5000),
   }),
   z.object({ action: z.literal("redo") }),
+  // Spec 05: send exactly what the founder sees, saved or not.
+  z.object({
+    action: z.literal("send"),
+    subject: z.string().trim().min(1).max(150),
+    body: z.string().trim().min(1).max(5000),
+  }),
 ]);
 const Id = z.string().uuid();
 
@@ -45,7 +52,9 @@ export const PATCH = withApi(
     if (!id.success)
       throw new ApiError(404, "That person is no longer on your list.");
     const params = { id: id.data };
-    if (body.action === "edit") {
+    if (body.action === "send") {
+      await sendFirstEmail(supabase, params.id, body.subject, body.body);
+    } else if (body.action === "edit") {
       await rpcOrThrow(supabase, "outreach_draft_edit", {
         p_person: params.id,
         p_subject: body.subject,

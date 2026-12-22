@@ -39,6 +39,7 @@ import {
   type ZoneSource,
 } from "@/lib/outreach/view";
 
+import { MailSettings } from "./MailSettings";
 import { PeopleList, type PersonAction } from "./PeopleList";
 
 /** A zone as the form holds it: new ones have no id yet. */
@@ -48,10 +49,11 @@ const toDraft = (zones: RadarZone[]): DraftZone[] =>
   zones.map((z) => ({ ...z, key: z.id }));
 const POLL_MS = 8000;
 
-export type EmailTab = "drafts" | "radar";
+export type EmailTab = "drafts" | "radar" | "settings";
 const EMAIL_TABS: { tab: EmailTab; label: string; href: string }[] = [
   { tab: "drafts", label: "Drafts", href: "/app/agents/email" },
   { tab: "radar", label: "Radar", href: "/app/agents/email/radar" },
+  { tab: "settings", label: "Settings", href: "/app/agents/email/settings" },
 ];
 
 /**
@@ -99,6 +101,17 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
   useEffect(() => {
     void send(() => api<RadarView>("/outreach"));
   }, [send]);
+
+  // Back from Google (spec 05): say how it went once, then take the note off the address.
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const failed = q.get("connect_error");
+    if (q.get("connected") === "gmail") setNotice("Gmail is connected.");
+    else if (failed) setError(failed.slice(0, 200));
+    else return;
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
 
   // Nothing to show yet: Ferreto reads the founder's website into zones on its own, once per visit (no button).
   useEffect(() => {
@@ -171,6 +184,22 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
     if (ok) setZones(null);
   };
 
+  const connectGmail = () => {
+    setBusy(true);
+    setError(null);
+    api<{ url: string }>("/outreach/mailbox", jsonBody({}, "POST")).then(
+      ({ url }) => window.location.assign(url),
+      (err) => {
+        setBusy(false);
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : "Gmail could not be connected. Try again.",
+        );
+      },
+    );
+  };
+
   const act = (id: string, body: PersonAction) => {
     void send(() =>
       api<RadarView>(`/outreach/people/${id}`, jsonBody(body, "PATCH")),
@@ -204,8 +233,45 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
           {error}
         </p>
       ) : null}
+      {notice ? (
+        <p className="mb-4 rounded-md border px-3 py-2 text-sm" role="status">
+          {notice}
+        </p>
+      ) : null}
       {tab === "drafts" ? (
-        <PeopleList view={view} busy={busy} act={act} />
+        <PeopleList
+          view={view}
+          busy={busy}
+          act={act}
+          connectGmail={connectGmail}
+        />
+      ) : tab === "settings" ? (
+        <MailSettings
+          view={view}
+          busy={busy}
+          connectGmail={connectGmail}
+          disconnectGmail={() =>
+            void send(() =>
+              api<RadarView>("/outreach/mailbox", { method: "DELETE" }),
+            )
+          }
+          saveSignature={(signature) =>
+            void send(() =>
+              api<RadarView>(
+                "/outreach/sending",
+                jsonBody({ signature }, "PUT"),
+              ),
+            )
+          }
+          setBlock={(value, blocked) =>
+            send(() =>
+              api<RadarView>(
+                "/outreach/sending",
+                jsonBody({ value, blocked }, "POST"),
+              ),
+            )
+          }
+        />
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-5 @max-[860px]:grid-cols-1">
           <div className="flex min-w-0 flex-col gap-5">

@@ -73,6 +73,11 @@ export type RadarView = {
   waiting: number;
   /** How many sit behind each filter of the Drafts tab (spec 03 §3). */
   counts: Record<PeopleTab, number>;
+  /** Spec 05: the founder's Gmail (null: not connected), signature, block list, and today's sends against the cap. */
+  mailbox: { address: string; disconnected: boolean } | null;
+  signature: string | null;
+  blocks: string[];
+  sending: { sent: number; cap: number };
   /** Ferreto is writing first emails right now (spec 04). */
   drafting: boolean;
   /** Ferreto is reading the founder's website into zones right now. */
@@ -142,9 +147,10 @@ export function shouldReadSite(
   );
 }
 
-/** The Drafts tab's filters (spec 03 §3, §4). Sent people move to Replies with spec 05. */
+/** The Drafts tab's filters (spec 03 §3, §4). "Sent" stays here until the Replies tab (spec 06). */
 export const PEOPLE_TABS = [
   "waiting",
+  "sent",
   "skipped",
   "not_fit",
   "dropped",
@@ -152,6 +158,7 @@ export const PEOPLE_TABS = [
 export type PeopleTab = (typeof PEOPLE_TABS)[number];
 export const PEOPLE_TAB_LABEL: Record<PeopleTab, string> = {
   waiting: "Waiting",
+  sent: "Sent",
   skipped: "Skipped",
   not_fit: "Not a fit",
   dropped: "Dropped",
@@ -218,3 +225,6 @@ export function shouldDraft(
     )
   );
 }
+
+/** What Send adds under every email (spec 05 §4); the same words as `outreach_send_begin`. */
+export const STOP_LINE = `If this isn't relevant, just reply "no" and I won't write again.`;

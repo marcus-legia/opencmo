@@ -30,6 +30,7 @@ import {
   NOT_FIT_REASONS,
   PEOPLE_TABS,
   PEOPLE_TAB_LABEL,
+  STOP_LINE,
   filterPeople,
   type NotFitReason,
   type PeopleFilter,
@@ -43,21 +44,25 @@ export type PersonAction =
   | { action: "back" }
   | { action: "use_email"; email: string }
   | { action: "edit"; subject: string; body: string }
-  | { action: "redo" };
+  | { action: "redo" }
+  | { action: "send"; subject: string; body: string };
 
 /**
  * The Drafts tab (cold outreach specs 03 and 04): the people the radar found, one open card at a time, newest on top
  * as #1, each with the first email Ferreto wrote. Skip and Not a fit take a person off the list at once; both can be
- * undone. How the radar found someone is never shown (owner, 2026-12-22: "bí mật"). Send comes with spec 05.
+ * undone. How the radar found someone is never shown (owner, 2026-12-22: "bí mật"). Send (spec 05) sends exactly what
+ * the card shows, from the founder's own Gmail.
  */
 export function PeopleList({
   view,
   busy,
   act,
+  connectGmail,
 }: {
   view: RadarView;
   busy: boolean;
   act: (id: string, body: PersonAction) => void;
+  connectGmail: () => void;
 }) {
   const [filter, setFilter] = useState<PeopleFilter>(ALL_PEOPLE);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -156,7 +161,14 @@ export function PeopleList({
           person={open.person}
           busy={busy}
           drafting={view.drafting}
+          mail={{
+            mailbox: view.mailbox,
+            signature: view.signature,
+            capReached: view.sending.sent >= view.sending.cap,
+            cap: view.sending.cap,
+          }}
           act={act}
+          connectGmail={connectGmail}
         />
       ) : (
         <Card>
@@ -212,6 +224,8 @@ function emptyLine(filter: PeopleFilter, view: RadarView): string {
       return view.settings.enabled
         ? "Nobody waiting. The radar searches every morning."
         : "Nobody waiting. The radar is off.";
+    case "sent":
+      return "No emails sent yet.";
     case "skipped":
       return "Nobody skipped.";
     case "not_fit":
@@ -237,13 +251,22 @@ function PersonCard({
   person: p,
   busy,
   drafting,
+  mail,
   act,
+  connectGmail,
 }: {
   n: number;
   person: RadarPerson;
   busy: boolean;
   drafting: boolean;
+  mail: {
+    mailbox: RadarView["mailbox"];
+    signature: string | null;
+    capReached: boolean;
+    cap: number;
+  };
   act: (id: string, body: PersonAction) => void;
+  connectGmail: () => void;
 }) {
   const [asking, setAsking] = useState(false);
   const [backup, setBackup] = useState<string>("");
@@ -355,6 +378,12 @@ function PersonCard({
                   data-testid="draft-body"
                 />
               </div>
+              <pre
+                className="font-sans text-sm whitespace-pre-wrap text-muted-foreground"
+                data-testid="draft-tail"
+              >
+                {[mail.signature, STOP_LINE].filter(Boolean).join("\n\n")}
+              </pre>
               {changed ? (
                 <div className="flex gap-2">
                   <Button
@@ -405,6 +434,18 @@ function PersonCard({
           )
         ) : null}
 
+        {p.state === "sent" && p.draft ? (
+          <div
+            className="flex flex-col gap-2 text-sm"
+            data-testid="person-sent"
+          >
+            <p className="font-medium">{p.draft.subject}</p>
+            <p className="whitespace-pre-wrap text-muted-foreground">
+              {p.draft.body}
+            </p>
+          </div>
+        ) : null}
+
         {p.state === "not_fit" && p.notFitReason ? (
           <p className="text-sm text-muted-foreground">
             Not a fit: {NOT_FIT_LABEL[p.notFitReason].toLowerCase()}.
@@ -449,14 +490,39 @@ function PersonCard({
           </div>
         ) : waiting ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              disabled
-              title="Connect Gmail to send (coming next)"
-              data-testid="person-send"
-            >
-              <Icon name="mail" size={16} /> Send
-            </Button>
+            {!mail.mailbox || mail.mailbox.disconnected ? (
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={connectGmail}
+                data-testid="person-connect"
+              >
+                <Icon name="mail" size={16} />{" "}
+                {mail.mailbox ? "Reconnect Gmail" : "Connect Gmail to send"}
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                disabled={
+                  busy ||
+                  !p.draft ||
+                  p.state !== "waiting" ||
+                  mail.capReached ||
+                  !subject.trim() ||
+                  !body.trim()
+                }
+                onClick={() =>
+                  act(p.id, {
+                    action: "send",
+                    subject: subject.trim(),
+                    body: body.trim(),
+                  })
+                }
+                data-testid="person-send"
+              >
+                <Icon name="mail" size={16} /> Send
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -486,6 +552,18 @@ function PersonCard({
               >
                 <Icon name="refresh-cw" size={16} /> Write it again
               </Button>
+            ) : null}
+            {mail.mailbox && !mail.mailbox.disconnected ? (
+              <p
+                className="w-full text-xs text-muted-foreground"
+                data-testid="send-note"
+              >
+                {p.state === "unchecked"
+                  ? "This address is still being checked."
+                  : mail.capReached
+                    ? `Today's ${mail.cap} emails are sent. The rest wait for tomorrow.`
+                    : `From ${mail.mailbox.address}`}
+              </p>
             ) : null}
           </div>
         ) : p.state === "skipped" || p.state === "not_fit" ? (

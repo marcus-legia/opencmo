@@ -11490,6 +11490,35 @@ $_$;
 
 
 --
+-- Name: outreach_block_set(text, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_block_set(p_value text, p_blocked boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+declare
+  v_user uuid := public.require_user();
+  v_value text := lower(btrim(coalesce(p_value, '')));
+begin
+  v_value := regexp_replace(v_value, '^(https?://)?(www\.)?', '');
+  v_value := regexp_replace(v_value, '/.*$', '');
+  if v_value !~ '^([^@\s]+@)?[a-z0-9.-]+\.[a-z]{2,}$' or char_length(v_value) > 254 then
+    raise exception 'Type an email address or a domain, like name@acme.com or acme.com.' using errcode = '22023';
+  end if;
+  if p_blocked then
+    if (select count(*) from public.outreach_blocks where user_id = v_user) >= 5000 then
+      raise exception 'Your block list is full.' using errcode = '22023';
+    end if;
+    insert into public.outreach_blocks (user_id, value) values (v_user, v_value) on conflict do nothing;
+  else
+    delete from public.outreach_blocks where user_id = v_user and value = v_value;
+  end if;
+end;
+$_$;
+
+
+--
 -- Name: outreach_draft_edit(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11612,6 +11641,40 @@ begin
   return now() at time zone v_tz;
 exception when invalid_parameter_value then
   return now() at time zone 'UTC';
+end;
+$$;
+
+
+--
+-- Name: outreach_mailbox_remove(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_mailbox_remove() RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_account text;
+begin
+  delete from public.outreach_mailboxes where user_id = public.require_user() returning zernio_account_id into v_account;
+  return v_account;
+end;
+$$;
+
+
+--
+-- Name: outreach_mailbox_save(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_mailbox_save(p_user uuid, p_account text, p_address text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  insert into public.outreach_mailboxes as m (user_id, zernio_account_id, address)
+  values (p_user, p_account, lower(btrim(p_address)))
+  on conflict (user_id) do update set zernio_account_id = excluded.zernio_account_id, address = excluded.address,
+    connected_at = now(), disconnected_at = null;
 end;
 $$;
 
@@ -11891,6 +11954,162 @@ $$;
 
 
 --
+-- Name: outreach_send_begin(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_send_begin(p_person uuid, p_subject text, p_body text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_person public.outreach_people;
+  v_box public.outreach_mailboxes;
+  v_msg public.outreach_messages;
+  v_sig text;
+  v_domain text;
+begin
+  if char_length(coalesce(btrim(p_subject), '')) not between 1 and 150 then
+    raise exception 'The subject must be 1 to 150 characters.' using errcode = '22023';
+  end if;
+  if char_length(coalesce(btrim(p_body), '')) not between 1 and 5000 then
+    raise exception 'The email must be 1 to 5,000 characters.' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(v_user::text || ':outreach_send', 1713));
+  select * into v_person from public.outreach_people where id = p_person and user_id = v_user for update;
+  if not found then
+    raise exception 'That person is no longer on your list.' using errcode = 'P0002';
+  end if;
+  select * into v_msg from public.outreach_messages where person_id = p_person and kind = 'first'
+    and status in ('sending', 'sent');
+  if found then
+    if v_msg.status = 'sent' then
+      raise exception 'You already wrote to them.' using errcode = '22023';
+    end if;
+    return jsonb_build_object('message', v_msg.id, 'account', v_msg.zernio_account_id, 'to', v_msg.to_email,
+      'subject', v_msg.subject, 'body', v_msg.body, 'from', (select address from public.outreach_mailboxes where user_id = v_user));
+  end if;
+  if v_person.state <> 'waiting' or v_person.email is null then
+    raise exception 'This address is still being checked. Try again after the next search.' using errcode = '22023';
+  end if;
+  select * into v_box from public.outreach_mailboxes where user_id = v_user;
+  if not found then
+    raise exception 'Connect your Gmail first.' using errcode = 'P0001';
+  end if;
+  if v_box.disconnected_at is not null then
+    raise exception 'Your Gmail lost its connection. Connect it again in Settings.' using errcode = 'P0001';
+  end if;
+  v_domain := split_part(v_person.email, '@', 2);
+  if exists (select 1 from public.outreach_blocks where user_id = v_user and value in (v_person.email, v_domain)) then
+    raise exception 'You blocked this address.' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.email_invalid_addresses where email = v_person.email) then
+    raise exception 'That address does not exist: mail to it comes back.' using errcode = '22023';
+  end if;
+  if public.outreach_sent_today(v_user) >= public.outreach_send_cap(v_user) then
+    raise exception 'That is today''s % emails. The rest wait for tomorrow.', public.outreach_send_cap(v_user)
+      using errcode = 'P0001';
+  end if;
+  select signature into v_sig from public.outreach_settings where user_id = v_user;
+  insert into public.outreach_messages (user_id, person_id, zernio_account_id, to_email, subject, body)
+  values (v_user, p_person, v_box.zernio_account_id, v_person.email, btrim(p_subject),
+    btrim(p_body) || coalesce(E'\n\n' || v_sig, '') || E'\n\n' || 'If this isn''t relevant, just reply "no" and I won''t write again.')
+  returning * into v_msg;
+  -- The card keeps what was sent (an edit made just before Send counts as an edit), so Sent shows the real email.
+  update public.outreach_people set draft_subject = btrim(p_subject), draft_body = btrim(p_body),
+    draft_at = coalesce(draft_at, now()),
+    draft_edited_at = case when draft_subject is distinct from btrim(p_subject) or draft_body is distinct from btrim(p_body)
+      then now() else draft_edited_at end
+  where id = p_person;
+  return jsonb_build_object('message', v_msg.id, 'account', v_msg.zernio_account_id, 'to', v_msg.to_email,
+    'subject', v_msg.subject, 'body', v_msg.body, 'from', v_box.address);
+end;
+$$;
+
+
+--
+-- Name: outreach_send_cap(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_send_cap(p_user uuid) RETURNS integer
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select least(coalesce((select per_day from public.outreach_settings where user_id = p_user), 30), 200)
+$$;
+
+
+--
+-- Name: outreach_send_done(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_send_done(p_message uuid, p_provider text, p_thread text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_msg public.outreach_messages;
+begin
+  update public.outreach_messages set status = 'sent', sent_at = now(), provider_message_id = left(p_provider, 200),
+    thread_id = left(p_thread, 200), error = null
+  where id = p_message and status = 'sending' returning * into v_msg;
+  if not found then
+    return;
+  end if;
+  update public.outreach_people set state = 'sent', decided_at = now(), updated_at = now() where id = v_msg.person_id;
+end;
+$$;
+
+
+--
+-- Name: outreach_send_failed(uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_send_failed(p_message uuid, p_error text, p_disconnected boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_msg public.outreach_messages;
+begin
+  update public.outreach_messages set status = 'failed', error = left(coalesce(p_error, 'failed'), 300)
+  where id = p_message and status = 'sending' returning * into v_msg;
+  if found and p_disconnected then
+    update public.outreach_mailboxes set disconnected_at = now() where user_id = v_msg.user_id;
+  end if;
+end;
+$$;
+
+
+--
+-- Name: outreach_send_today(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_send_today() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select jsonb_build_object('sent', public.outreach_sent_today(public.require_user()),
+    'cap', public.outreach_send_cap(public.require_user()))
+$$;
+
+
+--
+-- Name: outreach_sent_today(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_sent_today(p_user uuid) RETURNS integer
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select count(*)::int from public.outreach_messages m
+  where m.user_id = p_user and m.status in ('sending', 'sent')
+    and (m.created_at at time zone coalesce((select nullif(timezone, '') from public.profiles where id = p_user), 'UTC'))::date
+      = public.outreach_local_now(p_user)::date
+$$;
+
+
+--
 -- Name: outreach_settings_set(boolean, integer, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11913,6 +12132,27 @@ begin
   on conflict (user_id) do update set enabled = excluded.enabled, per_day = excluded.per_day,
     location = excluded.location, updated_at = now(),
     status = case when not excluded.enabled then 'off' when s.status = 'off' then 'idle' else s.status end;
+end;
+$$;
+
+
+--
+-- Name: outreach_signature_set(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_signature_set(p_signature text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_sig text := nullif(btrim(coalesce(p_signature, '')), '');
+begin
+  if char_length(v_sig) > 1000 then
+    raise exception 'The signature is too long (1,000 characters at most).' using errcode = '22023';
+  end if;
+  insert into public.outreach_settings as s (user_id, signature) values (v_user, v_sig)
+  on conflict (user_id) do update set signature = excluded.signature, updated_at = now();
 end;
 $$;
 
@@ -21414,6 +21654,63 @@ CREATE TABLE public.orphan_scan_cursors (
 
 
 --
+-- Name: outreach_blocks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.outreach_blocks (
+    user_id uuid NOT NULL,
+    value text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT outreach_blocks_value_check CHECK ((((char_length(value) >= 3) AND (char_length(value) <= 254)) AND (value = lower(value)) AND (value ~ '^([^@\s]+@)?[a-z0-9.-]+\.[a-z]{2,}$'::text)))
+);
+
+
+--
+-- Name: outreach_mailboxes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.outreach_mailboxes (
+    user_id uuid NOT NULL,
+    zernio_account_id text NOT NULL,
+    address text NOT NULL,
+    connected_at timestamp with time zone DEFAULT now() NOT NULL,
+    disconnected_at timestamp with time zone,
+    CONSTRAINT outreach_mailboxes_address_check CHECK ((((char_length(address) >= 3) AND (char_length(address) <= 254)) AND (address = lower(address)))),
+    CONSTRAINT outreach_mailboxes_zernio_account_id_check CHECK (((char_length(zernio_account_id) >= 1) AND (char_length(zernio_account_id) <= 100)))
+);
+
+
+--
+-- Name: outreach_messages; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.outreach_messages (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    kind text DEFAULT 'first'::text NOT NULL,
+    zernio_account_id text NOT NULL,
+    to_email text NOT NULL,
+    subject text NOT NULL,
+    body text NOT NULL,
+    status text DEFAULT 'sending'::text NOT NULL,
+    provider_message_id text,
+    thread_id text,
+    error text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    sent_at timestamp with time zone,
+    CONSTRAINT outreach_messages_body_check CHECK (((char_length(body) >= 1) AND (char_length(body) <= 7000))),
+    CONSTRAINT outreach_messages_error_check CHECK (((error IS NULL) OR (char_length(error) <= 300))),
+    CONSTRAINT outreach_messages_kind_check CHECK ((kind = 'first'::text)),
+    CONSTRAINT outreach_messages_provider_message_id_check CHECK (((provider_message_id IS NULL) OR (char_length(provider_message_id) <= 200))),
+    CONSTRAINT outreach_messages_status_check CHECK ((status = ANY (ARRAY['sending'::text, 'sent'::text, 'failed'::text]))),
+    CONSTRAINT outreach_messages_subject_check CHECK (((char_length(subject) >= 1) AND (char_length(subject) <= 150))),
+    CONSTRAINT outreach_messages_thread_id_check CHECK (((thread_id IS NULL) OR (char_length(thread_id) <= 200))),
+    CONSTRAINT outreach_messages_to_email_check CHECK ((char_length(to_email) <= 254))
+);
+
+
+--
 -- Name: outreach_people; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -21481,8 +21778,10 @@ CREATE TABLE public.outreach_settings (
     status text DEFAULT 'idle'::text NOT NULL,
     status_detail jsonb DEFAULT '{}'::jsonb NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    signature text,
     CONSTRAINT outreach_settings_location_check CHECK (((location IS NULL) OR ((char_length(location) >= 1) AND (char_length(location) <= 120)))),
     CONSTRAINT outreach_settings_per_day_check CHECK (((per_day >= 1) AND (per_day <= 500))),
+    CONSTRAINT outreach_settings_signature_check CHECK (((signature IS NULL) OR ((char_length(signature) >= 1) AND (char_length(signature) <= 1000)))),
     CONSTRAINT outreach_settings_status_check CHECK ((status = ANY (ARRAY['idle'::text, 'reading'::text, 'running'::text, 'enough'::text, 'waiting_for_you'::text, 'no_credits'::text, 'short'::text, 'failed'::text, 'off'::text]))),
     CONSTRAINT outreach_settings_status_detail_check CHECK (((jsonb_typeof(status_detail) = 'object'::text) AND (octet_length((status_detail)::text) <= 4096)))
 );
@@ -22653,6 +22952,38 @@ ALTER TABLE ONLY public.orphan_scan_cursors
 
 
 --
+-- Name: outreach_blocks outreach_blocks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_blocks
+    ADD CONSTRAINT outreach_blocks_pkey PRIMARY KEY (user_id, value);
+
+
+--
+-- Name: outreach_mailboxes outreach_mailboxes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_mailboxes
+    ADD CONSTRAINT outreach_mailboxes_pkey PRIMARY KEY (user_id);
+
+
+--
+-- Name: outreach_mailboxes outreach_mailboxes_zernio_account_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_mailboxes
+    ADD CONSTRAINT outreach_mailboxes_zernio_account_id_key UNIQUE (zernio_account_id);
+
+
+--
+-- Name: outreach_messages outreach_messages_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_messages
+    ADD CONSTRAINT outreach_messages_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: outreach_people outreach_people_one_site; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -23812,6 +24143,20 @@ CREATE INDEX opportunities_user_person_key_idx ON public.opportunities USING btr
 --
 
 CREATE INDEX opportunities_user_status_idx ON public.opportunities USING btree (user_id, status, created_at DESC);
+
+
+--
+-- Name: outreach_messages_one_first; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX outreach_messages_one_first ON public.outreach_messages USING btree (person_id) WHERE ((kind = 'first'::text) AND (status = ANY (ARRAY['sending'::text, 'sent'::text])));
+
+
+--
+-- Name: outreach_messages_user_day; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_messages_user_day ON public.outreach_messages USING btree (user_id, created_at DESC);
 
 
 --
@@ -25338,6 +25683,38 @@ ALTER TABLE ONLY public.opportunities
 
 
 --
+-- Name: outreach_blocks outreach_blocks_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_blocks
+    ADD CONSTRAINT outreach_blocks_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: outreach_mailboxes outreach_mailboxes_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_mailboxes
+    ADD CONSTRAINT outreach_mailboxes_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: outreach_messages outreach_messages_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_messages
+    ADD CONSTRAINT outreach_messages_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.outreach_people(id) ON DELETE CASCADE;
+
+
+--
+-- Name: outreach_messages outreach_messages_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_messages
+    ADD CONSTRAINT outreach_messages_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: outreach_people outreach_people_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -26167,6 +26544,24 @@ ALTER TABLE public.opportunities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.orphan_scan_cursors ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: outreach_blocks; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.outreach_blocks ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: outreach_mailboxes; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.outreach_mailboxes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: outreach_messages; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.outreach_messages ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: outreach_people; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -26356,6 +26751,13 @@ CREATE POLICY "read own look checks" ON public.look_checks FOR SELECT TO authent
 
 
 --
+-- Name: outreach_mailboxes read own mailbox; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY "read own mailbox" ON public.outreach_mailboxes FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
+
+
+--
 -- Name: media_transcripts read own media transcripts; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -26381,6 +26783,20 @@ CREATE POLICY "read own order events" ON public.work_order_events FOR SELECT TO 
 --
 
 CREATE POLICY "read own order usage" ON public.work_order_usage FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
+
+
+--
+-- Name: outreach_blocks read own outreach blocks; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY "read own outreach blocks" ON public.outreach_blocks FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
+
+
+--
+-- Name: outreach_messages read own outreach messages; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY "read own outreach messages" ON public.outreach_messages FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
 
 
 --

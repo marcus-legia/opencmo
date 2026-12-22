@@ -22,6 +22,7 @@ type SettingsRow = {
   status: RadarSettings["status"];
   status_detail: RadarSettings["detail"] | null;
   zones_edited_at: string | null;
+  signature: string | null;
 };
 type PersonRow = {
   id: string;
@@ -60,17 +61,21 @@ export async function loadRadar(
     zones,
     people,
     waiting,
+    sent,
     skipped,
     notFit,
     dropped,
     reading,
     drafting,
     onboard,
+    mailbox,
+    blocks,
+    today,
   ] = await Promise.all([
     supabase
       .from("outreach_settings")
       .select(
-        "enabled, per_day, location, status, status_detail, zones_edited_at",
+        "enabled, per_day, location, status, status_detail, zones_edited_at, signature",
       )
       .eq("user_id", userId)
       .maybeSingle<SettingsRow>(),
@@ -85,10 +90,10 @@ export async function loadRadar(
         "id, name, site, source_url, signal, person_name, email, email_label, email_source, state, drop_reason, not_fit_reason, backups, zone_id, created_at, draft_subject, draft_body, draft_edited_at",
       )
       .eq("user_id", userId)
-      .neq("state", "sent")
       .order("created_at", { ascending: false })
       .limit(PEOPLE_SHOWN),
     count(["waiting", "unchecked"]),
+    count(["sent"]),
     count(["skipped"]),
     count(["not_fit"]),
     count(["dropped"]),
@@ -114,18 +119,34 @@ export async function loadRadar(
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle<{ input: { site?: unknown } | null }>(),
+    supabase
+      .from("outreach_mailboxes")
+      .select("address, disconnected_at")
+      .eq("user_id", userId)
+      .maybeSingle<{ address: string; disconnected_at: string | null }>(),
+    supabase
+      .from("outreach_blocks")
+      .select("value")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(500),
+    supabase.rpc("outreach_send_today"),
   ]);
   for (const r of [
     settings,
     zones,
     people,
     waiting,
+    sent,
     skipped,
     notFit,
     dropped,
     reading,
     drafting,
     onboard,
+    mailbox,
+    blocks,
+    today,
   ]) {
     if (r.error)
       throw new ApiError(
@@ -179,12 +200,25 @@ export async function loadRadar(
     waiting: waiting.count ?? 0,
     counts: {
       waiting: waiting.count ?? 0,
+      sent: sent.count ?? 0,
       skipped: skipped.count ?? 0,
       not_fit: notFit.count ?? 0,
       dropped: dropped.count ?? 0,
     },
     reading: (reading.data ?? []).length > 0,
     drafting: (drafting.data ?? []).length > 0,
+    mailbox: mailbox.data
+      ? {
+          address: mailbox.data.address,
+          disconnected: mailbox.data.disconnected_at !== null,
+        }
+      : null,
+    signature: s?.signature ?? null,
+    blocks: ((blocks.data ?? []) as { value: string }[]).map((b) => b.value),
+    sending: {
+      sent: Number((today.data as { sent?: unknown } | null)?.sent ?? 0),
+      cap: Number((today.data as { cap?: unknown } | null)?.cap ?? 0),
+    },
     hasSite:
       typeof onboard.data?.input?.site === "string" &&
       onboard.data.input.site.trim().length > 0,

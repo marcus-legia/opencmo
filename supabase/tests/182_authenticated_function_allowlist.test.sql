@@ -170,7 +170,12 @@ insert into allowed values
   ('outreach_person_use_email(uuid,text)'),  -- 2026-12-22: write to a backup address the radar found
   ('outreach_drafts_request()'),  -- 2026-12-22: the Drafts tab asks for first emails (cold outreach spec 04)
   ('outreach_draft_edit(uuid,text,text)'),  -- 2026-12-22: the founder edits a first email
-  ('outreach_draft_redo(uuid)'),  -- 2026-12-22: write a first email again  -- 2026-12-22: the founder edits their outreach zones  -- 2026-12-17: pause one channel's agent, or let it write its own posts
+  ('outreach_draft_redo(uuid)'),  -- 2026-12-22: write a first email again
+  ('outreach_mailbox_remove()'),  -- 2026-12-22: the founder disconnects their Gmail (cold outreach spec 05)
+  ('outreach_signature_set(text)'),  -- 2026-12-22: the signature under every email
+  ('outreach_block_set(text,boolean)'),  -- 2026-12-22: the founder's own block list
+  ('outreach_send_begin(uuid,text,text)'),  -- 2026-12-22: Send: every rule checked before Zernio is called
+  ('outreach_send_today()'),  -- 2026-12-22: the founder's sent-today and cap  -- 2026-12-22: the founder edits their outreach zones  -- 2026-12-17: pause one channel's agent, or let it write its own posts
   ('set_autopilot_paused(boolean)'),
   ('save_brand_kit(uuid,text,jsonb)'),
   ('save_cmo_settings(integer,text,smallint,text)'),

@@ -1,0 +1,84 @@
+-- 20270222040000: Gmail and Send. Every rule before Zernio is called: a mailbox, a checked address, not blocked, not
+-- invalid, one first email per person, the day's cap; then sent or failed.
+create extension if not exists pgtap with schema extensions;
+
+begin;
+set search_path to public, extensions;
+
+select plan(24);
+
+insert into auth.users (id, email) values
+  ('e3910000-0000-4000-8000-00000000000a', 'send-a@test.local'),
+  ('e3910000-0000-4000-8000-00000000000b', 'send-b@test.local');
+insert into public.profiles (id, email, timezone, plan) values
+  ('e3910000-0000-4000-8000-00000000000a', 'send-a@test.local', 'UTC', 'creator'),
+  ('e3910000-0000-4000-8000-00000000000b', 'send-b@test.local', 'UTC', 'creator')
+on conflict (id) do update set plan = excluded.plan;
+insert into public.outreach_settings (user_id, per_day) values ('e3910000-0000-4000-8000-00000000000a', 2);
+insert into public.outreach_people (id, user_id, source, site, name, email, email_label, checked_at, state) values
+  ('e3911000-0000-4000-8000-000000000001', 'e3910000-0000-4000-8000-00000000000a', 'maps', 'one.test', 'One', 'hi@one.test', 'sure', now(), 'waiting'),
+  ('e3911000-0000-4000-8000-000000000002', 'e3910000-0000-4000-8000-00000000000a', 'maps', 'two.test', 'Two', 'hi@two.test', 'sure', now(), 'waiting'),
+  ('e3911000-0000-4000-8000-000000000003', 'e3910000-0000-4000-8000-00000000000a', 'maps', 'three.test', 'Three', 'hi@three.test', 'unclear', null, 'unchecked'),
+  ('e3911000-0000-4000-8000-000000000004', 'e3910000-0000-4000-8000-00000000000a', 'maps', 'four.test', 'Four', 'hi@four.test', 'sure', now(), 'waiting'),
+  ('e3911000-0000-4000-8000-000000000005', 'e3910000-0000-4000-8000-00000000000a', 'maps', 'five.test', 'Five', 'gone@five.test', 'sure', now(), 'waiting'),
+  ('e3911000-0000-4000-8000-000000000006', 'e3910000-0000-4000-8000-00000000000a', 'maps', 'six.test', 'Six', 'hi@six.test', 'sure', now(), 'waiting');
+insert into public.email_invalid_addresses (email, reason) values ('gone@five.test', 'bounced');
+
+select is(public.outreach_send_cap('e3910000-0000-4000-8000-00000000000a'), 2, 'the cap is the founder''s emails a day');
+update public.outreach_settings set per_day = 500 where user_id = 'e3910000-0000-4000-8000-00000000000a';
+select is(public.outreach_send_cap('e3910000-0000-4000-8000-00000000000a'), 200, 'never above Gmail''s 200');
+update public.outreach_settings set per_day = 2 where user_id = 'e3910000-0000-4000-8000-00000000000a';
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"e3910000-0000-4000-8000-00000000000a"}';
+select throws_ok($$ select public.outreach_send_begin('e3911000-0000-4000-8000-000000000001', 'Hi', 'Body') $$,
+  'P0001', 'Connect your Gmail first.', 'no mailbox, no send');
+reset role;
+
+select lives_ok($$ select public.outreach_mailbox_save('e3910000-0000-4000-8000-00000000000a', 'acc-1', 'Founder@Gmail.com') $$, 'mailbox saved');
+select is((select address from public.outreach_mailboxes where user_id = 'e3910000-0000-4000-8000-00000000000a'), 'founder@gmail.com', 'lower case');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"e3910000-0000-4000-8000-00000000000a"}';
+select lives_ok($$ select public.outreach_signature_set('Marcus, Ferreto') $$, 'signature');
+select lives_ok($$ select public.outreach_block_set('https://www.Four.test/about', true) $$, 'a domain from a pasted link');
+select is((select value from public.outreach_blocks where user_id = 'e3910000-0000-4000-8000-00000000000a'), 'four.test', 'kept as the domain');
+select throws_ok($$ select public.outreach_block_set('not a domain', true) $$, '22023', null, 'nonsense refused');
+
+select throws_ok($$ select public.outreach_send_begin('e3911000-0000-4000-8000-000000000003', 'Hi', 'Body') $$,
+  '22023', null, 'an unchecked address waits');
+select throws_ok($$ select public.outreach_send_begin('e3911000-0000-4000-8000-000000000004', 'Hi', 'Body') $$,
+  '22023', 'You blocked this address.', 'a blocked domain');
+select throws_ok($$ select public.outreach_send_begin('e3911000-0000-4000-8000-000000000005', 'Hi', 'Body') $$,
+  '22023', null, 'an address that does not exist');
+
+select is((public.outreach_send_begin('e3911000-0000-4000-8000-000000000001', 'Hi', 'Body'))->>'body',
+  E'Body\n\nMarcus, Ferreto\n\nIf this isn''t relevant, just reply "no" and I won''t write again.', 'signature and the stop line');
+select is((public.outreach_send_begin('e3911000-0000-4000-8000-000000000001', 'Other', 'Other'))->>'subject', 'Hi',
+  'a second click gets the message in flight, not a new one');
+reset role;
+select is((select count(*)::int from public.outreach_messages where person_id = 'e3911000-0000-4000-8000-000000000001'), 1, 'one message');
+select is((select draft_body from public.outreach_people where id = 'e3911000-0000-4000-8000-000000000001'), 'Body',
+  'the card keeps the email as sent');
+
+select lives_ok($$ select public.outreach_send_done((select id from public.outreach_messages
+  where person_id = 'e3911000-0000-4000-8000-000000000001'), 'zm-1', 'th-1') $$, 'Zernio took it');
+select is((select state from public.outreach_people where id = 'e3911000-0000-4000-8000-000000000001'), 'sent', 'the person is sent');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"e3910000-0000-4000-8000-00000000000a"}';
+select throws_ok($$ select public.outreach_send_begin('e3911000-0000-4000-8000-000000000001', 'Hi', 'Body') $$,
+  '22023', 'You already wrote to them.', 'never twice');
+select lives_ok($$ select public.outreach_send_begin('e3911000-0000-4000-8000-000000000002', 'Hi', 'Body') $$, 'the second of two today');
+select is(public.outreach_send_today(), '{"sent": 2, "cap": 2}'::jsonb, 'the founder sees two of two');
+select throws_ok($$ select public.outreach_send_begin('e3911000-0000-4000-8000-000000000006', 'Hi', 'Body') $$,
+  'P0001', null, 'the third is over the cap');
+reset role;
+
+select lives_ok($$ select public.outreach_send_failed((select id from public.outreach_messages
+  where person_id = 'e3911000-0000-4000-8000-000000000002'), 'auth_failed', true) $$, 'a send that failed');
+select isnt((select disconnected_at from public.outreach_mailboxes where user_id = 'e3910000-0000-4000-8000-00000000000a'), null,
+  'and the mailbox is marked to reconnect');
+
+select * from finish();
+rollback;
