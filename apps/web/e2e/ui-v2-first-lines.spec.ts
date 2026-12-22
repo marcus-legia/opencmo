@@ -29,6 +29,9 @@ test("the founder picks a first line, keeps their own fix, and approves what the
   });
   await signIn(page, user);
   await page.setViewportSize({ width: 1440, height: 1000 });
+  // A draft with five first lines is listed on its agent's page too (the contract took three until 2026-12-22).
+  await page.goto("/app/agents/x");
+  await expect(page.getByTestId("writer-row").filter({ hasText: LINES[0]!.slice(0, 20) })).toBeVisible();
   await page.goto("/app");
   await openFeedCard(page, LINES[0]!.slice(0, 20));
   const card = page.locator(`[data-testid="feed-row"][data-card-id="${cardId}"]`).getByTestId("approval-card");

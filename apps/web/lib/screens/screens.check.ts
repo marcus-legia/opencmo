@@ -416,6 +416,11 @@ check("cards: a reply card on the Feed carries the person's reach level and its 
   ]);
 });
 
+check("writer: a draft with five first lines stays on the agent's page (2026-12-22)", () => {
+  const draft = { id: "d1", kind: "post", platform: "x", at: null, dayText: "Mon", title: "t", column: "waiting", versions: 5, note: null, approvalId: null };
+  assert.equal(DraftSchema.safeParse(draft).success, true);
+});
+
 check("writer: a draft's source carries its thread link, or none (owner, 2026-11-24)", () => {
   const source = { opportunityId: "00000000-0000-4000-8000-000000000001", summary: "Founders ask where to find first customers.", platform: "reddit", community: "SaaS" };
   const draft = { id: "d1", kind: "post", platform: "x", at: null, dayText: "Mon", title: "t", column: "waiting", versions: 3, note: null, approvalId: null };
