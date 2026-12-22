@@ -83,7 +83,7 @@ ${skillText("no-ai-slop")}
 
 Rules:
 - Write one post, complete from its first line to its last, ready to publish as is and within the platform's limit.
-- Build it the way <format> says, part by part and in that order. The format wins over any other advice here about shape, line breaks or how a post ends. Its example shows the shape only; its people, numbers and events are made up and never belong in the post.
+- Build it the way <format> says, part by part and in that order. The format wins over any other advice here about shape, line breaks or how a post ends, except a closing line the task itself asks for. Its example shows the shape only; its people, numbers and events are made up and never belong in the post.
 - When <platform> is the short post: sentences of 18 words at most and most of them far shorter, one or two sentences to a paragraph, a blank line between paragraphs. Cut every word that carries nothing.
 - Write about the reader's own situation. Turn "what we do" into "what happens to you", except in a format that is about the founder.
 - Give exact things: a price, a size, a step, a phrase people really say. One sharp detail is worth more than three general lines.
@@ -440,7 +440,8 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
         schema: HooksSchema,
         // Thinking counts toward it, and an answer cut short is an answer lost.
         maxTokens: 6000,
-        timeoutMs: 120_000,
+        // Tried twice at most (`llm.ts`), inside the route's 300 s with the post already written.
+        timeoutMs: 60_000,
         label: "write_hooks",
         failure: "We could not write the first lines.",
       }).catch((error) => (console.warn(`[cmo] post_draft ${run.id}: no first lines`, error), { hooks: [] }));

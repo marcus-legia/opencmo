@@ -435,8 +435,8 @@ async function main() {
     const five = withLibrary(memoryStore(docs));
     const body = "Send the first reminder on day three.\n\nPeople forget. They are rarely refusing.";
     const lines = ["Your invoice is not being ignored.", "Late is mostly a memory problem.", "It is fine to ask twice.", "You have waited too long if you know their dog's name.", "Chasing money looks like nagging and is mostly reminding."];
-    const calls: { label: string; agent: string; prompt: string; system: string }[] = [];
-    const answer = (hooks: { line: string; formula: number }[] | Error) => async (call: { label: string; agent: string; prompt: string; system: string }) => {
+    const calls: { label: string; agent: string; prompt: string; system: string; timeoutMs?: number }[] = [];
+    const answer = (hooks: { line: string; formula: number }[] | Error) => async (call: { label: string; agent: string; prompt: string; system: string; timeoutMs?: number }) => {
       calls.push(call);
       if (call.label === "pick_format") return { spark: "Ask for late money on day three, because people forget", format: "habit_fix" } as never;
       if (call.label === "write_hooks") {
@@ -459,6 +459,8 @@ async function main() {
     assert.match(calls[1]!.prompt, /Ask for late money on day three/);
     assert.match(calls[1]!.prompt, /^<platform>\nplatform: short/, "X is written as the short post");
     assert.ok(!calls[2]!.prompt.includes("<documents>"), "the hook writer reads the post, not the founder's documents");
+    // The route has 300 s for the whole run and the SDK tries a timed-out call twice, so the last step stays short.
+    assert.ok((calls[2]!.timeoutMs ?? Infinity) * 2 <= 120_000, "the hook writer cannot use up the run's time");
     // The next post: that format rests, and its first lines are shown so the new ones open another way.
     calls.length = 0;
     five.enqueue("post_draft", { idea: "Late invoices, part two", platform: "threads" });
