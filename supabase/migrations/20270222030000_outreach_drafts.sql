@@ -13,7 +13,7 @@ alter table public.cmo_runs add constraint cmo_runs_kind_check check (kind in ('
   'photo_caption', 'sales_reply_drafts', 'compose_check', 'reddit_draft', 'reddit_scan', 'outreach_zones',
   'outreach_draft'));
 
--- Rebuilt from 20270222010000 (their newest definitions); only `outreach_draft` is new.
+-- Rebuilt from 20270222015000 (their newest definitions); only `outreach_draft` is new.
 create or replace function public.cmo_job_price(p_kind text) returns integer
   language sql immutable set search_path to ''
 as $$
@@ -165,7 +165,7 @@ $$;
 revoke all on function public.outreach_draft_redo(uuid) from public, anon;
 grant execute on function public.outreach_draft_redo(uuid) to authenticated;
 
--- Rebuilt from 20270222010000: the end of a run also queues the drafts for the people it found.
+-- Rebuilt from 20270222015000: the end of a run also queues the drafts for the people it found.
 create or replace function public.outreach_radar_finish(p_task uuid, p_status text, p_detail jsonb)
 returns void language plpgsql volatile security definer set search_path to 'public'
 as $$

@@ -1,4 +1,4 @@
--- 20270222010000: the outreach radar (cold outreach specs 01 and 02, owner 2026-12-22).
+-- 20270222015000: the outreach radar (cold outreach specs 01 and 02, owner 2026-12-22).
 --
 -- Every user's radar is their own: Ferreto reads the founder's business once and writes the kinds of customers it
 -- sells to as zones; each day a worker task (`outreach_radar`) looks for that many new people in those zones, reads the

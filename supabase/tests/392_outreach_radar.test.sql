@@ -1,4 +1,4 @@
--- 20270222010000: the outreach radar. Zones, the daily start, people saved once, credits, the shared invalid list.
+-- 20270222015000: the outreach radar. Zones, the daily start, people saved once, credits, the shared invalid list.
 create extension if not exists pgtap with schema extensions;
 
 begin;
