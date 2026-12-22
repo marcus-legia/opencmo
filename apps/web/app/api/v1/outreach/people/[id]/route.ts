@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ApiError } from "@/lib/api/errors";
 import { rpcOrThrow, withApi } from "@/lib/api/handler";
 import { kickCmoQueue } from "@/lib/cmo/jobs/start";
+import { PAUSED_EVERYWHERE, cmoPausedEverywhere } from "@/lib/cmo/pause";
 import { loadRadar } from "@/lib/outreach/load";
 import { NOT_FIT_REASONS } from "@/lib/outreach/view";
 
@@ -51,6 +52,7 @@ export const PATCH = withApi(
         p_body: body.body,
       });
     } else if (body.action === "redo") {
+      if (cmoPausedEverywhere()) throw new ApiError(503, PAUSED_EVERYWHERE);
       await rpcOrThrow(supabase, "outreach_draft_redo", {
         p_person: params.id,
       });

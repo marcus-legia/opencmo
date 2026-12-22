@@ -5,7 +5,7 @@ create extension if not exists pgtap with schema extensions;
 begin;
 set search_path to public, extensions;
 
-select plan(16);
+select plan(17);
 
 insert into auth.users (id, email) values
   ('e3900000-0000-4000-8000-00000000000a', 'draft-a@test.local'),
@@ -41,6 +41,8 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3900000-0000-4000-8000-00000000000a"}';
 select lives_ok($$ select public.outreach_draft_edit('e3901000-0000-4000-8000-000000000001', 'My subject', 'My words') $$,
   'the founder edits');
+select throws_ok($$ select public.enqueue_cmo_run('outreach_draft', '{"x":1}'::jsonb) $$, '22023', null,
+  'first emails are never queued with any input the founder likes');
 select throws_ok($$ select public.outreach_draft_edit('e3901000-0000-4000-8000-000000000002', 'x', 'y') $$,
   'P0002', null, 'only their own people');
 reset role;

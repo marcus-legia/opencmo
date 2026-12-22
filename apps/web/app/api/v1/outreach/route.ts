@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ApiError } from "@/lib/api/errors";
 import { rpcOrThrow, withApi } from "@/lib/api/handler";
 import { kickCmoQueue, startCmoRun } from "@/lib/cmo/jobs/start";
+import { cmoPausedEverywhere } from "@/lib/cmo/pause";
 import { loadRadar } from "@/lib/outreach/load";
 import { PER_DAY_MAX } from "@/lib/outreach/view";
 
@@ -52,6 +53,7 @@ export const POST = withApi(
   async ({ supabase, user, body }) => {
     // First emails for people waiting without one (spec 04): free for now, queued only for an account with a plan.
     if (body.action === "draft") {
+      if (cmoPausedEverywhere()) return loadRadar(supabase, user.id);
       if (await rpcOrThrow<boolean>(supabase, "outreach_drafts_request", {}))
         kickCmoQueue();
       return loadRadar(supabase, user.id);

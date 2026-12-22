@@ -56,6 +56,10 @@ assert.equal(
 assert.equal(cleanDraft(raw, target(1), "").subject, "tents for your weekends");
 assert.ok(!cleanDraft(raw, target(1), "").body.includes("http"), "no links");
 assert.ok(!cleanDraft(raw, target(1), "").body.includes("\n\n\n"));
+// Bare domains go too, in the subject as well (security review 2026-12-22); "e.g." and "Node.js" stay.
+const bare = cleanDraft({ greeting_name: "", subject: "see tentwise.io now", body: "Visit tentwise.io/pricing, e.g. today. Built on Node.js." }, target(1), "");
+assert.ok(!bare.subject.includes("tentwise.io") && !bare.body.includes("tentwise.io"), JSON.stringify(bare));
+assert.ok(bare.body.includes("e.g.") && bare.body.includes("Node.js"));
 // The secret: these say how someone was found.
 for (const leak of [
   "I found you on Google Maps",

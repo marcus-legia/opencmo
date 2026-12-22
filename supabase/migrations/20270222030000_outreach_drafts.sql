@@ -193,4 +193,21 @@ end;
 $$;
 revoke all on function public.outreach_radar_finish(uuid, text, jsonb) from public, anon, authenticated;
 
+-- Rebuilt from 20270120060000 (its newest definition): the founder queues first emails only through
+-- `outreach_drafts_request` and `outreach_draft_redo`, never with any input they like (security review 2026-12-22).
+create or replace function public.enqueue_cmo_run(p_kind text, p_input jsonb default '{}'::jsonb)
+returns public.cmo_runs language plpgsql security definer set search_path to 'public'
+as $$
+begin
+  -- Posting is ordered only by Schedule, for a slot whose card the founder approved.
+  -- The schedule's own jobs are free and spend provider money (the planner model, ScrapeCreators): only the schedule
+  -- queues them (enqueue_cmo_run_for), never a direct call (review R5).
+  if p_kind in ('publish_post', 'review_week', 'pull_metrics', 'summarize_memory', 'distill_ratings', 'repurpose_post',
+      'photo_caption', 'outreach_draft') then
+    raise exception 'Unknown task.' using errcode = '22023';
+  end if;
+  return public.cmo_enqueue(public.require_user(), p_kind, p_input);
+end;
+$$;
+
 commit;

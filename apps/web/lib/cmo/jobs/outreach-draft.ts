@@ -67,7 +67,8 @@ function siteText(site: SiteSnapshot): string {
     .slice(0, 6000);
 }
 
-const LINK = /\b(?:https?:\/\/|www\.)\S+/gi;
+/** A link with a scheme or www., or a bare domain on a common ending ("acme.io/pricing"). */
+const LINK = /\b(?:https?:\/\/|www\.)\S+|\b(?:[a-z0-9-]+\.)+(?:com|io|co|net|org|ai|app|dev|xyz|me|us|uk|ca|de|so|sh|to|gg|ly|tv|test)\b(?:\/\S*)?/gi;
 /** Words that give away how the radar found someone. A draft that uses one is written again once, then cleaned. */
 const GIVEAWAY =
   /\b(google maps|maps|show hn|hacker news|product hunt|job (?:post|posting|ad|listing)|you(?:'re| are) hiring|hiring|came across|stumbled|found you|your (?:launch|listing)|directory|scrap(?:e|ed|ing))\b/i;
@@ -87,6 +88,7 @@ export function cleanDraft(
 ): { subject: string; body: string } {
   const subject =
     raw.subject
+      .replace(LINK, "")
       .replace(/[\r\n]+/g, " ")
       .replace(/\s+/g, " ")
       .trim()
@@ -162,11 +164,12 @@ export async function outreachDraft(ctx: JobContext): Promise<JobOutput> {
   for (const target of targets) {
     const label = target.name || target.site;
     const site = await ctx.step("read", `Read ${label}'s website`, async () => {
+      // A stranger's site that fails in any way is no site: it must never stop the other people's emails.
       try {
         return siteText(await readSite(target.site));
       } catch (error) {
-        if (error instanceof SiteError) return "";
-        throw error;
+        if (!(error instanceof SiteError)) console.warn("[outreach_draft] site read failed", target.site, error);
+        return "";
       }
     });
     const prompt = [
