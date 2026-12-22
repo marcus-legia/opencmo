@@ -5,6 +5,8 @@ import { BUCKETS, SOURCES_BUCKET, type Bucket } from "@/lib/storage";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { publishAdapter } from "@/lib/departments/publish/adapter";
 import { disconnectLapsed } from "@/lib/departments/publish/lapsed";
+import { mailAdapter } from "@/lib/outreach/mail";
+import { disconnectLapsedMailboxes } from "@/lib/outreach/sending";
 import {
   sweepOrphanPages,
   type CleanupQueueEntry,
@@ -54,6 +56,7 @@ async function run(request: NextRequest) {
   // with nothing left here to find it by. Before the file sweep too, which can use up the time budget; a failure here
   // is logged and the next daily run tries again.
   await disconnectLapsedAccounts(supabase);
+  await disconnectLapsedGmail(supabase);
 
   // Tài khoản chưa từng trả tiền quá 30 ngày (migration 20261108090000): RPC đưa file của họ vào
   // hàng đợi, ở đây xoá user — cascade xoá hàng DB; vòng dưới xoá file ngay lượt này.
@@ -182,6 +185,22 @@ async function disconnectLapsedAccounts(supabase: ReturnType<typeof createAdminC
     if (dropped || failed) console.info(`[cleanup] lapsed posting accounts: ${dropped} disconnected, ${failed} failed`);
   } catch (error) {
     console.error("[cleanup] lapsed posting accounts not read", error instanceof Error ? error.message : error);
+  }
+}
+
+/** Gmail mailboxes of founders whose plan lapsed (cold outreach spec 05): billed at Zernio like posting accounts. */
+async function disconnectLapsedGmail(supabase: ReturnType<typeof createAdminClient>): Promise<void> {
+  let mail;
+  try {
+    mail = mailAdapter();
+  } catch {
+    return; // Sending is not set up here: nothing was ever connected at Zernio.
+  }
+  try {
+    const { dropped, failed } = await disconnectLapsedMailboxes(supabase, mail);
+    if (dropped || failed) console.info(`[cleanup] lapsed Gmail mailboxes: ${dropped} disconnected, ${failed} failed`);
+  } catch (error) {
+    console.error("[cleanup] lapsed Gmail mailboxes not read", error instanceof Error ? error.message : error);
   }
 }
 

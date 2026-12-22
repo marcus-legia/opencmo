@@ -53,7 +53,13 @@ export const PATCH = withApi(
       throw new ApiError(404, "That person is no longer on your list.");
     const params = { id: id.data };
     if (body.action === "send") {
-      await sendFirstEmail(supabase, params.id, body.subject, body.body);
+      await sendFirstEmail(
+        supabase,
+        user.id,
+        params.id,
+        body.subject,
+        body.body,
+      );
     } else if (body.action === "edit") {
       await rpcOrThrow(supabase, "outreach_draft_edit", {
         p_person: params.id,

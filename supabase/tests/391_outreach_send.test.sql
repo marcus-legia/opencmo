@@ -5,14 +5,14 @@ create extension if not exists pgtap with schema extensions;
 begin;
 set search_path to public, extensions;
 
-select plan(24);
+select plan(33);
 
 insert into auth.users (id, email) values
   ('e3910000-0000-4000-8000-00000000000a', 'send-a@test.local'),
   ('e3910000-0000-4000-8000-00000000000b', 'send-b@test.local');
 insert into public.profiles (id, email, timezone, plan) values
   ('e3910000-0000-4000-8000-00000000000a', 'send-a@test.local', 'UTC', 'creator'),
-  ('e3910000-0000-4000-8000-00000000000b', 'send-b@test.local', 'UTC', 'creator')
+  ('e3910000-0000-4000-8000-00000000000b', 'send-b@test.local', 'UTC', 'free')
 on conflict (id) do update set plan = excluded.plan;
 insert into public.outreach_settings (user_id, per_day) values ('e3910000-0000-4000-8000-00000000000a', 2);
 insert into public.outreach_people (id, user_id, source, site, name, email, email_label, checked_at, state) values
@@ -79,6 +79,52 @@ select lives_ok($$ select public.outreach_send_failed((select id from public.out
   where person_id = 'e3911000-0000-4000-8000-000000000002'), 'auth_failed', true) $$, 'a send that failed');
 select isnt((select disconnected_at from public.outreach_mailboxes where user_id = 'e3910000-0000-4000-8000-00000000000a'), null,
   'and the mailbox is marked to reconnect');
+
+-- Connected again with another Gmail: the old one comes back to be deleted at Zernio; the same one does not.
+select is(public.outreach_mailbox_save('e3910000-0000-4000-8000-00000000000a', 'acc-2', 'other@gmail.com'), 'acc-1',
+  'the replaced mailbox is handed back');
+select is(public.outreach_mailbox_save('e3910000-0000-4000-8000-00000000000a', 'acc-2', 'other@gmail.com'), null,
+  'the same one is not');
+
+-- A message in flight from the old mailbox is not resumed from the new one: it is closed and a new one begins.
+update public.outreach_settings set per_day = 10 where user_id = 'e3910000-0000-4000-8000-00000000000a';
+insert into public.outreach_messages (id, user_id, person_id, zernio_account_id, to_email, subject, body)
+values ('e3912000-0000-4000-8000-000000000001', 'e3910000-0000-4000-8000-00000000000a',
+  'e3911000-0000-4000-8000-000000000006', 'acc-1', 'hi@six.test', 'Old', 'Old body');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"e3910000-0000-4000-8000-00000000000a"}';
+select is((public.outreach_send_begin('e3911000-0000-4000-8000-000000000006', 'New', 'New body'))->>'account', 'acc-2',
+  'the new message goes from the connected mailbox');
+reset role;
+select is((select status from public.outreach_messages where id = 'e3912000-0000-4000-8000-000000000001'), 'failed',
+  'the stale one is closed');
+
+-- A blocked address is refused even for a message already in flight.
+insert into public.outreach_messages (user_id, person_id, zernio_account_id, to_email, subject, body)
+values ('e3910000-0000-4000-8000-00000000000a', 'e3911000-0000-4000-8000-000000000004', 'acc-2', 'hi@four.test', 'S', 'B');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"e3910000-0000-4000-8000-00000000000a"}';
+select throws_ok($$ select public.outreach_send_begin('e3911000-0000-4000-8000-000000000004', 'Hi', 'Body') $$,
+  '22023', 'You blocked this address.', 'a retry is checked like a first send');
+
+-- Disconnect removes only the account Zernio let go of.
+select lives_ok($$ select public.outreach_mailbox_remove('acc-1') $$, 'an old account id');
+reset role;
+select is((select zernio_account_id from public.outreach_mailboxes where user_id = 'e3910000-0000-4000-8000-00000000000a'),
+  'acc-2', 'leaves the mailbox connected now');
+
+-- No plan: no send, and a mailbox left from a lapsed plan is cleaned up.
+insert into public.outreach_people (id, user_id, source, site, name, email, email_label, checked_at, state) values
+  ('e3911000-0000-4000-8000-000000000009', 'e3910000-0000-4000-8000-00000000000b', 'maps', 'nine.test', 'Nine', 'hi@nine.test', 'sure', now(), 'waiting');
+select public.outreach_mailbox_save('e3910000-0000-4000-8000-00000000000b', 'acc-b', 'b@gmail.com');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"e3910000-0000-4000-8000-00000000000b"}';
+select throws_ok($$ select public.outreach_send_begin('e3911000-0000-4000-8000-000000000009', 'Hi', 'Body') $$,
+  'P0001', 'Pick a plan to send emails.', 'no plan, no send');
+reset role;
+select is((select array_agg(zernio_account_id) from public.lapsed_outreach_mailboxes(100)
+  where user_id in ('e3910000-0000-4000-8000-00000000000a', 'e3910000-0000-4000-8000-00000000000b')),
+  array['acc-b'], 'only the lapsed founder''s mailbox is listed for cleanup');
 
 select * from finish();
 rollback;

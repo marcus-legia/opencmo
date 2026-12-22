@@ -171,7 +171,7 @@ insert into allowed values
   ('outreach_drafts_request()'),  -- 2026-12-22: the Drafts tab asks for first emails (cold outreach spec 04)
   ('outreach_draft_edit(uuid,text,text)'),  -- 2026-12-22: the founder edits a first email
   ('outreach_draft_redo(uuid)'),  -- 2026-12-22: write a first email again
-  ('outreach_mailbox_remove()'),  -- 2026-12-22: the founder disconnects their Gmail (cold outreach spec 05)
+  ('outreach_mailbox_remove(text)'),  -- 2026-12-22: the founder disconnects their Gmail (cold outreach spec 05)
   ('outreach_signature_set(text)'),  -- 2026-12-22: the signature under every email
   ('outreach_block_set(text,boolean)'),  -- 2026-12-22: the founder's own block list
   ('outreach_send_begin(uuid,text,text)'),  -- 2026-12-22: Send: every rule checked before Zernio is called

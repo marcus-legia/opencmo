@@ -12,8 +12,10 @@ import {
   type RadarZone,
 } from "./view";
 
-/** People read for the Drafts tab, newest first; the filters work on these (spec 03). */
+/** People read for the Drafts tab, newest first; the filters work on these (spec 03). Sent people are read on their
+ * own, so weeks of sending never push the people still waiting off the list (spec 05). */
 const PEOPLE_SHOWN = 500;
+const SENT_SHOWN = 100;
 
 type SettingsRow = {
   enabled: boolean;
@@ -60,6 +62,7 @@ export async function loadRadar(
     settings,
     zones,
     people,
+    sentPeople,
     waiting,
     sent,
     skipped,
@@ -90,8 +93,18 @@ export async function loadRadar(
         "id, name, site, source_url, signal, person_name, email, email_label, email_source, state, drop_reason, not_fit_reason, backups, zone_id, created_at, draft_subject, draft_body, draft_edited_at",
       )
       .eq("user_id", userId)
+      .neq("state", "sent")
       .order("created_at", { ascending: false })
       .limit(PEOPLE_SHOWN),
+    supabase
+      .from("outreach_people")
+      .select(
+        "id, name, site, source_url, signal, person_name, email, email_label, email_source, state, drop_reason, not_fit_reason, backups, zone_id, created_at, draft_subject, draft_body, draft_edited_at",
+      )
+      .eq("user_id", userId)
+      .eq("state", "sent")
+      .order("created_at", { ascending: false })
+      .limit(SENT_SHOWN),
     count(["waiting", "unchecked"]),
     count(["sent"]),
     count(["skipped"]),
@@ -136,6 +149,7 @@ export async function loadRadar(
     settings,
     zones,
     people,
+    sentPeople,
     waiting,
     sent,
     skipped,
@@ -169,7 +183,10 @@ export async function loadRadar(
         }
       : DEFAULT_SETTINGS,
     zones: zoneRows,
-    people: ((people.data ?? []) as PersonRow[]).map((p) => ({
+    people: [
+      ...((people.data ?? []) as PersonRow[]),
+      ...((sentPeople.data ?? []) as PersonRow[]),
+    ].map((p) => ({
       id: p.id,
       name: p.name,
       site: p.site,

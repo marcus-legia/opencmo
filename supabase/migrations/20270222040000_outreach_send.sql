@@ -76,32 +76,58 @@ as $$
 $$;
 revoke all on function public.outreach_sent_today(uuid) from public, anon, authenticated;
 
--- Zernio confirmed the mailbox is this founder's (the web app checked the profile): keep it.
+-- Zernio confirmed the mailbox is this founder's (the web app checked the profile): keep it. Returns the Zernio account
+-- it replaced, if another one, so the web app deletes that one at Zernio (each mailbox is billed there).
 create or replace function public.outreach_mailbox_save(p_user uuid, p_account text, p_address text)
-returns void language plpgsql volatile security definer set search_path to 'public'
+returns text language plpgsql volatile security definer set search_path to 'public'
 as $$
+declare
+  v_old text;
 begin
+  select zernio_account_id into v_old from public.outreach_mailboxes where user_id = p_user for update;
   insert into public.outreach_mailboxes as m (user_id, zernio_account_id, address)
   values (p_user, p_account, lower(btrim(p_address)))
   on conflict (user_id) do update set zernio_account_id = excluded.zernio_account_id, address = excluded.address,
     connected_at = now(), disconnected_at = null;
+  return case when v_old is distinct from p_account then v_old end;
 end;
 $$;
 revoke all on function public.outreach_mailbox_save(uuid, text, text) from public, anon, authenticated;
 
--- The founder lets go of their mailbox. Returns the Zernio account to delete there, or null.
-create or replace function public.outreach_mailbox_remove()
-returns text language plpgsql volatile security definer set search_path to 'public'
+-- The founder lets go of their mailbox, after the web app deleted it at Zernio (as posting's Disconnect does: a mailbox
+-- removed only here would stay billable there). Only the account Zernio let go of is removed: one connected again in
+-- between stays.
+create or replace function public.outreach_mailbox_remove(p_account text)
+returns void language plpgsql volatile security definer set search_path to 'public'
 as $$
-declare
-  v_account text;
 begin
-  delete from public.outreach_mailboxes where user_id = public.require_user() returning zernio_account_id into v_account;
-  return v_account;
+  delete from public.outreach_mailboxes where user_id = public.require_user() and zernio_account_id = p_account;
 end;
 $$;
-revoke all on function public.outreach_mailbox_remove() from public, anon;
-grant execute on function public.outreach_mailbox_remove() to authenticated;
+revoke all on function public.outreach_mailbox_remove(text) from public, anon;
+grant execute on function public.outreach_mailbox_remove(text) to authenticated;
+
+-- Mailboxes of founders whose plan lapsed: the daily cleanup deletes them at Zernio, then here (as posting accounts,
+-- 20270206070000).
+create or replace function public.lapsed_outreach_mailboxes(p_limit integer default 100)
+returns table (user_id uuid, zernio_account_id text)
+language sql stable security definer set search_path to ''
+as $$
+  select m.user_id, m.zernio_account_id from public.outreach_mailboxes m
+  where not public.cmo_paid(m.user_id)
+  order by m.connected_at, m.user_id
+  limit greatest(1, least(coalesce(p_limit, 100), 500));
+$$;
+revoke all on function public.lapsed_outreach_mailboxes(integer) from public, anon, authenticated;
+grant execute on function public.lapsed_outreach_mailboxes(integer) to service_role;
+
+create or replace function public.outreach_mailbox_drop(p_user uuid, p_account text)
+returns void language sql volatile security definer set search_path to ''
+as $$
+  delete from public.outreach_mailboxes where user_id = p_user and zernio_account_id = p_account;
+$$;
+revoke all on function public.outreach_mailbox_drop(uuid, text) from public, anon, authenticated;
+grant execute on function public.outreach_mailbox_drop(uuid, text) to service_role;
 
 create or replace function public.outreach_signature_set(p_signature text)
 returns void language plpgsql volatile security definer set search_path to 'public'
@@ -145,8 +171,10 @@ $$;
 revoke all on function public.outreach_block_set(text, boolean) from public, anon;
 grant execute on function public.outreach_block_set(text, boolean) to authenticated;
 
--- The founder pressed Send. Every rule is checked here; the message row is made (or the one in flight returned, so a
--- retry sends the same message under the same idempotency key) and the web app sends it through Zernio.
+-- The founder pressed Send. Every rule is checked here, every time, retry included: a plan, a connected mailbox, a
+-- checked address, not blocked, not a dead address. A message still in flight (Zernio did not answer) is resumed only
+-- when it goes from the same mailbox to the same address, under the same idempotency key, so a retry never makes a
+-- second email; it keeps the text it was first sent with. Otherwise the stale one is closed and a new one begins.
 create or replace function public.outreach_send_begin(p_person uuid, p_subject text, p_body text)
 returns jsonb language plpgsql volatile security definer set search_path to 'public'
 as $$
@@ -165,18 +193,15 @@ begin
     raise exception 'The email must be 1 to 5,000 characters.' using errcode = '22023';
   end if;
   perform pg_advisory_xact_lock(hashtextextended(v_user::text || ':outreach_send', 1713));
+  if not public.cmo_paid(v_user) then
+    raise exception 'Pick a plan to send emails.' using errcode = 'P0001';
+  end if;
   select * into v_person from public.outreach_people where id = p_person and user_id = v_user for update;
   if not found then
     raise exception 'That person is no longer on your list.' using errcode = 'P0002';
   end if;
-  select * into v_msg from public.outreach_messages where person_id = p_person and kind = 'first'
-    and status in ('sending', 'sent');
-  if found then
-    if v_msg.status = 'sent' then
-      raise exception 'You already wrote to them.' using errcode = '22023';
-    end if;
-    return jsonb_build_object('message', v_msg.id, 'account', v_msg.zernio_account_id, 'to', v_msg.to_email,
-      'subject', v_msg.subject, 'body', v_msg.body, 'from', (select address from public.outreach_mailboxes where user_id = v_user));
+  if v_person.state = 'sent' then
+    raise exception 'You already wrote to them.' using errcode = '22023';
   end if;
   if v_person.state <> 'waiting' or v_person.email is null then
     raise exception 'This address is still being checked. Try again after the next search.' using errcode = '22023';
@@ -195,6 +220,16 @@ begin
   if exists (select 1 from public.email_invalid_addresses where email = v_person.email) then
     raise exception 'That address does not exist: mail to it comes back.' using errcode = '22023';
   end if;
+
+  select * into v_msg from public.outreach_messages where person_id = p_person and kind = 'first' and status = 'sending';
+  if found then
+    if v_msg.zernio_account_id = v_box.zernio_account_id and v_msg.to_email = v_person.email then
+      return jsonb_build_object('message', v_msg.id, 'account', v_msg.zernio_account_id, 'to', v_msg.to_email,
+        'subject', v_msg.subject, 'body', v_msg.body, 'from', v_box.address);
+    end if;
+    update public.outreach_messages set status = 'failed', error = 'replaced' where id = v_msg.id;
+  end if;
+
   if public.outreach_sent_today(v_user) >= public.outreach_send_cap(v_user) then
     raise exception 'That is today''s % emails. The rest wait for tomorrow.', public.outreach_send_cap(v_user)
       using errcode = 'P0001';

@@ -27,7 +27,7 @@ export const POST = withApi(
 export const DELETE = withApi(
   { rateLimit: { bucket: "accounts", limit: 30, windowSeconds: 3600 } },
   async ({ supabase, user }) => {
-    await disconnectGmail(supabase);
+    await disconnectGmail(supabase, user.id);
     return loadRadar(supabase, user.id);
   },
 );

@@ -1,5 +1,9 @@
 import "server-only";
 
+import { randomBytes, timingSafeEqual } from "node:crypto";
+
+import { cookies } from "next/headers";
+
 import { ApiError, apiErrorFromPostgrest } from "@/lib/api/errors";
 import { rpcOrThrow, type SupabaseClient } from "@/lib/api/handler";
 import { accountsStore } from "@/lib/departments/publish/accounts-store";
@@ -22,6 +26,33 @@ function adapter(): MailAdapter {
   }
 }
 
+/**
+ * One connect, one state: a random value in an HttpOnly cookie, sent along the return URL and required back. A
+ * callback the founder's own browser did not start (a link someone else made) saves nothing.
+ */
+const STATE_COOKIE = "ferreto_gmail_state";
+const STATE_PATH = "/api/v1/outreach/mailbox/callback";
+
+async function newState(): Promise<string> {
+  const state = randomBytes(24).toString("base64url");
+  (await cookies()).set(STATE_COOKIE, state, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: STATE_PATH,
+    maxAge: 15 * 60,
+  });
+  return state;
+}
+
+async function takeState(given: string | null): Promise<boolean> {
+  const jar = await cookies();
+  const kept = jar.get(STATE_COOKIE)?.value;
+  jar.delete({ name: STATE_COOKIE, path: STATE_PATH });
+  if (!kept || !given || kept.length !== given.length) return false;
+  return timingSafeEqual(Buffer.from(kept), Buffer.from(given));
+}
+
 export async function gmailConnectUrl(
   supabase: SupabaseClient,
   userId: string,
@@ -35,7 +66,8 @@ export async function gmailConnectUrl(
   const profile = await mail.profile(userId, known).catch(toApi);
   if (!known && mail.name === "zernio")
     await store.saveProfile(userId, profile);
-  const back = new URL("/api/v1/outreach/mailbox/callback", callbackBase);
+  const back = new URL(STATE_PATH, callbackBase);
+  back.searchParams.set("state", await newState());
   return mail.connectLink(profile, back.toString()).catch(toApi);
 }
 
@@ -45,6 +77,9 @@ export async function finishGmail(
   userId: string,
   query: URLSearchParams,
 ): Promise<string | null> {
+  if (!(await takeState(query.get("state"))))
+    return "Gmail was not connected. Start again from Connect Gmail.";
+  await requirePaid(supabase, userId);
   const mail = adapter();
   const accountId = query.get("accountId");
   const known = await accountsStore(supabase).profileId(userId);
@@ -53,28 +88,73 @@ export async function finishGmail(
     return "Gmail was not connected. Start again from Connect Gmail.";
   const box = await mail.mailbox(profile, accountId).catch(toApi);
   if (!box) return "Gmail was not connected. Start again from Connect Gmail.";
-  const { error } = await createAdminClient().rpc("outreach_mailbox_save", {
-    p_user: userId,
-    p_account: box.accountId,
-    p_address: box.address,
-  });
+  const { data: replaced, error } = await createAdminClient().rpc(
+    "outreach_mailbox_save",
+    { p_user: userId, p_account: box.accountId, p_address: box.address },
+  );
   if (error) throw apiErrorFromPostgrest(error);
+  // Another Gmail was connected before: it is no longer used, and Zernio bills it while it stays there.
+  if (typeof replaced === "string" && replaced)
+    await mail
+      .disconnect(replaced)
+      .catch((err) =>
+        console.warn("[outreach] replaced mailbox not deleted at Zernio", err),
+      );
   return null;
 }
 
-export async function disconnectGmail(supabase: SupabaseClient): Promise<void> {
-  const account = await rpcOrThrow<string | null>(
-    supabase,
-    "outreach_mailbox_remove",
-    {},
-  );
-  // Gone here first: the founder sees it gone even if Zernio is slow; a failed delete there is only logged.
-  if (account)
-    await adapter()
-      .disconnect(account)
-      .catch((error) =>
-        console.warn("[outreach] Zernio disconnect failed", error),
+/** Zernio first, then here (as posting's Disconnect): a mailbox removed only here would stay billable there. */
+export async function disconnectGmail(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<void> {
+  const { data, error } = await supabase
+    .from("outreach_mailboxes")
+    .select("zernio_account_id")
+    .eq("user_id", userId)
+    .maybeSingle<{ zernio_account_id: string }>();
+  if (error) throw apiErrorFromPostgrest(error);
+  if (!data) return;
+  await adapter().disconnect(data.zernio_account_id).catch(toApi);
+  await rpcOrThrow(supabase, "outreach_mailbox_remove", {
+    p_account: data.zernio_account_id,
+  });
+}
+
+/** The daily cleanup: mailboxes of founders whose plan lapsed, deleted at Zernio and then here. */
+export async function disconnectLapsedMailboxes(
+  admin: ReturnType<typeof createAdminClient>,
+  mail: Pick<MailAdapter, "disconnect">,
+  limit = 100,
+): Promise<{ dropped: number; failed: number }> {
+  const { data, error } = await admin.rpc("lapsed_outreach_mailboxes", {
+    p_limit: limit,
+  });
+  if (error) throw new Error(`lapsed_outreach_mailboxes: ${error.code}`);
+  let dropped = 0;
+  let failed = 0;
+  for (const row of (data ?? []) as {
+    user_id: string;
+    zernio_account_id: string;
+  }[]) {
+    try {
+      await mail.disconnect(row.zernio_account_id);
+      const { error: dropError } = await admin.rpc("outreach_mailbox_drop", {
+        p_user: row.user_id,
+        p_account: row.zernio_account_id,
+      });
+      if (dropError)
+        throw new Error(`outreach_mailbox_drop: ${dropError.code}`);
+      dropped++;
+    } catch (err) {
+      failed++;
+      console.error(
+        "[cleanup] could not disconnect a lapsed mailbox",
+        err instanceof Error ? err.message : err,
       );
+    }
+  }
+  return { dropped, failed };
 }
 
 type Begun = {
@@ -89,10 +169,13 @@ type Begun = {
 /** The founder pressed Send: the rules in SQL, then Zernio, then sent or failed written back. */
 export async function sendFirstEmail(
   supabase: SupabaseClient,
+  userId: string,
   personId: string,
   subject: string,
   body: string,
 ): Promise<void> {
+  // The plan sheet instead of a bare refusal; outreach_send_begin refuses a founder without a plan all the same.
+  await requirePaid(supabase, userId);
   const mail = adapter();
   const begun = await rpcOrThrow<Begun>(supabase, "outreach_send_begin", {
     p_person: personId,

@@ -2376,6 +2376,12 @@ begin
         'rationale', coalesce(body->>'rationale', reason))
         -- The founder's own photos are part of what they approve; a post without any keeps its old hash.
         || case when cardinality(photos) > 0 then jsonb_build_object('photos', to_jsonb(photos)) else '{}'::jsonb end
+        -- How the post is built and the opening each version uses (owner, 2026-12-22), named on the card. A post without
+        -- them keeps its old hash.
+        || case when jsonb_typeof(body->'format') = 'string' and body->>'format' <> '' then
+             jsonb_build_object('format', left(body->>'format', 40)) else '{}'::jsonb end
+        || case when jsonb_typeof(body->'hooks') = 'array' and jsonb_array_length(body->'hooks') between 1 and 5 then
+             jsonb_build_object('hooks', body->'hooks') else '{}'::jsonb end
         -- The X News story the draft opens from (Part B7): shown on the card and part of what the founder approves. A
         -- post without one keeps its old hash.
         || case when jsonb_typeof(body->'news') = 'object' and coalesce(body->'news'->>'name', '') <> '' then
@@ -4535,11 +4541,11 @@ begin
   update public.content_items set status = 'approved', final_text = v_text, decided_at = now(), updated_at = now()
   where id = p_id returning * into v_row;
 
-  -- Version 0 is `text`, 1–2 the alternates, in the order the card shows them.
+  -- Version 0 is `text`, 1–4 the alternates, in the order the card shows them.
   v_versions := array[v_row.body->>'text'] || coalesce(array(
     select jsonb_array_elements_text(v_row.body->'alternates')
     where jsonb_typeof(v_row.body->'alternates') = 'array'), '{}');
-  for i in 1 .. least(coalesce(array_length(v_versions, 1), 0), 3) loop
+  for i in 1 .. least(coalesce(array_length(v_versions, 1), 0), 5) loop
     continue when v_versions[i] is null;
     v_sim := case when v_versions[i] = v_text then 1 else extensions.similarity(v_versions[i], v_text) end;
     if v_best is null or v_sim > v_best then
@@ -5866,7 +5872,7 @@ begin
     end if;
     v_version := (v_r->>'version')::numeric::integer;
     v_words := case when v_version = 0 then v_item.body->>'text'
-      when v_version in (1, 2) and jsonb_typeof(v_item.body->'alternates') = 'array' then v_item.body->'alternates'->>(v_version - 1) end;
+      when v_version between 1 and 4 and jsonb_typeof(v_item.body->'alternates') = 'array' then v_item.body->'alternates'->>(v_version - 1) end;
     if (v_r->>'version')::numeric <> v_version or coalesce(v_words, '') = '' then
       raise exception 'That version is not on the draft.' using errcode = '22023';
     end if;
@@ -10155,6 +10161,21 @@ CREATE FUNCTION public.job_hold_credits() RETURNS integer
 
 
 --
+-- Name: lapsed_outreach_mailboxes(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.lapsed_outreach_mailboxes(p_limit integer DEFAULT 100) RETURNS TABLE(user_id uuid, zernio_account_id text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select m.user_id, m.zernio_account_id from public.outreach_mailboxes m
+  where not public.cmo_paid(m.user_id)
+  order by m.connected_at, m.user_id
+  limit greatest(1, least(coalesce(p_limit, 100), 500));
+$$;
+
+
+--
 -- Name: lapsed_social_accounts(integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11646,18 +11667,27 @@ $$;
 
 
 --
--- Name: outreach_mailbox_remove(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: outreach_mailbox_drop(uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.outreach_mailbox_remove() RETURNS text
+CREATE FUNCTION public.outreach_mailbox_drop(p_user uuid, p_account text) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  delete from public.outreach_mailboxes where user_id = p_user and zernio_account_id = p_account;
+$$;
+
+
+--
+-- Name: outreach_mailbox_remove(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_mailbox_remove(p_account text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare
-  v_account text;
 begin
-  delete from public.outreach_mailboxes where user_id = public.require_user() returning zernio_account_id into v_account;
-  return v_account;
+  delete from public.outreach_mailboxes where user_id = public.require_user() and zernio_account_id = p_account;
 end;
 $$;
 
@@ -11666,15 +11696,19 @@ $$;
 -- Name: outreach_mailbox_save(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.outreach_mailbox_save(p_user uuid, p_account text, p_address text) RETURNS void
+CREATE FUNCTION public.outreach_mailbox_save(p_user uuid, p_account text, p_address text) RETURNS text
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
+declare
+  v_old text;
 begin
+  select zernio_account_id into v_old from public.outreach_mailboxes where user_id = p_user for update;
   insert into public.outreach_mailboxes as m (user_id, zernio_account_id, address)
   values (p_user, p_account, lower(btrim(p_address)))
   on conflict (user_id) do update set zernio_account_id = excluded.zernio_account_id, address = excluded.address,
     connected_at = now(), disconnected_at = null;
+  return case when v_old is distinct from p_account then v_old end;
 end;
 $$;
 
@@ -11976,18 +12010,15 @@ begin
     raise exception 'The email must be 1 to 5,000 characters.' using errcode = '22023';
   end if;
   perform pg_advisory_xact_lock(hashtextextended(v_user::text || ':outreach_send', 1713));
+  if not public.cmo_paid(v_user) then
+    raise exception 'Pick a plan to send emails.' using errcode = 'P0001';
+  end if;
   select * into v_person from public.outreach_people where id = p_person and user_id = v_user for update;
   if not found then
     raise exception 'That person is no longer on your list.' using errcode = 'P0002';
   end if;
-  select * into v_msg from public.outreach_messages where person_id = p_person and kind = 'first'
-    and status in ('sending', 'sent');
-  if found then
-    if v_msg.status = 'sent' then
-      raise exception 'You already wrote to them.' using errcode = '22023';
-    end if;
-    return jsonb_build_object('message', v_msg.id, 'account', v_msg.zernio_account_id, 'to', v_msg.to_email,
-      'subject', v_msg.subject, 'body', v_msg.body, 'from', (select address from public.outreach_mailboxes where user_id = v_user));
+  if v_person.state = 'sent' then
+    raise exception 'You already wrote to them.' using errcode = '22023';
   end if;
   if v_person.state <> 'waiting' or v_person.email is null then
     raise exception 'This address is still being checked. Try again after the next search.' using errcode = '22023';
@@ -12006,6 +12037,16 @@ begin
   if exists (select 1 from public.email_invalid_addresses where email = v_person.email) then
     raise exception 'That address does not exist: mail to it comes back.' using errcode = '22023';
   end if;
+
+  select * into v_msg from public.outreach_messages where person_id = p_person and kind = 'first' and status = 'sending';
+  if found then
+    if v_msg.zernio_account_id = v_box.zernio_account_id and v_msg.to_email = v_person.email then
+      return jsonb_build_object('message', v_msg.id, 'account', v_msg.zernio_account_id, 'to', v_msg.to_email,
+        'subject', v_msg.subject, 'body', v_msg.body, 'from', v_box.address);
+    end if;
+    update public.outreach_messages set status = 'failed', error = 'replaced' where id = v_msg.id;
+  end if;
+
   if public.outreach_sent_today(v_user) >= public.outreach_send_cap(v_user) then
     raise exception 'That is today''s % emails. The rest wait for tomorrow.', public.outreach_send_cap(v_user)
       using errcode = 'P0001';
@@ -16019,16 +16060,17 @@ declare
   v_most integer;
   v_moved integer;
 begin
-  select posting_plan, coalesce(agents_own_posts, '{}'::text[]) into v_plan, v_own
+  select posting_plan, coalesce(agents_own_posts, '{}'::text[]) || array['linkedin', 'facebook'] into v_plan, v_own
   from public.profiles where id = p_user;
   if v_plan is null or jsonb_typeof(v_plan->'text') is distinct from 'object' then
     return 0;
   end if;
 
   -- The day's slots as `dayTargets` builds them (TS `posting-plan.ts`, kept in step with this body):
-  --   * a channel that does NOT write its own posts shares the day's story: slot i goes to every such platform (in
-  --     X, Threads, LinkedIn, Facebook order) whose count is above i;
-  --   * a channel in `agents_own_posts` leaves that pool and takes one slot of its own per post a day, after the
+  --   * a channel that does NOT write its own posts shares the day's story: slot i goes to every such platform (X, then
+  --     Threads) whose count is above i;
+  --   * LinkedIn and Facebook always write their own: their posts are longer than the short one X and Threads share
+  --     (owner, 2026-12-22; TS `ALWAYS_OWN`). Another channel in `agents_own_posts` does too: it leaves that pool and takes one slot of its own per post a day, after the
   --     shared ones, so the shared slots keep their numbers and nobody's planned posts move under them.
   -- Reddit is in neither: it is its own track, never a target of the day's core post.
   v_shared := array(select p from unnest(array['x', 'threads', 'linkedin', 'facebook']) p where not (p = any(v_own)));
@@ -21183,7 +21225,7 @@ CREATE TABLE public.cmo_draft_outcomes (
     labelled_by text,
     auto boolean DEFAULT false NOT NULL,
     CONSTRAINT cmo_draft_outcomes_action_check CHECK ((action = ANY (ARRAY['approve'::text, 'skip'::text, 'replied'::text, 'dismissed'::text]))),
-    CONSTRAINT cmo_draft_outcomes_chosen_version_check CHECK (((chosen_version >= 0) AND (chosen_version <= 2))),
+    CONSTRAINT cmo_draft_outcomes_chosen_version_check CHECK (((chosen_version >= 0) AND (chosen_version <= 4))),
     CONSTRAINT cmo_draft_outcomes_department_check CHECK ((department = ANY (ARRAY['post'::text, 'sales'::text]))),
     CONSTRAINT cmo_draft_outcomes_edit_mode_check CHECK ((edit_mode = ANY (ARRAY['NO_MEANINGFUL_EDIT'::text, 'TOO_SALESY'::text, 'WRONG_VOICE'::text, 'INVENTED_CLAIM'::text, 'TOO_LONG'::text, 'HOOK_REWRITTEN'::text, 'CTA_REMOVED'::text, 'FULL_REWRITE'::text]))),
     CONSTRAINT cmo_draft_outcomes_labelled_by_check CHECK ((labelled_by = ANY (ARRAY['founder'::text, 'model'::text]))),
@@ -21263,7 +21305,7 @@ CREATE TABLE public.cmo_draft_ratings (
     CONSTRAINT cmo_draft_ratings_reason_code_check CHECK ((reason_code = ANY (ARRAY['TOO_SALESY'::text, 'WRONG_VOICE'::text, 'INVENTED_CLAIM'::text, 'TOO_LONG'::text, 'HOOK_REWRITTEN'::text, 'OFF_TOPIC'::text, 'OTHER'::text]))),
     CONSTRAINT cmo_draft_ratings_reason_on_down CHECK (((reason_code IS NULL) OR (verdict = 'down'::text))),
     CONSTRAINT cmo_draft_ratings_verdict_check CHECK ((verdict = ANY (ARRAY['up'::text, 'down'::text]))),
-    CONSTRAINT cmo_draft_ratings_version_check CHECK (((version >= 0) AND (version <= 2))),
+    CONSTRAINT cmo_draft_ratings_version_check CHECK (((version >= 0) AND (version <= 4))),
     CONSTRAINT cmo_draft_ratings_words_check CHECK (((char_length(words) >= 1) AND (char_length(words) <= 3000)))
 );
 
