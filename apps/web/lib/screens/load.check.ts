@@ -59,6 +59,8 @@ const tables: Record<string, Row[]> = {
     { id: "p-th", department: "post", platform: "Threads", day: today, idea: "Week one", status: "planned", body: {}, final_text: null, published_at: null, clip_id: null },
     { id: "p-held", department: "post", platform: "X", day: today, idea: "Held", status: "in_review", body: { text: "Held post." }, final_text: null, published_at: null, clip_id: null },
     { id: "p-lost", department: "post", platform: "X", day: today, idea: "Lost", status: "in_review", body: { text: "Lost post." }, final_text: null, published_at: null, clip_id: null },
+    // A core post: one item on its first channel's label, and every channel it goes to in `targets`.
+    { id: "p-core", department: "post", platform: "X", day: today, idea: "Core", status: "in_review", body: { text: "One story.", targets: ["x", "threads"] }, final_text: null, published_at: null, clip_id: null },
     { id: "p-old", department: "post", platform: "X", day: old, idea: "Long ago", status: "published", body: { text: "Old." }, final_text: "Old.", published_at: null, clip_id: null },
     // The plan's video item is not a caption.
     { id: "v-item", department: "video", platform: "TikTok", day: today, idea: "Cut by words", status: "planned", body: {}, final_text: null, published_at: null, clip_id: null },
@@ -117,12 +119,16 @@ async function main(): Promise<void> {
   const writer = compose("writer", (await LOADERS.writer!(ctx)) as never, { production: true, sample: false });
   assert.ok(writer.live.drafts && writer.live.voice, "Writer's drafts and voice are live");
   const drafts = new Map(writer.data.drafts.map((d) => [d.id, d]));
-  assert.deepEqual([...drafts.keys()].sort(), ["c-tt", "c-yt", "p-held", "p-li", "p-lost", "p-th", "p-x"], "posts and captions of the last two weeks");
+  assert.deepEqual([...drafts.keys()].sort(), ["c-tt", "c-yt", "p-core", "p-held", "p-li", "p-lost", "p-th", "p-x"], "posts and captions of the last two weeks");
   assert.deepEqual(
     ["p-x", "p-li", "p-th"].map((id) => [drafts.get(id)!.platform, drafts.get(id)!.column]),
     [["x", "waiting"], ["linkedin", "scheduled"], ["threads", "planned"]],
     "each post on its own platform",
   );
+  // The Threads agent's page lists a post by its `targets`: dropped here, a core post shows on X's page alone (2026-12-22).
+  assert.deepEqual(drafts.get("p-core")!.targets, ["x", "threads"], "a core post says every channel it goes to");
+  assert.deepEqual(drafts.get("p-th")!.targets ?? [], [], "a post with one channel names none");
+  assert.deepEqual(drafts.get("p-core")!.postYourself, ["threads"], "and which of them has no account");
   assert.equal(drafts.get("p-x")!.approvalId, "card-post");
   assert.deepEqual(
     ["p-x", "p-held", "p-lost", "p-li"].map((id) => [drafts.get(id)!.column, drafts.get(id)!.cardState ?? null, drafts.get(id)!.approvalId]),

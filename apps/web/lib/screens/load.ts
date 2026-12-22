@@ -1290,8 +1290,8 @@ async function writer({ supabase, userId }: LoadContext): Promise<Partial<Writer
           text: null,
         };
       });
-      const postsConnected = withConnected(postDrafts.map((d) => ({ ...d, targets: targetsOf.get(d.id) ?? [] })), connected).map(({ targets: _targets, ...d }) => d);
-      return [...postsConnected, ...captionDrafts];
+      // `targets` stays on the row: a channel agent's page lists a core post by it (2026-12-22).
+      return [...withConnected(postDrafts, connected), ...captionDrafts];
     },
     // What Writer reads first: the rules the founder approved, then their heaviest voice notes; the product rule.
     voice: async () => {
