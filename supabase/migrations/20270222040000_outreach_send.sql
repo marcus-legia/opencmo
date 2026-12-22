@@ -23,7 +23,9 @@ create table public.outreach_messages (
   to_email text not null check (char_length(to_email) <= 254),
   subject text not null check (char_length(subject) between 1 and 150),
   body text not null check (char_length(body) between 1 and 7000),
-  status text not null default 'sending' check (status in ('sending', 'sent', 'failed')),
+  -- unknown: a send Zernio never answered, closed after 10 minutes so the founder can send again. It may have gone out:
+  -- it still counts against the day's cap, and a late confirmation still makes it sent.
+  status text not null default 'sending' check (status in ('sending', 'sent', 'failed', 'unknown')),
   provider_message_id text check (provider_message_id is null or char_length(provider_message_id) <= 200),
   thread_id text check (thread_id is null or char_length(thread_id) <= 200),
   error text check (error is null or char_length(error) <= 300),
@@ -70,7 +72,7 @@ create or replace function public.outreach_sent_today(p_user uuid) returns integ
   language sql stable security definer set search_path to 'public'
 as $$
   select count(*)::int from public.outreach_messages m
-  where m.user_id = p_user and m.status in ('sending', 'sent')
+  where m.user_id = p_user and m.status in ('sending', 'sent', 'unknown')
     and (m.created_at at time zone coalesce((select nullif(timezone, '') from public.profiles where id = p_user), 'UTC'))::date
       = public.outreach_local_now(p_user)::date
 $$;
@@ -172,9 +174,10 @@ revoke all on function public.outreach_block_set(text, boolean) from public, ano
 grant execute on function public.outreach_block_set(text, boolean) to authenticated;
 
 -- The founder pressed Send. Every rule is checked here, every time, retry included: a plan, a connected mailbox, a
--- checked address, not blocked, not a dead address. A message still in flight (Zernio did not answer) is resumed only
--- when it goes from the same mailbox to the same address, under the same idempotency key, so a retry never makes a
--- second email; it keeps the text it was first sent with. Otherwise the stale one is closed and a new one begins.
+-- checked address, not blocked, not a dead address. A message still in flight (Zernio did not answer) is resumed when
+-- it goes from the same mailbox to the same address, under the same idempotency key, so a retry never makes a second
+-- email; it keeps the text it was first sent with. One that cannot be resumed (the Gmail was changed since) blocks a new
+-- send for 10 minutes, then is closed as unknown: it may have gone out, so it still counts against the day.
 create or replace function public.outreach_send_begin(p_person uuid, p_subject text, p_body text)
 returns jsonb language plpgsql volatile security definer set search_path to 'public'
 as $$
@@ -227,7 +230,10 @@ begin
       return jsonb_build_object('message', v_msg.id, 'account', v_msg.zernio_account_id, 'to', v_msg.to_email,
         'subject', v_msg.subject, 'body', v_msg.body, 'from', v_box.address);
     end if;
-    update public.outreach_messages set status = 'failed', error = 'replaced' where id = v_msg.id;
+    if v_msg.created_at > now() - interval '10 minutes' then
+      raise exception 'An earlier email to them is still going out. Try again in a few minutes.' using errcode = 'P0001';
+    end if;
+    update public.outreach_messages set status = 'unknown', error = 'no answer, replaced' where id = v_msg.id;
   end if;
 
   if public.outreach_sent_today(v_user) >= public.outreach_send_cap(v_user) then
@@ -261,7 +267,7 @@ declare
 begin
   update public.outreach_messages set status = 'sent', sent_at = now(), provider_message_id = left(p_provider, 200),
     thread_id = left(p_thread, 200), error = null
-  where id = p_message and status = 'sending' returning * into v_msg;
+  where id = p_message and status in ('sending', 'unknown') returning * into v_msg;
   if not found then
     return;
   end if;
@@ -295,5 +301,43 @@ as $$
 $$;
 revoke all on function public.outreach_send_today() from public, anon;
 grant execute on function public.outreach_send_today() to authenticated;
+
+-- Rebuilt from 20270222020000 (its newest definition); new: no change of address while an email to them is going out,
+-- so a retry always goes to the address the founder first sent to.
+create or replace function public.outreach_person_use_email(p_person uuid, p_email text)
+returns void language plpgsql volatile security definer set search_path to 'public'
+as $$
+declare
+  v_user uuid := public.require_user();
+  v_row public.outreach_people;
+  v_email text := lower(btrim(coalesce(p_email, '')));
+begin
+  select * into v_row from public.outreach_people where id = p_person and user_id = v_user for update;
+  if not found then
+    raise exception 'That person is no longer on your list.' using errcode = 'P0002';
+  end if;
+  if v_row.state not in ('waiting', 'unchecked') then
+    raise exception 'Only people waiting for you can change address.' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.outreach_messages where person_id = p_person and status = 'sending') then
+    raise exception 'An email to them is still going out. Try again in a few minutes.' using errcode = 'P0001';
+  end if;
+  if not (v_row.backups ? v_email) then
+    raise exception 'That address is not one the radar found for them.' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.email_invalid_addresses where email = v_email) then
+    raise exception 'That address does not exist: mail to it comes back.' using errcode = '22023';
+  end if;
+  update public.outreach_people
+  set email = v_email, email_label = 'unclear', email_source = 'another address on ' || v_row.site || ', not checked',
+    verify = null,
+    backups = (select coalesce(jsonb_agg(e), '[]'::jsonb) from jsonb_array_elements_text(v_row.backups) e where e <> v_email)
+      || to_jsonb(v_row.email),
+    updated_at = now()
+  where id = p_person;
+end;
+$$;
+revoke all on function public.outreach_person_use_email(uuid, text) from public, anon;
+grant execute on function public.outreach_person_use_email(uuid, text) to authenticated;
 
 commit;

@@ -11824,6 +11824,9 @@ begin
   if v_row.state not in ('waiting', 'unchecked') then
     raise exception 'Only people waiting for you can change address.' using errcode = '22023';
   end if;
+  if exists (select 1 from public.outreach_messages where person_id = p_person and status = 'sending') then
+    raise exception 'An email to them is still going out. Try again in a few minutes.' using errcode = 'P0001';
+  end if;
   if not (v_row.backups ? v_email) then
     raise exception 'That address is not one the radar found for them.' using errcode = '22023';
   end if;
@@ -12044,7 +12047,10 @@ begin
       return jsonb_build_object('message', v_msg.id, 'account', v_msg.zernio_account_id, 'to', v_msg.to_email,
         'subject', v_msg.subject, 'body', v_msg.body, 'from', v_box.address);
     end if;
-    update public.outreach_messages set status = 'failed', error = 'replaced' where id = v_msg.id;
+    if v_msg.created_at > now() - interval '10 minutes' then
+      raise exception 'An earlier email to them is still going out. Try again in a few minutes.' using errcode = 'P0001';
+    end if;
+    update public.outreach_messages set status = 'unknown', error = 'no answer, replaced' where id = v_msg.id;
   end if;
 
   if public.outreach_sent_today(v_user) >= public.outreach_send_cap(v_user) then
@@ -12093,7 +12099,7 @@ declare
 begin
   update public.outreach_messages set status = 'sent', sent_at = now(), provider_message_id = left(p_provider, 200),
     thread_id = left(p_thread, 200), error = null
-  where id = p_message and status = 'sending' returning * into v_msg;
+  where id = p_message and status in ('sending', 'unknown') returning * into v_msg;
   if not found then
     return;
   end if;
@@ -12144,7 +12150,7 @@ CREATE FUNCTION public.outreach_sent_today(p_user uuid) RETURNS integer
     SET search_path TO 'public'
     AS $$
   select count(*)::int from public.outreach_messages m
-  where m.user_id = p_user and m.status in ('sending', 'sent')
+  where m.user_id = p_user and m.status in ('sending', 'sent', 'unknown')
     and (m.created_at at time zone coalesce((select nullif(timezone, '') from public.profiles where id = p_user), 'UTC'))::date
       = public.outreach_local_now(p_user)::date
 $$;
@@ -21745,7 +21751,7 @@ CREATE TABLE public.outreach_messages (
     CONSTRAINT outreach_messages_error_check CHECK (((error IS NULL) OR (char_length(error) <= 300))),
     CONSTRAINT outreach_messages_kind_check CHECK ((kind = 'first'::text)),
     CONSTRAINT outreach_messages_provider_message_id_check CHECK (((provider_message_id IS NULL) OR (char_length(provider_message_id) <= 200))),
-    CONSTRAINT outreach_messages_status_check CHECK ((status = ANY (ARRAY['sending'::text, 'sent'::text, 'failed'::text]))),
+    CONSTRAINT outreach_messages_status_check CHECK ((status = ANY (ARRAY['sending'::text, 'sent'::text, 'failed'::text, 'unknown'::text]))),
     CONSTRAINT outreach_messages_subject_check CHECK (((char_length(subject) >= 1) AND (char_length(subject) <= 150))),
     CONSTRAINT outreach_messages_thread_id_check CHECK (((thread_id IS NULL) OR (char_length(thread_id) <= 200))),
     CONSTRAINT outreach_messages_to_email_check CHECK ((char_length(to_email) <= 254))

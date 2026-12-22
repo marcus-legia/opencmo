@@ -5,7 +5,7 @@ create extension if not exists pgtap with schema extensions;
 begin;
 set search_path to public, extensions;
 
-select plan(33);
+select plan(37);
 
 insert into auth.users (id, email) values
   ('e3910000-0000-4000-8000-00000000000a', 'send-a@test.local'),
@@ -86,18 +86,32 @@ select is(public.outreach_mailbox_save('e3910000-0000-4000-8000-00000000000a', '
 select is(public.outreach_mailbox_save('e3910000-0000-4000-8000-00000000000a', 'acc-2', 'other@gmail.com'), null,
   'the same one is not');
 
--- A message in flight from the old mailbox is not resumed from the new one: it is closed and a new one begins.
+-- A message in flight from the old mailbox is not resumed from the new one. While it is recent, nothing new goes out,
+-- and the address cannot change under it.
 update public.outreach_settings set per_day = 10 where user_id = 'e3910000-0000-4000-8000-00000000000a';
 insert into public.outreach_messages (id, user_id, person_id, zernio_account_id, to_email, subject, body)
 values ('e3912000-0000-4000-8000-000000000001', 'e3910000-0000-4000-8000-00000000000a',
   'e3911000-0000-4000-8000-000000000006', 'acc-1', 'hi@six.test', 'Old', 'Old body');
+update public.outreach_people set backups = '["info@six.test"]' where id = 'e3911000-0000-4000-8000-000000000006';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"e3910000-0000-4000-8000-00000000000a"}';
+select throws_ok($$ select public.outreach_send_begin('e3911000-0000-4000-8000-000000000006', 'New', 'New body') $$,
+  'P0001', null, 'a recent send that cannot be resumed blocks a new one');
+select throws_ok($$ select public.outreach_person_use_email('e3911000-0000-4000-8000-000000000006', 'info@six.test') $$,
+  'P0001', null, 'no change of address while an email is going out');
+reset role;
+
+-- Ten minutes on, it is closed as unknown: it still counts against the day, and a late confirmation still sends.
+update public.outreach_messages set created_at = now() - interval '11 minutes' where id = 'e3912000-0000-4000-8000-000000000001';
+select is(public.outreach_sent_today('e3910000-0000-4000-8000-00000000000a'), 2, 'counted before');
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3910000-0000-4000-8000-00000000000a"}';
 select is((public.outreach_send_begin('e3911000-0000-4000-8000-000000000006', 'New', 'New body'))->>'account', 'acc-2',
-  'the new message goes from the connected mailbox');
+  'then the new message goes from the connected mailbox');
 reset role;
-select is((select status from public.outreach_messages where id = 'e3912000-0000-4000-8000-000000000001'), 'failed',
-  'the stale one is closed');
+select is((select status from public.outreach_messages where id = 'e3912000-0000-4000-8000-000000000001'), 'unknown',
+  'the old one is unknown, not failed');
+select is(public.outreach_sent_today('e3910000-0000-4000-8000-00000000000a'), 3, 'and still counts against the day');
 
 -- A blocked address is refused even for a message already in flight.
 insert into public.outreach_messages (user_id, person_id, zernio_account_id, to_email, subject, body)
