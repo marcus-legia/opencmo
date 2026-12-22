@@ -89,13 +89,12 @@ assert.ok(run({ title: "", body: "Some body text here." }).some((i) => i.rule ==
 assert.ok(run({ title: "x".repeat(301), body: "Body." }).some((i) => i.rule === "Length" && i.field === "title"));
 assert.ok(run({ title: "HOW DO YOU FIND USERS", body: "Body." }).some((i) => i.rule === "Title" && i.quote === "HOW DO YOU FIND USERS"));
 
-// A question at the end is how a Reddit post asks for answers; on X it reads as bait.
+// A question at the end is how a post asks for answers, on Reddit and on the feeds (owner, 2026-12-22).
 {
   const body = "We doubled replies by answering within an hour. Which channel would you try first?";
   assert.ok(!run({ title: "Replies", body }).some((i) => i.rule === "No AI slop"));
   const x = liveCheck({ platform: "x", title: "", body, context: ctx("x"), products: ["Ferreto"] });
-  const bait = x.find((i) => i.rule === "No AI slop");
-  assert.equal(bait?.quote, "Which channel would you try first?");
+  assert.ok(!x.some((i) => i.rule === "No AI slop"));
 }
 
 // The feeds: the platform's length, hashtags, the first line before "see more"; no title, and the product is fine.

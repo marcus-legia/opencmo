@@ -10,13 +10,14 @@ import "server-only";
  *   CMO_AGENT_<ID>_API_KEY  = the agent's own Anthropic key; defaults to ANTHROPIC_API_KEY
  *
  * `<ID>` in capitals: CMO, ONBOARDING, PLANNER, X_WRITER, THREADS_WRITER, LINKEDIN_WRITER, FACEBOOK_WRITER,
- * REDDIT_WRITER, YOUTUBE_WRITER, SALES, RESEARCH, CHECKER, CAPTIONS, WRITER, MOTION,
- * DIRECTOR, MODERATION, SHORTS, NEWS_PICKER.
+ * REDDIT_WRITER, YOUTUBE_WRITER, HOOK_WRITER, SALES, RESEARCH, CHECKER, CAPTIONS, WRITER, MOTION,
+ * DIRECTOR, MODERATION, SHORTS.
+ * Which model writes the posts at all is `POST_WRITER` (`writer/post-writer.ts`), for a model that is not Claude.
  * Two tiers: drafting agents (copy, scripts, plans) use Sonnet, small tasks (checks, translation, picks) use Haiku.
  * The checker runs in a separate context, so it is not persuaded by the draft it grades.
  */
 
-export type AgentId = "cmo" | "onboarding" | "planner" | "x_writer" | "threads_writer" | "linkedin_writer" | "facebook_writer" | "reddit_writer" | "youtube_writer" | "sales" | "research" | "checker" | "captions" | "writer" | "motion" | "director" | "moderation" | "shorts" | "news_picker";
+export type AgentId = "cmo" | "onboarding" | "planner" | "x_writer" | "threads_writer" | "linkedin_writer" | "facebook_writer" | "reddit_writer" | "youtube_writer" | "hook_writer" | "sales" | "research" | "checker" | "captions" | "writer" | "motion" | "director" | "moderation" | "shorts";
 export type ProviderKind = "anthropic";
 
 export type AgentSpec = {
@@ -26,20 +27,27 @@ export type AgentSpec = {
   /** Việc của agent — dùng trong prompt CMO khi giao việc. */
   role: string;
   tier: "draft" | "check";
+  /** A model of its own instead of the tier's. */
+  model?: string;
 };
+
+/** Posts and their first lines (owner, 2026-12-22): Sonnet writes the post, Opus reads it and writes five openings. */
+const POST_MODEL = "claude-sonnet-5-6";
+const HOOK_MODEL = "claude-opus-5-6";
 
 export const AGENT_SPECS: Record<AgentId, AgentSpec> = {
   cmo: { id: "cmo", label: "CMO", role: "Talks with the founder, researches with social tools, and hands tasks to the other agents.", tier: "draft" },
   onboarding: { id: "onboarding", label: "Onboarding", role: "Reads the website and drafts the four marketing documents.", tier: "draft" },
   planner: { id: "planner", label: "Planner", role: "Plans the week of posts and replies to people who asked.", tier: "draft" },
-  x_writer: { id: "x_writer", label: "X writer", role: "Drafts X posts for the founder to approve and post.", tier: "draft" },
-  threads_writer: { id: "threads_writer", label: "Threads writer", role: "Drafts Threads posts for the founder to approve and post.", tier: "draft" },
-  linkedin_writer: { id: "linkedin_writer", label: "LinkedIn writer", role: "Drafts LinkedIn posts for the founder to approve and post.", tier: "draft" },
-  facebook_writer: { id: "facebook_writer", label: "Facebook writer", role: "Drafts Facebook Page posts for the founder to approve and post.", tier: "draft" },
+  x_writer: { id: "x_writer", label: "X writer", role: "Drafts X posts for the founder to approve and post.", tier: "draft", model: POST_MODEL },
+  threads_writer: { id: "threads_writer", label: "Threads writer", role: "Drafts Threads posts for the founder to approve and post.", tier: "draft", model: POST_MODEL },
+  linkedin_writer: { id: "linkedin_writer", label: "LinkedIn writer", role: "Drafts LinkedIn posts for the founder to approve and post.", tier: "draft", model: POST_MODEL },
+  facebook_writer: { id: "facebook_writer", label: "Facebook writer", role: "Drafts Facebook Page posts for the founder to approve and post.", tier: "draft", model: POST_MODEL },
   // Reddit's own writer (owner, 2026-12-17): a community's rules decide what it may write, and in a community that
   // forbids AI-written posts it writes nothing — it hands over the points and the founder writes the post.
   reddit_writer: { id: "reddit_writer", label: "Reddit writer", role: "Drafts a Reddit post, title and body, against one community's rules, for the founder to post themselves.", tier: "draft" },
   youtube_writer: { id: "youtube_writer", label: "YouTube writer", role: "Writes the YouTube title and description of the founder's finished video.", tier: "draft" },
+  hook_writer: { id: "hook_writer", label: "Hook writer", role: "Reads a finished post and writes five first lines for the founder to pick from.", tier: "draft", model: HOOK_MODEL },
   sales: { id: "sales", label: "Sales", role: "Finds conversations on Reddit, Hacker News, Facebook groups and Threads where people need the product, and drafts helpful replies.", tier: "draft" },
   research: { id: "research", label: "Research", role: "Finds competitor and niche posts that outperform, and why they worked.", tier: "draft" },
   checker: { id: "checker", label: "Checker", role: "Reviews drafts and scores threads in a separate context.", tier: "check" },
@@ -49,7 +57,6 @@ export const AGENT_SPECS: Record<AgentId, AgentSpec> = {
   director: { id: "director", label: "Director", role: "Writes the script and shot list of an AI video from a prompt.", tier: "draft" },
   moderation: { id: "moderation", label: "Moderation", role: "Checks prompts for AI media against the product rules.", tier: "check" },
   shorts: { id: "shorts", label: "Clip editor", role: "Picks the three best short clips of a finished video, hook first.", tier: "check" },
-  news_picker: { id: "news_picker", label: "News picker", role: "Sorts the X News snapshot and picks the story a post opens from.", tier: "check" },
 };
 
 export const AGENT_IDS = Object.keys(AGENT_SPECS) as AgentId[];
@@ -82,7 +89,7 @@ export function resolveAgent(id: AgentId, env: NodeJS.ProcessEnv = process.env):
   return {
     ...spec,
     provider: "anthropic",
-    model: ownModel || defaultModel(spec.tier),
+    model: ownModel || spec.model || defaultModel(spec.tier),
     apiKey: ownKey || sharedKey(env),
     ownKey: Boolean(ownKey),
     source: ownModel || ownKey ? "env" : "default",

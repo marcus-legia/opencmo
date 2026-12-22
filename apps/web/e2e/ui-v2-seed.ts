@@ -41,9 +41,9 @@ export async function ensureOnboarded(): Promise<void> {
 /**
  * A founder at the end of one cron day of the daily core drafts (core-drafts follow-ups Task 1): plan X 1 + Threads 1 +
  * LinkedIn 1, X and Threads connected, and today's post for the three platforms waiting on its card, filed under its
- * order as the runner files it. Inserting the item in review raises its card with a time on X.
+ * order as the runner files it. `body` replaces parts of the post's body. Inserting the item in review raises its card with a time on X.
  */
-export async function seedCoreDraft(): Promise<{ user: E2EUser; itemId: string; cardId: string }> {
+export async function seedCoreDraft(body: Record<string, unknown> = {}): Promise<{ user: E2EUser; itemId: string; cardId: string }> {
   const { url, service } = state();
   const db = createClient(url, service, { auth: { persistSession: false } });
   const user: E2EUser = { email: `core-${randomUUID()}@test.local`, password: `pw-${randomUUID()}`, id: "" };
@@ -71,7 +71,7 @@ export async function seedCoreDraft(): Promise<{ user: E2EUser; itemId: string; 
   const itemId = randomUUID();
   must(await db.from("content_items").insert({ id: itemId, user_id: user.id, department: "post", platform: "X", day: new Date().toISOString().slice(0, 10),
     idea: "Invoices get paid on the third reminder", status: "in_review",
-    body: { text: "Most late invoices are paid after the third reminder, not the first. Send it on day 14.", alternates: [], targets: ["x", "threads", "linkedin"], slot: 0 } }), "the post");
+    body: { text: "Most late invoices are paid after the third reminder, not the first. Send it on day 14.", alternates: [], targets: ["x", "threads", "linkedin"], slot: 0, ...body } }), "the post");
   must(await db.from("deliverables").insert({ user_id: user.id, order_id: order.data!.id, kind: "post", ref_kind: "content_item", ref_id: itemId, status: "waiting_founder" }), "the deliverable");
   const card = await db.from("approvals").select("id").eq("ref_kind", "content_item").eq("ref_id", itemId).eq("status", "waiting").single();
   must(card, "the card");

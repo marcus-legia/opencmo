@@ -7,13 +7,13 @@
 import assert from "node:assert/strict";
 
 import { clampDocument, DOCUMENT_KINDS, OnboardingSchema, wasCut } from "./documents";
-import { draftDocuments, finishDrafts, firstContentPlan, firstContentPlan20261130, firstContentPlan20261201, legacyFirstContentPlan } from "./generate";
+import { draftDocuments, finishDrafts, firstContentPlan, firstContentPlan20261130, firstContentPlan20261201, firstContentPlan20261212, legacyFirstContentPlan } from "./generate";
 import { keepFounderContentPlan } from "./onboard";
-import { postProfile } from "./platforms";
+import { writingProfile } from "./platforms";
 import { extractPage, normalizeSite, privateAddress, readSite, SiteError } from "./site";
 import { suggestFixes } from "./suggest";
 import { checkPostFor } from "./writer/checks";
-import { fakePost } from "./writer/draft";
+import { fakePostText } from "./jobs/draft-post";
 
 async function main(): Promise<void> {
   // normalizeSite: chuẩn hoá ô nhập, chặn mọi thứ không phải tên miền công khai.
@@ -66,11 +66,12 @@ async function main(): Promise<void> {
   for (const kind of DOCUMENT_KINDS) assert.ok(drafts[kind], `thiếu ${kind}`);
   assert.equal(drafts.product.name, "Acme & Co");
   // A4 (full template 2026-11-30): the onboarding writes a first content plan from the topics, with the mix, voice, hook
-  // and what never to write, naming X News openly, and no daily count.
+  // and what never to write, and no daily count.
   const firstPlan = drafts.post_plan.content_plan ?? "";
-  for (const part of ["Language: English.", "Weekly mix", "X News posts", "Conversation posts", "Product posts", "Voice:", "Hook:", "Never:"]) {
+  for (const part of ["Language: English.", "Weekly mix", "Conversation posts", "Product posts", "Voice:", "Hook:", "Never:"]) {
     assert.ok(firstPlan.includes(part), `the first plan has "${part}"`);
   }
+  assert.ok(!/news|story/i.test(firstPlan), "no post rides the news (owner, 2026-12-22)");
   // Content pillars (2026-12-09): the onboarding writes pillars, and the plan's week is built from them.
   assert.ok((drafts.post_plan.pillars ?? []).length > 0, "the fake onboarding writes pillars too");
   assert.ok(firstPlan.includes(`- ${drafts.post_plan.pillars![0]!.name}`), firstPlan);
@@ -173,6 +174,9 @@ async function main(): Promise<void> {
   assert.equal(keepFounderContentPlan(drafts, sharp).post_plan.content_plan, firstPlan, "an untouched plan of the 2026-11-30 template gets the new one");
   const noSteps = { ...untouched, content_plan: firstContentPlan20261201({ topics: ["Old topic"], rhythm: "" }) };
   assert.equal(keepFounderContentPlan(drafts, noSteps).post_plan.content_plan, firstPlan, "an untouched plan of the 2026-12-01 template (steps still banned) gets the new one");
+  const withNews = { ...untouched, content_plan: firstContentPlan20261212({ topics: ["Old topic"], rhythm: "" }) };
+  assert.match(withNews.content_plan, /X News posts/);
+  assert.equal(keepFounderContentPlan(drafts, withNews).post_plan.content_plan, firstPlan, "an untouched plan that still asked for news posts gets the new one");
   assert.ok(!/sharp claim/.test(firstPlan), "the first line asks for the plainest true thing, not a sharp claim");
   assert.equal(keepFounderContentPlan(drafts, null).post_plan.content_plan, firstPlan);
   // As saved: a long rhythm is cut, and the saved first plan still reads as untouched (it is built after the cut).
@@ -186,10 +190,9 @@ async function main(): Promise<void> {
   const paylane = await draftDocuments(await readSite("paylane.test"));
   assert.equal(paylane.product.name, "paylane", "a title's tagline after a colon is not the product name");
   const idea = paylane.post_plan.topics[0]!;
-  for (const version of fakePost(idea, paylane.product.name).versions) {
-    assert.deepEqual(checkPostFor(version.text, postProfile("X", ["x"]), { avoid: [], known: new Set(), names: [paylane.product.name] }), [],
-      `the fake first draft passes the post checks: ${version.text}`);
-  }
+  const fakeFirst = fakePostText(idea);
+  assert.deepEqual(checkPostFor(fakeFirst, writingProfile("X", ["x"]), { avoid: [], known: new Set(), names: [paylane.product.name] }), [],
+    `the fake first draft passes the post checks: ${fakeFirst}`);
 
   // suggestFixes: chỉ gợi ý chỗ thật sự thiếu, đúng thứ tự ảnh hưởng, trỏ đúng thẻ.
   const thin = suggestFixes({

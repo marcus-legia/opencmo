@@ -20,7 +20,7 @@ const zeroVideo = { tiktok: 0, instagram: 0, youtube: 0 };
 
 check("post i targets every platform whose count is above i", () => {
   const plan: PostingPlan = { text: { x: 2, threads: 1, linkedin: 1, facebook: 0 }, video: zeroVideo };
-  assert.deepEqual(dayTargets(plan), [["x", "threads", "linkedin"], ["x"]]);
+  assert.deepEqual(dayTargets(plan), [["x", "threads"], ["x"], ["linkedin"]]);
 });
 
 check("all zero gives no posts", () => {
@@ -67,7 +67,8 @@ check("chosenChannels keeps strings only", () => {
 check("monthlyCredits: the most posts a day, 30 days, plus four week plans", () => {
   const plan = (text: PostingPlan["text"]): PostingPlan => ({ text, video: zeroVideo });
   assert.equal(monthlyCredits(plan({ x: 5, threads: 2, linkedin: 0, facebook: 0 })), 5 * 30 + 4, "one core post serves every platform of its slot");
-  assert.equal(monthlyCredits(plan({ x: 1, threads: 1, linkedin: 1, facebook: 0 })), 30 + 4);
+  assert.equal(monthlyCredits(plan({ x: 1, threads: 1, linkedin: 0, facebook: 0 })), 30 + 4);
+  assert.equal(monthlyCredits(plan({ x: 1, threads: 1, linkedin: 1, facebook: 0 })), 60 + 4, "LinkedIn is a post of its own");
   assert.equal(monthlyCredits(plan({ x: 0, threads: 0, linkedin: 0, facebook: 0 })), 0, "no posts, no week plans counted");
 });
 
@@ -157,25 +158,20 @@ check("a paused agent's channel reads as 0 in the running plan (review 2026-12-1
   assert.equal(noThreads.text.threads, 0, "a paused channel posts nothing");
   assert.equal(noThreads.text.x, 2, "and the others keep their counts");
   assert.equal(plan.text.threads, 1, "the saved plan is not touched: turning it back on brings its posts back");
-  assert.deepEqual(dayTargets(noThreads)[0], ["x", "linkedin"], "so it is not one of the day's targets either");
+  assert.deepEqual(dayTargets(noThreads)[0], ["x"], "so it is not one of the day's targets either");
   assert.equal(redditPerWeekPerSub(activeOnly(plan, ["reddit"])), 0, "Reddit's own cadence too");
   assert.equal(activeOnly({ text: plan.text, video: zeroVideo }, ["reddit"]).reddit, undefined, "a plan with no Reddit section stays without one");
 });
 
 check("a channel that writes its own posts takes slots of its own (2026-12-19)", () => {
   const plan: PostingPlan = { text: { x: 2, threads: 1, linkedin: 1, facebook: 0 }, video: zeroVideo };
-  assert.deepEqual(dayTargets(plan), [["x", "threads", "linkedin"], ["x"]], "shared: one story, said each place's way");
-  assert.deepEqual(
-    dayTargets(plan, ["threads"]),
-    [["x", "linkedin"], ["x"], ["threads"]],
-    "Threads leaves the shared slots and takes its own, after them",
-  );
-  assert.deepEqual(dayTargets(plan, ["x"]), [["threads", "linkedin"], ["x"], ["x"]], "two a day is two slots of its own");
+  assert.deepEqual(dayTargets(plan), [["x", "threads"], ["x"], ["linkedin"]],
+    "X and Threads share one short post; LinkedIn and Facebook always write their own (owner, 2026-12-22)");
+  assert.deepEqual(dayTargets(plan, ["threads"]), [["x"], ["x"], ["threads"], ["linkedin"]], "Threads takes its own slot, after the shared ones");
+  assert.deepEqual(dayTargets(plan, ["x"]), [["threads"], ["x"], ["x"], ["linkedin"]], "two a day is two slots of its own");
   assert.deepEqual(dayTargets(plan, ["x", "threads", "linkedin", "facebook"]), [["x"], ["x"], ["threads"], ["linkedin"]],
     "every channel on its own: no shared slot at all");
-  assert.deepEqual(dayTargets(plan, ["facebook"]), [["x", "threads", "linkedin"], ["x"]], "a channel at 0 adds no slot");
-  // The shared slots keep their numbers, which is what `retarget_planned_posts` ranks planned items by.
-  assert.deepEqual(dayTargets(plan, ["threads"]).slice(0, 2), [["x", "linkedin"], ["x"]]);
+  assert.deepEqual(dayTargets({ ...plan, text: { ...plan.text, facebook: 2 } }).slice(-2), [["facebook"], ["facebook"]]);
   // And the estimate counts the extra drafts.
   assert.ok(monthlyCredits(plan, 0, ["threads"]) > monthlyCredits(plan), "its own slots cost their own drafts");
 });

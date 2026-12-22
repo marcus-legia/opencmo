@@ -20,7 +20,12 @@ import { formatSeconds } from "./labels";
 import { AI_LABEL_PLATFORMS, PRIVACY_LABEL, TIKTOK_MUSIC_TERMS, formatWhen } from "./schedule";
 
 
+import { firstLineOf, sameBody } from "@/lib/screens/first-line";
+
+import { Badge } from "@/components/shadcn/badge";
 import { buttonVariants } from "@/components/shadcn/button";
+import { Label } from "@/components/shadcn/label";
+import { RadioGroup, RadioGroupItem } from "@/components/shadcn/radio-group";
 import { inputClassName } from "@/components/shadcn/input";
 import { cn } from "@/lib/utils";
 import { cardState } from "./card-classes";
@@ -44,8 +49,8 @@ export function PostBody({
   editing: boolean;
   draft: string;
   onDraft: (text: string) => void;
-  /** Reports the text on screen, so Approve sends what the founder saw. */
-  onPick: (text: string) => void;
+  /** Reports the version picked and the one it replaces, so Approve sends what the founder saw and an edit is kept. */
+  onPick: (text: string, from: string) => void;
   /** "Rewrite for <platform>" (D4): one paid rewrite for that platform; absent when the card cannot take one. */
   onRewrite?: (platform: Platform) => void;
   /** The platforms whose rewrite is being written now. */
@@ -65,7 +70,7 @@ export function PostBody({
     setPlatform(nextPlatform);
     setVersion(nextVersion);
     const list = body.platforms.find((p) => p.platform === nextPlatform)?.versions ?? [];
-    onPick(list[Math.min(nextVersion, list.length - 1)] ?? "");
+    onPick(list[Math.min(nextVersion, list.length - 1)] ?? "", text);
   }
 
   const length = charCount(editing ? draft : text);
@@ -101,28 +106,17 @@ export function PostBody({
       <div id={`${cardId}-platform-panel`} role={tabbed ? "tabpanel" : undefined} aria-labelledby={tabbed ? `${cardId}-platform-${platform}` : undefined}>
         {editing ? <PostEditor value={draft} fold={fold} onChange={onDraft} /> : <FoldedText text={text} fold={fold} />}
       </div>
-      {/* One quiet row under the post (28/11 redesign): the photo tools on the left; the version switch, the news it
-          rides and the length on the right. The length turns into "n/limit" only when the post is over it; the reasons
+      {versions.length > 1 ? <FirstLines cardId={`${cardId}-${platform}`} versions={versions} openings={body.openings} value={index} onChange={(next) => pick(platform, next)} /> : null}
+      {/* One quiet row under the post (28/11 redesign): the photo tools on the left; the format, the news it rides and
+          the length on the right. The length turns into "n/limit" only when the post is over it; the reasons
           sit behind "Why this post". */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {photos}
         <div className="flex flex-auto flex-wrap items-center justify-end gap-x-3 gap-y-1.5 text-xs text-muted-foreground empty:hidden">
-          {versions.length > 1 ? (
-            <button
-              type="button"
-              className="inline-flex h-6 cursor-pointer items-center gap-0.5 rounded-full border bg-transparent pr-1 pl-2 text-xs font-medium text-foreground hover:enabled:bg-background disabled:cursor-default disabled:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-              onClick={() => pick(platform, (index + 1) % versions.length)}
-              aria-label={`Next version (${index + 1} of ${versions.length})`}
-              title="Next version"
-              data-testid="post-next-version"
-            >
-              <span className="tabular-nums">
-                {index + 1}/{versions.length}
-              </span>
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="m9 18 6-6-6-6" />
-              </svg>
-            </button>
+          {body.format ? (
+            <Badge variant="outline" className="text-muted-foreground" title="The format this post is written in" data-testid="post-format">
+              {body.format}
+            </Badge>
           ) : null}
           {body.news ? (
             <span className="max-w-full min-w-0 truncate [&_a]:text-inherit [&_a]:underline [&_a]:underline-offset-2" data-testid="post-news" title={body.news.why ?? undefined}>
@@ -155,6 +149,38 @@ export function PostBody({
       ) : null}
       {body.targets && body.targets.length ? <PostTargets targets={body.targets} onRewrite={editing ? undefined : onRewrite} rewriting={rewriting} /> : null}
     </>
+  );
+}
+
+/**
+ * The first lines to pick from (owner, 2026-12-22): one post, up to five ways in, each with the opening it uses. The
+ * post above is the one picked. An older card holds different posts, and the same list picks between those.
+ */
+function FirstLines({ cardId, versions, openings, value, onChange }: { cardId: string; versions: readonly string[]; openings?: readonly string[]; value: number; onChange: (index: number) => void }) {
+  const title = sameBody(versions) ? "Pick a first line" : "Pick a version";
+  return (
+    <div className="flex flex-col gap-1.5 border-t pt-2.5" data-testid="post-first-lines">
+      <p id={`${cardId}-first-lines`} className="m-0 text-xs font-medium text-muted-foreground">
+        {title}
+      </p>
+      <RadioGroup value={String(value)} onValueChange={(next) => onChange(Number(next))} aria-labelledby={`${cardId}-first-lines`} className="gap-0.5">
+        {versions.map((version, i) => (
+          <Label
+            key={i}
+            htmlFor={`${cardId}-line-${i}`}
+            className="flex min-h-9 cursor-pointer items-start gap-2.5 rounded-md px-2 py-2 text-sm leading-snug font-normal hover:bg-accent has-[[data-state=checked]]:bg-accent pointer-coarse:min-h-11"
+          >
+            <RadioGroupItem id={`${cardId}-line-${i}`} value={String(i)} className="mt-px" />
+            <span className="min-w-0 flex-auto [overflow-wrap:anywhere]">{firstLineOf(version)}</span>
+            {openings?.[i] ? (
+              <Badge variant="secondary" className="max-w-[45%] shrink font-normal max-[480px]:hidden">
+                <span className="truncate">{openings[i]}</span>
+              </Badge>
+            ) : null}
+          </Label>
+        ))}
+      </RadioGroup>
+    </div>
   );
 }
 

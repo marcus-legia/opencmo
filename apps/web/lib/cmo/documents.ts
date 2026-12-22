@@ -213,21 +213,6 @@ export const DOCUMENTS: Record<DocumentKind, { title: string; summary: string; f
     fields: [
       { key: "content_plan", label: "Content plan", type: "long" },
       { key: "reviewed_at", label: "You last checked this plan", type: "text" },
-      // Post › Plan's news days (owner, 2026-11-29): the first post of each day picked opens from that day's X News.
-      {
-        key: "news_days",
-        label: "News days",
-        type: "choices",
-        options: [
-          { value: "mon", label: "Mon" },
-          { value: "tue", label: "Tue" },
-          { value: "wed", label: "Wed" },
-          { value: "thu", label: "Thu" },
-          { value: "fri", label: "Fri" },
-          { value: "sat", label: "Sat" },
-          { value: "sun", label: "Sun" },
-        ],
-      },
       { key: "topics", label: "Topics", type: "list" },
       // The pillars render with the same group machinery as Competitors, so the founder edits them with no new UI.
       {

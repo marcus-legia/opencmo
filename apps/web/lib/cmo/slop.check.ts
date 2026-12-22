@@ -8,8 +8,6 @@ import assert from "node:assert/strict";
 
 import { checkPost } from "./jobs/check-post";
 import { memoryStore } from "./jobs/memory-store";
-import { threadIssues } from "./jobs/draft-thread";
-import { postProfile } from "./platforms";
 import { founderPatterns, slopIssues, slopPatterns } from "./slop";
 import { writerMemory } from "./writer/context";
 
@@ -76,11 +74,19 @@ const rules = { avoid: [], known: new Set<string>(), names: [] };
 assert.ok(checkPost("We ship daily — every day.", rules).some((issue) => /em dash/.test(issue)));
 assert.deepEqual(checkPost("We ship daily — every day.", { ...rules, allowSlop: founderPatterns(["I write fast — always have."]) }), []);
 
-// Inside a thread a question leads on; only the last post must not bait replies.
-const x = postProfile("X");
-const thread = ["We approve every draft by hand.", "It takes ten minutes. Why bother?", "Last week it caught two posts with numbers we never had.", "So the check stays.", "Next week we time it again. Will it hold?"];
-const issues = threadIssues(thread, x, rules);
-assert.deepEqual(issues.filter((issue) => /question/.test(issue)).map((issue) => issue.slice(0, 7)), ["Post 5:"], "only the last post's closing question is refused");
+// Post formats (owner, 2026-12-22): a post may ask the reader something at the end, put one thing on each line and
+// invite people to connect. The formats that work are built that way. Replies, captions and scripts are still refused.
+const formats: Record<string, string> = {
+  "four-line intro": "I'm in my thirties\n\nSolo founder, second try\n\nBuilding invoicing for people who hate invoicing\n\nLooking to meet founders still doing their own support",
+  connect: "Building a B2B tool alone. Still doing support at midnight.\n\nIf you are too, let's connect. What are you building this month?",
+  "saveable list": "Things I'd do before paying for a single ad:\n\n1. Answer threads where someone describes your problem.\n2. Put the price on the page.\n\nFounders, what would you add?",
+  dialogue: 'My sister opened my pricing page.\n\n"Which one do I buy?"\n\n"The middle one."\n\n"Then why are there three?"\n\nI deleted two plans that night.',
+  "price breakdown": "What a one-person SaaS costs me each month:\n\nHosting: $5\nEmail: $9\nDatabase: $8\nError tracking: $6\n\nI'd cut error tracking first.",
+};
+for (const [name, text] of Object.entries(formats)) {
+  assert.ok(slopPatterns(text).length, `${name}: the general gate still sees the pattern`);
+  assert.deepEqual(checkPost(text, { avoid: [], known: new Set<string>(), names: [] }), [], `${name} is a post format, not slop`);
+}
 
 // Voice: a draft approved as written is not the founder's writing; edits are.
 async function voice(): Promise<void> {

@@ -24,7 +24,7 @@
  * prefer the measured ones — with one exception the owner made on 2026-12-17: **a question may open a post**.
  * Question-first was the worst-measured shape in our own sample, and it is allowed anyway, because the fifty are
  * proven across many write-ups and a question that names who it is for still earns its line. `hookIssues` no longer
- * refuses it. A question at the END of a post is a different rule and still refused (`NO_AI_SLOP`, reply bait).
+ * refuses it. A question at the END of a post is allowed too since 2026-12-22 (`POST_FORMAT_PATTERNS`).
  */
 
 export type FormulaNeed = "number" | "story" | "belief" | "promise" | "name" | "action" | "quote";
@@ -230,6 +230,59 @@ export const HOOK_FORMULAS: readonly HookFormula[] = [
   { pattern: "Want the outcome? Here is the one thing to do.", needs: "promise" },
 ] as const;
 
+/** First lines a founder picks from on one post. SQL allows the same number (`cmo_draft_outcomes.chosen_version`). */
+export const HOOKS_PER_POST = 5;
+
+/**
+ * Twenty-five more openings (owner, 2026-12-22), named so a post format can point at the ones that suit it. The kinds
+ * come from an article on growing from zero on X; the words here are ours. NOT measured. `founder` ones need something
+ * the founder lived or counted, which a website rarely gives.
+ */
+export type NamedHook = HookFormula & { name: string; founder?: true };
+
+export const READER_FORMULAS: readonly NamedHook[] = [
+  // About the reader.
+  { name: "SCORE YOURSELF", pattern: "Ask how ready, clear or safe the reader's own thing is, as a stranger would judge it.", needs: "promise" },
+  { name: "UNFAIR RANKING", pattern: "Call a set of familiar things the most overrated, or the most underrated, and rank them.", needs: "belief" },
+  { name: "WHAT YOUR THING SAYS ABOUT YOU", pattern: "One ordinary thing the reader owns, and what it gives away about them.", needs: "belief" },
+  { name: "WHICH ONE ARE YOU", pattern: "Two or three people meet the same situation; the reader is one of them.", needs: "belief" },
+  { name: "SIGNS IT IS YOU", pattern: "You have done this too long if one small, exact thing has started to happen.", needs: "belief" },
+  { name: "PROBABLY FINE, CHECK IT", pattern: "It is probably fine; here is how to check in a few minutes.", needs: "action" },
+  { name: "TELL ME TWO SMALL THINGS", pattern: "Ask the reader for two small facts about their own week that take no thought to answer.", needs: "promise" },
+  { name: "A BUDGET AND A WEEKEND", pattern: "Hand the reader a small budget and a short deadline, and ask what they would do.", needs: "promise" },
+  // Opens a disagreement.
+  { name: "WOULD YOU LET THEM", pattern: "Ask whether the reader would let someone do one slightly uncomfortable thing.", needs: "belief" },
+  { name: "NORMAL THEN, REFUSED NOW", pattern: "What everyone put up with some years ago and nobody would today.", needs: "belief" },
+  { name: "PERMISSION", pattern: "Tell the reader that skipping one thing they feel guilty about is fine.", needs: "belief" },
+  { name: "LOOKS LIKE ONE THING, IS ANOTHER", pattern: "A job looks like one kind of work and is mostly another kind.", needs: "belief" },
+  // Hands something over.
+  { name: "SET WITH A LIMIT", pattern: "A set of things that all fit under one limit: a price, a time, a team size.", needs: "promise" },
+  { name: "SPOT A BAD ONE FAST", pattern: "How to recognise a bad one of something in seconds.", needs: "promise" },
+  { name: "SERIOUS THING, LIGHT TONE", pattern: "Advice about something serious, said as if it were a hobby.", needs: "promise" },
+  { name: "STARTING AGAIN TOMORROW", pattern: "What I would do if I had to start this again tomorrow.", needs: "story", founder: true },
+  { name: "THE ONE QUESTION I ASK", pattern: "The single question I ask every time one thing happens.", needs: "story", founder: true },
+  { name: "THE ONE THING I WOULD KEEP", pattern: "The one I would keep if I had to give up all the others.", needs: "story", founder: true },
+  // Something that happened.
+  { name: "TWO NUMBERS THAT DISAGREE", pattern: "Two true numbers about the same thing that should not sit together.", needs: "number", founder: true },
+  { name: "UNIMPRESSED WITNESS", pattern: "A real result, told through someone at home who did not care.", needs: "story", founder: true },
+  { name: "THE MONTHLY BILL", pattern: "What I pay for each month, and what I would cut first.", needs: "number", founder: true },
+  { name: "STOPPED FOR A WHILE", pattern: "I stopped doing one thing for a stretch of time; this is what changed.", needs: "story", founder: true },
+  { name: "SMALL CHANGE BEAT THE BIG ONE", pattern: "The smallest change did more than the large one next to it.", needs: "story", founder: true },
+  { name: "HOUSE RULE", pattern: "A rule we keep that surprises people from outside.", needs: "story", founder: true },
+  { name: "EXPENSIVE LESSON, FREE", pattern: "The most expensive thing someone taught me for nothing.", needs: "story", founder: true },
+] as const;
+
+/** Every opening under one name; the fifty formulas have no short name, so theirs is the pattern itself. */
+export const ALL_HOOKS: readonly NamedHook[] = [
+  ...READER_FORMULAS,
+  ...MEASURED_SHAPES.map(({ name, pattern, needs }) => ({ name, pattern, needs })),
+  ...HOOK_FORMULAS.map(({ pattern, needs }) => ({ name: pattern, pattern, needs })),
+];
+
+export function hookNamed(name: string): NamedHook | undefined {
+  return ALL_HOOKS.find((hook) => hook.name === name);
+}
+
 /** What each kind of material means, said once so the formulas can stay short. */
 export const NEEDS: Record<FormulaNeed, string> = {
   number: "a real count, rate, price or span of time that the post's material already gives",
@@ -367,7 +420,6 @@ export const BODY_SHAPES: readonly BodyShape[] = [
   { name: "COMPARISON", pattern: "A against B on one criterion that matters, and which you picked.", needs: "name" },
   { name: "CORRECTION", pattern: "The common practice, why it fails, what you do instead.", needs: "belief" },
   { name: "WHAT WE TESTED", pattern: "The test, the method in one line, and a result that was not obvious.", needs: "number" },
-  { name: "NEWS TAKE", pattern: "Anchor the exact story, say what it means for the reader's own situation, say what to watch.", needs: "name" },
 ] as const;
 
 export const POST_SHAPES = `<post_shapes note="not measured; a menu only">

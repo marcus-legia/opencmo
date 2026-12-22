@@ -129,7 +129,7 @@ function clampAll(drafts: OnboardingDrafts): OnboardingDrafts {
  * onboarding made, never by the model reading the website, so it holds only what the founder will see in the other
  * fields. It follows the owner's own plan: the weekly mix, voice, hook and what never to write. It says the mix, not how
  * many posts a day: the count is the posting plan's number (decision 2), and a number here would go stale the day they
- * change it. It names X News openly (owner, 2026-11-30); the writer still never says where a story came from.
+ * change it. It named X News posts until 2026-12-22, when the owner dropped them.
  */
 export type PlanFields = {
   topics?: string[];
@@ -138,6 +138,11 @@ export type PlanFields = {
 };
 
 export function firstContentPlan(postPlan: PlanFields): string {
+  return contentPlanWith(postPlan, HOOK, NEVER, false);
+}
+
+/** The first content plan as onboarding wrote it from 2026-12-12 to 2026-12-22 (with X News posts). */
+export function firstContentPlan20261212(postPlan: PlanFields): string {
   return contentPlanWith(postPlan, HOOK, NEVER);
 }
 
@@ -180,24 +185,25 @@ export function firstContentPlan20261208(postPlan: PlanFields): string {
  * it was written until then, unchanged — so a founder who never had pillars keeps the plan they read, and
  * `keepFounderContentPlan` can still tell an untouched plan from one they edited.
  */
-function contentPlanWith(postPlan: PlanFields, hook: string, never: string): string {
+function contentPlanWith(postPlan: PlanFields, hook: string, never: string, withNews = true): string {
   const topics = (postPlan.topics ?? []).map((t) => t.trim()).filter(Boolean);
   const rhythm = postPlan.rhythm?.trim();
   const pillars = (postPlan.pillars ?? []).flatMap((p) => {
     const name = p?.name?.trim();
     return name ? [{ name, promise: p.promise?.trim() ?? "", proof: p.proof?.trim() ?? "reasoned", product: p.product === "product" }] : [];
   });
+  // Kept for the older plans only, so an untouched one is still recognised; no post rides the news since 2026-12-22.
   const news =
     "- X News posts. On news days, the first post opens from a fresh story on that day's X News about AI, SaaS or B2B. Share what happened and our view on it, as a founder talking to other founders. Never reuse a story already posted this week. If no story fits honestly, write a conversation post instead.";
   const mix = pillars.length
     ? [
         "- Pillar posts, most of the week. Each one takes a single piece of evidence from one of my pillars below and teaches it: say the thing plainly, then what the reader can do with it. Never the same piece of evidence twice in a week.",
-        news,
+        ...(withNews ? [news] : []),
         "- Conversation posts, when a Sales scan has found something. Each takes one problem people raised in the threads. Share how they are handling it, with a detail from the thread, then what we think of that approach and why.",
         "- Product posts, at most one in ten: something we shipped or learned building the product, tied to a pillar below.",
       ]
     : [
-        news,
+        ...(withNews ? [news] : []),
         "- Conversation posts. Each takes one problem people raised in the threads my Sales scans found this week. Share how they are handling it, with a detail from the thread, then what we think of that approach and why.",
         "- Product posts, at most one a week: something we shipped or learned building the product, tied to a problem above.",
       ];
@@ -216,7 +222,7 @@ function contentPlanWith(postPlan: PlanFields, hook: string, never: string): str
     ...about,
     ...(rhythm ? ["", `Rhythm: ${rhythm}`] : []),
     "",
-    "Voice: plain, direct, written by a founder for founders. State a view and back it with a fact from the story or the thread. It is fine to disagree with a story or with a common approach.",
+    `Voice: plain, direct, written by a founder for founders. State a view and back it with a fact${withNews ? " from the story or the thread" : ""}. It is fine to disagree with ${withNews ? "a story or with " : ""}a common approach.`,
     "",
     hook,
     "",

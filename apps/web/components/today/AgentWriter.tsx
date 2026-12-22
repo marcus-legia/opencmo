@@ -258,12 +258,14 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
     // An approved post's state is also the way to its time: the chip is a button, and opens the row's schedule panel.
     const schedules = d.column === "scheduled" && Boolean(d.at);
     const timingOpen = timing === d.id;
-    const compose = composeHref(d, card);
+    // On a channel's page a core post is that channel's: its logo, its name and its Composer, not its first channel's.
+    const shown = channel ? { ...d, platform: channel } : d;
+    const compose = composeHref(shown, card);
     return (
       <div key={d.id} className={cn(surface, "overflow-hidden p-0")} data-active={isOpen || timingOpen || undefined} data-open={isOpen || timingOpen} data-testid="writer-row" data-platform={d.platform} id={`post-${d.id}`}>
         <div className="flex min-w-0 items-center max-sm:flex-wrap">
           <button type="button" className="group/main flex min-h-[52px] min-w-0 flex-auto cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent py-2 pr-2 pl-3 text-left text-inherit outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] data-[static]:cursor-default max-sm:basis-full max-sm:pb-0" onClick={opens ? () => setOpen(isOpen ? "" : d.id) : undefined} aria-expanded={opens ? isOpen : undefined} data-static={opens ? undefined : ""}>
-            <span className="inline-flex size-7 flex-none items-center justify-center rounded-md bg-muted text-foreground [&_svg]:size-[15px]">{iconOf(d)}</span>
+            <span className="inline-flex size-7 flex-none items-center justify-center rounded-md bg-muted text-foreground [&_svg]:size-[15px]">{iconOf(shown)}</span>
             <span className="flex min-w-0 flex-auto flex-col gap-px">
               <span className="min-w-0 truncate text-sm font-medium group-[:not([data-static])]/main:group-hover/main:text-primary-text max-sm:line-clamp-2 max-sm:whitespace-normal">
                 {d.no ? (
@@ -272,7 +274,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
                   </span>
                 ) : null}
                 {/* The row's icon already shows the platform (28/11 redesign): the words stay for screen readers. */}
-                <span className="sr-only">{kindOf(d)}: </span>
+                <span className="sr-only">{kindOf(shown)}: </span>
                 {d.title}
               </span>
               {lastWeek.has(d.id) && d.column === "waiting" ? (

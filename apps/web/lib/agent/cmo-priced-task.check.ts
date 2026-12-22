@@ -45,8 +45,6 @@ async function main() {
     { agent: "planner", brief: "A balanced week", when: "now" },
     { agent: "research", brief: "What hooks work for them", when: "2026-11-10" },
     { agent: "research", brief: "x" },
-    // create_task refuses `thread` on research: refused at once, not after the founder approved a card.
-    { agent: "research", brief: "What hooks work for them", when: "now", thread: true },
     // A video the founder already has is a free reminder, not a script.
     { agent: "video", brief: "Post the demo I recorded", have_video: true },
   ]) assert.equal(pricedTaskCard(input), null, JSON.stringify(input));
@@ -83,8 +81,8 @@ async function main() {
   assert.ok(!noCommunity.ok && /which community/.test(noCommunity.content), noCommunity.content);
   const datedReddit = await runCmoTool(reddit.client, "create_task", { agent: "reddit_writer", brief: "Why we stopped queueing posts", when: "2026-12-20", community: "SaaS" });
   assert.ok(!datedReddit.ok && /written now; when must be/.test(datedReddit.content), datedReddit.content);
-  const withThread = await runCmoTool(reddit.client, "create_task", { agent: "reddit_writer", brief: "Why we stopped queueing posts", when: "now", community: "SaaS", thread: true });
-  assert.ok(!withThread.ok && /thread is for x_writer only/.test(withThread.content), withThread.content);
+  const withPillar = await runCmoTool(reddit.client, "create_task", { agent: "reddit_writer", brief: "Why we stopped queueing posts", when: "now", community: "SaaS", pillar: "Getting paid" });
+  assert.ok(!withPillar.ok && /pillar is for x_writer only/.test(withPillar.content), withPillar.content);
   const communityElsewhere = await runCmoTool(reddit.client, "create_task", { agent: "x_writer", brief: "Why we stopped queueing posts", when: "now", community: "SaaS" });
   assert.ok(!communityElsewhere.ok && /community is for the Reddit agents only/.test(communityElsewhere.content), communityElsewhere.content);
   const started = await runCmoTool(reddit.client, "create_task", { agent: "reddit_writer", brief: "Why we stopped queueing posts", when: "now", community: "r/SaaS" });

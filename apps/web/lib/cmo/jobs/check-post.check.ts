@@ -44,3 +44,21 @@ assert.equal(lengthProblem(words(40), { id: "x" }), null, "X has no word range")
 assert.equal(lengthProblem(words(40), { id: "threads" }), null, "Threads keeps its 500 characters");
 
 console.log("check-post.check ok");
+
+// A number that is openly hypothetical is not a claim (owner, 2026-12-22: formats that need a number may be written
+// as an example). A percentage, or a sentence about "us", still has to be in the documents.
+const nothing = { avoid: [], known: new Set<string>() };
+for (const fine of [
+  "Say 100 people reach your signup page. Then you ask for a card.",
+  "Imagine 40 people open it.",
+  "You have $200 and one weekend. What do you do?",
+  "If 50 strangers read your price page tonight, what do they do?",
+  "100 free users who never write back, or 12 paying ones who email every day?",
+]) assert.deepEqual(checkPost(fine, nothing), [], fine);
+for (const claim of [
+  "41 people reached that page last week.",
+  "Say hello to our 400 customers.",
+  "If our 400 customers agree on one thing, it is this.",
+  "Did you know 73% of founders quit or pivot?",
+  "Say 100 people visit.\n\nWe had 412 last week.",
+]) assert.ok(checkPost(claim, nothing).some((issue) => /not in your documents/.test(issue)), claim);

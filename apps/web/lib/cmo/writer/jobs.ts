@@ -10,7 +10,7 @@
  * code checks, one fix round.
  */
 
-import { CAPTION_WRITERS, POST_WRITERS, type AgentId } from "../agents/registry";
+import { CAPTION_WRITERS, type AgentId } from "../agents/registry";
 import { insightBlock, nicheBlock } from "../jobs/context";
 import { genModel } from "../jobs/edit-taxonomy";
 import { fakeAllowed, LlmError } from "../jobs/llm";
@@ -21,9 +21,9 @@ import { writerMemory } from "./context";
 import { createWriter, writerPromptVersion, type WriterDeps } from "./draft";
 import { BRIEF_ASPECTS, type VideoSource, type WriterContext, type WriterKind, type WriterProfile } from "./types";
 
-/** The registry agent for a kind and profile: one per platform profile. */
-export function writerAgent(kind: WriterKind, profile: WriterProfile | null): AgentId {
-  return (profile && (kind === "post" ? POST_WRITERS : CAPTION_WRITERS)[profile.id]) || (kind === "post" ? "x_writer" : "youtube_writer");
+/** The registry agent for a caption profile. */
+export function writerAgent(_kind: WriterKind, profile: WriterProfile | null): AgentId {
+  return (profile && CAPTION_WRITERS[profile.id]) || "youtube_writer";
 }
 
 /** At most this many edits per caption run: a shorts batch has three, a finished video one. */

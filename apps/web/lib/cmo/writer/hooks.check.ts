@@ -27,7 +27,7 @@ assert.match(HOOK_LIBRARY, /A QUESTION MAY OPEN A POST/, "the library says a que
 assert.ok(!/question as the first line/i.test(HOOK_LIBRARY), "the old refusal is gone from the prompt too");
 
 // Every body shape asks for its material, the way an opening does (2026-12-17).
-assert.equal(BODY_SHAPES.length, 7);
+assert.equal(BODY_SHAPES.length, 6);
 assert.ok(BODY_SHAPES.every((shape) => shape.pattern.length > 20 && shape.needs), "every body shape says what it needs");
 for (const shape of BODY_SHAPES) assert.ok(POST_SHAPES.includes(shape.name), `body shape missing from the prompt: ${shape.name}`);
 assert.match(POST_SHAPES, /never invent it/, "the prompt says a shape without its material is not filled in");

@@ -40,7 +40,7 @@ export const DraftSchema = z.object({
   day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   title: z.string().max(300),
   column: z.enum(WRITER_COLUMNS),
-  versions: z.number().int().min(1).max(3),
+  versions: z.number().int().min(1).max(5),
   /** "You edited 2 lines · results tomorrow", "Approved as drafted". */
   note: z.string().max(120).nullable(),
   approvalId: z.string().nullable(),
