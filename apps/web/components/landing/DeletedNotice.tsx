@@ -17,7 +17,7 @@ export function DeletedNotice() {
   }, []);
   if (!shown) return null;
   return (
-    <p role="status" data-testid="account-deleted" style={{ margin: "0", padding: "12px 16px", textAlign: "center", fontSize: "15px", background: "#e3f3ec", color: "#14583c" }}>
+    <p role="status" data-testid="account-deleted" className="ln-deleted">
       Your account is deleted. Thank you for trying Ferreto.
     </p>
   );

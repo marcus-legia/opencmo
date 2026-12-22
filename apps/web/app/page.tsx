@@ -1,24 +1,18 @@
 import type { Metadata } from "next";
 
-import { BRAND, faqs } from "@/components/landing/data";
 import { FirstTouch } from "@/components/FirstTouch";
+import { BRAND, FAQS } from "@/components/landing/data";
 import { DeletedNotice } from "@/components/landing/DeletedNotice";
-import { FaqSection } from "@/components/landing/FaqSection";
-import { HelloSection } from "@/components/landing/Hello";
-import { StoryFrames } from "@/components/landing/Frames";
-import { Hero } from "@/components/landing/Hero";
-import { LandingFooter } from "@/components/landing/LandingFooter";
-import { LandingMotion } from "@/components/landing/LandingMotion";
-import { LandingNav } from "@/components/landing/LandingNav";
+import { ClosingFooter, EmailSection, FaqSection, Hero, IconSprite, LandingNav, PostsSection } from "@/components/landing/LandingSections";
 import { PricingSection } from "@/components/landing/PricingSection";
-import { BossSection, EditorSection, FitSection, StepsSection } from "@/components/landing/Sections";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { offerPrices, plansOnSale, type SellablePlan } from "@/lib/billing-catalog";
 import { SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/site";
 import { currentUser } from "@/lib/supabase/user";
+import "@/styles/landing-home.css";
 
-// The sentence from research note 13 (Meta), ~160 characters, built from the keywords with the most searches.
-const DESCRIPTION = `The all-in-one sales and marketing platform for B2B SaaS: social listening, an email finder and a social media scheduler in one. Automate 50%, approve as a boss.`;
+// About 155 characters, built from the keywords with the most searches (research note 13).
+const DESCRIPTION = "The all-in-one sales and marketing platform for B2B SaaS: an email finder that writes the cold email, and a social media scheduler with the posts written.";
 
 export const metadata: Metadata = {
   title: { absolute: `${BRAND}: All-in-One Sales and Marketing Platform for B2B SaaS` },
@@ -28,7 +22,7 @@ export const metadata: Metadata = {
 
 // Ai/cái gì/giá bao nhiêu — ba thứ máy trả lời câu hỏi cần để nhắc tới Ferreto
 // đúng. `offers` và FAQ đọc cùng nguồn với trang: giá và câu trả lời không lệch nhau.
-function landingLd(faq: { q: string; a: string }[], plans: SellablePlan[]) {
+function landingLd(plans: SellablePlan[]) {
   return [
     {
       "@context": "https://schema.org",
@@ -66,7 +60,7 @@ function landingLd(faq: { q: string; a: string }[], plans: SellablePlan[]) {
     {
       "@context": "https://schema.org",
       "@type": "FAQPage",
-      mainEntity: faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+      mainEntity: FAQS.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
     },
   ];
 }
@@ -74,43 +68,32 @@ function landingLd(faq: { q: string; a: string }[], plans: SellablePlan[]) {
 export default async function LandingPage() {
   const user = await currentUser();
   const [prices, plans] = await Promise.all([offerPrices(), plansOnSale()]);
-  const faq = faqs(prices);
-  // Ô WEBSITE (không phải link video): onboarding đọc nó để dựng chiến lược
-  // (docs/cmo/san-pham.md §3.1). `site` đi qua đăng nhập tới app.
+  // Where the website forms go: `site` travels through sign-in to onboarding, which reads it.
   const action = user ? "/app" : "/login";
 
-  // Footer nằm NGOÀI <main>: footer trong main không phải landmark contentinfo, nên
-  // trình đọc màn hình (và người duyệt Creem dùng nó) không tìm thấy bốn link pháp lý.
   return (
-    <div className="landing">
-      <LandingMotion />
+    <div className="ln" id="top">
+      <IconSprite />
       <FirstTouch />
-      <JsonLd data={landingLd(faq, plans)} />
+      <JsonLd data={landingLd(plans)} />
       <DeletedNotice />
       <LandingNav user={!!user} />
       <main>
         <Hero action={action} />
-        <StoryFrames />
-        <FitSection />
-        <StepsSection />
-        <EditorSection />
-        <BossSection />
-        <HelloSection />
+        <EmailSection />
+        <PostsSection />
         {/* No catalogue row, no price (cmo-review-2 S2.7): the section waits for the catalogue rather than guess. */}
         {prices ? (
           <PricingSection prices={prices} action={action} />
         ) : (
-          <section id="pricing" aria-labelledby="pricing-title" className="lv-panel-section is-pricing">
-            <div className="lv-container lv-stack-16">
-              <p className="lv-eyebrow">Pricing</p>
-              <h2 id="pricing-title" className="lv-h2">One plan. The whole thing.</h2>
-              <p className="lv-lede">It starts with a 3-day free trial: you see the first people asking, in their own words, then add a card and pay nothing for 3 days. You see the plans and their prices after you sign in.</p>
-            </div>
-          </section>
+          <section id="pricing" aria-labelledby="pricing-title"><div className="ln-wrap ln-head">
+            <h2 id="pricing-title">One plan, all six agents</h2>
+            <p className="ln-lede">Start with 3 days free. You see the plans and their prices after you sign in, before you add a card.</p>
+          </div></section>
         )}
-        <FaqSection items={faq} />
+        <FaqSection />
       </main>
-      <LandingFooter />
+      <ClosingFooter action={action} />
     </div>
   );
 }

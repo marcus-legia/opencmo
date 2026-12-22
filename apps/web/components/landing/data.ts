@@ -1,12 +1,10 @@
 /**
- * Nội dung landing. Không có "use client": trang server đọc cùng mảng này để dựng
- * JSON-LD FAQPage, nên chữ trong schema và chữ trên trang không bao giờ lệch nhau.
+ * The landing page's words that more than one place reads. No "use client": the server page builds the FAQPage JSON-LD
+ * from the same list the page shows, so the two never disagree.
  *
- * Copy follows the 2026-12-02 positioning (owner, research note 13): an all-in-one sales and marketing platform for
- * B2B SaaS founders. Sales, Post and Video are one workflow and are named as equals; Reddit is one source among
- * several and never leads a list. Every claim about today's product must be true (CLAUDE.md "Don't ship coming soon");
- * Sales reads exactly the platforms in `lib/cmo/social/conversations.ts` SALES_PLATFORMS. The video editor is off in
- * production, so it lives in its own "Coming soon" section and stays off Pricing.
+ * The page is short on purpose (owner, 2026-12-22): six agents, cold email, posts, one price, six questions. The
+ * keywords it carries: all-in-one sales and marketing platform, email finder, social media scheduler. The video editor
+ * is off in production, so it is not on the page.
  */
 import { AUTHORS } from "@/content/blog/authors";
 import { CATEGORIES } from "@/content/blog/categories";
@@ -27,90 +25,40 @@ export const TOKEN = {
   url: "https://www.orynth.dev/projects/ferreto",
 } as const;
 
-/**
- * Where Sales searches: the four platforms of `SALES_PLATFORMS`, as landing logos (Hacker News is `ycombinator`).
- * Reddit comes last on purpose (owner, 2026-12-02): every tool sells "Reddit leads", and the page is not about Reddit.
- */
-export const SALES_SOURCES: SocialKey[] = ["ycombinator", "threads", "facebook", "reddit"];
-/** Where Post publishes the weekly plan. */
-export const POST_CHANNELS: SocialKey[] = ["x", "linkedin", "threads"];
-
-export type Beat = { num: string; title: string; body: string; logos?: SocialKey[] };
-
-/** The story I–IV under the hero, as four numbered frames (`StoryFrames`). `*…*` marks a beat's keyword, drawn in blue. */
-export const BEATS: Beat[] = [
-  {
-    num: "I.",
-    title: "I know you built something cool and kept it quiet. Now it's *time to sell it and promote it.*",
-    body: "Selling means finding buyers, writing to them, following up and posting every day. Each one is a job, and Ferreto handles half of it.",
-  },
-  {
-    num: "II.",
-    title: "Real talk: *the usual playbook is crowded.*",
-    body: "Every founder drops the same launch post in the same subreddits, and buyers scroll right past. The people who'd actually pay are hanging out somewhere else, talking about their problem, not your product.",
-  },
-  {
-    num: "III.",
-    title: `${BRAND} finds them, then *finds a way in.*`,
-    body: "Give it your website. It figures out what you sell, then listens across social networks and communities for people with that exact problem. For each one you get the quote that proves it, plus the best way in: a reply, a DM, or their email.",
-    logos: SALES_SOURCES,
-  },
-  {
-    num: "IV.",
-    title: "Marketing runs on *the same week.*",
-    body: `While you talk to buyers, ${BRAND} plans your posts for X, LinkedIn and Threads. You check it and approve it.`,
-    logos: POST_CHANNELS,
-  },
+/** The six agents under the hero scene, in the order their desks stand, each with how its example night ends. */
+export const AGENTS: { k: SocialKey | "email"; name: string; night: string }[] = [
+  { k: "email", name: "Email", night: "Sent to Dana" },
+  { k: "linkedin", name: "LinkedIn", night: "Posted 07:40" },
+  { k: "x", name: "X", night: "Posted 08:15" },
+  { k: "threads", name: "Threads", night: "Posted 08:15" },
+  { k: "facebook", name: "Facebook", night: "Goes out 12:00" },
+  { k: "reddit", name: "Reddit", night: "Ready to paste" },
 ];
 
-/** "Let me guesssss": the four strongest pains, in the owner's own words (note 13 §3). */
-export const PAINS = [
-  "You know who your buyers are (or maybe you don't), but not where they're talking right now.",
-  "You found a good lead and could not find their email.",
-  "Your posts get views (or no views) and no signups.",
-  "Sales and marketing eat the hours you meant for the product.",
+/** The buttons under the post carousel, in the order of `POSTS` in `scenes/posts.ts`. */
+export const POST_PICKS: { k: SocialKey; name: string; when: string }[] = [
+  { k: "x", name: "X", when: "08:15" },
+  { k: "linkedin", name: "LinkedIn", when: "07:40" },
+  { k: "threads", name: "Threads", when: "08:15" },
+  { k: "facebook", name: "Facebook", when: "12:00" },
+  { k: "reddit", name: "Reddit", when: "You paste it" },
 ];
 
-export const FIT = {
-  good: "founders who sell software to businesses: developers, marketers, agencies, freelancers and online stores.",
-  poor: "you sell a consumer app, or your buyers never connect to the internet.",
-};
-
-/**
- * The workflow, step by step. Each one is a job the product runs today, except Video, which is off in production and
- * shown only in `EditorSection` under a "Coming soon" label. The names carry the keywords people search for
- * (DataForSEO, 2026-12-02): social listening, email finder, social media scheduler, AI video editor.
- */
-export const STEPS = [
-  { icon: STEP_ICON.find, title: "Find (social listening)", body: `${BRAND} listens where your buyers hang out and catches the people describing the problem you solve.` },
-  { icon: STEP_ICON.score, title: "Score", body: "Every person gets a score out of 100, with the quote that earned it: how bad the pain is, how well it fits what you sell, how fresh it is. No guessing." },
-  { icon: STEP_ICON.reach, title: "Reach (email finder)", body: "It picks the best way in. A reply when helping fits, a DM when they asked for one, their email when it can find it. You get the idea or the draft. You hit send." },
-  { icon: STEP_ICON.followUp, title: "Follow up", body: "It checks back on every conversation and drafts the follow-up when someone goes quiet. Nobody falls through the cracks." },
-  { icon: STEP_ICON.post, title: "Post (social media scheduler)", body: "A week of posts for X, LinkedIn and Threads, planned from your product and your week. Check it once, approve it like a boss, done." },
-  { icon: STEP_ICON.video, title: "Video (AI video editor)", body: "Coming soon. An editor for the videos you shoot yourself." },
+/** What the plan includes, on the landing page's pricing. The app's own offer card keeps `INCLUDED`. */
+export const PLAN_LINES = [
+  "AI sales agent and email finder",
+  "Cold emails with follow-ups",
+  "Posts for X, Threads, LinkedIn, Facebook and Reddit",
+  "Social media scheduler",
+  "Monthly credits for the AI work",
+  "Full refund within 7 days of your first charge",
 ];
 
-/**
- * "You're the boss": what the founder gets back, as bento frames (`BossBento`). The hours are an example of a
- * founder's week, not a measured average — the page says so under the cards, and the number stays matched to the
- * hours drawn in the pains ("Let me guesssss") above it.
- */
-export const BOSS = [
-  {
-    chip: "Every day",
-    title: "Four hours of grunt work, done before you open the laptop",
-    body: `Reading threads, scoring people, hunting an email, drafting the replies and the week of posts. That is the part that eats your day, and ${BRAND} has it finished by the time you sit down. What is left is the part only you can do: pick who is worth it, say it in your words, hit send.`,
-  },
-  {
-    chip: "Your call",
-    title: "Nothing leaves without your yes",
-    body: "Every reply, DM, email and post waits in one queue with your name on it. Approve it, change it, or throw it out.",
-  },
-  {
-    chip: "The week, at a glance",
-    title: "You see the whole thing and decide what moves",
-    body: "Who was found, who answered, who signed up, and what is sitting there waiting on you. One list, no digging through tabs to remember where a conversation stopped.",
-  },
+/** The closing band's example night. */
+export const HOURS = [
+  { at: "23:02", what: "You close the laptop" },
+  { at: "06:58", what: "Cold emails are ready for you to send" },
+  { at: "07:40", what: "Your LinkedIn post goes up" },
 ];
 
 /**
@@ -158,27 +106,14 @@ export const INCLUDED = [
   { icon: LUCIDE.wand, title: "Monthly credits for the AI work", body: "One monthly allowance, shown as a bar in the app, no per-click prices" },
 ];
 
-export function faqs(p: Prices | null): { q: string; a: string }[] {
-  const price = p ? ` $${dollars(p.annual)} a month billed ${p.term === "quarter" ? "every 3 months" : "annually"}, or $${dollars(p.monthly)} month to month.` : "";
-  return [
-    { q: `What is ${BRAND}?`, a: "An all-in-one sales and marketing platform for B2B SaaS founders. It does the boring half: finds people with the problem you solve, shows how to reach each one by reply, DM or email, and plans a week of posts for X, LinkedIn and Threads. You approve and send, like a boss." },
-    { q: "Is it a social listening tool?", a: "That's one part of it. It listens on Hacker News, Threads, Facebook groups and Reddit today, with more networks coming. The difference: it doesn't stop at a list of mentions, it shows you how to reach each person." },
-    { q: "Is it an email finder?", a: "It finds an email when the person shared one: in their post, or on the site they linked. It never sends the email for you. You get the address and a draft." },
-    { q: `What does "automate 50%" mean?`, a: "The searching, reading, scoring, drafting and scheduling. The other half is yours: picking who to talk to, writing in your own words and hitting send." },
-    { q: `Does ${BRAND} post anything without me?`, a: "Not unless you ask it to. Every reply and post waits for you to approve, edit or skip it. If you turn on autopilot for X, Threads or LinkedIn, a single post you leave untouched goes out at the time its card shows. Replies always wait for you." },
-    { q: "Is there a free trial?", a: `Yes, 3 days. Give it your website and it shows you the first people asking for what you built, each with the words they wrote, and drafts your first posts. To open all of it, start the trial: you add a card, pay $0 today, and are charged when the 3 days end unless you cancel first. We email you a day before. You send each reply yourself; nothing is posted for you.${price}` },
-    { q: "Can I cancel?", a: "Yes, anytime, from Settings in the app. If it was not right for you, ask for a full refund within 7 days of your first charge." },
-  ];
-}
-
-export type MenuItem = { title: string; sub: string; href: string; social?: SocialKey; icon?: string };
-export type Menu = { id: string; label: string; width: number; cols: 1 | 2; items?: MenuItem[]; href?: string };
-
-export const MENUS: Menu[] = [
-  { id: "how", label: "How it works", width: 0, cols: 1, href: "#departments" },
-  { id: "pricing", label: "Pricing", width: 0, cols: 1, href: "#pricing" },
-  { id: "faq", label: "FAQ", width: 0, cols: 1, href: "#faq" },
-  { id: "blog", label: "Blog", width: 0, cols: 1, href: blogUrl() },
+/** The questions on the page and in its FAQPage JSON-LD (app/page.tsx), from one list. */
+export const FAQS: { q: string; a: string }[] = [
+  { q: `What is ${BRAND}?`, a: "An all-in-one sales and marketing platform for B2B SaaS founders. An AI sales agent finds buyers and writes cold emails. Five AI marketing agents write your posts for X, Threads, LinkedIn, Facebook and Reddit." },
+  { q: `Does ${BRAND} send or post without me?`, a: "Emails, never: you press send on each one. Posts go out after you approve them. You can turn on autopilot for X, Threads or LinkedIn if you want it." },
+  { q: "Who is it for?", a: "Founders and tiny teams who sell software to other businesses. It's a poor fit for consumer apps." },
+  { q: `Is ${BRAND} an email finder?`, a: `Yes, and it writes the email too. ${BRAND} starts with the company, finds who owns the budget, then finds their work email and checks it. If it can't confirm one, it says so.` },
+  { q: "Can it help with Reddit marketing without getting me banned?", a: `It lowers the risk, but no tool can promise you won't be banned. ${BRAND} reads each community's rules before it writes, and you decide what to post.` },
+  { q: "Can I cancel?", a: "Anytime, from Settings. We email you the day before your trial ends." },
 ];
 
 export type FootLink = { t: string; href: string; social?: SocialKey };
@@ -186,20 +121,20 @@ export type FootLink = { t: string; href: string; social?: SocialKey };
 const fl = (t: string, href: string, social?: SocialKey): FootLink => ({ t, href, social });
 
 /**
- * The footer's columns. Product repeats the page for someone who read to the bottom; Blog is the only site-wide link
- * to each category, so every category page is one hop from the home page for a crawler; Founder is the person and the
- * token. Legal (four links Creem requires while logged out) and the support email live outside these columns.
+ * The columns of the footer on the blog, the legal pages and the 404 (the home page has its own short one). Product
+ * leads back to the home page's sections; Blog links each category; Founder is the person and the token. Legal (four
+ * links Creem requires while logged out) and the support email live outside these columns.
  *
  * Only pages that exist. An About, Changelog or Status link to a page we have not built costs trust and crawl budget.
- * When the keyword pages of research note 13 are built (`/email-finder`, `/social-listening`), they get a Features
+ * When the keyword pages of research note 13 are built (`/email-finder`, `/social-media-scheduler`), they get a Features
  * column of their own.
  */
 export const FOOTER_COLUMNS: { title: string; links: FootLink[] }[] = [
   {
     title: "Product",
     links: [
-      fl("How it works", "#departments"),
-      fl("AI video editor", "#editor"),
+      fl("Cold email", "#email"),
+      fl("Posts", "#posts"),
       fl("Pricing", "#pricing"),
       fl("FAQ", "#faq"),
       fl("Log in", "/login"),
