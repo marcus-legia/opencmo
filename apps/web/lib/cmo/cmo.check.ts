@@ -9,11 +9,11 @@ import assert from "node:assert/strict";
 import { clampDocument, DOCUMENT_KINDS, OnboardingSchema, wasCut } from "./documents";
 import { draftDocuments, finishDrafts, firstContentPlan, firstContentPlan20261130, firstContentPlan20261201, firstContentPlan20261212, legacyFirstContentPlan } from "./generate";
 import { keepFounderContentPlan } from "./onboard";
-import { postProfile } from "./platforms";
+import { writingProfile } from "./platforms";
 import { extractPage, normalizeSite, privateAddress, readSite, SiteError } from "./site";
 import { suggestFixes } from "./suggest";
 import { checkPostFor } from "./writer/checks";
-import { fakePost } from "./writer/draft";
+import { fakePostText } from "./jobs/draft-post";
 
 async function main(): Promise<void> {
   // normalizeSite: chuẩn hoá ô nhập, chặn mọi thứ không phải tên miền công khai.
@@ -190,10 +190,9 @@ async function main(): Promise<void> {
   const paylane = await draftDocuments(await readSite("paylane.test"));
   assert.equal(paylane.product.name, "paylane", "a title's tagline after a colon is not the product name");
   const idea = paylane.post_plan.topics[0]!;
-  for (const version of fakePost(idea, paylane.product.name).versions) {
-    assert.deepEqual(checkPostFor(version.text, postProfile("X", ["x"]), { avoid: [], known: new Set(), names: [paylane.product.name] }), [],
-      `the fake first draft passes the post checks: ${version.text}`);
-  }
+  const fakeFirst = fakePostText(idea);
+  assert.deepEqual(checkPostFor(fakeFirst, writingProfile("X", ["x"]), { avoid: [], known: new Set(), names: [paylane.product.name] }), [],
+    `the fake first draft passes the post checks: ${fakeFirst}`);
 
   // suggestFixes: chỉ gợi ý chỗ thật sự thiếu, đúng thứ tự ảnh hưởng, trỏ đúng thẻ.
   const thin = suggestFixes({

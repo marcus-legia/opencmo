@@ -137,7 +137,7 @@ export function demoLog(): LogEntry[] {
       id: "l2", job: "W2", title: "Draft X post", status: "done", startedAt: hoursAgo(2), detail: "1 post ready",
       steps: [
         { tool: "next_due_item", label: "Today: reminders shipped", status: "done" },
-        { tool: "draft_post", label: "3 versions", status: "done" },
+        { tool: "draft_post", label: "1 post", status: "done" },
         { tool: "check_post", label: "Passed the X playbook", status: "done" },
         { tool: "create_card", label: "1 card in your inbox", status: "done" },
       ],

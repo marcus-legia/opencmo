@@ -14,7 +14,6 @@ import { briefRequest } from "@/lib/departments/studio/video";
 import { AGENT_SPECS, CAPTION_WRITERS, POST_WRITERS } from "../agents/registry";
 import { checkPost } from "../jobs/check-post";
 import { hedgeIssue } from "./checks";
-import { REVIEW_SYSTEM } from "../jobs/draft-post";
 import { postProfile } from "../platforms";
 import { memoryStore } from "../jobs/memory-store";
 import { seedLibrary } from "../jobs/eval/library";
@@ -59,7 +58,6 @@ for (const text of ["We moved the app to Next.js and Node.js.", "Our #1 rule is 
 assert.deepEqual([...CMO_SKILLS["no-ai-slop"].agents].sort(), ["checker", "cmo", "director", "facebook_writer", "linkedin_writer", "onboarding", "planner", "research", "sales", "shorts", "threads_writer", "writer", "x_writer", "youtube_writer"]);
 assert.match(CMO_SKILLS["no-ai-slop"].license, /MIT — Copyright \(c\) 2026 Peter Yang/);
 for (const agent of ["x_writer", "checker", "sales", "cmo"] as const) assert.ok(skillIndex(agent).includes("- no-ai-slop:"), `${agent} lists no-ai-slop`);
-assert.ok(REVIEW_SYSTEM.includes('<skill name="no-ai-slop">') && /reads like AI wrote it/.test(REVIEW_SYSTEM), "the checker fails a draft that reads as AI");
 const body = CMO_SKILLS["no-ai-slop"].body;
 const words = body.split(/\s+/).filter(Boolean).length;
 // 2026-12-01: + aphorism judgments, line-break rhythm and the reply-bot habits (about 360 words).
@@ -176,28 +174,9 @@ async function writerChecks() {
   const stuck = scripted([tooMany]);
   await assert.rejects(createWriter({ think: stuck.think, agentFor: () => "x_writer", canFix: false }).draft("caption", captionA, { video }, ctx), /failed our checks\. It has 6 hashtags/);
 
-  // Posts: the versions that pass the code are kept; a link or hashtag drops a version, never the style.
-  const post = { versions: [{ text: "We send the reminder on day 3.", angle: "a" }, { text: "Try it at paylane.app", angle: "b" }, { text: "Day 7 is the second nudge #saas", angle: "c" }], rationale: "r" };
-  const posted = await createWriter({ think: scripted([post]).think, agentFor: () => "x_writer", canFix: false, postSystem: "POST SYSTEM" }).draft("post", threads, { idea: "Reminders" }, ctx);
-  assert.deepEqual(posted.versions.map((v) => v.angle), ["a"]);
-
-  // The checker's review joins the fix round; on its own it never drops a version.
-  const reviewed = scripted([{ ...post, versions: [post.versions[0]!, { text: "Most founders skip this: reminders.", angle: "b" }, { text: "Day 7 helps.", angle: "c" }] }, { ...post, versions: [post.versions[0]!, { text: "Reminders on day 7 get paid.", angle: "b" }, { text: "Day 7 helps.", angle: "c" }] }]);
-  const withReview = await createWriter({ think: reviewed.think, agentFor: () => "x_writer", canFix: true, postSystem: "POST SYSTEM", review: async () => [[], ["Cut the faux-insight setup."], []] }).draft("post", threads, { idea: "Reminders" }, ctx);
-  assert.equal(withReview.versions.length, 3);
-  assert.match(reviewed.calls[1]!.prompt, /Cut the faux-insight setup/);
-  const noFix = scripted([{ ...post, versions: [post.versions[0]!, { text: "Most founders skip this: reminders.", angle: "b" }, { text: "Day 7 helps.", angle: "c" }] }]);
-  const kept = await createWriter({ think: noFix.think, agentFor: () => "x_writer", canFix: false, postSystem: "POST SYSTEM", review: async () => [[], ["Cut the faux-insight setup."], []] }).draft("post", threads, { idea: "Reminders" }, ctx);
-  assert.deepEqual(kept.versions.map((v) => v.text), ["We send the reminder on day 3.", "Day 7 helps."], "a stock pattern the writer could not fix is dropped (the no-ai-slop gate)");
-  // The checker's judgment alone (no pattern the code refuses) never drops a version.
-  const judged = scripted([{ ...post, versions: [post.versions[0]!, { text: "Reminders on day 7 get paid.", angle: "b" }, { text: "Day 7 helps.", angle: "c" }] }]);
-  const judgedOut = await createWriter({ think: judged.think, agentFor: () => "x_writer", canFix: false, postSystem: "POST SYSTEM", review: async () => [[], ["Too generic."], []] }).draft("post", threads, { idea: "Reminders" }, ctx);
-  assert.equal(judgedOut.versions.length, 3, "a review note without a refused pattern still reaches the founder");
-
   // The CI fakes pass their own checks for every kind, so fake runs and e2e reach a card.
   const fake: WriterThink = async (opts) => opts.schema.parse(opts.fake!());
-  const fakeWriter = createWriter({ think: fake, agentFor: () => "x_writer", canFix: false, postSystem: "POST SYSTEM" });
-  assert.equal((await fakeWriter.draft("post", threads, { idea: "Why reminders on day 3 and 7 work" }, ctx)).versions.length, 3);
+  const fakeWriter = createWriter({ think: fake, agentFor: () => "x_writer", canFix: false });
   for (const profile of [captionA, captionB]) assert.ok((await fakeWriter.draft("caption", profile, { video }, ctx)).hashtags.length <= profile.hashtags);
   assert.ok((await fakeWriter.draft("youtube", youtube, { video }, ctx)).title);
 
@@ -238,15 +217,14 @@ async function postChecks() {
   // Wave 3 B3: posts are written from the Library, so every store below starts with a few conversations in it.
   const withLibrary = (m: ReturnType<typeof memoryStore>) => (seedLibrary(m, { ...docs, strategy: { pains: ["late invoices"] } }), m);
   const item = (platform: string, id: string): ItemRow => ({ id, run_id: null, department: "post", platform, day: isoDay(), idea: "Why reminders on day 3, 7 and 14 get invoices paid", reason: "pillar", status: "planned", priority: "medium", body: {}, final_text: null, external_url: null, decided_at: null, published_at: null, created_at: new Date().toISOString() });
-  // A 400-character version fits Threads, and X too since X takes long posts (D6).
-  const answer = { versions: [{ text: long, angle: "long" }, { text: "Reminders on day 3, 7 and 14.", angle: "short" }], rationale: "r" };
+  const answer = { text: "Send the reminder on day 3.\n\nPeople forget. Few of them refuse.", rationale: "r" };
   /** Every request the jobs send, answered with `answer` checked against the job's own schema. */
   const asking = () => {
     const calls: Parameters<JobContext["think"]>[0][] = [];
     const think: JobContext["think"] = async (call) => {
       calls.push(call);
-      // `choose_hook` asks for first lines, not drafts. No candidates: every version keeps the line it has.
-      return call.schema.parse(call.label === "choose_hook" ? { hooks: [] } : answer);
+      const own: Record<string, unknown> = { pick_format: { spark: "Remind people on day 3", format: "quick_tip" }, write_hooks: { hooks: [] } };
+      return call.schema.parse(own[call.label] ?? answer);
     };
     return { calls, think };
   };
@@ -256,28 +234,26 @@ async function postChecks() {
   mem.enqueue("post_draft", { item_id: "x1" });
   const two = asking();
   await drainCmoQueue(mem.store, { think: two.think });
-  // Each run now asks twice: the post, then its first line (`choose_hook`, 2026-12-12). The writer is the same agent.
   const [onThreads, onX] = two.calls.filter((c) => c.label === "draft_post");
   assert.ok(onThreads && onX, "both runs asked the model");
-  assert.deepEqual(two.calls.filter((c) => c.label === "choose_hook").map((c) => c.agent), ["threads_writer", "x_writer"],
-    "the first line is written by the same writer as the post");
+  assert.deepEqual(two.calls.map((c) => c.agent), ["checker", "threads_writer", "hook_writer", "checker", "x_writer", "hook_writer"],
+    "Haiku picks the format, the platform's writer writes, Opus writes the first lines");
   assert.deepEqual([onThreads.agent, onX.agent], ["threads_writer", "x_writer"]);
   assert.equal(onThreads.system, onX.system, "one cached prefix for every post profile");
-  assert.deepEqual([profileFromPrompt(onThreads.prompt), profileFromPrompt(onX.prompt)], ["threads", "x"]);
-  assert.match(onThreads.title, /today's Threads post/);
+  assert.deepEqual([profileFromPrompt(onThreads.prompt), profileFromPrompt(onX.prompt)], ["short", "short"], "one short post for X and Threads");
   const threadsCard = mem.items.find((i) => i.id === "t1")!;
   const xCard = mem.items.find((i) => i.id === "x1")!;
   assert.equal(threadsCard.status, "in_review");
-  assert.deepEqual([threadsCard.body.text, threadsCard.body.alternates], [long, ["Reminders on day 3, 7 and 14."]]);
-  assert.deepEqual([xCard.body.text, xCard.body.alternates], [long, ["Reminders on day 3, 7 and 14."]], "X keeps the long version");
+  assert.deepEqual([threadsCard.body.text, threadsCard.body.alternates], [answer.text, []]);
+  assert.deepEqual([xCard.status, xCard.body.format], ["in_review", "save_list"], "the tip rests after Threads took it, so X gets another format");
 
-  // A slot for two platforms is one core post (D3): the core profile, and the draft keeps the planner's targets.
+  // A slot planned before LinkedIn left the shared one is still one core post (D3): the core profile, and the draft keeps the planner's targets.
   const core = withLibrary(memoryStore(docs, []));
   core.items.push({ ...item("X", "c1"), body: { targets: ["x", "linkedin"], slot: 0 } });
   core.enqueue("post_draft", { item_id: "c1" });
   const coreAsk = asking();
   await drainCmoQueue(core.store, { think: coreAsk.think });
-  assert.equal(profileFromPrompt(coreAsk.calls[0]!.prompt), "core", "two targets: the core profile");
+  assert.equal(profileFromPrompt(coreAsk.calls.find((c) => c.label === "draft_post")!.prompt), "core", "two targets: the core profile");
   const coreCard = core.items.find((i) => i.id === "c1")!;
   assert.deepEqual([coreCard.status, coreCard.body.targets, coreCard.body.slot], ["in_review", ["x", "linkedin"], 0], "the draft keeps its targets");
 
@@ -292,7 +268,7 @@ async function postChecks() {
   voiced.enqueue("post_draft", { item_id: "lv" });
   const voicedAsk = asking();
   await drainCmoQueue(voiced.store, { think: voicedAsk.think });
-  const asked = voicedAsk.calls[0]!;
+  const asked = voicedAsk.calls.find((c) => c.label === "draft_post")!;
   assert.equal(profileFromPrompt(asked.prompt), "linkedin", "a calendar label resolves to its profile");
   assert.equal(asked.agent, "linkedin_writer");
   const at = (tag: string) => asked.prompt.indexOf(tag);
@@ -315,7 +291,7 @@ async function postChecks() {
 // W3: Writer's runs for Studio, through the runner on the fake provider.
 async function studioChecks() {
   for (const p of CAPTION_PROFILES) assert.ok(CAPTION_WRITERS[p.id] && AGENT_SPECS[CAPTION_WRITERS[p.id]!].tier === "draft", `${p.id} has its own writer agent`);
-  assert.deepEqual([writerAgent("youtube", youtube), writerAgent("post", threads)], ["youtube_writer", "threads_writer"]);
+  assert.deepEqual([writerAgent("youtube", youtube)], ["youtube_writer"]);
 
   assert.deepEqual([firstLine("Your invoice is late. Paylane sends it."), firstLine("no stop at all"), firstLine("v1.2 shipped today! More soon.")], ["Your invoice is late.", "no stop at all", "v1.2 shipped today!"], "the first sentence said, not a decimal point");
   process.env.OPENCMO_AGENT_FAKE = "1";

@@ -29,6 +29,7 @@ import { memoryStore } from "./memory-store";
 import { isoDay, type Documents, type ItemRow, type MemoryEvent } from "./types";
 import { NO_PILLARS } from "./pillar-sources";
 import { REPURPOSE_SYSTEM } from "./repurpose-post";
+import { formatOf } from "../writer/formats";
 import { HOOK_ILLUSTRATIONS } from "../writer/hooks";
 
 /** A memory store whose Library holds one conversation (wave 3 B3): the week plan writes posts only from it. */
@@ -69,9 +70,9 @@ async function main() {
   const post = (day_offset: number, idea: string, slot?: number) => ({ day_offset, department: "post" as const, platform: "X", idea, reason: "r", ...(slot === undefined ? {} : { slot }) });
   const both = toPlanItems({ items: [
     post(0, "Monday's idea", 0), post(0, "A second idea for a one-slot day", 0), post(1, "Slot five is not asked for", 5), post(9, "Clamped to the last day"),
-  ] }, plan({ x: 1, linkedin: 1 }), { today, docs });
+  ] }, plan({ x: 1, threads: 1 }), { today, docs });
   assert.equal(both.length, 7, "one post a day for seven days");
-  assert.ok(both.every((p) => p.department === "post" && p.platform === "X" && JSON.stringify(p.targets) === '["x","linkedin"]'), "each post goes to X and LinkedIn");
+  assert.ok(both.every((p) => p.department === "post" && p.platform === "X" && JSON.stringify(p.targets) === '["x","threads"]'), "each post goes to X and Threads");
   assert.deepEqual(both.map((p) => `${p.day.slice(8)} ${p.idea}`), [
     "05 Monday's idea", "06 Slot five is not asked for", "07 The 3-7-14 reminder rule", "08 Why invoices go unpaid", "09 The 3-7-14 reminder rule", "10 Why invoices go unpaid", "11 Clamped to the last day",
   ], "an idea for a slot not asked for takes its day's open slot; an empty slot is filled from the pillars");
@@ -153,13 +154,13 @@ async function main() {
   // The fake week plan follows the founder's plan end to end, and the calendar keeps each post's targets.
   {
     const followed = withLibrary(memoryStore(docs));
-    followed.posting.plan = plan({ x: 1, linkedin: 1 }, { tiktok: 2 });
+    followed.posting.plan = plan({ x: 1, threads: 1 }, { tiktok: 2 });
     const run = followed.enqueue("plan_week");
     await drainCmoQueue(followed.store);
     assert.equal(run.status, "done", `the plan is done (${run.error})`);
     const posts = followed.items.filter((i) => i.department === "post");
     assert.equal(posts.length, 7, "seven post items");
-    assert.ok(posts.every((i) => JSON.stringify(i.body.targets) === '["x","linkedin"]'), "each with body.targets = [x, linkedin]");
+    assert.ok(posts.every((i) => JSON.stringify(i.body.targets) === '["x","threads"]'), "each with body.targets = [x, threads]");
     assert.ok(posts.every((i) => i.body.slot === 0), "and body.slot = 0, as cmo_plan_week writes it");
     // Wave 3 B4: a post draft reads the founder's writing samples and intro line from the Brand.
   {
@@ -236,8 +237,8 @@ async function main() {
   assert.ok(mem.items.filter((i) => i.status === "planned").length >= 5, "the calendar has at least five items");
 
   assert.equal(w2.status, "done", `W2 is done (${w2.error})`);
-  // `choose_hook` writes the first line after the post is written (2026-12-12).
-  assert.deepEqual(w2.steps.map((s) => s.tool), ["next_due_item", "read_doc", "draft_post", "check_post", "choose_hook", "create_card"]);
+  // One post, then its first lines (owner, 2026-12-22): a format is picked before, and no model reviews the draft.
+  assert.deepEqual(w2.steps.map((s) => s.tool), ["next_due_item", "read_doc", "pick_format", "draft_post", "write_hooks", "create_card"]);
   const card = mem.items.find((i) => i.status === "in_review");
   assert.ok(card, "a card waits for review");
   assert.ok(typeof card!.body.text === "string" && (card!.body.text as string).length <= 280, "the post is at most 280 characters");
@@ -346,10 +347,10 @@ async function main() {
         await drainCmoQueue(named.store, {
           think: async (call) =>
             (call.label === "draft_post"
-              ? { versions: [1, 2, 3].map((n) => ({ text: `Reminders work. I make Paylane because chasing invoices ate my week. (${n})`, angle: "share" })), rationale: "r" }
+              ? { text: "Reminders work.\n\nI make Paylane because chasing invoices ate my week.", rationale: "r" }
               : call.fake!()) as never,
         });
-        assert.equal(run.status, "failed", `every version named the product, so none reached the founder (${run.status})`);
+        assert.equal(run.status, "failed", `the draft named the product, so it never reached the founder (${run.status})`);
         assert.match(run.error ?? "", /did not pass our checks/, "the founder gets the plain sentence, not the check's detail");
         assert.equal(named.items.find((i) => i.id === "pillar-named")!.status, "planned", "the post waits instead of shipping a pitch");
       }
@@ -387,7 +388,7 @@ async function main() {
     const fillAsks: string[] = [];
     const r6 = await draftOne(fill, "fill", fillAsks);
     assert.equal(r6.status, "done", `the filled slot is written (${r6.error})`);
-    assert.deepEqual(r6.steps.slice(0, 4).map((s) => s.tool), ["next_due_item", "read_doc", "plan_idea", "draft_post"]);
+    assert.deepEqual(r6.steps.slice(0, 4).map((s) => s.tool), ["next_due_item", "read_doc", "plan_idea", "pick_format"]);
     assert.ok(fillAsks.some((p) => p.includes("<content_plan") && p.includes("one post on chasing invoices")), "the plan reads the content plan");
     assert.ok(fillAsks.some((p) => p.includes("Today's calendar item: \"What we learned this week about finding customers\"")), "the writer gets the planned idea, not the stand-in");
     assert.equal(fill.items.find((i) => i.id === "fill")!.status, "in_review");
@@ -428,13 +429,54 @@ async function main() {
     assert.equal(stranger.status, "done", `another id (${stranger.error})`);
     assert.equal(second!.body.sources, undefined, "an id that is not the founder's adds no source");
   }
+  // One draft, five first lines (owner, 2026-12-22). The body never changes, each version names its opening, the hook
+  // writer runs as its own agent, and a format just used rests.
+  {
+    const five = withLibrary(memoryStore(docs));
+    const body = "Send the first reminder on day three.\n\nPeople forget. They are rarely refusing.";
+    const lines = ["Your invoice is not being ignored.", "Late is mostly a memory problem.", "It is fine to ask twice.", "You have waited too long if you know their dog's name.", "Chasing money looks like nagging and is mostly reminding."];
+    const calls: { label: string; agent: string; prompt: string; system: string }[] = [];
+    const answer = (hooks: { line: string; formula: number }[] | Error) => async (call: { label: string; agent: string; prompt: string; system: string }) => {
+      calls.push(call);
+      if (call.label === "pick_format") return { spark: "Ask for late money on day three, because people forget", format: "habit_fix" } as never;
+      if (call.label === "write_hooks") {
+        if (hooks instanceof Error) throw hooks;
+        return { hooks } as never;
+      }
+      return { text: `The first line.\n\n${body}`, rationale: "r" } as never;
+    };
+    five.enqueue("post_draft", { idea: "Late invoices", platform: "x" });
+    await drainCmoQueue(five.store, { think: answer(lines.map((line, i) => ({ line, formula: i + 1 }))) });
+    const made = five.items.find((i) => i.status === "in_review")!;
+    const texts = [made.body.text as string, ...(made.body.alternates as string[])];
+    assert.equal(texts.length, 5, "five versions of one post");
+    assert.ok(texts.every((t) => t.endsWith(`\n\n${body}`)), "the rest of the post is the same, word for word");
+    assert.deepEqual(texts.map((t) => t.split("\n")[0]).sort(), [...lines].sort());
+    assert.equal(made.body.format, "habit_fix");
+    assert.equal((made.body.hooks as string[]).length, 5);
+    assert.deepEqual(calls.map((c) => [c.label, c.agent]), [["pick_format", "checker"], ["draft_post", "x_writer"], ["write_hooks", "hook_writer"]], "three calls and no review");
+    assert.match(calls[1]!.prompt, /<format id="habit_fix"/);
+    assert.match(calls[1]!.prompt, /Ask for late money on day three/);
+    assert.match(calls[1]!.prompt, /^<platform>\nplatform: short/, "X is written as the short post");
+    assert.ok(!calls[2]!.prompt.includes("<documents>"), "the hook writer reads the post, not the founder's documents");
+    // The next post: that format rests, and its first lines are shown so the new ones open another way.
+    calls.length = 0;
+    five.enqueue("post_draft", { idea: "Late invoices, part two", platform: "threads" });
+    await drainCmoQueue(five.store, { think: answer(new Error("Opus is down")) });
+    assert.ok(!calls[0]!.prompt.includes("habit_fix:"), "a format just used is not offered");
+    assert.match(calls[2]!.prompt, new RegExp(texts[0]!.split("\n")[0]!.slice(0, 20)));
+    const second = five.items.filter((i) => i.status === "in_review").at(-1)!;
+    assert.deepEqual([second.body.text, second.body.alternates], [`The first line.\n\n${body}`, []], "with the hook writer down the post goes out as written");
+    assert.notEqual(second.body.format, "habit_fix", "a format that was not offered is not taken");
+  }
   // A run named for an item that is no longer planned drafts nothing and gives the credit back.
   const gone = mem.enqueue("post_draft", { item_id: card!.id });
   const drafted = mem.items.filter((i) => i.status === "in_review").length;
   assert.equal(await drainCmoQueue(mem.store), 1);
   assert.deepEqual(gone.output, { refund: true, reason: "That post is no longer planned." }, "the named item was drafted already");
   assert.equal(mem.items.filter((i) => i.status === "in_review").length, drafted, "no other post drafted in its place");
-  assert.equal((card!.body.alternates as string[]).length, 2, "kèm 2 phiên bản khác");
+  assert.deepEqual(card!.body.alternates, [], "the stand-in writes no other first line");
+  assert.ok(formatOf(card!.body.format), "the draft records its format");
   const gen = card!.body.gen as { model: string; prompt_version: string };
   assert.equal(gen.model, "fake", "the draft records which model wrote it");
   assert.match(gen.prompt_version, /^[0-9a-f]{12}$/, "and which prompt");
@@ -602,25 +644,25 @@ async function main() {
     await drainCmoQueue(asked.store);
     assert.equal(asked.runs.filter((r) => r.kind === "post_draft").length, 0, "a plan asked for in the chat drafts nothing by itself");
   }
-  // Daily core drafts, the main flow (core-drafts follow-ups Task 1): a slot for three platforms is one item and one
-  // draft. Three drafts would cost the founder three times and put three cards on the Feed for the same post.
+  // Daily core drafts, the main flow (core-drafts follow-ups Task 1): a slot for X and Threads is one item and one
+  // draft. Two drafts would cost the founder twice and put two cards on the Feed for the same post.
   {
-    const three = withLibrary(memoryStore(docs));
-    three.posting.plan = plan({ x: 1, threads: 1, linkedin: 1 });
-    const week = three.enqueue("plan_week", { source: "schedule", loop: "weekly-plan" });
-    await drainCmoQueue(three.store);
-    assert.equal(week.status, "done", `the three-platform plan is done (${week.error})`);
-    const posts = three.items.filter((i) => i.department === "post");
+    const both = withLibrary(memoryStore(docs));
+    both.posting.plan = plan({ x: 1, threads: 1 });
+    const week = both.enqueue("plan_week", { source: "schedule", loop: "weekly-plan" });
+    await drainCmoQueue(both.store);
+    assert.equal(week.status, "done", `the two-platform plan is done (${week.error})`);
+    const posts = both.items.filter((i) => i.department === "post");
     assert.equal(posts.length, 7, "seven post items, one a day");
-    assert.ok(posts.every((i) => JSON.stringify(i.body.targets) === '["x","threads","linkedin"]'), "each targets X, Threads and LinkedIn");
+    assert.ok(posts.every((i) => JSON.stringify(i.body.targets) === '["x","threads"]'), "each targets X and Threads");
     assert.equal(new Set(posts.map((i) => i.day)).size, 7, "on seven different days");
-    const drafts = three.runs.filter((r) => r.kind === "post_draft");
+    const drafts = both.runs.filter((r) => r.kind === "post_draft");
     assert.equal(drafts.length, 1, "one cron day queues one draft, not one a platform");
     assert.equal(drafts[0]!.status, "done", `the draft ran (${drafts[0]!.error})`);
-    const cards = three.items.filter((i) => i.department === "post" && i.status === "in_review");
+    const cards = both.items.filter((i) => i.department === "post" && i.status === "in_review");
     assert.equal(cards.length, 1, "one card for the day");
     assert.equal(cards[0]!.id, drafts[0]!.input.item_id, "the card is the day's item");
-    assert.deepEqual(cards[0]!.body.targets, ["x", "threads", "linkedin"], "and the draft keeps its three targets");
+    assert.deepEqual(cards[0]!.body.targets, ["x", "threads"], "and the draft keeps its two targets");
   }
   // CMO review 3, 3.1: an unpaid account gets no loop at all.
   assert.deepEqual(dueLoops({ ...base, weekday: 1, paid: false }), []);

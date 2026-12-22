@@ -86,6 +86,32 @@ export function postProfile(platform: string | null | undefined, targets?: reado
 }
 
 /**
+ * X and Threads take one short post between them (owner, 2026-12-22): it fits X's free 280 characters, so it goes out
+ * as is on both. A writing profile only. It is not in `platforms.json`: the card, the Composer and SQL keep each
+ * platform's own limit, so a founder may still type a longer post by hand.
+ */
+export const SHORT_PLATFORMS: readonly string[] = ["x", "threads"];
+export const SHORT_PROFILE: PlatformProfile = PlatformProfileSchema.parse({
+  ...X_PROFILE,
+  id: "short",
+  label: "X and Threads",
+  limit: 280,
+  visibleBeforeMore: null,
+  tone: "Short and tight: one point, short sentences, plain words. A blank line after every sentence or two. Every line has to earn its place.",
+});
+
+/** What a post is written as: the short post when it goes to X, Threads or both, else `postProfile`. */
+export function writingProfile(platform: string | null | undefined, targets?: readonly unknown[] | null): PlatformProfile {
+  const to = Array.isArray(targets) && targets.length ? targets : [platform];
+  const short = to.every((t) => {
+    const id = profileIdOf(typeof t === "string" ? t : null);
+    // No platform, or one nobody writes posts for, is X (`postProfile`).
+    return SHORT_PLATFORMS.includes(id ?? "x");
+  });
+  return short && platform !== CORE_PROFILE.id ? SHORT_PROFILE : postProfile(platform, targets);
+}
+
+/**
  * The words a post aims for on a platform that reads longer posts (owner, 2026-11-24: 100 to 200 words, short
  * paragraphs). X keeps its own limit, and Threads its 500 characters (about 90 words), so neither has a range.
  */

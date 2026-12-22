@@ -118,7 +118,7 @@ export function checkPost(text: string, rules: CheckRules, profile: { limit: num
   const issues: string[] = [];
   // X counts links as 23 and emojis, CJK and accented Vietnamese as 2 (`xLength`); the larger count keeps every
   // post the 280-character thread schemas take.
-  const length = profile.platform === "X" ? Math.max([...t].length, xLength(t)) : [...t].length;
+  const length = /^X\b/.test(profile.platform) ? Math.max([...t].length, xLength(t)) : [...t].length;
   if (length > profile.limit) issues.push(`It is ${length} characters; ${profile.platform} allows ${profile.limit}.`);
   issues.push(...factIssues(t, rules, withoutHypotheticals(t)));
   if (hasLink(t, rules.names)) issues.push("It has a link. Posts carry no links.");
