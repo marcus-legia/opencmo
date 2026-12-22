@@ -75,7 +75,7 @@ export const CMO_TOOL_SPECS: ToolSpec[] = [
     description: [
       "Hand a task to one of your agents. Each task needs a specific brief: what to make, for whom, and the angle or evidence from your research (with URLs).",
       "planner: plan the next seven days into the calendar (when = now only).",
-      "x_writer: draft a post, three versions, into Approvals. It writes for X unless you pass post_platform (\"threads\", \"linkedin\" or \"facebook\") when the founder asks for that platform. With thread: true, one X thread of 5 to 8 posts instead (X only, and only when the founder asks for a thread; when = now only). Threads needs no thread flag: a Threads post over 500 characters is chained by code at posting time, in order. To write one from a content pillar, pass its name as pillar, copied from read_doc post_plan (when = now only); the writer takes a piece of that pillar's evidence no other post has used yet.",
+      "x_writer: draft one post, with five first lines for the founder to pick from, into Approvals. It writes for X unless you pass post_platform (\"threads\", \"linkedin\" or \"facebook\") when the founder asks for that platform. It writes no X threads: when the founder asks for one, offer one short post instead. To write one from a content pillar, pass its name as pillar, copied from read_doc post_plan (when = now only); the writer takes a piece of that pillar's evidence no other post has used yet.",
       "reddit_writer: write one post for ONE Reddit community, named in community (\"SaaS\", \"r/Entrepreneur\"). It reads that community's rules first and they decide what the post may say. A community that forbids AI-written posts still gets a draft, with a warning on its card: the founder rewrites it in their own words. Nothing posts it — Reddit closed its API, so the founder copies it and posts it themselves (when = now only).",
       "reddit_scanner: read ONE Reddit community, named in community: its rules into the library every founder shares, and the posts that did best there. Pass window \"day\" for today or \"three_days\" (the default) for the last three days. It finds no people and writes nothing (when = now only).",
       "research: study competitors' X accounts, find posts that beat their baseline and the hooks behind them, and save what works for the planner and X writer (the founder confirms it on a card; pass handles, or it uses the X handles in Competitor Analysis; when = now only).",
@@ -88,8 +88,6 @@ export const CMO_TOOL_SPECS: ToolSpec[] = [
         brief: { type: "string", description: "One to three sentences, under 600 characters." },
         when: { type: "string", description: "\"now\" or a date YYYY-MM-DD." },
         handles: { type: "array", items: { type: "string" }, description: "Research only: up to 4 X handles to study." },
-        thread: { type: "boolean", description: "x_writer only: true when the founder asked for an X thread." },
-        news: { type: "boolean", description: "x_writer only, when = now: true when the founder asks for a post on today's X News (\"X news\", \"from the news\", \"what's trending on X\"). The writer opens it from a fresh story." },
         post_platform: { type: "string", enum: ["x", "threads", "linkedin", "facebook"], description: "x_writer only, when = now: the platform the post is for. Leave it out for X." },
         pillar: { type: "string", description: "x_writer only, when = now: the name of one content pillar, copied from read_doc post_plan, to write the post from. The writer takes a piece of that pillar's evidence its other posts have not used yet." },
         community: { type: "string", description: "reddit_writer and reddit_scanner only: the community, like SaaS or r/Entrepreneur." },
@@ -293,8 +291,6 @@ const taskInput = z.object({
   brief: z.string().trim().min(3).max(600),
   when: z.string().trim().regex(/^(now|\d{4}-\d{2}-\d{2})$/).default("now"),
   handles: z.array(z.string().trim().min(1).max(80)).max(4).optional(),
-  thread: z.boolean().optional(),
-  news: z.boolean().optional(),
   post_platform: z.enum(["x", "threads", "linkedin", "facebook"]).optional(),
   pillar: z.string().trim().min(1).max(200).optional(),
   community: z.string().trim().min(2).max(24).optional(),
@@ -315,9 +311,7 @@ export type PricedTask = { input: z.infer<typeof taskInput>; card: PriceCard };
 /** The card for a priced task, or null when `create_task` runs at once (a free or dated task, or input it refuses). */
 export function pricedTaskCard(input: unknown): PricedTask | null {
   const parsed = taskInput.safeParse(input);
-  // `thread` belongs to x_writer: let create_task refuse it now instead of after the founder approved a card for a
-  // task that could never start.
-  if (!parsed.success || !(parsed.data.agent in PRICED_AGENTS) || parsed.data.thread) return null;
+  if (!parsed.success || !(parsed.data.agent in PRICED_AGENTS)) return null;
   const task = parsed.data;
   // Research is priced when it runs now.
   if (task.when !== "now") return null;
@@ -442,23 +436,18 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
       const parsed = taskInput.safeParse(input);
       if (!parsed.success) return invalid("agent must be planner, x_writer, research, reddit_writer or reddit_scanner; brief 3-600 characters; when \"now\" or YYYY-MM-DD.");
       const task = parsed.data;
-      if (task.thread && task.agent !== "x_writer") return invalid("thread is for x_writer only.");
-      if (task.news && (task.agent !== "x_writer" || task.when !== "now" || task.thread)) return invalid("news is for one x_writer post written now, not a thread.");
-      if (task.thread && task.when !== "now") return invalid("A thread is written now; when must be \"now\".");
       if (task.post_platform && task.agent !== "x_writer") return invalid("post_platform is for x_writer only.");
       if (task.pillar && task.agent !== "x_writer") return invalid("pillar is for x_writer only.");
       if (task.pillar && task.when !== "now") return invalid("A post from a content pillar is written now; when must be \"now\".");
-      if (task.pillar && task.thread) return invalid("A thread is not written from one pillar; leave pillar out.");
       // The Reddit agent needs its community: the rules of that one community decide what it may write at all.
       if (task.community && task.agent !== "reddit_writer" && task.agent !== "reddit_scanner") return invalid("community is for the Reddit agents only.");
       if (task.window && task.agent !== "reddit_scanner") return invalid("window is for reddit_scanner only.");
       if (task.agent === "reddit_scanner" && task.when !== "now") return invalid("A community is read now; when must be \"now\".");
       if (task.agent === "reddit_writer" && !task.community) return invalid("Say which community the post is for, like \"SaaS\".");
       if (task.agent === "reddit_writer" && task.when !== "now") return invalid("A Reddit post is written now; when must be \"now\".");
-      if ((task.agent === "reddit_writer" || task.agent === "reddit_scanner") && (task.thread || task.news || task.pillar || task.post_platform)) {
+      if ((task.agent === "reddit_writer" || task.agent === "reddit_scanner") && (task.pillar || task.post_platform)) {
         return invalid("the Reddit agents take a community and a brief, nothing else.");
       }
-      if (task.post_platform && task.post_platform !== "x" && task.thread) return invalid("A thread is for X only.");
       if (task.post_platform && task.post_platform !== "x" && task.when !== "now") return invalid("A post for Threads or LinkedIn is written now; when must be \"now\".");
       const scheduled = task.when !== "now";
       try {
@@ -482,14 +471,14 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
           return invalid("Say which community this is for, like r/SaaS.");
         }
         const input =
-          kind === "post_draft" ? { idea: task.brief, brief: task.brief, ...(task.thread ? { thread: true } : {}), ...(task.news ? { news: true } : {}), ...(task.post_platform && task.post_platform !== "x" ? { platform: task.post_platform } : {}), ...(task.pillar ? { pillar: task.pillar } : {}) }
+          kind === "post_draft" ? { idea: task.brief, brief: task.brief, ...(task.post_platform && task.post_platform !== "x" ? { platform: task.post_platform } : {}), ...(task.pillar ? { pillar: task.pillar } : {}) }
           : kind === "competitor_research" ? { brief: task.brief, handles: task.handles ?? [] }
           : kind === "reddit_draft" ? { sub: task.community, idea: task.brief, brief: task.brief }
           : kind === "reddit_scan" ? { subs: [task.community], window: task.window ?? "three_days", brief: task.brief }
           : { brief: task.brief };
         const late = turn.startedAt !== undefined && Date.now() - turn.startedAt > KICK_UNTIL_MS;
         const run = await startCmoRun(supabase, kind, input, { kick: !late });
-        const label = { plan_week: "Planning the week", post_draft: task.thread ? "Writing an X thread" : `Drafting a post for ${POST_PLATFORM_LABEL[task.post_platform ?? "x"]}`, competitor_research: "Researching competitors", reddit_draft: `Writing a post for r/${(task.community ?? "").replace(/^\/?r\//i, "")}`, reddit_scan: `Reading r/${(task.community ?? "").replace(/^\/?r\//i, "")}` }[kind];
+        const label = { plan_week: "Planning the week", post_draft: `Drafting a post for ${POST_PLATFORM_LABEL[task.post_platform ?? "x"]}`, competitor_research: "Researching competitors", reddit_draft: `Writing a post for r/${(task.community ?? "").replace(/^\/?r\//i, "")}`, reddit_scan: `Reading r/${(task.community ?? "").replace(/^\/?r\//i, "")}` }[kind];
         return { ok: true, content: JSON.stringify({ started: true, run_id: run.id, status: run.status }), summary: label, ...opens({ screen: SCREEN_OF_AGENT[task.agent], ids: [run.id] }) };
       } catch (error) {
         return { ok: false, content: JSON.stringify({ error: error instanceof Error ? error.message : "Could not start this task." }), summary: "Could not start" };

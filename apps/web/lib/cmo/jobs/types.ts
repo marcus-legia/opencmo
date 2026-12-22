@@ -177,20 +177,12 @@ export type ItemRow = {
  */
 /** `sources`: posts only, the Library conversations it is written from (B3); `cmo_plan_week` keeps the valid ones. */
 /**
- * `news`: how the post uses an X News story (owner, 2026-11-27). `planned_from: "day_fill"`: made by the morning fill
+ * `planned_from: "day_fill"`: made by the morning fill
  * for a slot the week plan did not cover; its idea is written by the draft.
  */
-export type PlanItem = { department: "post" | "sales" | "video"; platform: string; day: string; idea: string; reason: string; image?: boolean; targets?: string[]; slot?: number; sources?: PostSource[]; planned_from?: "brief" | "onboarding" | "day_fill"; angle?: PostAngle; news?: NewsMode };
+export type PlanItem = { department: "post" | "sales" | "video"; platform: string; day: string; idea: string; reason: string; image?: boolean; targets?: string[]; slot?: number; sources?: PostSource[]; planned_from?: "brief" | "onboarding" | "day_fill"; angle?: PostAngle };
 
-/**
- * How a planned post uses an X News story (owner, 2026-11-27): `required` rides one or is not written, `hook` opens
- * from one when it fits, `none` never does. Absent on items planned before it: read as `hook`. A post with no Library
- * source must ride a story (decision 7, option B).
- */
-export const NEWS_MODES = ["required", "hook", "none"] as const;
-export type NewsMode = (typeof NEWS_MODES)[number];
-
-/** The X News story a draft rode, stored on the draft's body as `news` and shown on the card. */
+/** The X News story a draft of before 2026-12-22 rode, on its body as `news`: its card still shows it. No new draft has one. */
 export type PostNews = {
   /** The story's headline; at most 120 characters. */
   name: string;
@@ -414,29 +406,12 @@ export interface CmoStore {
    */
   opportunitySource(userId: string, opportunityId: string): Promise<PostSource | null>;
   /**
-   * Part B5: the X News stories of the last `hours` (`x_news_stories`, every founder's), newest snapshot first. The pick
-   * keeps only the newest snapshot's relevant ones (`lib/cmo/news/pick.ts`).
+   * A planned post with nothing real to write it from is skipped (`cmo_news_skip_item`, reason `no_source`), so it does
+   * not take a later day's draft. False when the item is no longer planned, or not this run's.
    */
-  newsStories(hours: number): Promise<(import("../news/pick").NewsCandidate & { relevant: boolean })[]>;
-  /**
-   * Part B6: a planned post that must ride the news and found none today (`no_news`), the morning fill's post with
-   * neither a source nor a story (`no_source`), or one whose news could not be read on its last chance
-   * (`news_unreadable`) is skipped (`cmo_news_skip_item`), so it does not take a later day's draft. False when the item
-   * is no longer planned, or not this run's.
-   */
-  skipForNoNews(userId: string, runId: string, itemId: string, reason?: "no_news" | "no_source" | "news_unreadable"): Promise<boolean>;
+  skipUnwritten(userId: string, runId: string, itemId: string): Promise<boolean>;
   /** Part B6: the morning fill's item keeps the idea its draft planned (`cmo_day_fill_idea`); false when not a fill. */
   saveDayFillIdea(userId: string, runId: string, itemId: string, idea: string): Promise<boolean>;
-  /**
-   * Part B6: holds a story's news (`topic_key`) for this post before it is written (`cmo_news_reserve`), so two drafts
-   * of one wave do not ride the same news. False when another recent post of the founder holds or rode it.
-   */
-  reserveNewsTopic(userId: string, runId: string, itemId: string, topicKey: string, storyId: string): Promise<boolean>;
-  /**
-   * Part B6: the news this founder's posts have taken (`cmo_news_taken`), by key and by X story id: drafted in the last
-   * three days and in review or out, or held now by a draft still running.
-   */
-  newsTaken(userId: string): Promise<{ keys: string[]; stories: string[] }>;
   /**
    * Wave 3 A3: the scan's reach checks (`cmo_save_reach`). SQL works the level out from the checks (Hacker News never
    * has DMs) and keeps a `dm` draft only for a DM-ready person without one, at most 20 a day.

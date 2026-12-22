@@ -174,8 +174,8 @@ test("what to write and how you write live with the business documents", async (
 
   await page.goto("/app/business?d=post_plan");
   await expect(page.getByTestId("business-post-plan")).toBeVisible();
-  // The content plan and the news days, where the Post tab used to keep them.
-  await expect(page.getByTestId("plan-news-days")).toBeVisible();
+  // The content plan, where the Post tab used to keep them.
+  await expect(page.getByTestId("plan-content")).toBeVisible();
   await expect(page.getByTestId("business-voice")).toBeVisible();
   // How often each channel posts is its agent's business, not this page's.
   await expect(page.getByTestId("posting-plan")).toHaveCount(0);

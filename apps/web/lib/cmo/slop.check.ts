@@ -8,8 +8,6 @@ import assert from "node:assert/strict";
 
 import { checkPost } from "./jobs/check-post";
 import { memoryStore } from "./jobs/memory-store";
-import { threadIssues } from "./jobs/draft-thread";
-import { postProfile } from "./platforms";
 import { founderPatterns, slopIssues, slopPatterns } from "./slop";
 import { writerMemory } from "./writer/context";
 
@@ -89,12 +87,6 @@ for (const [name, text] of Object.entries(formats)) {
   assert.ok(slopPatterns(text).length, `${name}: the general gate still sees the pattern`);
   assert.deepEqual(checkPost(text, { avoid: [], known: new Set<string>(), names: [] }), [], `${name} is a post format, not slop`);
 }
-
-// Inside a thread and at its end a question is fine.
-const x = postProfile("X");
-const thread = ["We approve every draft by hand.", "It takes ten minutes. Why bother?", "Last week it caught two posts with numbers we never had.", "So the check stays.", "Next week we time it again. Will it hold?"];
-const issues = threadIssues(thread, x, rules);
-assert.deepEqual(issues.filter((issue) => /question/.test(issue)), [], "a thread may end by asking the reader something");
 
 // Voice: a draft approved as written is not the founder's writing; edits are.
 async function voice(): Promise<void> {
