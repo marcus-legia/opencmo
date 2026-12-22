@@ -61,6 +61,9 @@ const prompt = hooksPrompt(SHORT_PROFILE, "Hello <b>.", offered, ["An old line"]
 assert.match(prompt, /<post>\nHello &lt;b&gt;\.\n<\/post>|<post>\nHello [^<]+\n<\/post>/);
 assert.match(prompt, /1\. BELIEF CORRECTION/);
 assert.match(prompt, /An old line/);
+// The writer is told what fits: the limit less every line that stays.
+assert.match(hooksPrompt(SHORT_PROFILE, `First.\n\n${"b".repeat(200)}`, offered, [], ""), /at most 78 characters/);
+assert.match(hooksPrompt(profileOf("linkedin")!, "First.\n\nRest.", offered, [], ""), /at most 200 characters/);
 assert.match(HOOK_SYSTEM, /tired stranger/);
 assert.ok(!/\bscore\b|\brewrite the post\b/i.test(HOOK_SYSTEM));
 

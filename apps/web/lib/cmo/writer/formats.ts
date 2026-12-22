@@ -188,7 +188,7 @@ export const POST_FORMATS: readonly PostFormat[] = [
     needs: [],
     long: true,
     hooks: ["NAMED DELIVERABLE", "SET WITH A LIMIT", "STARTING AGAIN TOMORROW"],
-    example: "Find ten people who already want what you built:\n\n1. Write the problem in a customer's words.\n2. Search those words on Reddit, newest first.\n3. Skip anything older than two days.\n4. Answer in full. Leave your product out.\n5. Come back tomorrow and read who replied.",
+    example: "Find ten people who already want what you built:\n\n1. Write the problem in their words.\n2. Search Reddit for it, newest first.\n3. Skip posts older than two days.\n4. Answer in full, with no product name.\n5. Come back tomorrow.",
   },
   {
     id: "comparison",
@@ -352,14 +352,23 @@ export function copiedExample(text: string, format: PostFormat): string | null {
 
 export const SHORT_SENTENCE_WORDS = 18;
 
+/**
+ * What a short post keeps for everything after its first line, so a line of about 90 characters still fits in 280.
+ * Real drafts filled 250 to 279 and Opus writes lines of 60 to 110: 29 of its first 50 had no room (2026-12-22).
+ */
+export const SHORT_BODY_CHARS = 190;
+
 /** Short posts read in short sentences and short paragraphs (owner, 2026-12-22). Advice for the rewrite. */
 export function shortAdvice(text: string): string[] {
   const lines = text.split("\n").filter((l) => l.trim());
   const long = lines.flatMap(sentences).find((s) => words(s) > SHORT_SENTENCE_WORDS);
   const thick = lines.find((l) => sentences(l).length > 2);
+  const post = text.trim();
+  const body = post.length - post.split("\n")[0]!.length;
   return [
     ...(long ? [`One sentence runs ${words(long)} words ("${long.trim().slice(0, 60)}"). Keep sentences to ${SHORT_SENTENCE_WORDS} words or cut it in two.`] : []),
     ...(thick ? [`One paragraph has ${sentences(thick).length} sentences. Break the line after one or two.`] : []),
+    ...(body > SHORT_BODY_CHARS ? [`Everything after the first line runs ${body} characters. Keep it to ${SHORT_BODY_CHARS}: cut the weakest line.`] : []),
   ];
 }
 

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 
 import { checkPost } from "../jobs/check-post";
-import { FORMAT_IDS, POST_FORMATS, copiedExample, formatBlock, formatOf, formatsFor, hooksFor, shortAdvice } from "./formats";
+import { FORMAT_IDS, POST_FORMATS, copiedExample, formatBlock, formatOf, formatsFor, hooksFor, SHORT_BODY_CHARS, shortAdvice } from "./formats";
 import { HOOK_FORMULAS, MEASURED_SHAPES, READER_FORMULAS, hookNamed } from "./hooks";
 
 const none = { number: false, founder: false, people: false, pastList: false };
@@ -52,6 +52,11 @@ assert.equal(copiedExample("Our signup asks for a card.", formatOf("tiny_story")
 assert.deepEqual(shortAdvice("Short.\n\nAlso short. And this."), []);
 assert.match(shortAdvice(`${"word ".repeat(19)}end.`)[0]!, /20 words/);
 assert.match(shortAdvice("One. Two. Three.")[0]!, /3 sentences/);
+// The body leaves room for another first line. The first real drafts ran to 279 of 280, and every new line was refused
+// (10 trial posts, 2026-12-22).
+const bodyOf = (n: number) => `Open.\n\n${"abcd efgh. ".repeat(40).slice(0, n - 2).trimEnd().padEnd(n - 2, "x").replace(/(.{44})./g, "$1\n")}`;
+assert.deepEqual(shortAdvice(bodyOf(SHORT_BODY_CHARS - 10)).filter((a) => /first line/.test(a)), []);
+assert.match(shortAdvice(bodyOf(SHORT_BODY_CHARS + 5)).join(" "), /everything after the first line/i);
 
 // First lines: five to eight formulas the finished post can carry, the format's own first.
 assert.equal(READER_FORMULAS.length, 25);

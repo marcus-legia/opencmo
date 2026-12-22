@@ -25,7 +25,7 @@ import { postProfile, SHORT_PROFILE, writingProfile } from "../platforms";
 import { NO_AI_SLOP, skillText } from "../skills";
 import { escapeForTag } from "../untrusted";
 import { checkPostFor, hedgeIssue, moreAdvice } from "../writer/checks";
-import { copiedExample, formatBlock, formatOf, formatsFor, hooksFor, shortAdvice, type Material } from "../writer/formats";
+import { copiedExample, formatBlock, formatOf, formatsFor, hooksFor, SHORT_BODY_CHARS, shortAdvice, type Material } from "../writer/formats";
 import { borrowedHook, hookIssues } from "../writer/hooks";
 import { writePost } from "../writer/post-writer";
 import { goodHooks, HOOK_SYSTEM, HooksSchema, hooksPrompt, versionsOf } from "./choose-hook";
@@ -84,7 +84,7 @@ ${skillText("no-ai-slop")}
 Rules:
 - Write one post, complete from its first line to its last, ready to publish as is and within the platform's limit.
 - Build it the way <format> says, part by part and in that order. The format wins over any other advice here about shape, line breaks or how a post ends, except a closing line the task itself asks for. Its example shows the shape only; its people, numbers and events are made up and never belong in the post.
-- When <platform> is the short post: sentences of 18 words at most and most of them far shorter, one or two sentences to a paragraph, a blank line between paragraphs. Cut every word that carries nothing.
+- When <platform> is the short post: sentences of 18 words at most and most of them far shorter, one or two sentences to a paragraph, a blank line between paragraphs. Everything after the first line stays within ${SHORT_BODY_CHARS} characters, line breaks included, because the founder may swap the first line for a longer one. Cut every word that carries nothing.
 - Write about the reader's own situation. Turn "what we do" into "what happens to you", except in a format that is about the founder.
 - Give exact things: a price, a size, a step, a phrase people really say. One sharp detail is worth more than three general lines.
 - Use only facts and numbers from the documents and the material. Never invent customers, results or numbers. When the format wants a number you do not have, make it an open example the reader can see is one: "Say 100 people open your pricing page."

@@ -66,13 +66,15 @@ Rules:
 
 /** What the hook writer reads: the platform, the founder's rules, their last openings, the formulas, the post. */
 export function hooksPrompt(profile: PlatformProfile, post: string, offered: readonly NamedHook[], recent: readonly string[], founderRules: string): string {
+  // What the platform's limit leaves once every other line stays: a longer line would be refused.
+  const room = Math.min(MAX_HOOK_CHARS, profile.limit - withHook(post, "").length);
   return [
     profileBlock(profile),
     founderRules,
     `<recent_hooks>\n${recent.map((line) => `- ${escapeForTag(line)}`).join("\n") || "(none yet)"}\n</recent_hooks>`,
     `<formulas>\n${offered.map((hook, i) => `${i + 1}. ${hook.name === hook.pattern ? "" : `${hook.name}: `}${hook.pattern} Needs ${NEEDS[hook.needs]}.`).join("\n")}\n</formulas>`,
     `<post>\n${escapeForTag(post)}\n</post>`,
-    `Write ${HOOKS_PER_POST} first lines for this post.`,
+    `Write ${HOOKS_PER_POST} first lines for this post, each at most ${room} characters long, spaces included. Shorter is better.`,
   ].filter(Boolean).join("\n\n");
 }
 
