@@ -27,6 +27,13 @@ class OutreachMixin(_Http):
             offset += 1000
         return {"settings": settings[0] if settings else None, "zones": zones, "sites": sites}
 
+    def outreach_unchecked(self, user_id: str, limit: int) -> list[dict[str, Any]]:
+        """People whose address waits for the mail-server check (Reoon was down or out of credits), oldest first."""
+        return self._send("GET", "/rest/v1/outreach_people", idempotent=True, params={
+            "user_id": f"eq.{user_id}", "state": "eq.unchecked", "order": "created_at.asc", "limit": str(limit),
+            "select": "zone_id,source,site,name,source_url,signal,person_name,email,email_source,backups",
+        }).json()
+
     def outreach_radar_enqueue_due(self, limit: int = 200) -> int:
         """Queue today's run for every founder whose morning has come (the hourly clock)."""
         return int(self._rpc("outreach_radar_enqueue_due", {"p_limit": limit}, idempotent=False).json() or 0)

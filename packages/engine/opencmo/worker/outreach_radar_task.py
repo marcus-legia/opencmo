@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import os
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import UTC, datetime
 from typing import Any
@@ -21,7 +21,14 @@ import httpx
 from opencmo.backends.retry import TransientError
 from opencmo.backends.supabase.models import Task
 from opencmo.outreach.clients import Lurk, ScrapeCreators, SourceError
-from opencmo.outreach.email_check import Choice, candidates, choose, mx_lookup
+from opencmo.outreach.email_check import (
+    MAX_CHECKS,
+    Candidate,
+    Choice,
+    candidates,
+    choose,
+    mx_lookup,
+)
 from opencmo.outreach.reoon import Reoon
 from opencmo.outreach.site_email import read_site
 from opencmo.outreach.sources import Lead, Zone, find
@@ -104,15 +111,18 @@ def _run(ctx: TaskContext) -> None:
         def fetch(url: str):
             return safe_get(url, web)
 
+        def check(options: list[Candidate]) -> Choice:
+            return choose(options, reoon, has_mx=mx_lookup, invalid=store.email_is_invalid,
+                          blocked=lambda _e: False,  # the founder's block list arrives with sending (spec 05)
+                          add_invalid=lambda e: store.email_invalid_add(e, "reoon_invalid"))
+
         def work(zone: Zone, lead: Lead) -> tuple[Zone, Lead, Choice | None]:
             emails = read_site(lead.site, fetch, mode=lead.mode)
             if not emails.reachable:
                 return zone, lead, None  # not proof of anything: a later run may read it again
-            options = candidates(emails, lead.site, person_name=lead.person_name)
-            choice = choose(options, reoon, has_mx=mx_lookup, invalid=store.email_is_invalid,
-                            blocked=lambda _e: False,  # the founder's block list arrives with sending (spec 05)
-                            add_invalid=lambda e: store.email_invalid_add(e, "reoon_invalid"))
-            return zone, lead, choice
+            return zone, lead, check(candidates(emails, lead.site, person_name=lead.person_name))
+
+        rechecked = _recheck(store, task, reoon, need, check) if reoon.ready else 0
 
         streams = [(z, find(z, lurk=lurk, sc=sc, http=api, first_run=first_run)) for z in zones]
         leads = _round_robin(streams, failed)
@@ -160,12 +170,30 @@ def _run(ctx: TaskContext) -> None:
         return
     if found == 0 and len(failed) == len(zones):
         raise TaskError(NO_SOURCES)
-    detail = {"read": read, "zones": len(zones), "zones_failed": len(failed), "reoon_checks": reoon.calls,
+    detail = {"read": read, "rechecked": rechecked, "zones": len(zones), "zones_failed": len(failed), "reoon_checks": reoon.calls,
               "lurk_credits": lurk.spend.lurk}
     if reasons:
         detail["dropped"] = dict(sorted(reasons.items(), key=lambda kv: -kv[1])[:5])
     status = "enough" if found >= need else "short"
     ctx.complete(lambda: _finish(store, task, status, detail))
+
+
+def _recheck(store: Any, task: Task, reoon: Reoon, need: int, check: Callable[[list[Candidate]], Choice]) -> int:
+    """Spec 02 §8: people kept unchecked while Reoon was down are checked first, from the addresses already found
+    (the chosen one, then its backups); no website is read again. Stops at the first sign Reoon is still down."""
+    checked = 0
+    for row in store.outreach_unchecked(task.user_id, need):
+        emails = [row["email"], *[e for e in (row.get("backups") or []) if isinstance(e, str)]]
+        options = [Candidate(e, row.get("email_source") or "") for e in emails if e][:MAX_CHECKS]
+        choice = check(options)
+        if choice.state == "unchecked":
+            break
+        lead = Lead(site=row["site"], name=row.get("name") or "", source_url=row.get("source_url"),
+                    signal=row.get("signal") or "", mode="business", person_name=row.get("person_name"))
+        zone = Zone(id=row.get("zone_id") or "", who="", source=row["source"], query="", location="")
+        store.outreach_person_save(task.id, _person(zone, lead, choice, datetime.now(UTC)))
+        checked += 1
+    return checked
 
 
 def _finish(store: Any, task: Task, status: str, detail: dict[str, Any]) -> bool:

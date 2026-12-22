@@ -11,13 +11,16 @@ from opencmo.worker import outreach_radar_task as radar
 
 
 class FakeStore:
-    def __init__(self, zones, sites=(), enabled=True):
-        self.zones, self.sites, self.enabled = zones, set(sites), enabled
+    def __init__(self, zones, sites=(), enabled=True, unchecked=()):
+        self.zones, self.sites, self.enabled, self.unchecked = zones, set(sites), enabled, list(unchecked)
         self.saved, self.finished, self.completed, self.failed, self.invalid = [], [], [], [], []
 
     def outreach_context(self, user_id):
         return {"settings": {"enabled": self.enabled, "per_day": 30, "location": "Austin, Texas"},
                 "zones": self.zones, "sites": set(self.sites)}
+
+    def outreach_unchecked(self, user_id, limit):
+        return self.unchecked[:limit]
 
     def outreach_person_save(self, task_id, person):
         self.saved.append(person)
@@ -128,3 +131,31 @@ def test_no_lurk_key(monkeypatch, world):
     store = FakeStore(ZONES)
     radar.process(store, _task(need=3))
     assert store.failed == [radar.NOT_SET_UP]
+
+
+def test_people_left_unchecked_are_checked_first_once_reoon_is_back(monkeypatch, world):
+    from opencmo.outreach.reoon import Reoon, ReoonUnavailable, Verdict
+
+    monkeypatch.setenv("REOON_API_KEY", "k")
+    answers = {"rosa@venue.com": Verdict("invalid", False, {"status": "invalid"}),
+               "info@venue.com": Verdict("safe", True, {"status": "safe"})}
+    asked = []
+
+    def verify(self, email):
+        asked.append(email)
+        self.calls += 1
+        if email not in answers:
+            raise ReoonUnavailable("down")
+        return answers[email]
+
+    monkeypatch.setattr(Reoon, "verify", verify)
+    row = {"zone_id": "z1", "source": "maps", "site": "venue.com", "name": "Venue", "source_url": None, "signal": "",
+           "person_name": None, "email": "rosa@venue.com", "email_source": "on venue.com", "backups": ["info@venue.com"]}
+    store = FakeStore([], unchecked=[row])  # no zones: only the recheck runs
+    store.zones = ZONES[:1]
+    monkeypatch.setattr(radar, "find", lambda zone, **_kw: iter(()))
+    radar.process(store, _task(need=3))
+    saved = store.saved[0]
+    assert (saved["site"], saved["email"], saved["email_label"], saved["state"]) == ("venue.com", "info@venue.com", "sure", "waiting")
+    assert asked[:2] == ["rosa@venue.com", "info@venue.com"], "the addresses already found, no website read again"
+    assert store.finished[0][1]["rechecked"] == 1
