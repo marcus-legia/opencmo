@@ -29,6 +29,7 @@ export const ProductSchema = z.object({
   problems: list.describe("Problems it solves, in the customer's words"),
   features: list.describe("Main features or capabilities, as stated on the website"),
   pricing: z.string().describe("Pricing as stated on the website, or 'Not listed on the website'"),
+  area: z.string().optional().describe("Leave empty: the founder confirms it"),
   x_handle: z.string().optional().describe("The product's or founder's X handle if the website links to it, else empty. Never guess."),
 });
 
@@ -82,6 +83,8 @@ export const PillarSchema = z.object({
    * one-value enum array in its place cost a whole onboarding's pillars the same day.
    */
   product: z.string().optional().describe('The word "product" for the one pillar about the product itself; empty for every other'),
+  /** What people said, word for word, behind the evidence lines (2026-12-22). Written by code, not the model. */
+  quotes: z.array(z.string()).optional().describe("Leave empty: the research fills it"),
   /** URLs the pillar research read for this pillar, so the founder can check a line. Written by code, not the model. */
   sources: z.array(z.string()).optional().describe("Leave empty: the research fills it"),
 });
@@ -174,6 +177,7 @@ export const DOCUMENTS: Record<DocumentKind, { title: string; summary: string; f
       { key: "problems", label: "Problems it solves", type: "list" },
       { key: "features", label: "Main features", type: "list" },
       { key: "pricing", label: "Pricing", type: "long" },
+      { key: "area", label: "Area", type: "text" },
       { key: "x_handle", label: "Your X handle", type: "text" },
     ],
   },
@@ -227,6 +231,7 @@ export const DOCUMENTS: Record<DocumentKind, { title: string; summary: string; f
           { key: "proof", label: "How sure (measured, observed, reasoned)", type: "text" },
           { key: "evidence", label: "Evidence a post may state as fact", type: "list", max: 6 },
           { key: "formats", label: "Hook shapes that fit", type: "list", max: 6 },
+          { key: "quotes", label: "What people said", type: "list", max: 6 },
           { key: "sources", label: "Where the research read it", type: "list", max: 6 },
           { key: "product", label: 'The product pillar (type "product")', type: "text" },
         ],

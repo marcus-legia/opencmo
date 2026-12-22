@@ -249,6 +249,19 @@ export const CMO_TOOL_SPECS: ToolSpec[] = [
     },
     strict: false,
   },
+  // Last, so the cached prompt prefix stays the same.
+  {
+    name: "scan_website",
+    description:
+      "Read the founder's OWN website again and write their documents and content pillars from it. Use it when they ask you to scan, read or re-read their site, or say their business changed. It opens Your business with what was read, for the founder to confirm; nothing is saved until they do. To review a website or read a competitor's, use read_site.",
+    schema: {
+      type: "object",
+      properties: { url: { type: "string", description: "The founder's website, like example.com." } },
+      required: ["url"],
+      additionalProperties: false,
+    },
+    strict: true,
+  },
 ];
 
 // open_editor can create a New edit, and its prompt is sent to the editor's Assistant as the founder's request.
@@ -518,6 +531,16 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
         const message = error instanceof SiteError ? error.message : "We could not read that website.";
         return { ok: false, content: JSON.stringify({ error: message }), summary: "Could not read the website" };
       }
+    }
+    case "scan_website": {
+      const parsed = siteInput.safeParse(input);
+      if (!parsed.success) return invalid("url must be a website address, like example.com.");
+      return {
+        ok: true,
+        content: JSON.stringify({ opened: true, note: "The founder now sees what was read and has to confirm it. Nothing is saved yet: ask them to check it, and do not say it is done." }),
+        summary: "Opened your website scan",
+        view: { open: { scan: parsed.data.url } },
+      };
     }
     case "get_run_result": {
       const parsed = runInput.safeParse(input ?? {});

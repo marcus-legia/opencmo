@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { PlanSheet, isPlanRequired } from "@/components/billing/PlanSheet";
+import { PlanSheet } from "@/components/billing/PlanSheet";
 import { api, jsonBody } from "@/components/clipping/api";
 import { DocumentForm, type Body } from "@/components/cmo/DocumentFields";
 import { useScreen } from "@/components/screens/useScreen";
@@ -12,6 +12,7 @@ import { useShellState } from "@/components/shell-v2/ShellState";
 import { DOCUMENTS, DOCUMENT_KINDS, type DocumentKind, type Field } from "@/lib/cmo/documents";
 import type { CmoState, DocumentRow } from "@/lib/cmo/state";
 
+import { Rescan } from "./ConfirmBusiness";
 import { PageHeader } from "./PageHeader";
 import { PlanView } from "./PlanView";
 import { siteLabel, useWorkspace } from "./workspace";
@@ -233,8 +234,8 @@ function SamplesEditor({ value, onChange }: { value: string[]; onChange: (next: 
 
 /**
  * Your business (wave 3, canvas board Documents): the five documents every step reads, on one page. Edit opens the
- * document's form in place and Save writes a new version. "Read my website again" first says which documents the
- * founder edited, since reading the site writes a new version of every document (the old ones stay in the history).
+ * document's form in place and Save writes a new version. "Read my website again" shows what was read to
+ * confirm first, and says which documents the founder edited, since it writes a new version of every one.
  */
 /**
  * How the founder writes, as Ferreto learned it from the edits they made to its drafts. It belongs to the business,
@@ -276,8 +277,6 @@ export function BusinessView() {
   const [draft, setDraft] = useState<Body | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [reading, setReading] = useState(false);
   const [planSheet, setPlanSheet] = useState(false);
 
   useEffect(() => {
@@ -326,22 +325,21 @@ export function BusinessView() {
   const site = ws.site ?? (state?.lastRun?.input.site as string | undefined) ?? null;
   const edited = state ? DOCUMENT_KINDS.filter((k) => state.documents[k]?.created_by === "user").map((k) => ABOUT[k].title) : [];
 
-  async function readAgain() {
-    if (!site) return;
-    setConfirming(false);
-    setReading(true);
-    try {
-      await api("/cmo/onboarding", jsonBody({ site }));
-      const next = await api<CmoState>("/cmo/documents");
-      setState(next);
-      ws.reload();
-      toast("Your documents are drafted again from your website.");
-    } catch (err) {
-      if (isPlanRequired(err)) setPlanSheet(true);
-      else toast(err instanceof Error ? err.message : "Could not read your website. Try again in a minute.");
-    } finally {
-      setReading(false);
-    }
+  // The chat's "read my website again" opens this page with the site to read; the button reads the one on file.
+  const [scanning, setScanning] = useState<string | null>(null);
+  const askedScan = params.get("scan");
+  useEffect(() => {
+    if (!askedScan) return;
+    setScanning(askedScan.slice(0, 300));
+    router.replace("/app/business", { scroll: false });
+  }, [askedScan, router]);
+
+  async function rescanned() {
+    setScanning(null);
+    setDraft(null);
+    ws.reload();
+    toast("Your documents are written again.");
+    setState(await api<CmoState>("/cmo/documents").catch(() => state));
   }
 
   const name = text(state?.documents.product?.body.name) || ws.name || "";
@@ -369,27 +367,24 @@ export function BusinessView() {
         {site ? (
           <div className="flex items-center gap-2 pb-1 @max-[560px]/uip:justify-between @max-[560px]/uip:py-1.5">
             <span className="text-xs leading-snug text-muted-foreground">From {siteLabel(site)}</span>
-            <button type="button" className={buttonVariants({ variant: "ghost", size: "sm" })} disabled={reading || !state} onClick={() => (edited.length ? setConfirming(true) : void readAgain())}>
-              {reading ? "Reading your website…" : "Read my website again"}
+            <button type="button" className={buttonVariants({ variant: "ghost", size: "sm" })} disabled={scanning !== null || !state} onClick={() => setScanning(site)}>
+              Read my website again
             </button>
           </div>
         ) : null}
       </nav>
-      {confirming ? (
-        <div role="alertdialog" aria-label="Read your website again?" className={cn(surface, "flex flex-col gap-2 border-warning")} data-testid="business-reread-confirm">
-          <b>Write over your edits?</b>
-          <span className="text-sm leading-normal text-muted-foreground">
-            You edited {andList(edited)}. Reading your website again writes a new version of every document. Your edited versions stay in the history.
-          </span>
-          <span className="flex min-w-0 flex-wrap items-center gap-2">
-            <button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => setConfirming(false)}>
-              Keep my edits
-            </button>
-            <button type="button" className={buttonVariants({ variant: "default" })} onClick={() => void readAgain()}>
-              Read it again
-            </button>
-          </span>
-        </div>
+      {scanning ? (
+        <Rescan
+          key={scanning}
+          site={scanning}
+          note={edited.length ? `This replaces your edits to ${andList(edited)}. The old versions stay in the history.` : undefined}
+          onDone={() => void rescanned()}
+          onCancel={() => setScanning(null)}
+          onPlanRequired={() => {
+            setScanning(null);
+            setPlanSheet(true);
+          }}
+        />
       ) : null}
 
       {kind === "post_plan" ? (

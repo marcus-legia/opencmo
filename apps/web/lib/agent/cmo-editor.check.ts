@@ -64,7 +64,7 @@ async function main() {
   // (2026-12-17), each the same way: at the END, so the cached prompt prefix stays the same. This assertion is the
   // guard on that — a tool inserted in the middle fails here. (list_conversations sat between them until the Sales
   // scan was deleted on 2026-12-18; removing it shifted the tail, which is why this list changed.)
-  const AFTER_EDITOR = ["find_competitors", "set_agent", "read_community_rules"];
+  const AFTER_EDITOR = ["find_competitors", "set_agent", "read_community_rules", "scan_website"];
   assert.deepEqual(CMO_TOOL_SPECS.slice(-EDITOR_TOOLS.size - AFTER_EDITOR.length, -AFTER_EDITOR.length).map((spec) => spec.name), [...EDITOR_TOOLS]);
   assert.deepEqual(CMO_TOOL_SPECS.slice(-AFTER_EDITOR.length).map((spec) => spec.name), AFTER_EDITOR);
   assert.ok(isCmoWrite("open_editor") && TAINT_GATED_TOOLS.has("open_editor"));

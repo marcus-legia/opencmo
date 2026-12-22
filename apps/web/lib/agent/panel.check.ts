@@ -74,6 +74,16 @@ async function main() {
   for (const bad of [{ editor: { clip_id: "../admin" } }, { editor: { clip_id: CLIP, prompt: "x".repeat(2001) } }, { editor: {} }]) {
     assert.equal(panelHref(bad), null, JSON.stringify(bad).slice(0, 80));
   }
+  // A website to scan opens the Business page, where the founder confirms what was read (owner, 2026-12-22).
+  assert.equal(panelHref({ scan: "brightnest.com" }), "/app/business?scan=brightnest.com");
+  assert.equal(panelHref({ scan: "https://brightnest.com/a?b=c&d" }), "/app/business?scan=https%3A%2F%2Fbrightnest.com%2Fa%3Fb%3Dc%26d");
+  assert.equal(panelHref({ scan: "" }), null);
+  assert.deepEqual(targetIds({ scan: "brightnest.com" }), []);
+  const scan = await runCmoTool(noDb, "scan_website", { url: "brightnest.com" });
+  assert.equal(scan.ok, true);
+  assert.equal(panelHref(scan.view?.open), "/app/business?scan=brightnest.com");
+  assert.match(scan.content, /confirm/i, "the model knows nothing is saved yet");
+  assert.equal((await runCmoTool(noDb, "scan_website", { url: "x" })).ok, false);
   assert.deepEqual(targetIds({ editor: { clip_id: CLIP } }), []);
   assert.deepEqual(targetIds({ screen: "writer", ids: [RUN] }), [RUN]);
 

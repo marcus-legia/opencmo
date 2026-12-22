@@ -14,8 +14,9 @@
  */
 
 import { PILLAR_PROOFS, type PillarProof } from "../documents";
+import { grounded } from "../grounded";
 import { vagueHook } from "../writer/hooks";
-import { escapeForTag } from "../untrusted";
+import { escapeAttribute, escapeForTag } from "../untrusted";
 import type { Documents, ItemRow } from "./types";
 
 /** One pillar as the jobs read it: always a name and at least one evidence line, or it is not kept. */
@@ -131,10 +132,13 @@ export function pickPillar(idea: string, pillars: Pillar[], recent: readonly Ite
     if (pick && !lastUsed.has(pick.id)) lastUsed.set(pick.id, i);
   });
   const ranked = [...pillars]
-    .map((pillar) => ({ pillar, score: [...words(`${pillar.name} ${pillar.promise}`)].filter((w) => mine.has(w)).length }))
-    .sort((a, b) => b.score - a.score || (lastUsed.get(b.pillar.id) ?? Infinity) - (lastUsed.get(a.pillar.id) ?? Infinity));
+    .map((pillar) => ({ pillar, score: [...words(`${pillar.name} ${pillar.promise}`)].filter((w) => mine.has(w)).length, planned: pillar.evidence.some((line) => grounded(idea, line)) }))
+    // A pillar that holds the very line the idea was planned from beats one that only shares words with it.
+    .sort((a, b) => Number(b.planned) - Number(a.planned) || b.score - a.score || (lastUsed.get(b.pillar.id) ?? Infinity) - (lastUsed.get(a.pillar.id) ?? Infinity));
   const pillar = ranked[0]!.pillar;
-  return { pillar, evidence: freshEvidence(pillar, recent) };
+  // The line the idea was planned from comes first: a post about the shower is not written from the line about dust.
+  const planned = pillar.evidence.filter((line) => grounded(idea, line)).slice(0, 1);
+  return { pillar, evidence: [...new Set([...planned, ...freshEvidence(pillar, recent)])].slice(0, EVIDENCE_PER_POST) };
 }
 
 /**
@@ -155,6 +159,12 @@ export function freshEvidence(pillar: Pillar, recent: readonly ItemRow[] = []): 
   const byDetail = (lines: string[]) => [...lines.filter((l) => !vagueHook(l)), ...lines.filter((l) => vagueHook(l))];
   return byDetail(unused.length ? unused : pillar.evidence).slice(0, EVIDENCE_PER_POST);
 }
+
+/** Every pillar with all its material, for the planner; "" with none. */
+export const pillarsBlock = (pillars: readonly Pillar[]): string =>
+  pillars.length
+    ? `<pillars>\n${pillars.map((p) => `<pillar name="${escapeAttribute(p.name)}">\n${p.evidence.map((line) => `- ${escapeForTag(line)}`).join("\n")}\n</pillar>`).join("\n")}\n</pillars>`
+    : "";
 
 /** How the writer may phrase this pillar's evidence, from its proof level. */
 const PROOF_RULE: Record<PillarProof, string> = {

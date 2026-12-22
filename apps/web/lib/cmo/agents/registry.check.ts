@@ -13,7 +13,7 @@ const base = { ANTHROPIC_API_KEY: "a-shared" } as unknown as NodeJS.ProcessEnv;
 // Default: Sonnet for drafting agents, Haiku for checking agents, the shared key.
 const planner = resolveAgent("planner", base);
 assert.equal(planner.provider, "anthropic");
-assert.equal(planner.model, "claude-sonnet-5-5");
+assert.equal(planner.model, "claude-opus-5-6", "Opus plans (owner, 2026-12-22)");
 assert.equal(planner.apiKey, "a-shared");
 assert.equal(planner.source, "default");
 assert.equal(resolveAgent("checker", base).model, "claude-haiku-5-5");
@@ -32,11 +32,11 @@ for (const id of AGENT_IDS) {
   assert.deepEqual([agent.provider, agent.apiKey], ["anthropic", "a-shared"], `${id} stays on Claude`);
   assert.ok(agent.model.startsWith("claude-"), `${id} runs a Claude model`);
 }
-assert.deepEqual(agentCandidates("planner", others).map((agent) => agent.model), ["claude-sonnet-5-5"], "one candidate");
+assert.deepEqual(agentCandidates("planner", others).map((agent) => agent.model), ["claude-opus-5-6"], "one candidate");
 assert.deepEqual(agentCandidates("planner", { GEMINI_API_KEY: "g" } as unknown as NodeJS.ProcessEnv), [], "no Anthropic key: not set up");
 
-// The tiers the owner set: Sonnet writes and plans, Haiku does the small tasks.
-for (const id of ["cmo", "onboarding", "planner", "sales", "research", "motion", "director"] as const) assert.equal(resolveAgent(id, base).model, "claude-sonnet-5-5", `${id} on Sonnet`);
+// The tiers the owner set: Sonnet writes, Haiku does the small tasks.
+for (const id of ["cmo", "onboarding", "sales", "research", "motion", "director"] as const) assert.equal(resolveAgent(id, base).model, "claude-sonnet-5-5", `${id} on Sonnet`);
 for (const id of ["checker", "captions", "writer", "moderation", "shorts"] as const) assert.equal(resolveAgent(id, base).model, "claude-haiku-5-5", `${id} on Haiku`);
 
 // Posts are written by Sonnet 5.6 and their first lines by Opus 5.6 (owner, 2026-12-22); env still swaps either.

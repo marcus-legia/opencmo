@@ -25,7 +25,7 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
 /** One pillar as this page edits it. Every other field of the stored pillar is left alone on save. */
-type Pillar = { name: string; promise: string; evidence: string[] };
+type Pillar = { name: string; promise: string; evidence: string[]; quotes: string[]; sources: string[] };
 
 /** The pillars of a Post plan document, defensively: a founder can edit this body by hand. */
 function readPillars(value: unknown): Pillar[] {
@@ -34,7 +34,8 @@ function readPillars(value: unknown): Pillar[] {
     const pillar = row as Record<string, unknown>;
     const name = text(pillar.name);
     if (!name) return [];
-    return [{ name, promise: text(pillar.promise), evidence: (Array.isArray(pillar.evidence) ? pillar.evidence : []).map(text).filter(Boolean) }];
+    const lines = (value: unknown) => (Array.isArray(value) ? value : []).map(text).filter(Boolean);
+    return [{ name, promise: text(pillar.promise), evidence: lines(pillar.evidence), quotes: lines(pillar.quotes), sources: lines(pillar.sources).filter((url) => url.startsWith("https://")) }];
   });
 }
 
@@ -188,8 +189,7 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
 
                 <h3 className={fieldLabel}>What it would write about</h3>
                 <p className="text-sm leading-normal text-muted-foreground">
-                  Each post takes one of these lines and teaches it. Correct anything that is wrong, and add what only you know: a post can state
-                  these as fact.
+                  Each post teaches one line. Fix what is wrong and add what you know: posts state these as fact.
                 </p>
                 {pillars.length ? (
                   pillars.map((pillar, i) => (
@@ -225,10 +225,27 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
                           }
                         />
                       </label>
+                      {pillar.quotes.length || pillar.sources.length ? (
+                        <details className="text-sm text-muted-foreground" data-testid="plan-pillar-sources">
+                          <summary className="cursor-pointer">Where this comes from</summary>
+                          <ul className="m-0 mt-1.5 flex flex-col gap-1 pl-[18px] [overflow-wrap:anywhere]">
+                            {pillar.quotes.map((quote) => (
+                              <li key={quote}>{quote}</li>
+                            ))}
+                            {pillar.sources.map((url) => (
+                              <li key={url}>
+                                <a href={url} target="_blank" rel="noopener noreferrer nofollow">
+                                  {url.split("/")[2]?.replace(/^www\./, "")}
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      ) : null}
                     </div>
                   ))
                 ) : (
-                  <p className="text-sm leading-normal text-muted-foreground">No subjects yet. Read your website on the Business page and Ferreto writes them.</p>
+                  <p className="text-sm leading-normal text-muted-foreground">Nothing to teach yet. Read your website again on the Business page, or write the content plan below.</p>
                 )}
               </section>
 

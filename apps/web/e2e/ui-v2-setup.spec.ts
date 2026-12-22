@@ -36,10 +36,20 @@ for (const width of [1280, 390]) {
     // `?site=` from the landing starts reading at once (free-scan B4): no website form, the progress shows.
     await page.goto("/app/setup?site=paylane.test");
     await expect(page.getByRole("heading", { name: "Start with your website." })).toHaveCount(0);
+    // Before anything is written, the founder confirms who they are (owner, 2026-12-22), and can correct a line.
+    const confirm = page.getByTestId("confirm-business");
+    await expect(confirm.getByRole("heading", { name: "Does this look right?" })).toBeVisible();
+    await expect(confirm.getByLabel("Business", { exact: true })).toHaveValue("paylane");
+    await expect.poll(async () => (await admin().from("cmo_runs").select("id").eq("user_id", user.id)).data?.length, { message: "nothing starts before Confirm" }).toBe(0);
+    await page.screenshot({ path: `test-results/setup-confirm-${width}-${theme}.png` });
+    await confirm.getByLabel("Customers").fill("");
+    await expect(confirm.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    await confirm.getByLabel("Customers").fill("Freelance designers who invoice monthly");
+    await confirm.getByLabel("Field").fill("Bookkeeping");
+    await confirm.getByRole("button", { name: "Confirm" }).click();
     const progress = page.getByTestId("setup-progress");
     await expect(progress).toBeVisible();
     const steps = progress.getByTestId("setup-step");
-    // Seven steps, eight once the free Reddit scan is queued.
     await expect.poll(() => steps.count()).toBeGreaterThanOrEqual(7);
     await expect(steps.first()).toContainText("Reading your website");
     // The fake model can finish before the first 2 s poll, so the shot may show the list before its first step.
@@ -51,8 +61,6 @@ for (const width of [1280, 390]) {
 
     // Answer while it works: the handle, LinkedIn as well as X, and where they heard of us.
     const questions = page.getByTestId("setup-questions");
-    // Wave 3, the fit test: who they sell to, in their words; it becomes the Strategy's ideal customer.
-    await questions.getByLabel("Who you sell to, in your words").fill("Freelance designers who invoice monthly");
     await questions.getByLabel("Your X handle").fill("@paylane_hq");
     await questions.getByRole("checkbox", { name: "X", exact: true }).check();
     await questions.getByRole("checkbox", { name: "LinkedIn" }).check();
@@ -79,12 +87,14 @@ for (const width of [1280, 390]) {
     // The run wrote its real steps, in order (the fake model is quicker than the 2 s poll, so the list is read back).
     const { data: run } = await admin().from("cmo_runs").select("steps").eq("user_id", user.id).eq("kind", "onboard").single();
     // `research` reads what people say about the founder's subjects after the documents are saved (2026-12-12).
-    expect(run!.steps).toEqual(["site", "product", "strategy", "competitors", "post_plan", "brand", "research"].map((id) => ({ id, status: "done" })));
+    expect(run!.steps).toEqual(["site", "product", "strategy", "competitors", "post_plan", "brand", "research", "pillars"].map((id) => ({ id, status: "done" })));
     // The answers reached the Post plan the planner reads.
     const { data: plan } = await admin().from("marketing_documents_latest").select("body").eq("user_id", user.id).eq("kind", "post_plan").single();
     expect((plan!.body as { channels?: string[] }).channels).toEqual(["x", "linkedin"]);
     const { data: strategy } = await admin().from("marketing_documents_latest").select("body").eq("user_id", user.id).eq("kind", "strategy").single();
-    expect(String((strategy!.body as { icp?: string }).icp)).toContain("Freelance designers who invoice monthly");
+    expect((strategy!.body as { icp?: string }).icp).toBe("Freelance designers who invoice monthly");
+    const { data: product } = await admin().from("marketing_documents_latest").select("body").eq("user_id", user.id).eq("kind", "product").single();
+    expect((product!.body as { category?: string }).category).toBe("Bookkeeping");
     // With a plan (the trial's webhook), the app opens, and Today opens with the strategy to read.
     expect((await admin().from("profiles").update({ plan: "starter" }).eq("id", user.id)).error).toBeNull();
     await page.goto("/app");
@@ -97,6 +107,7 @@ test("Skip hides the questions and saves nothing", async ({ page }) => {
   const user = await newFounder();
   await signIn(page, user);
   await page.goto("/app/setup?site=paylane.test");
+  await page.getByTestId("confirm-business").getByRole("button", { name: "Confirm" }).click();
   await page.getByTestId("setup-questions").getByRole("button", { name: "Skip" }).click();
   await expect(page.getByTestId("setup-questions")).toHaveCount(0);
   const { data: profile } = await admin().from("profiles").select("x_handle, post_platforms, heard_from").eq("id", user.id).single();

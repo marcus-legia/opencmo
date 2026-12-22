@@ -232,7 +232,7 @@ export function ChatPanel({
       if (!asked && pathRef.current === "/app" && path.startsWith("/app/agents/")) return true;
       shown.current = { path, ids: targetIds(open) };
       // The editor with a request always opens, even on the same clip: the request is new.
-      if (pathRef.current !== path || href.includes("?ask=")) {
+      if (pathRef.current !== path || href.includes("?ask=") || href.includes("?scan=")) {
         onOpenPanel?.(path);
         router.push(href);
       }

@@ -7,8 +7,11 @@
 import assert from "node:assert/strict";
 
 import { clampDocument, DOCUMENT_KINDS, OnboardingSchema, wasCut } from "./documents";
-import { draftDocuments, finishDrafts, firstContentPlan, firstContentPlan20261130, firstContentPlan20261201, firstContentPlan20261212, legacyFirstContentPlan } from "./generate";
-import { keepFounderContentPlan } from "./onboard";
+import { draftDocuments, firstContentPlan, firstContentPlan20261222, firstContentPlan20261130, firstContentPlan20261201, firstContentPlan20261212, legacyFirstContentPlan, withPillars } from "./generate";
+import { keepFounderContentPlan, keepPillars } from "./onboard";
+import { BusinessSchema } from "./business";
+import { planPillars } from "./field-plan";
+import { scanBusiness } from "./read-business";
 import { writingProfile } from "./platforms";
 import { extractPage, normalizeSite, privateAddress, readSite, SiteError } from "./site";
 import { suggestFixes } from "./suggest";
@@ -61,7 +64,13 @@ async function main(): Promise<void> {
 
   // The fake (CI/E2E) matches the schema and writes all five documents.
   process.env.OPENCMO_AGENT_FAKE = "1";
-  const drafts = await draftDocuments({ url: "https://acme.com/", pages: [page] });
+  // The model that reads the website writes no pillar and no topic (owner, 2026-12-22); they come from the field plan.
+  const business = { name: "Acme & Co", offer: "Roof repairs", field: "Roofing", customers: "Homeowners with a leak", area: "Leeds" };
+  const written = await draftDocuments({ url: "https://acme.com/", pages: [page] }, business);
+  assert.deepEqual(written.post_plan.pillars ?? [], []);
+  assert.deepEqual(written.post_plan.topics, written.product.problems, "with no pillars, the topics are the website's own");
+  assert.deepEqual([written.product.category, written.product.audience, written.product.area, written.strategy.icp], ["Roofing", "Homeowners with a leak", "Leeds", "Homeowners with a leak"], "what the founder confirmed, word for word");
+  const drafts = withPillars(written, await planPillars(business));
   OnboardingSchema.parse(drafts);
   for (const kind of DOCUMENT_KINDS) assert.ok(drafts[kind], `thiếu ${kind}`);
   assert.equal(drafts.product.name, "Acme & Co");
@@ -72,6 +81,7 @@ async function main(): Promise<void> {
     assert.ok(firstPlan.includes(part), `the first plan has "${part}"`);
   }
   assert.ok(!/news|story/i.test(firstPlan), "no post rides the news (owner, 2026-12-22)");
+  assert.ok(!/founder|building the product/i.test(firstPlan), "not every customer is a founder, and not every business builds a product (owner, 2026-12-22)");
   // Content pillars (2026-12-09): the onboarding writes pillars, and the plan's week is built from them.
   assert.ok((drafts.post_plan.pillars ?? []).length > 0, "the fake onboarding writes pillars too");
   assert.ok(firstPlan.includes(`- ${drafts.post_plan.pillars![0]!.name}`), firstPlan);
@@ -92,41 +102,21 @@ async function main(): Promise<void> {
   {
     // Each pillar's evidence has to differ: since 2026-12-12 a line another pillar already said is dropped.
     const pillar = (name: string, over: Record<string, unknown> = {}) => ({ name, promise: "p", standing: "", proof: "reasoned" as const, evidence: [`${name} is worth saying on its own`], formats: [], ...over });
-    const site = { url: "https://acme.com/", pages: [page] };
-    const finished = finishDrafts(
-      {
-        ...drafts,
-        post_plan: {
-          ...drafts.post_plan,
-          topics: [],
-          pillars: [
-            pillar("First", { product: "product" }),
-            pillar("Second", { product: "product" }),
-            pillar("No evidence", { evidence: [" "] }),
-            ...["Three", "Four", "Five", "Six", "Seven"].map((n) => pillar(n)),
-          ],
-        },
-      },
-      site,
-    );
+    const finished = withPillars(drafts, [
+      pillar("First", { product: "product" }),
+      pillar("Second", { product: "product" }),
+      pillar("No evidence", { evidence: [" "] }),
+      ...["Three", "Four", "Five", "Six", "Seven"].map((n) => pillar(n)),
+    ]);
     const kept = finished.post_plan.pillars ?? [];
     assert.deepEqual(kept.map((x) => x.name), ["First", "Second", "Three", "Four", "Five", "Six"], "six at most, and the one with no evidence is dropped");
     assert.deepEqual(kept.filter((x) => x.product === "product").map((x) => x.name), ["First"], "only the first product pillar keeps the mark");
     // One thought written into two pillars: the first keeps it, and a pillar left with nothing is dropped.
-    const twice = finishDrafts(
-      {
-        ...drafts,
-        post_plan: {
-          ...drafts.post_plan,
-          pillars: [
-            pillar("Where buyers talk", { evidence: ["Buyers who would pay are often talking about their problem, not about your product"] }),
-            pillar("Launch posts", { evidence: ["Buyers talk about their problem, not your product", "Every founder posts the same launch post"] }),
-            pillar("Nothing left", { evidence: ["buyers TALK about their problem, not your product!"] }),
-          ],
-        },
-      },
-      site,
-    ).post_plan.pillars!;
+    const twice = withPillars(drafts, [
+      pillar("Where buyers talk", { evidence: ["Buyers who would pay are often talking about their problem, not about your product"] }),
+      pillar("Launch posts", { evidence: ["Buyers talk about their problem, not your product", "Every founder posts the same launch post"] }),
+      pillar("Nothing left", { evidence: ["buyers TALK about their problem, not your product!"] }),
+    ]).post_plan.pillars!;
     assert.deepEqual(twice.map((x) => x.name), ["Where buyers talk", "Launch posts"], "a pillar whose only line was already said is dropped");
     assert.deepEqual(twice[1]!.evidence, ["Every founder posts the same launch post"], "the second pillar keeps only what is new");
     assert.deepEqual(finished.post_plan.topics, kept.map((x) => x.name), "no topics from the model: the pillars' subjects are the topics");
@@ -135,17 +125,7 @@ async function main(): Promise<void> {
   // Only the founder's own edit may say measured (2026-12-13). Whatever the model answers, what onboarding writes
   // is observed at most: it read a website, not the founder's numbers.
   {
-    const site = { url: "https://acme.com/", pages: [page] };
-    const written = finishDrafts(
-      {
-        ...drafts,
-        post_plan: {
-          ...drafts.post_plan,
-          pillars: [{ name: "Cold email", promise: "p", standing: "", proof: "measured" as const, evidence: ["one"], formats: [] }],
-        },
-      },
-      site,
-    ).post_plan.pillars!;
+    const written = withPillars(drafts, [{ name: "Cold email", promise: "p", standing: "", proof: "measured" as const, evidence: ["one"], formats: [] }]).post_plan.pillars!;
     assert.equal(written[0]!.proof, "observed", "the agent never writes a measured pillar");
     // The founder's own document keeps what they put there: `clampDocument` is what their edit goes through.
     const mine = clampDocument("post_plan", {
@@ -155,9 +135,9 @@ async function main(): Promise<void> {
   }
 
   // An untouched plan is still recognised once pillars are part of it, or every founder's plan would look edited.
-  const withPillars = { topics: ["T"], rhythm: "", pillars: [{ name: "Why invoices go unpaid", promise: "p", proof: "observed", evidence: ["one"], formats: [], standing: "" }] };
+  const planned = { topics: ["T"], rhythm: "", pillars: [{ name: "Why invoices go unpaid", promise: "p", proof: "observed", evidence: ["one"], formats: [], standing: "" }] };
   assert.equal(
-    keepFounderContentPlan(drafts, { ...withPillars, content_plan: firstContentPlan(withPillars) }).post_plan.content_plan,
+    keepFounderContentPlan(drafts, { ...planned, content_plan: firstContentPlan(planned) }).post_plan.content_plan,
     firstPlan,
     "an untouched plan written from pillars gets the new one",
   );
@@ -177,6 +157,14 @@ async function main(): Promise<void> {
   const withNews = { ...untouched, content_plan: firstContentPlan20261212({ topics: ["Old topic"], rhythm: "" }) };
   assert.match(withNews.content_plan, /X News posts/);
   assert.equal(keepFounderContentPlan(drafts, withNews).post_plan.content_plan, firstPlan, "an untouched plan that still asked for news posts gets the new one");
+  const forFounders = { ...untouched, content_plan: firstContentPlan20261222({ topics: ["Old topic"], rhythm: "" }) };
+  assert.match(forFounders.content_plan, /by a founder for founders/);
+  assert.equal(keepFounderContentPlan(drafts, forFounders).post_plan.content_plan, firstPlan, "an untouched plan written for founders gets the new one");
+  // A scan that could read nothing keeps the pillars, as long as they are about the same field.
+  assert.deepEqual(keepPillars(written, drafts.post_plan, true).post_plan.pillars, drafts.post_plan.pillars);
+  assert.equal(keepPillars(written, drafts.post_plan, true).post_plan.content_plan, firstPlan);
+  assert.equal(keepPillars(written, drafts.post_plan, false), written, "another field's pillars are not this one's");
+  assert.equal(keepPillars(written, null, true), written);
   assert.ok(!/sharp claim/.test(firstPlan), "the first line asks for the plainest true thing, not a sharp claim");
   assert.equal(keepFounderContentPlan(drafts, null).post_plan.content_plan, firstPlan);
   // As saved: a long rhythm is cut, and the saved first plan still reads as untouched (it is built after the cut).
@@ -187,7 +175,10 @@ async function main(): Promise<void> {
   // turns the product name into the first post idea, and the fake post repeats the idea; a name that kept the tagline
   // carried its colon into every draft, the no-ai-slop gate (colon reveal) dropped all three, and the free first run
   // had no draft (e2e ui-v2-activation, red since 2026-11-12).
-  const paylane = await draftDocuments(await readSite("paylane.test"));
+  const scan = await scanBusiness("paylane.test");
+  assert.deepEqual([scan.site, scan.business.name], ["https://paylane.test/", "paylane"]);
+  BusinessSchema.parse(scan.business);
+  const paylane = withPillars(await draftDocuments(await readSite("paylane.test"), scan.business), await planPillars(scan.business));
   assert.equal(paylane.product.name, "paylane", "a title's tagline after a colon is not the product name");
   const idea = paylane.post_plan.topics[0]!;
   const fakeFirst = fakePostText(idea);
@@ -202,7 +193,7 @@ async function main(): Promise<void> {
   assert.deepEqual(thin.map((s) => s.label), ["Describe your ideal customer", "Add who buys it", "Sharpen your one-liner"]);
   assert.equal(thin[0].href, "/app?doc=strategy");
   assert.deepEqual(suggestFixes({}), [], "chưa có document thì không gợi ý gì");
-  assert.equal(suggestFixes({ product: drafts.product ? { createdBy: "agent", version: 1, body: drafts.product as Record<string, unknown> } : undefined }, 10).some((s) => s.label === "Add a category"), true);
+  assert.equal(suggestFixes({ product: drafts.product ? { createdBy: "agent", version: 1, body: { ...drafts.product, category: "" } as Record<string, unknown> } : undefined }, 10).some((s) => s.label === "Add a category"), true);
 
   console.log("cmo.check — onboarding: SSRF, rút chữ, cắt document, bản giả, gợi ý sửa đều đúng.");
 }

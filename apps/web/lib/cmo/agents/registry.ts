@@ -34,11 +34,13 @@ export type AgentSpec = {
 /** Posts and their first lines (owner, 2026-12-22): Sonnet writes the post, Opus reads it and writes five openings. */
 const POST_MODEL = "claude-sonnet-5-6";
 const HOOK_MODEL = "claude-opus-5-6";
+/** Content is planned by Opus, never Sonnet (owner, 2026-12-22): the pillars and the week. */
+const PLAN_MODEL = "claude-opus-5-6";
 
 export const AGENT_SPECS: Record<AgentId, AgentSpec> = {
   cmo: { id: "cmo", label: "CMO", role: "Talks with the founder, researches with social tools, and hands tasks to the other agents.", tier: "draft" },
   onboarding: { id: "onboarding", label: "Onboarding", role: "Reads the website and drafts the four marketing documents.", tier: "draft" },
-  planner: { id: "planner", label: "Planner", role: "Plans the week of posts and replies to people who asked.", tier: "draft" },
+  planner: { id: "planner", label: "Planner", role: "Plans the content pillars and the week of posts.", tier: "draft", model: PLAN_MODEL },
   x_writer: { id: "x_writer", label: "X writer", role: "Drafts X posts for the founder to approve and post.", tier: "draft", model: POST_MODEL },
   threads_writer: { id: "threads_writer", label: "Threads writer", role: "Drafts Threads posts for the founder to approve and post.", tier: "draft", model: POST_MODEL },
   linkedin_writer: { id: "linkedin_writer", label: "LinkedIn writer", role: "Drafts LinkedIn posts for the founder to approve and post.", tier: "draft", model: POST_MODEL },

@@ -77,14 +77,27 @@ test("Your business: five documents, Brand voice and look, a pasted sample, and 
   expect(brand!.created_by).toBe("user");
   expect((brand!.body as { voice_samples: string[] }).voice_samples).toEqual(["Put the date on the invoice, not in the email.\nClients read invoices."]);
 
-  // Reading the site again names the documents the founder edited and waits for a yes.
+  // Reading the site again shows what was read and names the documents the founder edited; nothing is written before Confirm.
   await nav.getByRole("button", { name: "Read my website again" }).click();
-  const confirm = page.getByTestId("business-reread-confirm");
-  await expect(confirm).toContainText("You edited Strategy and Brand.");
-  await confirm.getByRole("button", { name: "Keep my edits" }).click();
+  const confirm = page.getByTestId("confirm-business");
+  await expect(confirm.getByRole("heading", { name: "Does this look right?" })).toBeVisible();
+  await expect(confirm).toContainText("This replaces your edits to Strategy and Brand.");
+  await page.screenshot({ path: "test-results/business-confirm.png" });
+  await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(confirm).toHaveCount(0);
   const { count } = await admin().from("cmo_runs").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("kind", "onboard");
   expect(count).toBe(1);
+
+  // The chat's "read my website again" opens this page with the site: the same panel, and Confirm writes the documents.
+  await page.goto("/app/business?scan=paylane.test");
+  await expect(confirm.getByLabel("Business", { exact: true })).toHaveValue("paylane");
+  await expect(page).toHaveURL(/\/app\/business$/);
+  await confirm.getByLabel("Customers").fill("Studios that bill by the hour");
+  await confirm.getByRole("button", { name: "Confirm" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByTestId("rescan-status")).toHaveCount(0, { timeout: 60_000 });
+  const { data: strategy } = await admin().from("marketing_documents_latest").select("body").eq("user_id", user.id).eq("kind", "strategy").single();
+  expect((strategy!.body as { icp: string }).icp).toBe("Studios that bill by the hour");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/app/business?d=brand");
