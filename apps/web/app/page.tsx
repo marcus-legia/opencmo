@@ -3,8 +3,9 @@ import type { Metadata } from "next";
 import { FirstTouch } from "@/components/FirstTouch";
 import { BRAND, FAQS } from "@/components/landing/data";
 import { DeletedNotice } from "@/components/landing/DeletedNotice";
-import { ClosingFooter, EmailSection, FaqSection, Hero, IconSprite, LandingNav, PostsSection } from "@/components/landing/LandingSections";
+import { ClosingBand, EmailSection, FaqSection, Hero, IconSprite, LandingNav, PostsSection } from "@/components/landing/LandingSections";
 import { PricingSection } from "@/components/landing/PricingSection";
+import { SiteFooter } from "@/components/landing/SiteFooter";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { offerPrices, plansOnSale, type SellablePlan } from "@/lib/billing-catalog";
 import { SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/site";
@@ -92,8 +93,9 @@ export default async function LandingPage() {
           </div></section>
         )}
         <FaqSection />
+        <ClosingBand action={action} />
       </main>
-      <ClosingFooter action={action} />
+      <SiteFooter />
     </div>
   );
 }

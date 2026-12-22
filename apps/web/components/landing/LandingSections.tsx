@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { blogUrl, SUPPORT_EMAIL } from "@/lib/site";
+import { blogUrl } from "@/lib/site";
 
 import { AGENTS, BRAND, FAQS, HOURS, POST_PICKS } from "./data";
 import { LogoMark } from "./Glyphs";
@@ -9,7 +9,7 @@ import { Scene } from "./Scene";
 
 /** The home page's sections, in page order; pricing is on its own because it has a toggle. */
 
-function Tile({ k }: { k: SocialKey | "email" }) {
+export function Tile({ k }: { k: SocialKey | "email" }) {
   if (k === "email") {
     return <span className="ln-tile ln-t-mail" aria-hidden="true"><svg className="ln-stroke"><use href="#ln-i-mail" /></svg></span>;
   }
@@ -21,7 +21,7 @@ function Tile({ k }: { k: SocialKey | "email" }) {
 }
 
 /** `site` travels through login (LoginForm → auth/callback) into the app, which reads the website. */
-function SiteForm({ id, action }: { id: string; action: string }) {
+export function SiteForm({ id, action }: { id: string; action: string }) {
   return (
     <form action={action} className="ln-pill">
       <label htmlFor={id} className="ln-sr">Your website</label>
@@ -48,17 +48,18 @@ export function IconSprite() {
   );
 }
 
-export function LandingNav({ user }: { user: boolean }) {
+/** `home` is the home page's address: empty on the page itself, "/" on the search pages, which are static and do not know who is signed in. */
+export function LandingNav({ user = false, home = "" }: { user?: boolean; home?: "" | "/" }) {
   return (
     <div className="ln-nav"><div className="ln-wrap">
       <nav className="ln-bar" aria-label="Main">
-        <a className="ln-brandmark" href="#top" aria-label={`${BRAND} home`}><LogoMark size={26} />{BRAND}</a>
+        <a className="ln-brandmark" href={home || "#top"} aria-label={`${BRAND} home`}><LogoMark size={26} />{BRAND}</a>
         <div className="ln-links">
-          <a href="#email">Cold email</a><a href="#posts">Posts</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a href={blogUrl()}>Blog</a>
+          <a href={`${home}#email`}>Cold email</a><a href={`${home}#posts`}>Posts</a><a href={`${home}#pricing`}>Pricing</a><a href={`${home}#faq`}>FAQ</a><a href={blogUrl()}>Blog</a>
         </div>
         <div className="ln-end">
           <Link className="ln-login" href={user ? "/app" : "/login"}>{user ? "Open app" : "Log in"}</Link>
-          <a className="ln-btn ln-brand" href="#pricing">Start free trial</a>
+          <a className="ln-btn ln-brand" href={`${home}#pricing`}>Start free trial</a>
         </div>
       </nav>
     </div></div>
@@ -108,13 +109,10 @@ export function EmailSection() {
   );
 }
 
-export function PostsSection() {
+/** The post carousel with its note, here and on /social-media-scheduler. */
+export function PostsScene() {
   return (
-    <section id="posts" aria-labelledby="posts-title"><div className="ln-wrap">
-      <div className="ln-head">
-        <h2 id="posts-title">A <span className="ln-key">social media scheduler</span> with the posts already written</h2>
-        <p className="ln-lede">One story a day, written for each channel. Approve the batch and it goes out at your hours. Reddit posts are yours to paste.</p>
-      </div>
+    <>
       <Scene name="posts" className="ln-shift ln-scene">
         <div className="ln-stage ln-poststage" data-stage="">
           <div className="ln-hud"><span className="ln-story">Today&rsquo;s story: we killed our free plan</span><button type="button" className="ln-pause" data-pause="" hidden>Pause</button></div>
@@ -125,6 +123,19 @@ export function PostsSection() {
         </div>
       </Scene>
       <p className="ln-fine ln-under">Example posts with made-up numbers, not customer results.</p>
+    </>
+  );
+}
+
+export function PostsSection() {
+  return (
+    <section id="posts" aria-labelledby="posts-title"><div className="ln-wrap">
+      <div className="ln-head">
+        <h2 id="posts-title">A <span className="ln-key">social media scheduler</span> with the posts already written</h2>
+        <p className="ln-lede">One story a day, written for each channel. Approve the batch and it goes out at your hours. Reddit posts are yours to paste.</p>
+      </div>
+      <PostsScene />
+      <p className="ln-more">How it works on <a href="/linkedin-post-scheduler">LinkedIn</a>, <a href="/threads-scheduler">Threads</a> and <a href="/reddit-marketing-tool">Reddit</a>.</p>
     </div></section>
   );
 }
@@ -140,38 +151,20 @@ export function FaqSection() {
   );
 }
 
-/**
- * The closing band and the footer in one dark block. The four legal links and the support email are a Creem review
- * requirement: always visible while logged out, in a <footer> outside <main> so it is the page's contentinfo landmark.
- */
-export function ClosingFooter({ action }: { action: string }) {
+/** The closing band, always right above `SiteFooter`, which carries its night on to the dawn. */
+export function ClosingBand({ action, title = "Hire the night shift", lede = "Drop your website. Your agents start tonight.", night = true }: { action: string; title?: string; lede?: string; night?: boolean }) {
   return (
-    <div className="ln-night">
-      <section aria-labelledby="closing-title" style={{ paddingBottom: 0 }}><div className="ln-wrap">
-        <div className="ln-top">
-          <h2 id="closing-title">Hire the night shift</h2>
-          <p className="ln-lede">Drop your website. Your agents start tonight.</p>
-          <SiteForm id="cta-site" action={action} />
-        </div>
+    <section className="ln-night" aria-labelledby="closing-title"><div className="ln-wrap">
+      <div className="ln-top">
+        <h2 id="closing-title">{title}</h2>
+        <p className="ln-lede">{lede}</p>
+        <SiteForm id="cta-site" action={action} />
+      </div>
+      {night && (
         <ul className="ln-hours" aria-label="Example night">
           {HOURS.map((h) => <li key={h.at}><b>{h.at}</b>{h.what}</li>)}
         </ul>
-      </div></section>
-      <div className="ln-wrap">
-        <footer>
-          <span>© {new Date().getFullYear()} {BRAND}</span>
-          <nav aria-label="Footer">
-            <a href="#pricing">Pricing</a>
-            <a href={blogUrl()}>Blog</a>
-            <a href="/terms">Terms</a>
-            <a href="/privacy">Privacy</a>
-            <a href="/refund">Refunds</a>
-            <a href="/acceptable-use">Acceptable Use</a>
-            <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
-          </nav>
-          <p className="ln-legal">{BRAND} is independent software and is not affiliated with or endorsed by any social network it works with.</p>
-        </footer>
-      </div>
-    </div>
+      )}
+    </div></section>
   );
 }

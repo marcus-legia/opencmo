@@ -1,3 +1,4 @@
+import { FEATURE_LINKS } from "@/components/features/list";
 import { PLAN_LINES } from "@/components/landing/data";
 import { CATEGORIES } from "@/content/blog/categories";
 import { getAllPosts } from "@/lib/blog";
@@ -34,6 +35,7 @@ export async function GET() {
     "## Links",
     "",
     `- [Home](${absoluteUrl("/")}): product overview and pricing`,
+    ...FEATURE_LINKS.map((f) => `- [${f.name}](${absoluteUrl(`/${f.slug}`)}): ${f.summary}`),
     `- [Blog](${blogUrl()}): guides on finding customers, positioning, launching and posting, for founders`,
     "",
     ...CATEGORIES.flatMap((category) => {

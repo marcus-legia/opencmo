@@ -6,10 +6,6 @@
  * keywords it carries: all-in-one sales and marketing platform, email finder, social media scheduler. The video editor
  * is off in production, so it is not on the page.
  */
-import { AUTHORS } from "@/content/blog/authors";
-import { CATEGORIES } from "@/content/blog/categories";
-import { blogUrl } from "@/lib/site";
-
 import { LUCIDE, STEP_ICON, type SocialKey } from "./icons";
 
 /**
@@ -114,45 +110,4 @@ export const FAQS: { q: string; a: string }[] = [
   { q: `Is ${BRAND} an email finder?`, a: `Yes, and it writes the email too. ${BRAND} starts with the company, finds who owns the budget, then finds their work email and checks it. If it can't confirm one, it says so.` },
   { q: "Can it help with Reddit marketing without getting me banned?", a: `It lowers the risk, but no tool can promise you won't be banned. ${BRAND} reads each community's rules before it writes, and you decide what to post.` },
   { q: "Can I cancel?", a: "Anytime, from Settings. We email you the day before your trial ends." },
-];
-
-export type FootLink = { t: string; href: string; social?: SocialKey };
-
-const fl = (t: string, href: string, social?: SocialKey): FootLink => ({ t, href, social });
-
-/**
- * The columns of the footer on the blog, the legal pages and the 404 (the home page has its own short one). Product
- * leads back to the home page's sections; Blog links each category; Founder is the person and the token. Legal (four
- * links Creem requires while logged out) and the support email live outside these columns.
- *
- * Only pages that exist. An About, Changelog or Status link to a page we have not built costs trust and crawl budget.
- * When the keyword pages of research note 13 are built (`/email-finder`, `/social-media-scheduler`), they get a Features
- * column of their own.
- */
-export const FOOTER_COLUMNS: { title: string; links: FootLink[] }[] = [
-  {
-    title: "Product",
-    links: [
-      fl("Cold email", "#email"),
-      fl("Posts", "#posts"),
-      fl("Pricing", "#pricing"),
-      fl("FAQ", "#faq"),
-      fl("Log in", "/login"),
-    ],
-  },
-  {
-    title: "Blog",
-    links: [
-      fl("All posts", blogUrl()),
-      ...CATEGORIES.map((category) => fl(category.name, blogUrl(`/category/${category.slug}`))),
-      fl("RSS", blogUrl("/rss.xml")),
-    ],
-  },
-  {
-    title: "Founder",
-    links: [
-      fl(`${AUTHORS.marcus.name} on X`, AUTHORS.marcus.url, "x"),
-      fl(`${TOKEN.symbol} on Orynth`, TOKEN.url),
-    ],
-  },
 ];
