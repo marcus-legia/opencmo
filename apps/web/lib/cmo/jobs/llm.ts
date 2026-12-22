@@ -110,36 +110,59 @@ export async function structured<S extends z.ZodType>(input: StructuredOptions<S
 
 async function structuredAnthropic<S extends z.ZodType>(opts: StructuredOptions<S>, agent: ResolvedAgent): Promise<z.infer<S>> {
   const client = new Anthropic({ apiKey: agent.apiKey });
-  // Opus and Sonnet 5.5 have server-side fallback; Haiku has none. Haiku 5.5 thinks by default
+  // Opus and Sonnet from 5.5 have server-side fallback; Haiku has none. Haiku 5.5 thinks by default
   // (effort medium): a check runs at low. Haiku 4.5 rejects `effort`.
-  const drafts = agent.model.startsWith("claude-opus") || agent.model.startsWith("claude-sonnet-5-5");
+  const drafts = agent.model.startsWith("claude-opus") || /^claude-sonnet-5-[5-9]/.test(agent.model);
   const effort = drafts ? "medium" : agent.model.startsWith("claude-haiku-5") ? "low" : undefined;
-  let response;
-  try {
-    response = await client.beta.messages.parse({
-      model: agent.model,
-      max_tokens: opts.maxTokens ?? 8000,
-      output_config: effort ? { effort, format: betaZodOutputFormat(opts.schema) } : { format: betaZodOutputFormat(opts.schema) },
-      ...(drafts ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
-      // Each agent's system prompt is fixed text (motion director, video director: several
-      // thousand tokens), so repeat calls and fix rounds read it from the cache.
-      system: [{ type: "text", text: opts.system, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: opts.prompt }],
-    }, opts.timeoutMs ? { timeout: opts.timeoutMs, maxRetries: 1 } : undefined);
-  } catch (error) {
-    if (outage(error)) throw error;
-    if (error instanceof Anthropic.APIError) console.error(`[cmo] ${opts.label} (${agent.id}/${agent.model}): API error`, error.status, error.message);
-    else console.error(`[cmo] ${opts.label}: parse or other error`, error);
-    throw new LlmError(opts.failure);
+  const format = betaZodOutputFormat(opts.schema);
+  const ask = async () => {
+    try {
+      // `create`, not `parse`: a model later than 5.5 can stop with JSON that never matched the schema, and `parse`
+      // throws on it without the stop reason or the usage.
+      return await client.beta.messages.create({
+        model: agent.model,
+        max_tokens: opts.maxTokens ?? 8000,
+        output_config: effort ? { effort, format } : { format },
+        ...(drafts ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+        // Each agent's system prompt is fixed text (motion director, video director: several
+        // thousand tokens), so repeat calls and fix rounds read it from the cache.
+        system: [{ type: "text", text: opts.system, cache_control: { type: "ephemeral" } }],
+        messages: [{ role: "user", content: opts.prompt }],
+      }, opts.timeoutMs ? { timeout: opts.timeoutMs, maxRetries: 1 } : undefined);
+    } catch (error) {
+      if (outage(error)) throw error;
+      if (error instanceof Anthropic.APIError) console.error(`[cmo] ${opts.label} (${agent.id}/${agent.model}): API error`, error.status, error.message);
+      else console.error(`[cmo] ${opts.label}: request error`, error);
+      throw new LlmError(opts.failure);
+    }
+  };
+  let stop = "";
+  // One more try, only for JSON that never matched: the request is valid, so it can succeed the second time.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await ask();
+    await opts.onUsage?.({
+      model: response.model,
+      input: response.usage.input_tokens,
+      output: response.usage.output_tokens,
+      cacheRead: response.usage.cache_read_input_tokens ?? 0,
+      cacheWrite: response.usage.cache_creation_input_tokens ?? 0,
+    });
+    stop = String(response.stop_reason);
+    if (stop === "schema_enforcement_failed") continue;
+    if (stop === "refusal" || stop === "max_tokens") break;
+    const text = response.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).at(-1);
+    const parsed = text === undefined ? null : opts.schema.safeParse(jsonOf(text));
+    if (parsed?.success) return parsed.data as z.infer<S>;
+    break;
   }
-  await opts.onUsage?.({
-    model: response.model,
-    input: response.usage.input_tokens,
-    output: response.usage.output_tokens,
-    cacheRead: response.usage.cache_read_input_tokens ?? 0,
-    cacheWrite: response.usage.cache_creation_input_tokens ?? 0,
-  });
-  if (response.stop_reason === "refusal") throw new LlmError(opts.failure);
-  if (response.stop_reason === "max_tokens" || !response.parsed_output) throw new LlmError(opts.failure);
-  return response.parsed_output as z.infer<S>;
+  console.error(`[cmo] ${opts.label} (${agent.id}/${agent.model}): no usable answer`, stop);
+  throw new LlmError(opts.failure);
+}
+
+function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
