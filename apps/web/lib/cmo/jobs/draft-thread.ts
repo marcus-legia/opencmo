@@ -64,12 +64,10 @@ export const threadProfile = (profile: PlatformProfile): PlatformProfile => ({ .
 export function threadIssues(posts: readonly string[], xProfile: PlatformProfile, rules: CheckRules): string[] {
   const profile = threadProfile(xProfile);
   const issues: string[] = [];
-  // A question inside a thread leads to the next post; only the last post must not end by baiting replies.
-  const inside: CheckRules = { ...rules, allowSlop: new Set([...(rules.allowSlop ?? []), "closing_question"]) };
   if (posts.length < THREAD_MIN_POSTS || posts.length > THREAD_MAX_POSTS) issues.push(`A thread has ${THREAD_MIN_POSTS} to ${THREAD_MAX_POSTS} posts; this one has ${posts.length}.`);
   posts.forEach((post, i) => {
     if (!post.trim()) issues.push(`Post ${i + 1} is empty.`);
-    for (const issue of checkPostFor(post, profile, i === posts.length - 1 ? rules : inside)) issues.push(`Post ${i + 1}: ${issue}`);
+    for (const issue of checkPostFor(post, profile, rules)) issues.push(`Post ${i + 1}: ${issue}`);
     if (NUMBERED.test(post)) issues.push(`Post ${i + 1} starts with a number or a thread emoji; X shows the order.`);
   });
   // The copy guard is a hard gate here as it is for a single post: a first line reworded from one real person's line

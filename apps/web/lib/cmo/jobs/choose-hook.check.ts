@@ -94,6 +94,7 @@ assert.equal(HOOK_FORMULAS.length, 50);
 assert.match(HOOK_FORMULAS_BLOCK, /could open a post in any other industry/, "the test that decides a hook is in the prompt");
 assert.match(HOOK_FORMULAS_BLOCK, /Name who it is for/);
 assert.match(HOOK_SYSTEM, /<hook_formulas>/);
+assert.ok(!/no question as the first line/i.test(HOOK_SYSTEM), "the picker allows the question openings the library lists (owner, 2026-12-17)");
 assert.match(HOOK_SYSTEM, /<hook_library>/, "the measured shapes come with the formulas");
 assert.ok(HOOK_FORMULAS.every((f) => f.pattern.length > 20 && f.needs), "every formula says what it needs");
 assert.ok(!/\bRoth\b|\badvisor\b|\bretirement\b/i.test(HOOK_FORMULAS_BLOCK), "written for this product's readers, not copied from the article's niche");

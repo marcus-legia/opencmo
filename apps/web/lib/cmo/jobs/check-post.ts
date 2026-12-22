@@ -9,7 +9,7 @@
  */
 
 import { countHashtags, profileOf, targetWords, type PlatformProfile } from "../platforms";
-import { slopIssues } from "../slop";
+import { POST_FORMAT_PATTERNS, slopIssues } from "../slop";
 import { xLength } from "@/lib/departments/publish/split";
 
 import { normalizeNumber, numberTokens } from "./context";
@@ -99,7 +99,7 @@ export function checkPost(text: string, rules: CheckRules, profile: { limit: num
   issues.push(...factIssues(t, rules));
   if (hasLink(t, rules.names)) issues.push("It has a link. Posts carry no links.");
   if (hashtagCount(t)) issues.push("It has a hashtag. Posts carry no hashtags; they go only on video captions.");
-  issues.push(...slopIssues(t, rules.allowSlop));
+  issues.push(...slopIssues(t, new Set<string>([...POST_FORMAT_PATTERNS, ...(rules.allowSlop ?? [])])));
   if (rules.noProduct) {
     const named = (rules.names ?? []).find((name) => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(t));
     if (named) issues.push(`It names ${named}, and this post is not a product post: no product pitch. Help the reader without the product.`);

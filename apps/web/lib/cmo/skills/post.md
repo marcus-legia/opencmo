@@ -24,7 +24,8 @@ One skill for every platform. What makes a post good is the same everywhere: one
 
 ## The rest
 - Say it the way the founder would say it to one person: short or long as the point needs, their words, their rhythm. Vary the shape between the three versions; three posts of the same shape read as a machine.
-- End on the last concrete point, a takeaway the reader can use, or what the founder will do next. Do not end with a question to bait replies, a recap, or a one-line moral.
+- End on the last concrete point, a takeaway the reader can use, what the founder will do next, or a question the reader can answer from their own life ("What was the last signup form you gave up on?", never "Thoughts?"). Do not end with a recap or a one-line moral.
+- Break lines the way the post is built. An argument reads as paragraphs; a list, a price breakdown, a short intro or a story told in spoken lines takes one line for each.
 - No links and no hashtags in a post. No emoji unless the founder uses them. No exclamation marks unless the founder uses them.
 
 ## The founder's voice
@@ -36,5 +37,5 @@ One skill for every platform. What makes a post good is the same everywhere: one
 
 ## Before you hand it over
 - Every number and claim is in the documents, the brief or the founder's notes.
-- It passes the no-ai-slop guidance. Our code refuses its stock patterns (contrasts like "not X, it's Y", colon reveals, headline formulas, hype words, dashes between clauses, a closing question), so a version that uses one comes back to you.
+- It passes the no-ai-slop guidance. Our code refuses its stock patterns (contrasts like "not X, it's Y", colon reveals, headline formulas, hype words, dashes between clauses), so a version that uses one comes back to you.
 - It is not a near-copy of a recent post.

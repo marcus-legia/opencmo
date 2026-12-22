@@ -10,7 +10,7 @@
  */
 
 import { profileOf, countHashtags } from "@/lib/cmo/platforms";
-import { slopFix, slopPatterns, type SlopPattern } from "@/lib/cmo/slop";
+import { POST_FORMAT_PATTERNS, slopFix, slopPatterns, type SlopPattern } from "@/lib/cmo/slop";
 
 import type { ComposeIssue, ComposePlatform, ComposerContext } from "./types";
 
@@ -154,18 +154,19 @@ export function liveCheck(input: LiveCheckInput): ComposeIssue[] {
         if (re.test(s.text)) add({ quote: s.text, field: s.field, rule: `${subName} guide`, severity: "warn", why: `${subName}'s rules read as avoiding "${p}".`, suggestion: null });
   }
 
-  // No AI slop: the patterns the writer's drafts are held to, per sentence. A question at the end is how a Reddit post
-  // asks for answers, so it counts only on the feeds, where it reads as baiting replies.
-  const ending = new Set<SlopPattern>(["closing_question", "recap_ending"]);
+  // No AI slop: the patterns the writer's drafts are held to, per sentence, without the ones a post format is built on
+  // (a closing question, one thing on each line, an invitation to connect).
+  const ending = new Set<SlopPattern>(["recap_ending"]);
+  const found = (text: string) => slopPatterns(text).filter((p) => !POST_FORMAT_PATTERNS.has(p));
   // The writer's line for hype points at "the documents"; the founder writes from what they know.
   const fix = (p: SlopPattern) => (p === "hype" ? "It uses a hype word. Use a plain word, or a number you have." : slopFix(p));
   for (const s of all)
-    for (const p of slopPatterns(s.text))
+    for (const p of found(s.text))
       if (!ending.has(p)) add({ quote: s.text, field: s.field, rule: "No AI slop", severity: "warn", why: fix(p), suggestion: null });
   const last = sentences(body).at(-1);
   if (last)
-    for (const p of slopPatterns(body))
-      if (ending.has(p) && !(reddit && p === "closing_question")) add({ quote: last.text, field: "body", rule: "No AI slop", severity: "warn", why: fix(p), suggestion: null });
+    for (const p of found(body))
+      if (ending.has(p)) add({ quote: last.text, field: "body", rule: "No AI slop", severity: "warn", why: fix(p), suggestion: null });
 
   // Length and shape.
   if (reddit) {

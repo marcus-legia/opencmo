@@ -24,7 +24,7 @@
  * prefer the measured ones — with one exception the owner made on 2026-12-17: **a question may open a post**.
  * Question-first was the worst-measured shape in our own sample, and it is allowed anyway, because the fifty are
  * proven across many write-ups and a question that names who it is for still earns its line. `hookIssues` no longer
- * refuses it. A question at the END of a post is a different rule and still refused (`NO_AI_SLOP`, reply bait).
+ * refuses it. A question at the END of a post is allowed too since 2026-12-22 (`POST_FORMAT_PATTERNS`).
  */
 
 export type FormulaNeed = "number" | "story" | "belief" | "promise" | "name" | "action" | "quote";
