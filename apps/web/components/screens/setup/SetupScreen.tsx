@@ -184,7 +184,7 @@ export function SetupScreen() {
         {phase === "loading" && !error ? <p className="text-[12.5px] text-subtle">Loading…</p> : null}
         {phase === "form" && docs ? <WebsiteStep initial={site || docs.site || docs.lastRun?.input.site || ""} error={submitError} onStart={(value) => void start(value)} /> : null}
         {phase === "scanning" ? <p role="status" className="text-[15px] text-muted-foreground" data-testid="setup-scanning">Reading your website…</p> : null}
-        {phase === "confirm" && scan ? <ConfirmBusiness initial={scan.business} onConfirm={(business) => void confirm(scan.site, business)} onCancel={() => setPhase("form")} /> : null}
+        {phase === "confirm" && scan ? <ConfirmBusiness site={scan.site} initial={scan.business} onConfirm={(business) => void confirm(scan.site, business)} onCancel={() => setPhase("form")} /> : null}
         {onTour ? <SetupTour step={tourStep} onStep={setTourStep} paid={paid} /> : null}
         {phase === "working" ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: "32px", alignItems: "flex-start" }}>

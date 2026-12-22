@@ -279,7 +279,7 @@ export const isCmoWrite = (name: string) => WRITES.has(name);
 export const TAINTING_TOOLS = new Set([...[...RESEARCH_TOOLS].filter((name) => name !== "research_credits"), "read_site", "find_competitors", "read_community_rules"]);
 // Decisions too: after a page or a stranger's post was read, a decision needs the founder's next message.
 // The editor handoff too: its prompt is sent as the founder's own request, so a page must not write it.
-export const TAINT_GATED_TOOLS = new Set(["remember", "update_document", "set_week_goal", "open_editor", "set_agent", ...DECISION_WRITES]);
+export const TAINT_GATED_TOOLS = new Set(["remember", "update_document", "set_week_goal", "open_editor", "set_agent", "scan_website", ...DECISION_WRITES]);
 export const TAINT_MESSAGE = "This came after reading outside content. Ask the founder to confirm it in their next message.";
 
 const agentInput = z

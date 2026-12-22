@@ -14,7 +14,7 @@ import { clampDocument, DOCUMENT_KINDS, OnboardingSchema, POST_CHANNELS, PostPla
 import type { PlannedPillar } from "./field-plan";
 import { businessBlock } from "./field-research";
 import { tooAlike } from "./jobs/pillar-sources";
-import { escapeForTag } from "./untrusted";
+import { escapeAttribute, escapeForTag } from "./untrusted";
 import { fakeAllowed, LlmError, structured } from "./jobs/llm";
 import type { SiteSnapshot } from "./site";
 import { NO_AI_SLOP } from "./skills";
@@ -48,18 +48,18 @@ export function siteForPrompt(site: SiteSnapshot): string {
   const pages = site.pages
     .map((p) =>
       [
-        `<page url="${p.url}">`,
-        p.title && `Title: ${p.title}`,
-        p.description && `Description: ${p.description}`,
-        p.headings.length > 0 && `Headings: ${p.headings.join(" | ")}`,
-        p.text,
+        `<page url="${escapeAttribute(p.url)}">`,
+        p.title && `Title: ${escapeForTag(p.title)}`,
+        p.description && `Description: ${escapeForTag(p.description)}`,
+        p.headings.length > 0 && `Headings: ${escapeForTag(p.headings.join(" | "))}`,
+        escapeForTag(p.text),
         "</page>",
       ]
         .filter(Boolean)
         .join("\n"),
     )
     .join("\n\n");
-  return `<website url="${site.url}">\n${pages}\n</website>`;
+  return `<website url="${escapeAttribute(site.url)}">\n${pages}\n</website>`;
 }
 
 /** Bản giả cho CI/E2E (`OPENCMO_AGENT_FAKE=1`): dựng từ tiêu đề và mô tả trang, không gọi model. */

@@ -89,7 +89,14 @@ test("Your business: five documents, Brand voice and look, a pasted sample, and 
   expect(count).toBe(1);
 
   // The chat's "read my website again" opens this page with the site: the same panel, and Confirm writes the documents.
+  // Another website than the one on file is named and waits for a click: a link alone reads nothing.
   await page.goto("/app/business?scan=paylane.test");
+  const ask = page.getByTestId("rescan-ask");
+  await expect(ask).toContainText("paylane.test");
+  await expect(ask).toContainText("Your documents come from dunly.test.");
+  await expect(confirm).toHaveCount(0);
+  await ask.getByRole("button", { name: "Read it" }).click();
+  await expect(confirm).toContainText("From paylane.test");
   await expect(confirm.getByLabel("Business", { exact: true })).toHaveValue("paylane");
   await expect(page).toHaveURL(/\/app\/business$/);
   await confirm.getByLabel("Customers").fill("Studios that bill by the hour");

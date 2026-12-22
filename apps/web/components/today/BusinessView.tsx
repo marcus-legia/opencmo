@@ -373,10 +373,11 @@ export function BusinessView() {
           </div>
         ) : null}
       </nav>
-      {scanning ? (
+      {scanning && state && ws.ready ? (
         <Rescan
           key={scanning}
           site={scanning}
+          onFile={site ?? ""}
           note={edited.length ? `This replaces your edits to ${andList(edited)}. The old versions stay in the history.` : undefined}
           onDone={() => void rescanned()}
           onCancel={() => setScanning(null)}

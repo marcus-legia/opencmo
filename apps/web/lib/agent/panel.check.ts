@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 
 import type { SupabaseClient } from "@/lib/api/handler";
 
-import { CMO_TOOL_SPECS, runCmoTool } from "./cmo-tools";
+import { CMO_TOOL_SPECS, TAINT_GATED_TOOLS, runCmoTool } from "./cmo-tools";
 import { panelHref, PANEL_SCREENS, screenContextText, screenOfPath, targetIds } from "./panel";
 
 const RUN = "7f1e2d3c-4b5a-4968-8776-655443322110";
@@ -84,6 +84,7 @@ async function main() {
   assert.equal(panelHref(scan.view?.open), "/app/business?scan=brightnest.com");
   assert.match(scan.content, /confirm/i, "the model knows nothing is saved yet");
   assert.equal((await runCmoTool(noDb, "scan_website", { url: "x" })).ok, false);
+  assert.ok(TAINT_GATED_TOOLS.has("scan_website"), "a page the chat read cannot choose the website to scan");
   assert.deepEqual(targetIds({ editor: { clip_id: CLIP } }), []);
   assert.deepEqual(targetIds({ screen: "writer", ids: [RUN] }), [RUN]);
 
