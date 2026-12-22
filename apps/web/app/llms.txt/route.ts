@@ -1,3 +1,4 @@
+import { PLAN_LINES } from "@/components/landing/data";
 import { CATEGORIES } from "@/content/blog/categories";
 import { getAllPosts } from "@/lib/blog";
 import { plansOnSale } from "@/lib/billing-catalog";
@@ -19,15 +20,16 @@ export async function GET() {
     "",
     `> ${SITE_DESCRIPTION}`,
     "",
-    "Ferreto is an all-in-one sales and marketing platform for B2B SaaS founders: social listening, an email finder and a social media scheduler in one workflow. You enter your website; Ferreto reads it and writes down what you sell, who buys it and the problems they describe. Sales then searches Hacker News, Threads, Facebook groups and Reddit for people describing those problems. Each person comes with a score out of 100, the quote that earned it, and an idea for a reply, built from your business plan, that helps first and follows the community's rules; you write the reply in your own words. When someone is ready for more, it drafts a DM, or an email to an address they published. You send everything yourself, from your own accounts: Ferreto never replies, DMs, likes or follows on its own. After you reply, it rereads the thread, tracks who answered, and drafts one follow-up after four quiet days. Post plans a week of posts for X, LinkedIn and Threads from the questions Sales found; you approve the week once, and only accounts you connect are posted to.",
+    "Ferreto is an all-in-one sales and marketing platform for B2B SaaS founders: an email finder and a social media scheduler that also write the emails and the posts. You enter your website; Ferreto reads it and writes down what you sell and who buys it. The Email agent looks for companies with a reason to buy, finds who decides, checks their work email, and writes the first email and the follow-ups; when it cannot confirm an address, it says so. You send every email yourself, from your own Gmail or Outlook. Five more agents write posts for X, Threads, LinkedIn, Facebook and Reddit. Posts go out at your hours after you approve them, only to accounts you connect; autopilot is optional, for X, Threads and LinkedIn. Reddit posts are written after reading the community's rules, and you paste them yourself. Ferreto never likes, follows or comments on its own.",
     "",
     "Every plan starts with a 3-day free trial: a card is required, nothing is charged for 3 days, and you can cancel anytime before then.",
     "",
     "## Pricing",
     "",
-    ...paid.map((plan) => `- ${plan.name}: $${plan.price}/month${plan.interval === "year" ? ` (billed $${plan.billedPrice} yearly)` : plan.interval === "quarter" ? ` (billed $${plan.billedPrice} every 3 months)` : ""} — ${plan.features.join(", ")}`),
+    ...paid.map((plan) => `- ${plan.name}: $${plan.price}/month${plan.interval === "year" ? ` (billed $${plan.billedPrice} yearly)` : plan.interval === "quarter" ? ` (billed $${plan.billedPrice} every 3 months)` : ""}`),
     ...(paid.length ? [] : [`- See ${absoluteUrl("/#pricing")} for current prices.`]),
-    "- The AI work spends the plan's monthly credits, shown in the app. When they run out, new scans pause until the next month; drafts keep working.",
+    `- Every plan includes: ${PLAN_LINES.join("; ")}.`,
+    "- The AI work spends the plan's monthly credits, shown in the app.",
     "",
     "## Links",
     "",
