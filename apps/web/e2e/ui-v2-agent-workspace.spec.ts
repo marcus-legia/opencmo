@@ -58,6 +58,9 @@ test("one core post is one card on every channel it goes to", async ({ page }) =
   await page.goto("/app/agents/threads");
   await expect(page.getByTestId("writer-row")).toHaveCount(1);
   await expect(page.locator(`#post-${itemId}`).getByTestId("writer-also")).toHaveText("The same post also goes to X and LinkedIn.");
+  // On this page it is a Threads post: its row and its Composer are Threads', not those of the first channel.
+  await expect(page.locator(`#post-${itemId}`)).toContainText("Threads post:");
+  await expect(page.locator(`#post-${itemId}`).getByTestId("writer-open-composer")).toHaveAttribute("href", /^\/app\/agents\/threads\/composer\?/);
 
   // Review Focus 2: approving it on one channel's page clears it on the others.
   await page.goto("/app/agents/x");
@@ -171,8 +174,8 @@ test("what to write and how you write live with the business documents", async (
 
   await page.goto("/app/business?d=post_plan");
   await expect(page.getByTestId("business-post-plan")).toBeVisible();
-  // The content plan and the news days, where the Post tab used to keep them.
-  await expect(page.getByTestId("plan-news-days")).toBeVisible();
+  // The content plan, where the Post tab used to keep them.
+  await expect(page.getByTestId("plan-content")).toBeVisible();
   await expect(page.getByTestId("business-voice")).toBeVisible();
   // How often each channel posts is its agent's business, not this page's.
   await expect(page.getByTestId("posting-plan")).toHaveCount(0);

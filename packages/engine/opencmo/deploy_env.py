@@ -109,13 +109,13 @@ FEATURES = (
     Feature("Zernio posting", ("ZERNIO_API_KEY", "ZERNIO_WEBHOOK_SECRET"), ("OPENCMO_PUBLISH_LIVE", "1")),
     Feature("Resend email", ("RESEND_API_KEY",), ("OPENCMO_EMAIL_LIVE", "1")),
     Feature("Web push (VAPID)", ("NEXT_PUBLIC_VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY")),
-    # The snapshot route runs on Vercel; Modal's x_news cron only calls it, so the key is Vercel's alone.
-    Feature("X News (post hooks)", ("X_BEARER_TOKEN",)),
     # Cold outreach (specs 01, 02): the radar runs as a worker task. Without Reoon it still runs, and every address
     # waits unchecked; without ScrapeCreators only the "hiring" zones stop.
     Feature("Outreach radar (Lurk)", ("LURK_API_KEY",), place=WORKER),
     Feature("Outreach email check (Reoon)", ("REOON_API_KEY",), place=WORKER),
     Feature("Outreach hiring zones (ScrapeCreators)", ("SCRAPECREATORS_API_KEY",), place=WORKER),
+    # Spec 05: the founder's own Gmail through Zernio. The key alone (it is posting's too) never sends an email.
+    Feature("Outreach Gmail sending (Zernio)", ("ZERNIO_API_KEY",), ("OPENCMO_MAIL_LIVE", "1")),
 )
 
 # The MCP server reads apps/web/lib with no VERCEL_ENV: everything Vercel has implicitly or by its

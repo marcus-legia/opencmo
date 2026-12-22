@@ -1,7 +1,6 @@
 /**
  * The week a founder with content pillars actually gets (`w2-pillar`), which no other case covered: a planned slot,
- * no Library conversation, and no X News story — the state production has been in since the news snapshot stopped
- * storing anything. The draft then rests on a pillar and the first line is chosen afterwards from the formulas.
+ * and no Library conversation. The draft then rests on a pillar and the first line is chosen afterwards from the formulas.
  *
  * It exists because a change to that path could only be read by spending a founder's ten daily runs and waiting a
  * day for the next slot (owner, 2026-12-14). With `--fixtures` pointed at real documents this reads the same path
@@ -12,15 +11,14 @@
 
 import type { CaseResult } from "@/lib/eval/compare";
 
+import { writingProfile } from "../../../platforms";
 import { checkRules } from "../../context";
-import { cascade } from "../../judge";
 import { memoryStore } from "../../memory-store";
 import { pillarIdeas } from "../../plan-week";
 import { isoDay, type ItemRow } from "../../types";
-import { checkPost } from "../../check-post";
 import { readPillars } from "../../pillar-sources";
-import { stockPatterns } from "../style";
 import { registerCases, type EvalCase } from "../types";
+import { gradeVersions, versionTexts } from "../versions";
 
 const BUDGET_MS = 300_000;
 
@@ -36,7 +34,7 @@ function slot(idea: string): ItemRow {
     reason: "From your pillar.",
     status: "planned",
     priority: "medium",
-    body: { targets: ["x"], slot: 0, news: "required" },
+    body: { targets: ["x"], slot: 0 },
     final_text: null,
     external_url: null,
     decided_at: null,
@@ -66,7 +64,6 @@ const w2Pillar: EvalCase = {
 
     const item = mem.items.find((i) => i.id === row.id);
     if (item?.body.gen) env.recordGen("w2-pillar", item.body.gen);
-    const texts = item ? [String(item.body.text ?? ""), ...((item.body.alternates as string[] | undefined) ?? [])] : [];
     const rules = checkRules(fixture.docs);
     const took = item?.body.pillar as { name?: string; evidence?: string[] } | undefined;
     env.log(`idea: ${idea}`);
@@ -77,7 +74,7 @@ const w2Pillar: EvalCase = {
 
     const results: CaseResult[] = [
       { id: `w2-pillar:${fixture.name}:run`, epoch: env.epoch, pass: run.status === "done", decided_by: "code", ...(run.error ? { notes: [run.error] } : {}) },
-      // With no story and no conversation the pillar is the only ground left: a post written from anything else
+      // With no conversation the pillar is the only ground left: a post written from anything else
       // here is the bug of 2026-12-13, where a stale Library took the week.
       {
         id: `w2-pillar:${fixture.name}:ground`,
@@ -94,23 +91,9 @@ const w2Pillar: EvalCase = {
         decided_by: "code",
       },
     ];
-    // Graded over the versions the run actually wrote, not a fixed three: the fake provider makes one here, and
-    // the count is already guarded by `w2`. What this case is for is the ground the post rests on and its first line.
-    results.push({
-      id: `w2-pillar:${fixture.name}:wrote`,
-      epoch: env.epoch,
-      pass: texts.some((t) => t.trim()),
-      decided_by: "code",
-      ...(texts.length === 3 ? {} : { notes: [`${texts.length} version(s)`] }),
-    });
-    for (let index = 0; index < texts.length; index++) {
-      const text = texts[index] ?? "";
-      env.log(`[${index + 1}] ${text}`);
-      const issues = text ? checkPost(text, rules) : ["no draft"];
-      results.push(await cascade(`w2-pillar:${fixture.name}:${index}`, env.epoch, issues, env.judge, { job: `An X post for the founder from their pillar: ${idea}`, docs: fixture.docs, output: text }));
-      const patterns = text ? stockPatterns(text) : [];
-      results.push({ id: `w2-pillar:${fixture.name}:style-${index}`, epoch: env.epoch, pass: Boolean(text) && patterns.length === 0, decided_by: "code", ...(patterns.length ? { notes: patterns } : text ? {} : { notes: ["no draft"] }) });
-    }
+    results.push(...(await gradeVersions(`w2-pillar:${fixture.name}`, versionTexts(item), env, {
+      profile: writingProfile("x"), rules, docs: fixture.docs, job: `A short X and Threads post for the founder from their pillar: ${idea}`,
+    })));
     return results;
   },
 };

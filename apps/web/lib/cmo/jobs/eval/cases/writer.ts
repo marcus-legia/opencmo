@@ -1,9 +1,9 @@
 /**
  * Writer for every platform (P3 W1): the fixture's brief as a Threads item and a LinkedIn item, each drafted by
- * `post_draft` for its profile. Every version passes the profile's code checks (limit, no links, no hashtags) and
+ * `post_draft` for its profile. The post passes the profile's code checks (limit, no links, no hashtags) and
  * then the judge; a code-only `style-N` result counts No AI Slop's stock patterns, measured, never a gate.
  *
- *   w2-threads, w2-linkedin — finished; three versions graded like W2
+ *   w2-threads, w2-linkedin — finished; graded like W2 (`versions.ts`)
  *   w3-brief   — `write_video_brief` from the fixture's brief: Studio's type, three hooks, facts from the documents;
  *                then the judge
  *   w3-caption — `write_caption` for one short whose words are the fixture's brief, on every caption profile: the
@@ -12,8 +12,7 @@
 
 import type { CaseResult } from "@/lib/eval/compare";
 
-import { CAPTION_PROFILES, countHashtags, profileOf } from "../../../platforms";
-import { checkPostFor } from "../../../writer/checks";
+import { CAPTION_PROFILES, countHashtags, writingProfile } from "../../../platforms";
 import { checkRules } from "../../context";
 import { cascade } from "../../judge";
 import { memoryStore } from "../../memory-store";
@@ -21,6 +20,7 @@ import { isoDay, type ItemRow } from "../../types";
 import { stockPatterns } from "../style";
 import { registerCases, type EvalCase } from "../types";
 import { seedLibrary, sourcesOf } from "../library";
+import { gradeVersions, versionTexts } from "../versions";
 
 const BUDGET_MS = 240_000;
 const PLATFORMS = ["threads", "linkedin"] as const;
@@ -49,8 +49,7 @@ function platformCase(platform: (typeof PLATFORMS)[number]): EvalCase {
   return {
     job,
     async run(fixture, env) {
-      const profile = profileOf(platform)!;
-      const rules = checkRules(fixture.docs);
+      const profile = writingProfile(platform);
       const mem = memoryStore(fixture.docs, []);
       seedLibrary(mem, fixture.docs);
       const row = item(platform, fixture.brief);
@@ -59,20 +58,13 @@ function platformCase(platform: (typeof PLATFORMS)[number]): EvalCase {
       await env.drain(mem.store, { runId: run.id, budgetMs: BUDGET_MS });
       const drafted = mem.items.find((i) => i.id === row.id);
       if (drafted?.body.gen) env.recordGen(job, drafted.body.gen);
-      const texts = drafted?.status === "in_review" ? [String(drafted.body.text ?? ""), ...((drafted.body.alternates as string[] | undefined) ?? [])] : [];
       const results: CaseResult[] = [{ id: `${job}:${fixture.name}:run`, epoch: env.epoch, pass: run.status === "done", decided_by: "code", ...(run.error ? { notes: [run.error] } : {}) }];
       // Wave 3 B3: the draft carries the Library conversations it was written from.
       const cited = drafted ? sourcesOf(drafted as never) : [];
       results.push({ id: `${job}:${fixture.name}:sources`, epoch: env.epoch, pass: cited.length > 0, decided_by: "code", ...(cited.length ? {} : { notes: ["no source on the draft"] }) });
-      // Always three outputs, so a run that drafted fewer pairs as fails, not as missing cases.
-      for (let index = 0; index < 3; index++) {
-        const text = texts[index] ?? "";
-        env.log(`[${index + 1}] ${text}`);
-        const issues = text ? checkPostFor(text, profile, rules) : ["no draft"];
-        results.push(await cascade(`${job}:${fixture.name}:${index}`, env.epoch, issues, env.judge, { job: `A ${profile.label} post for the founder on: ${fixture.brief}`, docs: fixture.docs, output: text }));
-        const patterns = text ? stockPatterns(text) : [];
-        results.push({ id: `${job}:${fixture.name}:style-${index}`, epoch: env.epoch, pass: Boolean(text) && patterns.length === 0, decided_by: "code", ...(patterns.length ? { notes: patterns } : text ? {} : { notes: ["no draft"] }) });
-      }
+      results.push(...(await gradeVersions(`${job}:${fixture.name}`, versionTexts(drafted), env, {
+        profile, rules: checkRules(fixture.docs), docs: fixture.docs, job: `A ${profile.label} post for the founder on: ${fixture.brief}`,
+      })));
       return results;
     },
   };

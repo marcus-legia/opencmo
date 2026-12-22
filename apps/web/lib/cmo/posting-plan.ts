@@ -122,11 +122,14 @@ export function defaultPostingPlan(connected: readonly string[], chosen: readonl
   };
 }
 
+/** These read longer posts than X and Threads, so they never share a slot with them (owner, 2026-12-22). */
+export const ALWAYS_OWN: readonly string[] = ["linkedin", "facebook"];
+
 /**
- * The posts of one day, as slots. [] when every count is 0.
+ * The posts of one day, as slots. [] when every count is 0. SQL's `retarget_planned_posts` builds the same slots.
  *
- * A channel the founder has NOT set to write its own posts shares the day's story: slot i targets every such platform
- * whose count is above i, so one draft, one approval, one true thing said each place's way.
+ * X and Threads share the day's short post: slot i targets each of them whose count is above i, so one draft and one
+ * approval serve both. LinkedIn and Facebook (`ALWAYS_OWN`) always take slots of their own.
  *
  * A channel in `own` (owner, 2026-12-17: "tự viết bài riêng") leaves that pool and takes slots of its own, one per
  * post a day, each targeting only itself. `plan_week` writes one idea per slot, so its posts are its own subjects, not
@@ -137,7 +140,7 @@ export function defaultPostingPlan(connected: readonly string[], chosen: readonl
  * rank, and a slot that changed number would move a founder's planned posts around under them.
  */
 export function dayTargets(plan: PostingPlan, own: readonly string[] = []): string[][] {
-  const owns = new Set(own);
+  const owns = new Set([...own, ...ALWAYS_OWN]);
   const shared = TEXT_PLATFORMS.filter((p) => !owns.has(p));
   const most = Math.max(0, ...shared.map((p) => plan.text[p]));
   const days: string[][] = [];

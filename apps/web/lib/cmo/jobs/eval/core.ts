@@ -7,21 +7,20 @@
  *
  *   W1 — finished, 5–10 items, at most one Reddit item a day, video only when the strategy mentions
  *        it, every item has a reason, no avoid words or invented numbers (code only)
- *   W2 — finished; each of the three versions passes `checkPost`, then the judge; and, by code, which
- *        No AI Slop stock patterns each version shows (`style.ts`: measured before and after a prompt
+ *   W2 — finished; the post passes the code checks, then the judge; its other first lines by code only
+ *        (`versions.ts`); and which No AI Slop stock patterns each version shows (`style.ts`: measured before and after a prompt
  *        change, never a gate in production)
  */
 
 import type { CaseResult } from "@/lib/eval/compare";
 
-import { checkPost } from "../check-post";
+import { writingProfile } from "../../platforms";
 import { avoidList, checkRules, knownNumbers, normalizeNumber } from "../context";
-import { cascade } from "../judge";
 import { memoryStore } from "../memory-store";
 import type { Documents } from "../types";
 import { seedLibrary, sourcesOf } from "./library";
-import { stockPatterns } from "./style";
 import { registerCases, type EvalCase } from "./types";
+import { gradeVersions, versionTexts } from "./versions";
 
 const BUDGET_MS = 240_000;
 
@@ -63,22 +62,18 @@ const w1: EvalCase = {
       plan.every((i) => i.department !== "video" || i.platform === "Slideshow");
     const notes = [...(run.error ? [run.error] : []), ...(shapeOk ? [] : [`plan shape is off: ${plan.length} items, Reddit per day ${JSON.stringify(Object.fromEntries(salesPerDay))}`])];
     const results: CaseResult[] = [runResult(`w1:${fixture.name}:run`, env.epoch, run.status === "done" && shapeOk, notes)];
-    // Wave 3 B3, with decision 7 (option B, 2026-11-27): every planned post is written from at least one Library
-    // conversation, cited by its summary, or rides the day's news (`required`).
+    // Wave 3 B3: every planned post is written from at least one Library conversation, cited by its summary.
     const posts = plan.filter((i) => i.department === "post");
-    const newsOf = (i: unknown) => ((i as { body?: { news?: unknown } }).body?.news ?? (i as { news?: unknown }).news);
-    const unsourced = posts.filter((i) => !sourcesOf(i as never).length && newsOf(i) !== "required").map((i) => `${i.day}: "${i.idea}" cites no conversation and rides no news`);
+    const unsourced = posts.filter((i) => !sourcesOf(i as never).length).map((i) => `${i.day}: "${i.idea}" cites no conversation`);
     const titled = posts.flatMap((i) => sourcesOf(i as never).filter((src) => /^Question about /.test(src.summary)).map(() => `${i.day}: cites a title`));
     results.push(runResult(`w1:${fixture.name}:sources`, env.epoch, posts.length > 0 && !unsourced.length && !titled.length, [...unsourced, ...titled]));
-    // No Library (decision 7, option B): the same plan with nothing from Sales still plans the week, every post riding
-    // the day's news and citing nothing.
+    // No Library: the week is planned from the founder's pillars or topics, and cites nothing.
     const bare = memoryStore(fixture.docs, []);
     const empty = bare.enqueue("plan_week", { source: "schedule" });
     await env.drain(bare.store, { runId: empty.id, budgetMs: BUDGET_MS });
     const emptyItems = bare.items.filter((i) => i.run_id === empty.id && i.department === "post");
-    const offNews = emptyItems.filter((i) => i.body.news !== "required" || sourcesOf(i as never).length).length;
-    results.push(runResult(`w1:${fixture.name}:no-library`, env.epoch, empty.status === "done" && emptyItems.length > 0 && offNews === 0,
-      [`${emptyItems.length} posts, ${offNews} not riding the news`]));
+    const cited = emptyItems.filter((i) => sourcesOf(i as never).length).length;
+    results.push(runResult(`w1:${fixture.name}:no-library`, env.epoch, empty.status === "done" && emptyItems.length > 0 && cited === 0, [`${emptyItems.length} posts, ${cited} citing a conversation`]));
     plan.forEach((item, index) => {
       const issues = [...(item.reason.trim() ? [] : ["no reason"]), ...ideaIssues(item.idea, item.reason, fixture.docs)];
       env.log(`${item.day} ${item.department.padEnd(5)} ${item.idea} — ${item.reason}${issues.length ? `  ✗ ${issues.join("; ")}` : ""}`);
@@ -96,18 +91,10 @@ const w2: EvalCase = {
     await env.drain(mem.store, { runId: run.id, budgetMs: BUDGET_MS });
     const item = mem.items.find((i) => i.run_id === run.id);
     if (item?.body.gen) env.recordGen("w2", item.body.gen);
-    const texts = item ? [String(item.body.text ?? ""), ...((item.body.alternates as string[] | undefined) ?? [])] : [];
-    const rules = checkRules(fixture.docs);
     const results: CaseResult[] = [runResult(`w2:${fixture.name}:run`, env.epoch, run.status === "done", run.error ? [run.error] : [])];
-    // Always three outputs, so a run that drafted fewer pairs as fails, not as missing cases.
-    for (let index = 0; index < 3; index++) {
-      const text = texts[index] ?? "";
-      env.log(`[${index + 1}] ${text}`);
-      const issues = text ? checkPost(text, rules) : ["no draft"];
-      results.push(await cascade(`w2:${fixture.name}:${index}`, env.epoch, issues, env.judge, { job: `An X post for the founder on: ${fixture.brief}`, docs: fixture.docs, output: text }));
-      const patterns = text ? stockPatterns(text) : [];
-      results.push({ id: `w2:${fixture.name}:style-${index}`, epoch: env.epoch, pass: Boolean(text) && patterns.length === 0, decided_by: "code", ...(patterns.length ? { notes: patterns } : text ? {} : { notes: ["no draft"] }) });
-    }
+    results.push(...(await gradeVersions(`w2:${fixture.name}`, versionTexts(item), env, {
+      profile: writingProfile("x"), rules: checkRules(fixture.docs), docs: fixture.docs, job: `A short X and Threads post for the founder on: ${fixture.brief}`,
+    })));
     return results;
   },
 };

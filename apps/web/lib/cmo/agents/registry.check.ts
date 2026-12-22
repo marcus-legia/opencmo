@@ -36,8 +36,13 @@ assert.deepEqual(agentCandidates("planner", others).map((agent) => agent.model),
 assert.deepEqual(agentCandidates("planner", { GEMINI_API_KEY: "g" } as unknown as NodeJS.ProcessEnv), [], "no Anthropic key: not set up");
 
 // The tiers the owner set: Sonnet writes and plans, Haiku does the small tasks.
-for (const id of ["cmo", "onboarding", "planner", "x_writer", "sales", "research", "motion", "director"] as const) assert.equal(resolveAgent(id, base).model, "claude-sonnet-5-5", `${id} on Sonnet`);
-for (const id of ["checker", "captions", "writer", "moderation", "shorts", "news_picker"] as const) assert.equal(resolveAgent(id, base).model, "claude-haiku-5-5", `${id} on Haiku`);
+for (const id of ["cmo", "onboarding", "planner", "sales", "research", "motion", "director"] as const) assert.equal(resolveAgent(id, base).model, "claude-sonnet-5-5", `${id} on Sonnet`);
+for (const id of ["checker", "captions", "writer", "moderation", "shorts"] as const) assert.equal(resolveAgent(id, base).model, "claude-haiku-5-5", `${id} on Haiku`);
+
+// Posts are written by Sonnet 5.6 and their first lines by Opus 5.6 (owner, 2026-12-22); env still swaps either.
+for (const id of ["x_writer", "threads_writer", "linkedin_writer", "facebook_writer"] as const) assert.equal(resolveAgent(id, base).model, "claude-sonnet-5-6", id);
+assert.equal(resolveAgent("hook_writer", base).model, "claude-opus-5-6");
+assert.equal(resolveAgent("hook_writer", { ...base, CMO_AGENT_HOOK_WRITER_MODEL: "claude-sonnet-5-6" } as unknown as NodeJS.ProcessEnv).model, "claude-sonnet-5-6");
 
 // No key: empty (the caller reports it in English).
 assert.equal(resolveAgent("cmo", {} as unknown as NodeJS.ProcessEnv).apiKey, "");

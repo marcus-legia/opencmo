@@ -146,7 +146,7 @@ test("one Feed card for three platforms; approving it gives the three schedule c
     ).toBeVisible();
 });
 
-test("the post plan is a business document: news days and the content plan save, the Calendar links to it", async ({
+test("the post plan is a business document: the content plan saves, the Calendar links to it", async ({
   page,
 }) => {
   const { user } = await seedCoreDraft();
@@ -160,19 +160,15 @@ test("the post plan is a business document: news days and the content plan save,
   // What to write is a business document (owner, 2026-12-19): the plan link opens it.
   await expect(page).toHaveURL(/\/app\/business\?d=post_plan$/);
 
-  const days = page.getByTestId("plan-news-days");
-  await days.getByRole("button", { name: "Mon" }).click();
-  await days.getByRole("button", { name: "Thu" }).click();
   await page.getByTestId("plan-content").fill("Week 1: why invoices get paid late.");
   await page.getByTestId("plan-save").click();
-  await expect(page.getByTestId("plan-summary")).toContainText("news on Mon and Thu");
   await expect
     .poll(async () => {
       const { data } = await admin().from("marketing_documents_latest").select("body").eq("user_id", user.id).eq("kind", "post_plan").maybeSingle();
-      const body = (data?.body ?? {}) as { news_days?: string[]; content_plan?: string };
-      return [body.news_days, body.content_plan];
+      const body = (data?.body ?? {}) as { content_plan?: string };
+      return body.content_plan;
     })
-    .toEqual([["mon", "thu"], "Week 1: why invoices get paid late."]);
+    .toBe("Week 1: why invoices get paid late.");
 });
 
 test("the post itself is the editor: click the words, change them, and Approve sends what is on the card", async ({

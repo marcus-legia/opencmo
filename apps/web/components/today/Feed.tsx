@@ -45,6 +45,7 @@ import { Icon } from "@/components/icons";
 import { buttonVariants } from "@/components/shadcn/button";
 import { chip, icon, iconSm, segment, surface } from "@/components/shadcn/classes";
 import { cn } from "@/lib/utils";
+import { ALWAYS_OWN } from "@/lib/cmo/posting-plan";
 import { MID_COLUMN } from "./frame";
 
 type Draft = WriterScreen["drafts"][number];
@@ -55,7 +56,7 @@ type Draft = WriterScreen["drafts"][number];
  * since that is the one setting that changes what the founder reads the next morning.
  */
 function cadenceLine(a: AgentCard): string {
-  const own = a.ownPosts ? " · writes its own" : "";
+  const own = a.ownPosts || ALWAYS_OWN.includes(a.channel) ? " · writes its own" : "";
   if (a.channel === "reddit") {
     const n = a.perWeekPerSub ?? 0;
     return `${n === 0 ? "No posts" : `${n} a week`} in each community${own}`;

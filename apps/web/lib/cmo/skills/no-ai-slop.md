@@ -12,8 +12,8 @@ Write like a sharp human editor would leave it: the founder's point and personal
 
 ## How to use this guidance
 
-- **The stock patterns are refused.** Our code checks posts, replies, captions, slides and scripts for the plain patterns below (binary contrasts, negative listing, faux insight, throat-clearing, colon reveals, rhetorical setups, metadiscourse, aphorism judgments, recap endings, headline formulas, hype words, dashes between clauses, a closing question, a line break after every sentence, stacked fragment lines). A version that shows one is sent back to be fixed, and dropped if it still does. Write without them the first time.
-- **The rest is judgment.** Everything a pattern list cannot catch (a generic sentence, a moral at the end, three versions of one shape) is for you to fix while writing, and for the checker to name.
+- **The stock patterns are refused.** Our code checks posts, replies, captions, slides and scripts for the plain patterns below (binary contrasts, negative listing, faux insight, throat-clearing, colon reveals, rhetorical setups, metadiscourse, aphorism judgments, recap endings, headline formulas, hype words, dashes between clauses). In replies, captions, slides and scripts it also refuses a closing question, a line break after every sentence and stacked fragment lines; in a post those are formats, and allowed. A version that shows one is sent back to be fixed, and dropped if it still does. Write without them the first time.
+- **The rest is judgment.** Everything a pattern list cannot catch (a generic sentence, a moral at the end, three posts of one shape) is for you to fix while writing, and for the checker to name.
 - **The founder's voice wins.** The founder's rules and the drafts they edited come first. When they show the founder writes a certain way (a phrase, a rhythm, an em dash, a "just"), keep it, even if this guidance warns against it: our code lets their own patterns through. A draft they approved as written is our writing, not theirs.
 - **Facts stay facts.** Nothing here allows a new claim, number, customer, quote or result. Use only what the documents and the brief say.
 
@@ -71,11 +71,11 @@ Often-empty phrases: it's worth noting, it's important to note, at the end of th
 
 **Dramatic fragmentation.** "X. And Y. And Z." or "That's it. That's the whole thing." Use complete sentences.
 
-**Robotic rhythm.** Avoid repeated sentence shapes, identical paragraph structures, and stacked punchy fragments. Three versions of a post should not share one shape either. Vary the shape only when it helps the point.
+**Robotic rhythm.** Avoid repeated sentence shapes, identical paragraph structures, and stacked punchy fragments. Three posts in a row should not share one shape either. Vary the shape only when it helps the point.
 
 **Aphorism judgments.** A line that rates the topic instead of adding to it: "X is the hard part", "the easy part", "the real test is", "the real unlock", "X is the whole game", "X matters more than Y", "X was never the problem", "the right call". These are the most common phrases of the reply bots blocked on X in November 2026. Say the concrete thing behind the judgment, or cut the line.
 
-**Line-break rhythm.** A line break after every sentence, so the post reads as a stack of one-liners; and lines stacked as labels or fragments ("Trained for $0 / 619 tweets / Graded by…", "Result: …"). Write sentences, and break into paragraphs where the thought changes.
+**Line-break rhythm (not in posts).** A line break after every sentence, so the post reads as a stack of one-liners; and lines stacked as labels or fragments ("Trained for $0 / 619 tweets / Graded by…", "Result: …"). Write sentences, and break into paragraphs where the thought changes.
 
 **Rhetorical setups.** "What if I told you...", "Think about it:", "Plot twist:", and self-answered "Question? Answer." pairs. Drop them and make the point.
 
@@ -89,7 +89,7 @@ Often-empty phrases: it's worth noting, it's important to note, at the end of th
 
 **Headline formulas and hype.** "The secret to", "the hidden cost of", "here's why", "why X beats Y", "game changer", "unlock your", "supercharge". Say the thing plainly.
 
-**Closing questions.** A post that ends by asking the reader something ("Which would you pick?") to bait replies. End on the point itself.
+**Closing questions (not in posts).** A reply, caption or script that ends by asking the reader something ("Which would you pick?"). End on the point itself. A post may end on a question the reader can answer from their own life; "Thoughts?" is not one.
 
 ## Replies to other people's posts
 

@@ -18,7 +18,7 @@ import { mondayOf } from "./summarize-memory";
 import { goalBlock, knownNumbers, recall } from "./context";
 import { goalLine, nextGoalFallback } from "./review-week";
 import { DAY_FILL_STAND_IN, pickDueItem } from "./draft-post";
-import { fakePlan, newsDayMode, newsDays, toPlanItems } from "./plan-week";
+import { fakePlan, toPlanItems } from "./plan-week";
 import type { PostingPlan } from "../posting-plan";
 import { drainCmoQueue } from "./runner";
 import { factIssues } from "./check-post";
@@ -26,10 +26,10 @@ import { openingLine } from "./competitor-research";
 import type { JobContext } from "./runner";
 import { parseRedditSearch, type RedditThread } from "../social/reddit";
 import { memoryStore } from "./memory-store";
-import { isoDay, type Documents, type ItemRow, type MemoryEvent, type PostNews } from "./types";
-import { NEWS_UNREADABLE, NO_NEWS, type NewsCandidate } from "../news/pick";
+import { isoDay, type Documents, type ItemRow, type MemoryEvent } from "./types";
 import { NO_PILLARS } from "./pillar-sources";
 import { REPURPOSE_SYSTEM } from "./repurpose-post";
+import { formatOf } from "../writer/formats";
 import { HOOK_ILLUSTRATIONS } from "../writer/hooks";
 
 /** A memory store whose Library holds one conversation (wave 3 B3): the week plan writes posts only from it. */
@@ -37,12 +37,6 @@ function withLibrary(m: ReturnType<typeof memoryStore>): ReturnType<typeof memor
   const url = "https://www.reddit.com/r/freelance/comments/lib1/late/";
   m.opps.push({ url, community: "freelance", title: "Clients pay late", author: "mo", snippet: "", posted_at: new Date().toISOString(), comments: 3, score: 80, score_parts: [], reply: "Try reminders." });
   m.library.set(url, { url, summary: "A designer with ten clients has three invoices over 60 days late.", theme: "Chasing late invoices", quotes: [{ kind: "pain", text: "I hate chasing" }] });
-  return m;
-}
-
-/** A fresh X News story about the fixture's field (Part B6): the fake plan's slot 0 rides the news each day (A5). */
-function withNews(m: ReturnType<typeof memoryStore>): ReturnType<typeof memoryStore> {
-  m.news.push({ rowId: "fixture-news", storyId: "1994000000000000101", name: "Freelancers report longer payment delays", summary: "Freelancers on X say clients now take longer to pay invoices.", hook: "", topicKey: "freelancer-payment-delays", postIds: [], takenAt: new Date().toISOString(), storyUpdatedAt: null, relevant: true });
   return m;
 }
 
@@ -76,9 +70,9 @@ async function main() {
   const post = (day_offset: number, idea: string, slot?: number) => ({ day_offset, department: "post" as const, platform: "X", idea, reason: "r", ...(slot === undefined ? {} : { slot }) });
   const both = toPlanItems({ items: [
     post(0, "Monday's idea", 0), post(0, "A second idea for a one-slot day", 0), post(1, "Slot five is not asked for", 5), post(9, "Clamped to the last day"),
-  ] }, plan({ x: 1, linkedin: 1 }), { today, docs });
+  ] }, plan({ x: 1, threads: 1 }), { today, docs });
   assert.equal(both.length, 7, "one post a day for seven days");
-  assert.ok(both.every((p) => p.department === "post" && p.platform === "X" && JSON.stringify(p.targets) === '["x","linkedin"]'), "each post goes to X and LinkedIn");
+  assert.ok(both.every((p) => p.department === "post" && p.platform === "X" && JSON.stringify(p.targets) === '["x","threads"]'), "each post goes to X and Threads");
   assert.deepEqual(both.map((p) => `${p.day.slice(8)} ${p.idea}`), [
     "05 Monday's idea", "06 Slot five is not asked for", "07 The 3-7-14 reminder rule", "08 Why invoices go unpaid", "09 The 3-7-14 reminder rule", "10 Why invoices go unpaid", "11 Clamped to the last day",
   ], "an idea for a slot not asked for takes its day's open slot; an empty slot is filled from the pillars");
@@ -87,31 +81,18 @@ async function main() {
   const briefed = toPlanItems({ items: [post(0, "Our launch")] }, plan({ x: 1 }), { today, docs, library: [], fromBrief: true, plannedFrom: "brief" });
   const briefPosts = briefed.filter((p) => p.department === "post");
   assert.ok(briefPosts.length > 0 && briefPosts.every((p) => p.planned_from === "brief" && !p.sources), "a brief's posts are marked");
-  assert.ok(briefPosts.every((p) => p.news === "hook"), "a brief's posts need no news story (decision 7 keeps them)");
-  // Decision 7: a Library week keeps the model's news marks; an idea with no source the plan sends to the news keeps
-  // its idea and rides it; an idea with no source otherwise takes a theme with its sources.
+  // Every planned post rests on something real: with a Library an idea that cites nothing takes a theme with its
+  // sources; with no Library, no pillars and no brief, nothing is planned (X News posts dropped, owner 2026-12-22).
   {
     const library = [{ id: "t1", name: "Late payments", count: 1, entries: [{ opportunityId: "o1", platform: "reddit", community: "freelance", postedAt: null, summary: "Chasing a client for 60 days", quotes: [] }] }] as never;
-    // "none" holds only where the founder's content plan keeps posts off the news (28/11 review).
-    const offNewsDocs: Documents = { ...docs, post_plan: { ...(docs.post_plan ?? {}), content_plan: "Tuesdays: no news, a lesson from our own work." } };
-    const markedItems = { items: [
-      { ...post(0, "Today's AI news, from how we chase invoices", 0), news: "required" as const },
-      { ...post(1, "A plain idea", 0), news: "none" as const },
-      { ...post(2, "Cites c1", 0), sources: ["c1"], news: "hook" as const },
-    ] };
-    const marked = toPlanItems(markedItems, plan({ x: 1 }), { today, docs: offNewsDocs, library });
-    assert.deepEqual(marked.slice(0, 3).map((p) => [p.news, p.sources?.length ?? 0, p.idea.startsWith("What people say")]),
-      [["required", 0, false], ["none", 1, true], ["hook", 1, false]]);
-    assert.equal(toPlanItems(markedItems, plan({ x: 1 }), { today, docs, library })[1]!.news, "hook",
-      "with no content plan, the model's none is a guess: the post may still open from a story");
-    const fakeWeek = toPlanItems(fakePlan(docs, plan({ x: 2 }), undefined, library), plan({ x: 2 }), { today, docs, library });
-    assert.deepEqual(fakeWeek.slice(0, 2).map((p) => p.news), ["required", "hook"], "the fake plan: slot 0 rides the news");
-    const bareWeek = toPlanItems(fakePlan(docs, plan({ x: 2 })), plan({ x: 2 }), { today, docs, library: [] }).filter((p) => p.department === "post");
-    assert.ok(bareWeek.length === 14 && bareWeek.every((p) => p.news === "required" && !p.sources), "an empty Library: every post required");
-    const someDays = toPlanItems({ items: [{ ...post(0, "No news today", 0), news: "none" as const }, { ...post(1, "News day", 0), news: "hook" as const }] },
-      plan({ x: 1 }), { today, docs: offNewsDocs, library: [] }).filter((p) => p.department === "post");
-    assert.deepEqual(someDays.slice(0, 2).map((p) => [p.day.slice(8), p.news]), [["06", "required"], ["07", "required"]],
-      "an empty Library: a post the content plan keeps off the news is not written; the others ride it");
+    const items = { items: [post(1, "A plain idea", 0), { ...post(2, "Cites c1", 0), sources: ["c1"] }] };
+    const week = toPlanItems(items, plan({ x: 1 }), { today, docs, library });
+    assert.deepEqual(week.slice(1, 3).map((p) => [p.sources?.length ?? 0, p.idea.startsWith("What people say")]), [[1, true], [1, false]]);
+    assert.ok(week.every((p) => p.sources?.length && !("news" in p)), "every post cites a conversation, none rides the news");
+    const topics = toPlanItems({ items: [] }, plan({ x: 1 }), { today, docs, library: [] });
+    assert.deepEqual(topics.slice(0, 2).map((p) => p.idea), ["The 3-7-14 reminder rule", "Why invoices go unpaid"], "no Library and no pillars: the Post plan's topics");
+    const { post_plan: _none, ...bareDocs } = docs;
+    assert.deepEqual(toPlanItems(items, plan({ x: 1 }), { today, docs: bareDocs, library: [] }), [], "no topics either: nothing to write from, no post");
   }
   // The week from the founder's pillars (2026-12-12): one idea per evidence line, pillar by pillar, and a
   // conversation post every third filled slot while the Library still has themes.
@@ -135,7 +116,6 @@ async function main() {
       "Why invoices go unpaid: The amount in the subject gets it opened",
     ], "the ideas rotate through the pillars, one evidence line each");
     assert.match(week[0]!.reason, /From your pillar "Why invoices go unpaid"/);
-    assert.ok(week.every((p) => p.news !== "required"), "a founder with pillars is not forced onto the news by an empty Library");
     // With a Library as well, every third filled slot is a conversation post and the rest stay on the pillars.
     const mixed = toPlanItems({ items: [] }, plan({ x: 1 }), { today, docs: pillarDocs, library: themes }).filter((p) => p.department === "post");
     assert.deepEqual(mixed.map((p) => p.idea.startsWith("What people say")), [false, false, true, false, false, true, false],
@@ -174,13 +154,13 @@ async function main() {
   // The fake week plan follows the founder's plan end to end, and the calendar keeps each post's targets.
   {
     const followed = withLibrary(memoryStore(docs));
-    followed.posting.plan = plan({ x: 1, linkedin: 1 }, { tiktok: 2 });
+    followed.posting.plan = plan({ x: 1, threads: 1 }, { tiktok: 2 });
     const run = followed.enqueue("plan_week");
     await drainCmoQueue(followed.store);
     assert.equal(run.status, "done", `the plan is done (${run.error})`);
     const posts = followed.items.filter((i) => i.department === "post");
     assert.equal(posts.length, 7, "seven post items");
-    assert.ok(posts.every((i) => JSON.stringify(i.body.targets) === '["x","linkedin"]'), "each with body.targets = [x, linkedin]");
+    assert.ok(posts.every((i) => JSON.stringify(i.body.targets) === '["x","threads"]'), "each with body.targets = [x, threads]");
     assert.ok(posts.every((i) => i.body.slot === 0), "and body.slot = 0, as cmo_plan_week writes it");
     // Wave 3 B4: a post draft reads the founder's writing samples and intro line from the Brand.
   {
@@ -190,23 +170,14 @@ async function main() {
     await drainCmoQueue(branded.store, { think: async (call) => (asks.push(call.prompt), call.fake!()) });
     assert.ok(asks.some((p) => p.includes("<founder_writing>") && p.includes("then I call") && p.includes("<intro_line>I make Paylane.")), "the post prompt carries the founder's writing");
   }
-  // Decision 7, option B (owner, 2026-11-27): with no Library every post rides the day's news (required); a content
-  // plan that says no news plans none, and says so in one line. The founder's own brief still plans them.
-    const empty = memoryStore(docs);
+  // With no Library, no pillars and no topics the week has no posts, and the run says what to set up.
+    const empty = memoryStore({ ...docs, post_plan: {} });
     const bare = empty.enqueue("plan_week", { source: "schedule" });
     await drainCmoQueue(empty.store);
     assert.equal(bare.status, "done", `an empty Library is not an error (${bare.error})`);
-    const riding = empty.items.filter((i) => i.department === "post");
-    assert.ok(riding.length > 0 && riding.every((i) => i.body.news === "required" && !i.body.sources), "with no Library every post rides the news");
-    assert.ok(!bare.steps.some((s) => s.tool === "library"), "and there is nothing to explain");
-    const quiet = memoryStore({ ...docs, post_plan: { ...(docs.post_plan ?? {}), content_plan: "No news posts." } });
-    const noNews = quiet.enqueue("plan_week", { source: "schedule" });
-    await drainCmoQueue(quiet.store, { think: async (call) => {
-      const answer = call.fake!() as { items: { department: string; news?: string }[] };
-      return { items: answer.items.map((i) => (i.department === "post" ? { ...i, news: "none" } : i)) } as never;
-    } });
-    assert.equal(quiet.items.filter((i) => i.department === "post").length, 0, "no Library and a plan that says no news: no post");
-    assert.ok(noNews.steps.some((s) => s.tool === "library"), "the plan says why in one line");
+    assert.equal(empty.items.filter((i) => i.department === "post").length, 0, "nothing to write from: no post");
+    assert.ok(bare.steps.some((s) => s.tool === "library"), "the plan says why in one line");
+    assert.equal((bare.output as { note?: string }).note, NO_PILLARS);
     // Onboarding: the first week plans posts even with an empty Library (a new founder sees first drafts).
     const first = memoryStore(docs);
     const onboarding = first.enqueue("plan_week", { source: "onboarding" });
@@ -259,8 +230,6 @@ async function main() {
   const mem = withLibrary(memoryStore(docs));
   const w1 = mem.enqueue("plan_week");
   const w2 = mem.enqueue("post_draft");
-  // Today's slot 0 rides the news in the fake plan (A5), so the snapshot has one fresh story about the founder's field.
-  mem.news.push({ rowId: "w2-news", storyId: "1994000000000000102", name: "Freelancers report longer payment delays", summary: "Freelancers on X say clients now take longer to pay invoices.", hook: "", topicKey: "freelancer-payment-delays", postIds: [], takenAt: new Date().toISOString(), storyUpdatedAt: null, relevant: true });
   assert.equal(await drainCmoQueue(mem.store), 2, "two runs");
   assert.equal(w1.status, "done", `W1 is done (${w1.error})`);
   assert.ok(w1.steps.every((s) => s.status === "done"), "every W1 step is done");
@@ -268,9 +237,8 @@ async function main() {
   assert.ok(mem.items.filter((i) => i.status === "planned").length >= 5, "the calendar has at least five items");
 
   assert.equal(w2.status, "done", `W2 is done (${w2.error})`);
-  // Part B6: a post looks for today's news before it is written.
-  // `choose_hook` writes the first line after the post is written (2026-12-12).
-  assert.deepEqual(w2.steps.map((s) => s.tool), ["next_due_item", "read_doc", "pick_news", "draft_post", "check_post", "choose_hook", "create_card"]);
+  // One post, then its first lines (owner, 2026-12-22): a format is picked before, and no model reviews the draft.
+  assert.deepEqual(w2.steps.map((s) => s.tool), ["next_due_item", "read_doc", "pick_format", "draft_post", "write_hooks", "create_card"]);
   const card = mem.items.find((i) => i.status === "in_review");
   assert.ok(card, "a card waits for review");
   assert.ok(typeof card!.body.text === "string" && (card!.body.text as string).length <= 280, "the post is at most 280 characters");
@@ -279,28 +247,11 @@ async function main() {
   // reaches the post.
   assert.equal((card!.body.sources as { opportunityId: string }[] | undefined)?.length, 1, "the draft keeps its source");
   for (const leak of ["mo", "Clients pay late", "reddit.com"]) assert.ok(!new RegExp(`\\b${leak.replace(".", "\\.")}\\b`, "i").test(card!.body.text as string), `no "${leak}" in the post`);
-  assert.equal((card!.body.news as PostNews | undefined)?.rowId, "w2-news", "the card keeps the story it rode, with its sources");
 
-  // Post › Plan's news days (owner, 2026-11-29): the first post of a picked day must ride news; other days drop
-  // "required" to "hook" when the post has sources, and no days picked leaves the plan's mode alone.
-  {
-    const picked = newsDays({ post_plan: { news_days: ["mon"] } } as unknown as Documents);
-    assert.deepEqual([...picked], [1]);
-    assert.equal(newsDayMode("hook", "2026-11-30", 0, true, picked), "required", "Monday's first post rides the news");
-    assert.equal(newsDayMode("hook", "2026-11-30", 1, true, picked), "hook", "Monday's second post does not");
-    assert.equal(newsDayMode("required", "2026-12-01", 0, true, picked), "hook", "Tuesday is not a news day");
-    assert.equal(newsDayMode("required", "2026-12-01", 0, false, picked), "required", "with nothing else to write from, keep the news");
-    assert.equal(newsDayMode("required", "2026-12-01", 0, true, new Set()), "required", "no days picked: the plan decides");
-  }
-
-  // Part B6 (plan 2026-11-27): today's X News. A required post rides a fresh story or is not written.
+  // Posts with a calendar item of their own.
   {
     const now = new Date().toISOString();
-    const story = (over: Partial<NewsCandidate & { relevant: boolean }> = {}) => ({
-      rowId: "n1", storyId: "1994000000000000001", name: "Anthropic ships a longer-running Claude", summary: "Anthropic released a model on November 26 that runs coding tasks for 7 hours.",
-      hook: "", topicKey: "anthropic-claude-release", postIds: ["123"], takenAt: now, storyUpdatedAt: now, relevant: true, ...over,
-    });
-    const newsItem = (id: string, body: Record<string, unknown>, idea = "Today's AI news, from how we chase invoices") =>
+    const calendarItem = (id: string, body: Record<string, unknown>, idea = "How we chase invoices") =>
       ({ id, run_id: null, department: "post", platform: "X", day: isoDay(), idea, reason: "", status: "planned", priority: "medium", body,
         final_text: null, external_url: null, decided_at: null, published_at: null, created_at: now }) as ItemRow;
     const draftOne = async (m: ReturnType<typeof memoryStore>, id: string, asks: string[] = []) => {
@@ -309,95 +260,24 @@ async function main() {
       return run;
     };
 
-    // A fresh snapshot with no story that fits: no draft, the credit back, and the item skipped so it does not take
-    // tomorrow's draft.
-    const none = memoryStore(docs);
-    none.news.push(story({ rowId: "sport-only", storyId: "1994000000000000099", name: "Chiefs win", topicKey: "", relevant: false }));
-    none.items.push(newsItem("req-none", { slot: 0, targets: ["x"], news: "required" }));
-    const r1 = await draftOne(none, "req-none");
-    assert.equal(r1.status, "done", `no story is not an error (${r1.error})`);
-    assert.equal((r1.output as { refund?: boolean }).refund, true, "the credit comes back");
-    assert.equal(none.items.find((i) => i.id === "req-none")!.status, "skipped");
-    assert.equal(none.items.find((i) => i.id === "req-none")!.body.skip_reason, "no_news");
-    assert.ok(r1.steps.some((s) => s.tool === "news"), "the run says why in one line");
+    // An item the old planner sent to the news (`required`), still on the calendar: written from the Post plan's topics
+    // now. With no topics, pillars or Library there is nothing to write from: the credit comes back, today's post waits,
+    // and one already late is skipped so it does not take tomorrow's draft.
+    const topical = memoryStore(docs);
+    topical.items.push(calendarItem("today", { slot: 0, targets: ["x"], news: "required" }));
+    assert.equal((await draftOne(topical, "today")).status, "done");
+    assert.equal(topical.items[0]!.status, "in_review", "the topics are ground enough");
+    const old = memoryStore({ ...docs, post_plan: {} });
+    old.items.push(calendarItem("today", { slot: 0, targets: ["x"], news: "required" }), { ...calendarItem("late", { slot: 0, targets: ["x"], news: "required" }), day: isoDay(-1) });
+    for (const id of ["today", "late"]) {
+      const run = await draftOne(old, id);
+      assert.equal(run.status, "done", `nothing to write is not an error (${run.error})`);
+      assert.deepEqual(run.output, { refund: true, reason: NO_PILLARS });
+    }
+    assert.deepEqual(old.items.map((i) => i.status), ["planned", "skipped"]);
+    assert.equal(old.items[1]!.body.skip_reason, "no_source");
 
-    // A fresh story: the post rides it, the card keeps it, and the writer and the checker read it as data.
-    const fresh = memoryStore(docs);
-    fresh.news.push(story(), story({ rowId: "sport", storyId: "1994000000000000005", name: "Chiefs win", topicKey: "", relevant: false }));
-    fresh.items.push(newsItem("req-news", { slot: 0, targets: ["x"], news: "required" }));
-    const asks: string[] = [];
-    const r2 = await draftOne(fresh, "req-news", asks);
-    assert.equal(r2.status, "done", `the news post is written (${r2.error})`);
-    const rode = fresh.items.find((i) => i.id === "req-news")!;
-    assert.equal(rode.status, "in_review");
-    const news = rode.body.news as PostNews;
-    assert.deepEqual([news.rowId, news.topicKey, news.storyId, news.url], ["n1", "anthropic-claude-release", "1994000000000000001", "https://x.com/i/status/123"]);
-    assert.ok(news.at && Date.now() - Date.parse(news.at) < 60_000, "the card records when it rode the story");
-    assert.ok(r2.steps.find((s) => s.tool === "pick_news")?.label.includes("Anthropic"), "the step names the news");
-    assert.ok(asks.some((p) => p.includes("<news ") && p.includes("runs coding tasks for 7 hours")), "the writer reads the story");
-    assert.ok(asks.filter((p) => p.includes("<stories>")).every((p) => !p.includes("Chiefs win")), "an off-topic story is never offered");
-
-    // The founder asks the chat for a post on X News (`news: true`): no calendar item, and it still rides the story.
-    const chat = memoryStore(docs);
-    chat.news.push(story());
-    const asked = chat.enqueue("post_draft", { idea: "A post on today's AI news", brief: "A post on today's AI news", news: true });
-    await drainCmoQueue(chat.store, { think: async (call) => call.fake!() });
-    assert.equal(asked.status, "done", `the chat's news post is written (${asked.error})`);
-    assert.equal((chat.items.find((i) => i.status === "in_review")?.body.news as PostNews | undefined)?.rowId, "n1", "it rides today's story");
-    // Without the flag a chat post stays as the founder wrote it, with no story.
-    const plain = memoryStore(docs);
-    plain.news.push(story());
-    plain.enqueue("post_draft", { idea: "A post on first customers", brief: "A post on first customers" });
-    await drainCmoQueue(plain.store, { think: async (call) => call.fake!() });
-    assert.equal(plain.items.find((i) => i.status === "in_review")?.body.news, undefined, "no story unless asked");
-
-    // No snapshot in six hours: the news could not be read. Nothing written, and a post due today is left for tomorrow.
-    const stale = memoryStore(docs);
-    stale.news.push(story({ takenAt: new Date(Date.now() - 7 * 3_600_000).toISOString() }));
-    stale.items.push(newsItem("req-stale", { slot: 0, targets: ["x"], news: "required" }));
-    assert.equal(((await draftOne(stale, "req-stale")).output as { reason?: string }).reason, NEWS_UNREADABLE);
-    assert.equal(stale.items.find((i) => i.id === "req-stale")!.status, "planned");
-
-    // News a recent post already rode is not offered again.
-    const twice = memoryStore(docs);
-    twice.news.push(story());
-    twice.items.push({ ...newsItem("rode", { news: { topicKey: "anthropic-claude-release", storyId: "1994000000000000001", at: new Date().toISOString() } }), status: "in_review" });
-    twice.items.push(newsItem("req-twice", { slot: 1, targets: ["x"], news: "required" }));
-    assert.equal(((await draftOne(twice, "req-twice")).output as { refund?: boolean }).refund, true, "the only story was ridden today");
-
-    // A story another draft of the same wave reserved is not taken: two posts never ride the same news on one day.
-    const wave = memoryStore(docs);
-    wave.news.push(story());
-    // The draft beside it is still running and holds the story.
-    const besideRun = wave.enqueue("post_draft", { source: "schedule", item_id: "beside" });
-    besideRun.status = "running";
-    wave.items.push(newsItem("beside", { slot: 0, targets: ["x"], news: "required", news_topic: "anthropic-claude-release", news_topic_run: besideRun.id }));
-    wave.items.push(newsItem("req-wave", { slot: 1, targets: ["x"], news: "required" }));
-    const rw = await draftOne(wave, "req-wave");
-    assert.equal((rw.output as { reason?: string }).reason, NO_NEWS, "the only story was reserved by the draft beside it");
-    // Once that draft ends (failed, here), its hold ends with it: the story is free again.
-    besideRun.status = "failed";
-    wave.items.push(newsItem("req-after", { slot: 2, targets: ["x"], news: "required" }));
-    assert.equal(((await draftOne(wave, "req-after")).output as { refund?: boolean } | null)?.refund, undefined, "a failed draft holds nothing");
-
-    // A pick that fails (the store cannot read the news) is not "no story fits": the post stays planned for later.
-    const broken = memoryStore(docs);
-    broken.items.push(newsItem("req-broken", { slot: 0, targets: ["x"], news: "required" }));
-    broken.store.newsStories = async () => { throw new Error("x_news_stories: connection reset"); };
-    const rb = await draftOne(broken, "req-broken");
-    assert.equal((rb.output as { refund?: boolean; reason?: string }).reason, NEWS_UNREADABLE);
-    assert.equal(broken.items.find((i) => i.id === "req-broken")!.status, "planned", "not skipped for a failed read");
-
-    // A post that keeps off the news never looks for one; without a source it is not written.
-    const off = memoryStore(docs);
-    off.news.push(story());
-    off.items.push(newsItem("off", { slot: 0, targets: ["x"], news: "none" }, "How I chase invoices"));
-    const r5 = await draftOne(off, "off");
-    assert.ok(!r5.steps.some((s) => s.tool === "pick_news"));
-    assert.equal((r5.output as { refund?: boolean }).refund, true, "no source and no news: nothing to rest on");
-    assert.equal(off.items.find((i) => i.id === "off")!.status, "planned", "a no-news post is not skipped as no-news");
-
-    // Content pillars (design 2026-12-09): with no story and no Library conversation, the post is written from the
+    // Content pillars (design 2026-12-09): with no Library conversation, the post is written from the
     // founder's own pillar instead of being refunded. This is the week that used to produce nothing at all.
     {
       const evidence = ["The first reminder is the one people read", "A reminder with the amount in the subject gets opened"];
@@ -418,7 +298,7 @@ async function main() {
         },
       };
       const withPillar = memoryStore(pillarDocs);
-      withPillar.items.push(newsItem("pillar-1", { slot: 0, targets: ["x"], news: "required" }, "Why invoices go unpaid"));
+      withPillar.items.push(calendarItem("pillar-1", { slot: 0, targets: ["x"] }, "Why invoices go unpaid"));
       const asks: string[] = [];
       const rp = await draftOne(withPillar, "pillar-1", asks);
       assert.equal(rp.status, "done", `the pillar post is written (${rp.error})`);
@@ -434,10 +314,10 @@ async function main() {
       // A Library no longer takes a newsless post away from the pillars (owner, 2026-12-13). On production every such
       // post was written from the one theme a six-day-old scan had left, under a first line taken from the pillar the
       // item was planned from — a hook and a body about different things. The order for a founder with pillars is
-      // news -> pillar -> Library.
+      // pillar -> Library.
       {
         const both = withLibrary(memoryStore(pillarDocs));
-        both.items.push(newsItem("pillar-lib", { slot: 0, targets: ["x"], news: "required" }, "Why invoices go unpaid"));
+        both.items.push(calendarItem("pillar-lib", { slot: 0, targets: ["x"] }, "Why invoices go unpaid"));
         const rb = await draftOne(both, "pillar-lib");
         assert.equal(rb.status, "done", `the post is written (${rb.error})`);
         assert.ok(rb.steps.some((st) => st.tool === "pillar"), "the pillar is the ground, not the closest Library theme");
@@ -450,7 +330,7 @@ async function main() {
       // cost the founder the post (2026-12-13).
       {
         const asked = memoryStore(pillarDocs);
-        asked.items.push(newsItem("pillar-asked", { slot: 0, targets: ["x"], news: "required" }, "What Paylane does in one sentence"));
+        asked.items.push(calendarItem("pillar-asked", { slot: 0, targets: ["x"] }, "What Paylane does in one sentence"));
         const run = asked.enqueue("post_draft", { source: "schedule", item_id: "pillar-asked" });
         await drainCmoQueue(asked.store, { think: async (call) => call.fake!() });
         assert.equal(run.status, "done", `the post is written (${run.error})`);
@@ -462,29 +342,22 @@ async function main() {
       assert.ok(!(made.body.text as string).includes("Paylane"), "the pillar post does not name the product");
       {
         const named = memoryStore(pillarDocs);
-        named.items.push(newsItem("pillar-named", { slot: 0, targets: ["x"], news: "required" }, "Why invoices go unpaid"));
+        named.items.push(calendarItem("pillar-named", { slot: 0, targets: ["x"] }, "Why invoices go unpaid"));
         const run = named.enqueue("post_draft", { source: "schedule", item_id: "pillar-named" });
         await drainCmoQueue(named.store, {
           think: async (call) =>
             (call.label === "draft_post"
-              ? { versions: [1, 2, 3].map((n) => ({ text: `Reminders work. I make Paylane because chasing invoices ate my week. (${n})`, angle: "share" })), rationale: "r" }
+              ? { text: "Reminders work.\n\nI make Paylane because chasing invoices ate my week.", rationale: "r" }
               : call.fake!()) as never,
         });
-        assert.equal(run.status, "failed", `every version named the product, so none reached the founder (${run.status})`);
+        assert.equal(run.status, "failed", `the draft named the product, so it never reached the founder (${run.status})`);
         assert.match(run.error ?? "", /did not pass our checks/, "the founder gets the plain sentence, not the check's detail");
         assert.equal(named.items.find((i) => i.id === "pillar-named")!.status, "planned", "the post waits instead of shipping a pitch");
       }
 
-      // A post the plan keeps off the news, with a pillar: written from the pillar rather than skipped.
-      const quiet = memoryStore(pillarDocs);
-      quiet.items.push(newsItem("pillar-quiet", { slot: 1, targets: ["x"], news: "none" }, "Why invoices go unpaid"));
-      const rq = await draftOne(quiet, "pillar-quiet");
-      assert.equal((rq.output as { refund?: boolean }).refund, undefined, "off the news, on its own pillar");
-      assert.ok(!rq.steps.some((st) => st.tool === "pick_news"), "a post off the news never looks for one");
-
       // No pillars either: still refunded, and the line names the one thing the founder can fix.
-      const bare = memoryStore(docs);
-      bare.items.push(newsItem("pillar-none", { slot: 1, targets: ["x"], news: "none" }, "Why invoices go unpaid"));
+      const bare = memoryStore({ ...docs, post_plan: {} });
+      bare.items.push(calendarItem("pillar-none", { slot: 1, targets: ["x"] }, "Why invoices go unpaid"));
       const rn = await draftOne(bare, "pillar-none");
       assert.equal((rn.output as { refund?: boolean }).refund, true, "nothing to rest on at all");
       assert.equal((rn.output as { reason?: string }).reason, NO_PILLARS);
@@ -496,7 +369,7 @@ async function main() {
       assert.match(REPURPOSE_SYSTEM, /<hook_library>/, "the rewrite writer reads the hook library");
       const rewrite = async (text: string) => {
         const m = memoryStore(docs);
-        m.items.push({ ...newsItem("core", { text }, "Why invoices go unpaid"), status: "in_review" } as ItemRow);
+        m.items.push({ ...calendarItem("core", { text }, "Why invoices go unpaid"), status: "in_review" } as ItemRow);
         const run = m.enqueue("repurpose_post", { item_id: "core", platform: "linkedin" });
         await drainCmoQueue(m.store, { think: async (call) => call.fake!() });
         return { run, variants: m.variants };
@@ -511,41 +384,30 @@ async function main() {
 
     // The morning fill's item: its idea is planned from the content plan inside the same run.
     const fill = withLibrary(memoryStore({ ...docs, post_plan: { ...(docs.post_plan ?? {}), content_plan: "Each day: one post on chasing invoices." } }));
-    fill.news.push(story());
-    fill.items.push(newsItem("fill", { slot: 2, targets: ["x"], news: "hook", planned_from: "day_fill" }, "Today's post, from your content plan"));
+    fill.items.push(calendarItem("fill", { slot: 2, targets: ["x"], planned_from: "day_fill" }, "Today's post, from your content plan"));
     const fillAsks: string[] = [];
     const r6 = await draftOne(fill, "fill", fillAsks);
     assert.equal(r6.status, "done", `the filled slot is written (${r6.error})`);
-    assert.deepEqual(r6.steps.slice(0, 4).map((s) => s.tool), ["next_due_item", "read_doc", "plan_idea", "pick_news"]);
+    assert.deepEqual(r6.steps.slice(0, 4).map((s) => s.tool), ["next_due_item", "read_doc", "plan_idea", "pick_format"]);
     assert.ok(fillAsks.some((p) => p.includes("<content_plan") && p.includes("one post on chasing invoices")), "the plan reads the content plan");
     assert.ok(fillAsks.some((p) => p.includes("Today's calendar item: \"What we learned this week about finding customers\"")), "the writer gets the planned idea, not the stand-in");
     assert.equal(fill.items.find((i) => i.id === "fill")!.status, "in_review");
     assert.equal(fill.items.find((i) => i.id === "fill")!.idea, "What we learned this week about finding customers", "the card keeps the planned idea");
 
-    // A fill the content plan keeps off the news, with no source: nothing to write, and skipped so it does not linger.
-    const quietFill = memoryStore({ ...docs, post_plan: { ...(docs.post_plan ?? {}), content_plan: "No news posts. Only lessons from our own work." } });
-    quietFill.items.push(newsItem("quiet-fill", { slot: 2, targets: ["x"], news: "hook", planned_from: "day_fill" }, "Today's post, from your content plan"));
+    // A fill with no source, no pillar and no topic: nothing to write, and skipped so it does not linger.
+    const quietFill = memoryStore({ ...docs, post_plan: { content_plan: "Only lessons from our own work." } });
+    quietFill.items.push(calendarItem("quiet-fill", { slot: 2, targets: ["x"], planned_from: "day_fill" }, "Today's post, from your content plan"));
     const r7 = quietFill.enqueue("post_draft", { source: "schedule", item_id: "quiet-fill" });
-    await drainCmoQueue(quietFill.store, { think: async (call) => (call.label === "plan_idea" ? { idea: "A note on pricing", news: "none", sources: [] } : call.fake!()) as never });
+    await drainCmoQueue(quietFill.store, { think: async (call) => (call.label === "plan_idea" ? { idea: "A note on pricing", sources: [] } : call.fake!()) as never });
     assert.equal((r7.output as { refund?: boolean }).refund, true);
     assert.equal(quietFill.items.find((i) => i.id === "quiet-fill")!.status, "skipped");
     assert.equal(quietFill.items.find((i) => i.id === "quiet-fill")!.body.skip_reason, "no_source");
 
-    // 28/11 review: with no content plan, the planner's "none" is its own guess. A fill with sources still looks for
-    // the day's story (hook), and one without sources rides it (required).
-    const guess = withLibrary(memoryStore(docs));
-    guess.news.push(story());
-    guess.items.push(newsItem("guess", { slot: 2, targets: ["x"], news: "hook", planned_from: "day_fill" }, DAY_FILL_STAND_IN));
-    const r8 = guess.enqueue("post_draft", { source: "schedule", item_id: "guess" });
-    await drainCmoQueue(guess.store, { think: async (call) => (call.label === "plan_idea" ? { ...(call.fake!() as object), news: "none" } : call.fake!()) as never });
-    assert.equal(r8.status, "done", `written (${r8.error})`);
-    assert.ok(r8.steps.some((s) => s.tool === "pick_news"), "no content plan: the planner's none does not keep it off the news");
-
     // The fill sees the last two weeks of ideas, not only today's, so it does not plan yesterday's topic again.
     const rotate = withLibrary(memoryStore(docs));
-    rotate.items.push({ ...newsItem("yesterday", { slot: 0, targets: ["x"] }, "How to find your first 100 users"), day: isoDay(-1), status: "in_review" });
-    rotate.items.push({ ...newsItem("old", { slot: 0, targets: ["x"] }, "A post from a month ago"), day: isoDay(-30), status: "published" });
-    rotate.items.push(newsItem("rotate", { slot: 2, targets: ["x"], news: "hook", planned_from: "day_fill" }, DAY_FILL_STAND_IN));
+    rotate.items.push({ ...calendarItem("yesterday", { slot: 0, targets: ["x"] }, "How to find your first 100 users"), day: isoDay(-1), status: "in_review" });
+    rotate.items.push({ ...calendarItem("old", { slot: 0, targets: ["x"] }, "A post from a month ago"), day: isoDay(-30), status: "published" });
+    rotate.items.push(calendarItem("rotate", { slot: 2, targets: ["x"], planned_from: "day_fill" }, DAY_FILL_STAND_IN));
     const rotateAsks: string[] = [];
     await draftOne(rotate, "rotate", rotateAsks);
     const planAsk = rotateAsks.find((p) => p.includes("<recent_ideas>"));
@@ -567,13 +429,61 @@ async function main() {
     assert.equal(stranger.status, "done", `another id (${stranger.error})`);
     assert.equal(second!.body.sources, undefined, "an id that is not the founder's adds no source");
   }
+  // One draft, five first lines (owner, 2026-12-22). The body never changes, each version names its opening, the hook
+  // writer runs as its own agent, and a format just used rests.
+  {
+    const five = withLibrary(memoryStore(docs));
+    const body = "Send the first reminder on day three.\n\nPeople forget. They are rarely refusing.";
+    const lines = ["Your invoice is not being ignored.", "Late is mostly a memory problem.", "It is fine to ask twice.", "You have waited too long if you know their dog's name.", "Chasing money looks like nagging and is mostly reminding."];
+    const calls: { label: string; agent: string; prompt: string; system: string; timeoutMs?: number }[] = [];
+    const answer = (hooks: { line: string; formula: number }[] | Error) => async (call: { label: string; agent: string; prompt: string; system: string; timeoutMs?: number }) => {
+      calls.push(call);
+      if (call.label === "pick_format") return { spark: "Ask for late money on day three, because people forget", format: "habit_fix" } as never;
+      if (call.label === "write_hooks") {
+        if (hooks instanceof Error) throw hooks;
+        return { hooks } as never;
+      }
+      return { text: `The first line.\n\n${body}`, rationale: "r" } as never;
+    };
+    five.enqueue("post_draft", { idea: "Late invoices", platform: "x" });
+    await drainCmoQueue(five.store, { think: answer(lines.map((line, i) => ({ line, formula: i + 1 }))) });
+    const made = five.items.find((i) => i.status === "in_review")!;
+    const texts = [made.body.text as string, ...(made.body.alternates as string[])];
+    assert.equal(texts.length, 5, "five versions of one post");
+    assert.ok(texts.every((t) => t.endsWith(`\n\n${body}`)), "the rest of the post is the same, word for word");
+    assert.equal(texts[0], `The first line.\n\n${body}`, "the post as written is the one picked at first");
+    assert.ok(texts.slice(1).every((t) => lines.includes(t.split("\n")[0]!)), "then four of the new lines");
+    // A brief asks for its own point, and both the format picker and the writer are told so.
+    for (const call of calls.slice(0, 2)) assert.match(call.prompt, /answer that in the post itself/);
+    assert.equal(made.body.format, "habit_fix");
+    assert.equal((made.body.hooks as string[]).length, 5);
+    assert.deepEqual(calls.map((c) => [c.label, c.agent]), [["pick_format", "checker"], ["draft_post", "x_writer"], ["write_hooks", "hook_writer"]], "three calls and no review");
+    assert.match(calls[1]!.prompt, /<format id="habit_fix"/);
+    assert.match(calls[1]!.prompt, /Ask for late money on day three/);
+    assert.match(calls[1]!.prompt, /^<platform>\nplatform: short/, "X is written as the short post");
+    assert.ok(!calls[2]!.prompt.includes("<documents>"), "the hook writer reads the post, not the founder's documents");
+    // The route has 300 s for the whole run and the SDK tries a timed-out call twice, so the last step stays short.
+    assert.ok((calls[2]!.timeoutMs ?? Infinity) * 2 <= 120_000, "the hook writer cannot use up the run's time");
+    // The next post: that format rests, and its first lines are shown so the new ones open another way.
+    calls.length = 0;
+    five.enqueue("post_draft", { idea: "Late invoices, part two", platform: "threads" });
+    await drainCmoQueue(five.store, { think: answer(new Error("Opus is down")) });
+    assert.ok(!calls[0]!.prompt.includes("habit_fix:"), "a format just used is not offered");
+    const offeredThen = made.body.hooks as string[];
+    assert.ok(!calls[2]!.prompt.includes(`. ${offeredThen[1]}: `), "an opening just shown rests, though the post as written comes first");
+    assert.match(calls[2]!.prompt, new RegExp(texts[0]!.split("\n")[0]!.slice(0, 20)));
+    const second = five.items.filter((i) => i.status === "in_review").at(-1)!;
+    assert.deepEqual([second.body.text, second.body.alternates], [`The first line.\n\n${body}`, []], "with the hook writer down the post goes out as written");
+    assert.notEqual(second.body.format, "habit_fix", "a format that was not offered is not taken");
+  }
   // A run named for an item that is no longer planned drafts nothing and gives the credit back.
   const gone = mem.enqueue("post_draft", { item_id: card!.id });
   const drafted = mem.items.filter((i) => i.status === "in_review").length;
   assert.equal(await drainCmoQueue(mem.store), 1);
   assert.deepEqual(gone.output, { refund: true, reason: "That post is no longer planned." }, "the named item was drafted already");
   assert.equal(mem.items.filter((i) => i.status === "in_review").length, drafted, "no other post drafted in its place");
-  assert.equal((card!.body.alternates as string[]).length, 2, "kèm 2 phiên bản khác");
+  assert.deepEqual(card!.body.alternates, [], "the stand-in writes no other first line");
+  assert.ok(formatOf(card!.body.format), "the draft records its format");
   const gen = card!.body.gen as { model: string; prompt_version: string };
   assert.equal(gen.model, "fake", "the draft records which model wrote it");
   assert.match(gen.prompt_version, /^[0-9a-f]{12}$/, "and which prompt");
@@ -607,7 +517,7 @@ async function main() {
 
   // A channel that writes its own posts is planned on its own (2026-12-19): its own item, its own idea, its own draft.
   {
-    const own = withNews(withLibrary(memoryStore(docs)));
+    const own = withLibrary(memoryStore(docs));
     own.posting.plan = plan({ x: 1, threads: 1 });
     own.posting.ownPosts = ["threads"];
     const week = own.enqueue("plan_week", { source: "schedule", loop: "weekly-plan" });
@@ -723,7 +633,7 @@ async function main() {
   assert.deepEqual(dueLoops({ ...base, weekday: 1 }).map((r) => r.kind), ["plan_week"]);
   assert.deepEqual(dueLoops({ ...base, weekday: 1, duePost: { idea: "left from last week" } }).map((r) => r.kind), ["plan_week", "post_draft"]);
   {
-    const monday = withNews(withLibrary(memoryStore(docs)));
+    const monday = withLibrary(memoryStore(docs));
     const plan = monday.enqueue("plan_week", { source: "schedule", loop: "weekly-plan" });
     await drainCmoQueue(monday.store);
     assert.equal(plan.status, "done", `the scheduled plan is done (${plan.error})`);
@@ -741,25 +651,25 @@ async function main() {
     await drainCmoQueue(asked.store);
     assert.equal(asked.runs.filter((r) => r.kind === "post_draft").length, 0, "a plan asked for in the chat drafts nothing by itself");
   }
-  // Daily core drafts, the main flow (core-drafts follow-ups Task 1): a slot for three platforms is one item and one
-  // draft. Three drafts would cost the founder three times and put three cards on the Feed for the same post.
+  // Daily core drafts, the main flow (core-drafts follow-ups Task 1): a slot for X and Threads is one item and one
+  // draft. Two drafts would cost the founder twice and put two cards on the Feed for the same post.
   {
-    const three = withNews(withLibrary(memoryStore(docs)));
-    three.posting.plan = plan({ x: 1, threads: 1, linkedin: 1 });
-    const week = three.enqueue("plan_week", { source: "schedule", loop: "weekly-plan" });
-    await drainCmoQueue(three.store);
-    assert.equal(week.status, "done", `the three-platform plan is done (${week.error})`);
-    const posts = three.items.filter((i) => i.department === "post");
+    const both = withLibrary(memoryStore(docs));
+    both.posting.plan = plan({ x: 1, threads: 1 });
+    const week = both.enqueue("plan_week", { source: "schedule", loop: "weekly-plan" });
+    await drainCmoQueue(both.store);
+    assert.equal(week.status, "done", `the two-platform plan is done (${week.error})`);
+    const posts = both.items.filter((i) => i.department === "post");
     assert.equal(posts.length, 7, "seven post items, one a day");
-    assert.ok(posts.every((i) => JSON.stringify(i.body.targets) === '["x","threads","linkedin"]'), "each targets X, Threads and LinkedIn");
+    assert.ok(posts.every((i) => JSON.stringify(i.body.targets) === '["x","threads"]'), "each targets X and Threads");
     assert.equal(new Set(posts.map((i) => i.day)).size, 7, "on seven different days");
-    const drafts = three.runs.filter((r) => r.kind === "post_draft");
+    const drafts = both.runs.filter((r) => r.kind === "post_draft");
     assert.equal(drafts.length, 1, "one cron day queues one draft, not one a platform");
     assert.equal(drafts[0]!.status, "done", `the draft ran (${drafts[0]!.error})`);
-    const cards = three.items.filter((i) => i.department === "post" && i.status === "in_review");
+    const cards = both.items.filter((i) => i.department === "post" && i.status === "in_review");
     assert.equal(cards.length, 1, "one card for the day");
     assert.equal(cards[0]!.id, drafts[0]!.input.item_id, "the card is the day's item");
-    assert.deepEqual(cards[0]!.body.targets, ["x", "threads", "linkedin"], "and the draft keeps its three targets");
+    assert.deepEqual(cards[0]!.body.targets, ["x", "threads"], "and the draft keeps its two targets");
   }
   // CMO review 3, 3.1: an unpaid account gets no loop at all.
   assert.deepEqual(dueLoops({ ...base, weekday: 1, paid: false }), []);
@@ -884,14 +794,16 @@ async function main() {
   );
   assert.deepEqual(fakeRules(rated.filter((r) => r.verdict === "up")), [], "thumbs up only: no rule");
 
-  // cmo-review-3 2.2–2.3: the sheet takes the first post's versions, then the next posts' first, five at most; the
+  // cmo-review-3 2.2–2.3: the sheet takes each waiting post once, then other first lines while there is room (one post's
+  // versions share their body since 2026-12-22, so rating them all says little), five at most; the
   // history says each change in plain words.
   const draftRow = (id: string, alternates: string[]) => ({ id, platform: "X", idea: id, body: { text: `${id} text`, alternates }, created_at: "" });
   assert.deepEqual(
     sheetDrafts([draftRow("a", ["a1", "a2"]), draftRow("b", ["b1"]), draftRow("c", []), draftRow("d", [])]).map((d) => `${d.itemId}:${d.version}`),
-    ["a:0", "a:1", "a:2", "b:0", "c:0"],
+    ["a:0", "b:0", "c:0", "d:0", "a:1"],
     "the sheet's five versions",
   );
+  assert.deepEqual(sheetDrafts([draftRow("a", ["a1", "a2", "a3", "a4", "a5"])]).map((d) => d.version), [0, 1, 2, 3, 4], "one post alone brings its five");
   const rule = { correction_id: "r", field: null, before_status: null as string | null, after_status: "active" as string | null, before: null as unknown, after: "Help first." as unknown };
   assert.equal(eventLine(rule), "Rule added: “Help first.”");
   assert.equal(eventLine({ ...rule, before_status: "active", before: "Old words." }), "Rule changed: “Old words.” → “Help first.”");

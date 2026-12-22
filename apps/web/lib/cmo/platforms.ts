@@ -21,7 +21,7 @@ export const PlatformProfileSchema = z
     platform: PlatformSchema.nullable(),
     kind: z.enum(PROFILE_KINDS),
     // X takes a long post (X Premium, D6). 4,000 is what an approved post is kept in (`content_items.final_text`) and
-    // what a draft's three versions and a schedule card carry; a longer limit failed on Approve.
+    // what a draft's versions and a schedule card carry; a longer limit failed on Approve.
     limit: z.number().int().min(1).max(5000),
     title: z.number().int().min(1).max(500).nullable(),
     visibleBeforeMore: z.number().int().min(1).nullable(),
@@ -83,6 +83,32 @@ export function postProfile(platform: string | null | undefined, targets?: reado
   const id = profileIdOf(platform);
   const profile = id ? profileOf(id) : null;
   return profile?.kind === "post" ? profile : X_PROFILE;
+}
+
+/**
+ * X and Threads take one short post between them (owner, 2026-12-22): it fits X's free 280 characters, so it goes out
+ * as is on both. A writing profile only. It is not in `platforms.json`: the card, the Composer and SQL keep each
+ * platform's own limit, so a founder may still type a longer post by hand.
+ */
+export const SHORT_PLATFORMS: readonly string[] = ["x", "threads"];
+export const SHORT_PROFILE: PlatformProfile = PlatformProfileSchema.parse({
+  ...X_PROFILE,
+  id: "short",
+  label: "X and Threads",
+  limit: 280,
+  visibleBeforeMore: null,
+  tone: "Short and tight: one point, short sentences, plain words. A blank line after every sentence or two. Every line has to earn its place.",
+});
+
+/** What a post is written as: the short post when it goes to X, Threads or both, else `postProfile`. */
+export function writingProfile(platform: string | null | undefined, targets?: readonly unknown[] | null): PlatformProfile {
+  const to = Array.isArray(targets) && targets.length ? targets : [platform];
+  const short = to.every((t) => {
+    const id = profileIdOf(typeof t === "string" ? t : null);
+    // No platform, or one nobody writes posts for, is X (`postProfile`).
+    return SHORT_PLATFORMS.includes(id ?? "x");
+  });
+  return short && platform !== CORE_PROFILE.id ? SHORT_PROFILE : postProfile(platform, targets);
 }
 
 /**

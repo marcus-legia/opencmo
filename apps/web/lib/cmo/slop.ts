@@ -112,6 +112,14 @@ const FIX: Record<SlopPattern, string> = {
   fragment_stack: "It stacks short lines as labels or fragments. Write them as sentences.",
 };
 
+/**
+ * What a post may do that a reply, a caption or a script may not (owner, 2026-12-22): end by asking the reader
+ * something, put one thing on each line, and invite people to connect. The post formats that work are built that way
+ * (a four-line intro, a list that asks what is missing, a tiny story in dialogue, a price breakdown), so posts follow
+ * the formats instead of being refused for them.
+ */
+export const POST_FORMAT_PATTERNS: ReadonlySet<SlopPattern> = new Set(["closing_question", "line_spam", "fragment_stack", "connect"]);
+
 const NAMES = Object.keys(GATE) as SlopPattern[];
 
 /** The gate's patterns a text shows. */

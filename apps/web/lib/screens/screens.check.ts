@@ -155,6 +155,22 @@ check("cards: every wave-1 row maps to a valid card from its snapshot", () => {
   assert.equal(reply.body.kind === "reply" && reply.body.parts.length, 1, "a malformed score part is dropped");
 });
 
+check("cards: one draft with five first lines names its format and each opening (owner, 2026-12-22)", () => {
+  const five = [1, 2, 3, 4, 5].map((n) => `Opening ${n}.\n\nThe body.`);
+  const card = (extra: object) => approvalToCard(row("post", { kind: "post", platform: "X", idea: "Idea", text: five[0], alternates: five.slice(1), rationale: "", ...extra }))!;
+  const named = card({ format: "steps", hooks: ["BELIEF CORRECTION", "", "I failed at this, and here is what it taught me.", 7, "RELEASED IT"] });
+  ApprovalCardSchema.parse(named);
+  assert.ok(named.body.kind === "post");
+  assert.equal(named.body.platforms[0]!.versions.length, 5, "all five versions reach the card");
+  assert.equal(named.body.format, "Steps", "the format by its name");
+  assert.deepEqual(named.body.openings, ["Belief correction", "As written", "", "", "Released it"], "a formula with no short name shows none");
+  assert.match(named.meta, /^5 first lines · X/);
+  const old = card({ alternates: ["Another post.\n\nAnother body."], format: "gone" });
+  ApprovalCardSchema.parse(old);
+  assert.ok(old.body.kind === "post" && !("format" in old.body) && !("openings" in old.body), "an unknown format and a card without hooks show neither");
+  assert.match(old.meta, /^2 versions · X/);
+});
+
 check("cards: a post that opens from X News shows the story; a malformed one is left off (Part B7)", () => {
   const news = (n: unknown) => approvalToCard(row("post", { kind: "post", platform: "X", idea: "Idea", text: "One line.", alternates: [], rationale: "", news: n }))!;
   const rode = news({ name: "Anthropic ships a longer-running Claude", url: "https://x.com/i/status/123", why: "It is your field." });
@@ -398,6 +414,11 @@ check("cards: a reply card on the Feed carries the person's reach level and its 
     undefined,
     "post",
   ]);
+});
+
+check("writer: a draft with five first lines stays on the agent's page (2026-12-22)", () => {
+  const draft = { id: "d1", kind: "post", platform: "x", at: null, dayText: "Mon", title: "t", column: "waiting", versions: 5, note: null, approvalId: null };
+  assert.equal(DraftSchema.safeParse(draft).success, true);
 });
 
 check("writer: a draft's source carries its thread link, or none (owner, 2026-11-24)", () => {

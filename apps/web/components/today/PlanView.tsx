@@ -14,26 +14,14 @@ import { PageHeader } from "./PageHeader";
 import { PostingPlanPanel } from "./PostingPlanPanel";
 
 import { buttonVariants } from "@/components/shadcn/button";
-import { chip, fieldLabel, surface } from "@/components/shadcn/classes";
+import { fieldLabel, surface } from "@/components/shadcn/classes";
 import { inputClassName } from "@/components/shadcn/input";
 import { textareaClassName } from "@/components/shadcn/textarea";
 import { cn } from "@/lib/utils";
 
-const DAYS = [
-  ["mon", "Mon"],
-  ["tue", "Tue"],
-  ["wed", "Wed"],
-  ["thu", "Thu"],
-  ["fri", "Fri"],
-  ["sat", "Sat"],
-  ["sun", "Sun"],
-] as const;
-type Day = (typeof DAYS)[number][0];
-
 const TEXT_LABEL: Record<(typeof TEXT_PLATFORMS)[number], string> = { x: "X", threads: "Threads", linkedin: "LinkedIn", facebook: "Facebook Page" };
 const listOf = (names: string[]) => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-const asDays = (v: unknown): Day[] => (Array.isArray(v) ? DAYS.map(([d]) => d).filter((d) => v.includes(d)) : []);
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
 /** One pillar as this page edits it. Every other field of the stored pillar is left alone on save. */
@@ -51,21 +39,18 @@ function readPillars(value: unknown): Pillar[] {
 }
 
 /** The plan in one line, from what really runs: only platforms with an account get posts (`connectedOnly`). */
-export function planSummary(plan: PostingPlan, accounts: ScheduleScreen["accounts"], days?: Day[]): string {
+export function planSummary(plan: PostingPlan, accounts: ScheduleScreen["accounts"]): string {
   const on = TEXT_PLATFORMS.filter((id) => accounts.some((a) => a.platform === id && a.status === "connected"));
   const running = connectedOnly(plan, on);
   const n = dayTargets(running).length;
   if (!n) return "nothing is written until a platform is connected";
   const where = listOf(TEXT_PLATFORMS.filter((id) => running.text[id] > 0).map((id) => TEXT_LABEL[id]));
-  const posts = `${n} ${n === 1 ? "post" : "posts"} a day on ${where}`;
-  if (!days) return posts;
-  const news = days.length === 7 ? "news every day" : days.length ? `news on ${listOf(DAYS.filter(([d]) => days.includes(d)).map(([, l]) => l))}` : "news when it fits";
-  return `${posts} · ${news}`;
+  return `${n} ${n === 1 ? "post" : "posts"} a day on ${where}`;
 }
 
 /**
  * The Post plan (owner, 2026-11-29; moved in with the business documents 2026-12-19). How often (the posting plan, saved
- * as it changes), which days open from X News, and what to write about (the Post plan document's content plan). The
+ * as it changes) and what to write about (the Post plan document's content plan). The
  * Calendar and the Feed only point here.
  */
 export function PlanView({ embedded = false, cadence = true }: { embedded?: boolean; cadence?: boolean } = {}) {
@@ -79,7 +64,6 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
   const [read, setRead] = useState<{ oneLiner: string; audience: string; icp: string }>({ oneLiner: "", audience: "", icp: "" });
   const [docFailed, setDocFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const [days, setDays] = useState<Day[]>([]);
   const [contentPlan, setContentPlan] = useState("");
   // The two questions only the founder can answer (owner, 2026-12-11). They live here, not in onboarding: a founder
   // can come back to them any time, and the reminder in the shell points at this page.
@@ -95,7 +79,6 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
         if (!alive) return;
         const row = s.documents.post_plan ?? null;
         setDoc(row);
-        setDays(asDays(row?.body.news_days));
         setContentPlan(typeof row?.body.content_plan === "string" ? row.body.content_plan : "");
         setPillars(readPillars(row?.body.pillars));
         setRead({
@@ -111,12 +94,11 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
     };
   }, []);
 
-  const savedDays = asDays(doc?.body.news_days);
   const savedPlan = typeof doc?.body.content_plan === "string" ? doc.body.content_plan : "";
   const savedPillars = readPillars(doc?.body.pillars);
   const changed =
     loaded &&
-    (days.join() !== savedDays.join() || contentPlan.trim() !== savedPlan.trim() || JSON.stringify(pillars) !== JSON.stringify(savedPillars));
+    (contentPlan.trim() !== savedPlan.trim() || JSON.stringify(pillars) !== JSON.stringify(savedPillars));
   // Ferreto wrote this plan from the website and nobody has said whether it is right yet. The mark is this page's
   // own: `created_by` reads as the founder's on every account, because onboarding's last step writes the document
   // through their session (production, 2026-12-13).
@@ -128,7 +110,7 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
     try {
       // The whole document is one version, so a save writes every field back. Read it again first: onboarding and the
       // pillar research rewrite this document while the page is open, and on 2026-12-12 a save from a page loaded
-      // before them put the old pillars back. Only the four fields this page owns are ours to set.
+      // before them put the old pillars back. Only the three fields this page owns are ours to set.
       const latest = await api<CmoState>("/cmo/documents")
         .then((s) => s.documents.post_plan?.body ?? doc?.body ?? {})
         .catch(() => doc?.body ?? {});
@@ -136,7 +118,6 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
       const edited = (Array.isArray(latest.pillars) ? latest.pillars : []) as Record<string, unknown>[];
       const body = {
         ...latest,
-        news_days: days,
         content_plan: contentPlan.trim(),
         // A person looked at this plan: what stops the reminder, whether they changed anything or not.
         reviewed_at: new Date().toISOString(),
@@ -144,7 +125,6 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
       };
       const saved = await api<DocumentRow>("/cmo/documents/post_plan", jsonBody({ body }, "PUT"));
       setDoc(saved);
-      setDays(asDays(saved.body.news_days));
       setContentPlan(typeof saved.body.content_plan === "string" ? saved.body.content_plan : "");
       setPillars(readPillars(saved.body.pillars));
       toast(unreviewed ? "Thanks. Your posts follow this plan." : "Plan saved. The next drafts follow it.");
@@ -160,8 +140,6 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
   pending.current = embedded && changed && !saving ? () => void save() : null;
   useEffect(() => () => pending.current?.(), []);
 
-  const toggle = (d: Day) => setDays((was) => DAYS.map(([x]) => x).filter((x) => (x === d ? !was.includes(d) : was.includes(x))));
-
   const Frame = cadence ? "main" : "div";
   return (
     <div className="flex min-h-full max-[1000px]:flex-wrap text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2 flex min-h-full max-[1000px]:flex-wrap text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2" data-testid="v2-plan">
@@ -169,7 +147,7 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
         <PageHeader
           title={cadence ? "Plan" : "What to write"}
           level={cadence ? "h1" : "h2"}
-          status={data ? <span data-testid="plan-summary">{cap(planSummary(data.postingPlan, data.accounts, savedDays))}</span> : state.status === "loading" ? "Loading your plan…" : null}
+          status={data ? <span data-testid="plan-summary">{cap(planSummary(data.postingPlan, data.accounts))}</span> : state.status === "loading" ? "Loading your plan…" : null}
         />
 
         {cadence && data ? (
@@ -191,19 +169,6 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
             <p className="text-sm leading-normal text-muted-foreground">Loading…</p>
           ) : (
             <>
-              <div role="group" aria-labelledby="plan-news-label" className="flex flex-col gap-1.5 [&>span]:m-0 [&>span]:text-foreground [&>div]:mt-1 [&>div]:gap-1.5 [&_button]:min-w-[46px] [&_button]:justify-center">
-                <span id="plan-news-label" className={fieldLabel}>
-                  News days
-                </span>
-                <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="plan-news-days">
-                  {DAYS.map(([d, label]) => (
-                    <button key={d} type="button" className={chip} aria-pressed={days.includes(d)} onClick={() => toggle(d)}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               <section aria-labelledby="plan-yours" className="flex flex-col gap-3 rounded-md border bg-muted p-4 [&>h3]:m-0 [&>h3]:text-foreground [&>p]:m-0" data-testid="plan-yours">
                 <h3 id="plan-yours" className={fieldLabel}>
                   What Ferreto read from your site

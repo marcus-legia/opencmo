@@ -35,7 +35,7 @@ const CHANNEL_LABEL: Record<string, string> = { x: "X", linkedin: "LinkedIn", th
 
 /** "Strategy", "Strategy and Brand", "Product, Strategy and Brand". */
 const andList = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
-/** Post plan is edited on Post › Plan (owner, 2026-11-29), with how often and the news days: not a tab here. */
+/** Post plan is edited on Post › Plan (owner, 2026-11-29), with how often: not a tab here. */
 const BUSINESS_KINDS = DOCUMENT_KINDS.filter((k) => k !== "post_plan");
 // The post plan has no tab of its own, but `?d=post_plan` (the Calendar's "Edit plan", the bar's "What to write") opens it.
 const isKind = (value: string | null): value is DocumentKind => !!value && (DOCUMENT_KINDS as readonly string[]).includes(value);
@@ -394,7 +394,7 @@ export function BusinessView() {
 
       {kind === "post_plan" ? (
         <article aria-labelledby="business-title" className="flex min-w-0 flex-col gap-3 [&>div:first-child]:mb-0" data-testid="business-post-plan">
-          {/* What to write about and which days open from X News: the business's, not one channel's, so it lives
+          {/* What to write about: the business's, not one channel's, so it lives
               with the business documents (owner, 2026-12-19). How often each channel posts is on that agent's page. */}
           <PlanView embedded cadence={false} />
           <VoiceCard />

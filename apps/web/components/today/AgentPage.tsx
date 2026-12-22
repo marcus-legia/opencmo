@@ -25,7 +25,7 @@ import { Card, CardContent } from "@/components/shadcn/card";
 import { Separator } from "@/components/shadcn/separator";
 import { Switch } from "@/components/shadcn/switch";
 import { RedditSubs } from "./RedditSubs";
-import { REDDIT_PER_WEEK_MAX, TEXT_MAX, type PostingPlan, type TextPlatform } from "@/lib/cmo/posting-plan";
+import { ALWAYS_OWN, REDDIT_PER_WEEK_MAX, TEXT_MAX, type PostingPlan, type TextPlatform } from "@/lib/cmo/posting-plan";
 import type { AgentChannel } from "@/lib/cmo/agent-flags";
 import { agentTabHref } from "@/lib/cmo/agent-tabs";
 import { PLATFORM_LABEL } from "@/lib/screens/common";
@@ -115,6 +115,7 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
   );
 
   const label = PLATFORM_LABEL[channel];
+  const alwaysOwn = ALWAYS_OWN.includes(channel);
   const count = channel === "reddit" ? (agent?.perWeekPerSub ?? 0) : (agent?.perDay ?? 0);
   const max = channel === "reddit" ? REDDIT_PER_WEEK_MAX : TEXT_MAX[channel as TextPlatform];
   const unit = channel === "reddit" ? "Posts a week, in each community" : "Posts a day";
@@ -185,20 +186,22 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
             title="Writes its own posts"
             hideLine={compact}
             line={
-              agent?.ownPosts
+              alwaysOwn
+                ? `Always: ${label} posts are longer than the short one X and Threads share, so each is planned and drafted on its own.`
+                : agent?.ownPosts
                 ? "On: this channel is planned on its own, with its own subject each day, and costs its own draft."
                 : "Off: it writes this channel's version of the day's post, which is the same true thing said the way this place says it."
             }
           >
             <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
               <Switch
-                checked={agent?.ownPosts === true}
-                aria-label={`${agent?.ownPosts ? "Stop" : "Let"} the ${label} agent write its own posts`}
-                disabled={busy || !agent}
+                checked={alwaysOwn || agent?.ownPosts === true}
+                aria-label={alwaysOwn ? `The ${label} agent always writes its own posts` : `${agent?.ownPosts ? "Stop" : "Let"} the ${label} agent write its own posts`}
+                disabled={busy || !agent || alwaysOwn}
                 onCheckedChange={(on) => setFlag({ ownPosts: on })}
                 data-testid="agent-own-posts"
               />
-              {agent?.ownPosts ? "On" : "Off"}
+              {alwaysOwn ? "Always" : agent?.ownPosts ? "On" : "Off"}
             </label>
           </Row>
 

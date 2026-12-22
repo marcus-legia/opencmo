@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import { PLATFORMS } from "../screens/common";
 
-import { PLATFORM_LABELS, PROFILES, PROFILE_KINDS, PlatformProfileSchema, countHashtags, postProfile, profileIdOf, profileOf } from "./platforms";
+import { PLATFORM_LABELS, PROFILES, PROFILE_KINDS, PlatformProfileSchema, countHashtags, postProfile, profileIdOf, profileOf, SHORT_PROFILE, writingProfile } from "./platforms";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 
@@ -68,6 +68,17 @@ check("one post for 2+ targets is the core post; one target is written for its p
   assert.equal(postProfile("Threads").id, "threads", "an old item without targets keeps its platform");
   assert.equal(postProfile("X", []).id, "x");
   assert.equal(postProfile("core").id, "core", "the MCP inbox reads the core profile back from its <platform> block");
+});
+
+check("X and Threads share one short post; anything else keeps its own profile", () => {
+  for (const [platform, targets] of [["X", ["x", "threads"]], ["Threads", ["threads"]], ["X", ["x"]], ["Threads", null], [null, null]] as const) {
+    assert.equal(writingProfile(platform, targets).id, "short", `${platform} ${targets}`);
+  }
+  assert.equal(SHORT_PROFILE.limit, 280);
+  assert.equal(writingProfile("X", ["x", "linkedin"]).id, "core", "a post planned before the slots split");
+  assert.equal(writingProfile("LinkedIn", ["linkedin"]).id, "linkedin");
+  assert.equal(writingProfile("Facebook").id, "facebook");
+  assert.ok(!PROFILES.some((p) => p.id === "short"), "what a founder may type on X or Threads does not change");
 });
 
 // Reddit is the one post kind with a title: a community lists titles, not bodies, so the title is the post (2026-12-17).

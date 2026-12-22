@@ -5,6 +5,8 @@
  * Pure (no server-only): `screens.check.ts` runs it on sample rows.
  */
 
+import { formatOf } from "@/lib/cmo/writer/formats";
+import { HOOKS_PER_POST, hookNamed } from "@/lib/cmo/writer/hooks";
 import { profileIdOf, profileOf } from "../cmo/platforms";
 import { REACH_LEVELS, ReachCheckSchema, reachReason } from "../cmo/reach";
 import { PLATFORM_LABEL as SALES_LABEL, SALES_PLATFORMS } from "../cmo/social/conversations";
@@ -108,6 +110,16 @@ function newsOf(raw: unknown): { news?: NonNullable<PostBody["news"]> } {
   return { news: { name, url: /^https:\/\/x\.com\/i\/status\/[0-9]{1,19}$/.test(url) ? url : "", why: clip(str(n?.why), 200) } };
 }
 
+/** Each version's opening by its short name ("Belief correction"); absent on a card written before 2026-12-22. */
+function openingsOf(raw: unknown, count: number): string[] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  return Array.from({ length: count }, (_, i) => {
+    if (raw[i] === "") return "As written";
+    const hook = typeof raw[i] === "string" ? hookNamed(raw[i]) : null;
+    return hook && hook.name !== hook.pattern ? hook.name.charAt(0) + hook.name.slice(1).toLowerCase() : "";
+  });
+}
+
 function build(row: ApprovalRow): Built | null {
   const s = row.snapshot;
   switch (row.kind) {
@@ -121,7 +133,9 @@ function build(row: ApprovalRow): Built | null {
       const platform = profile.platform;
       const text = str(s.text);
       // Clipped to the contract: one long version or rationale must not fail the card (and with it the whole queue).
-      const versions = [text, ...strings(s.alternates)].filter(Boolean).slice(0, 3).map((v) => clip(v, 4000));
+      const versions = [text, ...strings(s.alternates)].filter(Boolean).slice(0, HOOKS_PER_POST).map((v) => clip(v, 4000));
+      const openings = openingsOf(s.hooks, versions.length);
+      const format = formatOf(s.format)?.name;
       // An X thread (P6 W4): SQL emits it only when it is valid (5 to 8 posts, the first being `text`).
       const thread = strings(s.thread);
       const { head, rest } = firstSentence(text);
@@ -134,7 +148,7 @@ function build(row: ApprovalRow): Built | null {
         // On Reddit the title IS the post as far as the feed is concerned, so it is the line the queue collapses to.
         title: redditTitle || head || clip(str(s.idea), 200),
         summary: clip(rest || str(s.rationale) || text, 400),
-        meta: `${versions.length} ${versions.length === 1 ? "version" : "versions"} · ${profile.label} · ${
+        meta: `${versions.length} ${openings ? (versions.length === 1 ? "first line" : "first lines") : versions.length === 1 ? "version" : "versions"} · ${profile.label} · ${
           timed.proposed?.mode === "publish" ? "goes out from your account at its time" : "you post it on your account"
         }`,
         body: {
@@ -151,6 +165,8 @@ function build(row: ApprovalRow): Built | null {
             },
           ],
           checks: [],
+          ...(format ? { format } : {}),
+          ...(openings ? { openings } : {}),
           why: clip(str(s.rationale), 200) || null,
           ...timed,
           ...(row.ref_kind === "content_item" ? { itemId: row.ref_id } : {}),

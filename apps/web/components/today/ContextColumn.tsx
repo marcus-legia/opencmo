@@ -7,7 +7,8 @@ import { api } from "@/components/clipping/api";
 import { useShellState } from "@/components/shell-v2/ShellState";
 
 import { DOCUMENT_KINDS, type DocumentKind } from "@/lib/cmo/documents";
-import { BODY_SHAPES, HOOK_FORMULAS, MEASURED_SHAPES } from "@/lib/cmo/writer/hooks";
+import { POST_FORMATS } from "@/lib/cmo/writer/formats";
+import { ALL_HOOKS } from "@/lib/cmo/writer/hooks";
 
 import { ContextDrawer, DOC_ROWS, isDocId, missingDocument, type DocId } from "./ContextDrawer";
 import { CompanyLogo } from "./company-logo";
@@ -42,7 +43,7 @@ function useKeptCompetitors(): { id: string; name: string; site: string }[] | nu
  * week's goal and the competitors. A document opens the Context drawer (`?doc=`), which lists all of them.
  */
 /** `onClose`: on a phone the column is a sheet opened from the top bar (wave 4 C1); the button that folds it again. */
-const HOOK_COUNT = MEASURED_SHAPES.length + HOOK_FORMULAS.length + BODY_SHAPES.length;
+const HOOK_COUNT = ALL_HOOKS.length + POST_FORMATS.length;
 
 export function ContextColumn({ goal, onClose }: { goal: { text: string | null; done: number; total: number } | null; onClose?: () => void }) {
   const ws = useWorkspace();

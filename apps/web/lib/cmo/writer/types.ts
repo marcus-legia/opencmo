@@ -1,7 +1,7 @@
 /**
  * Writer's contract (P3 B0, `docs/architecture/writer.md` §4 and §8): one interface for every word that
- * goes out. `draft(kind, profile, brief, context)` writes a post, a caption, a YouTube title and
- * description, the video brief Studio starts from, or slide text.
+ * goes out with a video. `draft(kind, profile, brief, context)` writes a caption, or a YouTube title and
+ * description. Posts have their own path (`post-writer.ts`).
  *
  * The prompt stays stable for the prompt cache: the platform profile, the founder's documents, voice notes
  * and corrections reach the model as data after the cached prefix, never inside it. No AI Slop is advice
@@ -14,7 +14,7 @@ import { z } from "zod";
 import type { Documents } from "../jobs/types";
 import type { PlatformProfile } from "../platforms";
 
-export const WRITER_KINDS = ["post", "caption", "youtube"] as const;
+export const WRITER_KINDS = ["caption", "youtube"] as const;
 export type WriterKind = (typeof WRITER_KINDS)[number];
 
 /** A platform profile (`packages/contracts/platforms.json`, A0): limit, title limit, "more" cut, tone, hashtags, links. */
@@ -22,7 +22,6 @@ export type WriterProfile = PlatformProfile;
 
 /** Which profile kind each writer kind drafts for. A video brief goes to Studio, not a platform. */
 export const PROFILE_KIND: Record<WriterKind, WriterProfile["kind"] | null> = {
-  post: "post",
   caption: "caption",
   youtube: "youtube",
 };
@@ -94,7 +93,6 @@ export type VideoSource = {
 
 /** The work order per kind. Every text in it is the founder's plan or their own video, never outside text. */
 export type WriterBriefs = {
-  post: { idea: string; reason?: string; itemId?: string };
   caption: { video: VideoSource };
   youtube: { video: VideoSource };
 };
@@ -138,39 +136,6 @@ export type WriterContext = {
   allowSlop?: ReadonlySet<string>;
 };
 
-const angle = z.string().describe("The hook in a few words");
-
-export const PostVersionSchema = z.object({ text: z.string().describe("The full post, ready to publish as is"), angle });
-export type PostVersion = z.infer<typeof PostVersionSchema>;
-
-/** A post: three versions with different hooks for one profile, and why this post now. */
-export const PostDraftSchema = z.object({
-  versions: z.array(PostVersionSchema).describe("Exactly three different versions"),
-  rationale: z.string().describe("One sentence: why this post now, citing the strategy or calendar item"),
-});
-export type PostDraft = z.infer<typeof PostDraftSchema>;
-
-/**
- * An X thread (P6 W4, `writer.md` §8): a hook post that makes a promise, one step per post, no recap at
- * the end. 5–8 posts, each within X's 280 (counted by code point, as `checkPost` counts). Stored on
- * `content_items.body.thread` with `text` = the first post, so single-post readers still see the hook.
- */
-export const THREAD_MIN_POSTS = 5;
-export const THREAD_MAX_POSTS = 8;
-export const THREAD_POST_LIMIT = 280;
-
-export const ThreadDraftSchema = z.object({
-  posts: z
-    .array(z.string().describe("One post of the thread, ready to publish as is"))
-    .describe(`${THREAD_MIN_POSTS} to ${THREAD_MAX_POSTS} posts: the first is the hook with the promise, then one step each, no recap post at the end`),
-  angle,
-  rationale: z.string().describe("One sentence: why this thread now, citing the strategy or calendar item"),
-});
-export type ThreadDraft = z.infer<typeof ThreadDraftSchema>;
-
-/** The stored body of a thread draft (what `cmo_save_draft` keeps once A's request 3 lands). */
-export type ThreadBody = { text: string; thread: string[]; rationale: string; gen?: unknown };
-
 /** A caption for one platform; hashtags are kept apart from the text so code can count them per profile. */
 export const CaptionDraftSchema = z.object({
   text: z.string().describe("The caption without hashtags, hook in the first line"),
@@ -188,13 +153,12 @@ export const YoutubeDraftSchema = z.object({
 export type YoutubeDraft = z.infer<typeof YoutubeDraftSchema>;
 
 export type WriterOutputs = {
-  post: PostDraft;
   caption: CaptionDraft;
   youtube: YoutubeDraft;
 };
 export type WriterOutput<K extends WriterKind = WriterKind> = WriterOutputs[K];
 
-/** The profile a kind is written for: a platform profile for posts, captions and YouTube; none for Studio's kinds. */
+/** The profile a kind is written for: a platform profile for captions and YouTube; none for Studio's kinds. */
 export type ProfileFor<_K extends WriterKind> = WriterProfile;
 
 /**
