@@ -18,6 +18,7 @@ from typing import Any
 
 import httpx
 
+from opencmo.backends.retry import TransientError
 from opencmo.backends.supabase.models import Task
 from opencmo.outreach.clients import Lurk, ScrapeCreators, SourceError
 from opencmo.outreach.email_check import Choice, candidates, choose, mx_lookup
@@ -136,7 +137,14 @@ def _run(ctx: TaskContext) -> None:
                     break
                 done, pending = wait(pending, return_when=FIRST_COMPLETED)
                 for future in done:
-                    zone, lead, choice = future.result()
+                    try:
+                        zone, lead, choice = future.result()
+                    except TransientError:
+                        raise
+                    except Exception:  # one stranger's site never ends the founder's run
+                        log.warning("Outreach radar: one site could not be read", exc_info=True)
+                        reasons["site could not be read"] = reasons.get("site could not be read", 0) + 1
+                        continue
                     if choice is None:
                         reasons["site did not open"] = reasons.get("site did not open", 0) + 1
                         continue

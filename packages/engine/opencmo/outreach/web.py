@@ -13,6 +13,7 @@ from __future__ import annotations
 import ipaddress
 import re
 import socket
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urljoin, urlsplit
@@ -22,6 +23,8 @@ import httpx
 MAX_REDIRECTS = 3
 DEFAULT_CAP = 400_000
 TIMEOUT = httpx.Timeout(14.0, connect=6.0)
+#: One page, redirects included, never takes longer than this, however slowly the server drips its bytes.
+DEADLINE = 20.0
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 _HOST = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$")
 
@@ -80,7 +83,11 @@ def safe_get(
     cap: int = DEFAULT_CAP,
     resolve: Resolver = _system_resolve,
 ) -> Page | None:
-    """The page's text, or None when it is not a public HTML page we may read."""
+    """The page's text, or None when it is not a public HTML page we may read.
+
+    Bodies are asked for uncompressed and read raw: a small gzip bomb cannot expand past `cap` in one chunk.
+    """
+    deadline = time.monotonic() + DEADLINE
     for _ in range(MAX_REDIRECTS + 1):
         target = _target(url)
         if target is None:
@@ -95,7 +102,7 @@ def safe_get(
                 "GET",
                 f"{scheme}://{literal}:{port}{path}",
                 headers={"Host": host if port in (80, 443) else f"{host}:{port}", "User-Agent": USER_AGENT,
-                         "Accept": "text/html,*/*;q=0.5"},
+                         "Accept": "text/html,*/*;q=0.5", "Accept-Encoding": "identity"},
                 extensions={"sni_hostname": host},
                 timeout=TIMEOUT,
                 follow_redirects=False,
@@ -105,16 +112,21 @@ def safe_get(
                     if not location:
                         return None
                     url = urljoin(f"{scheme}://{host}{path}", location)
+                    if time.monotonic() > deadline:
+                        return None
                     continue
                 kind = resp.headers.get("content-type", "")
-                if resp.status_code != 200 or ("html" not in kind and "text" not in kind):
+                encoding = resp.headers.get("content-encoding", "identity").strip().lower()
+                if resp.status_code != 200 or ("html" not in kind and "text" not in kind) or encoding not in ("", "identity"):
                     return None
                 body = b""
-                for chunk in resp.iter_bytes():
+                for chunk in resp.iter_raw():
                     body += chunk
                     if len(body) >= cap:
                         break
-        except (httpx.HTTPError, OSError):
+                    if time.monotonic() > deadline:
+                        return None
+        except (httpx.HTTPError, OSError, ValueError):
             return None
         try:
             text = body[:cap].decode(resp.encoding or "utf-8", "ignore")

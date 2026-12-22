@@ -48,6 +48,8 @@ class Reoon:
         return bool(self._key)
 
     def verify(self, email: str) -> Verdict:
+        # Reoon takes its key only in the query string: httpx must not log URLs at INFO (modal_app.py quiets it),
+        # and an error below never carries the URL.
         if not self._key:
             raise ReoonUnavailable("Reoon is not set up on this server.")
         self.calls += 1

@@ -4,15 +4,15 @@ create extension if not exists pgtap with schema extensions;
 begin;
 set search_path to public, extensions;
 
-select plan(28);
+select plan(30);
 
 insert into auth.users (id, email) values
   ('e3880000-0000-4000-8000-00000000000a', 'radar-a@test.local'),
   ('e3880000-0000-4000-8000-00000000000b', 'radar-b@test.local');
-insert into public.profiles (id, email, timezone) values
-  ('e3880000-0000-4000-8000-00000000000a', 'radar-a@test.local', 'UTC'),
-  ('e3880000-0000-4000-8000-00000000000b', 'radar-b@test.local', 'Not/AZone')
-on conflict (id) do update set timezone = excluded.timezone;
+insert into public.profiles (id, email, timezone, plan) values
+  ('e3880000-0000-4000-8000-00000000000a', 'radar-a@test.local', 'UTC', 'creator'),
+  ('e3880000-0000-4000-8000-00000000000b', 'radar-b@test.local', 'Not/AZone', 'free')
+on conflict (id) do update set timezone = excluded.timezone, plan = excluded.plan;
 
 -- Kinds and prices.
 select is(public.cmo_job_price('outreach_zones'), 0, 'reading the business into zones is free');
@@ -33,6 +33,11 @@ select throws_ok($$ select public.outreach_zones_from_ferreto('e3880000-0000-400
 select throws_ok($$ select public.outreach_zones_from_ferreto('e3880000-0000-4000-8000-00000000000a',
   (select jsonb_agg(jsonb_build_object('who','w','source','maps','query','q')) from generate_series(1,13)), null) $$,
   '22023', null, 'thirteen zones are too many');
+
+-- An account with no plan and no credits: the radar spends Ferreto's money, so it does not start.
+select is(public.outreach_zones_from_ferreto('e3880000-0000-4000-8000-00000000000b',
+  '[{"who":"Caterers","source":"maps","query":"catering company"}]'::jsonb, null), true, 'a free account has zones');
+select is(public.outreach_radar_start('e3880000-0000-4000-8000-00000000000b', true), null, 'but no run starts without a plan');
 
 -- The first run starts at any hour; a second the same day does not.
 select isnt(public.outreach_radar_start('e3880000-0000-4000-8000-00000000000a', true), null, 'the first run starts');

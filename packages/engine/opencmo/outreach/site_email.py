@@ -24,7 +24,8 @@ from opencmo.outreach.web import Page
 Mode = Literal["business", "launch"]
 Fetch = Callable[[str], Page | None]
 
-EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+#: Bounded and anchored, so a long run of letters with no "@" costs one pass, not a pass per letter.
+EMAIL = re.compile(r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9.\-]{1,253}\.[A-Za-z]{2,24}(?![A-Za-z])")
 FREEMAIL = re.compile(
     r"@(gmail|googlemail|outlook|hotmail|live|proton|protonmail|icloud|me|yahoo|aol|fastmail|hey|pm|duck)\.(com|me|ch)$",
     re.IGNORECASE,
@@ -116,10 +117,12 @@ def cloudflare_emails(raw: str) -> set[str]:
 
 def _contact_links(page: Page, site: str) -> list[str]:
     out = []
-    for href in re.findall(r'href="([^"#]+)"', page.text)[:400]:
-        url = urljoin(page.url, html.unescape(href))
-        parts = urlsplit(url)
-        host = (parts.hostname or "").removeprefix("www.")
+    for href in re.findall(r'href="([^"#]{1,500})"', page.text)[:400]:
+        try:
+            parts = urlsplit(urljoin(page.url, html.unescape(href)))
+            host = (parts.hostname or "").removeprefix("www.")
+        except ValueError:
+            continue
         if host == site.removeprefix("www.") and _LINK_WORD.search(parts.path) and len(parts.path) < 60:
             out.append(parts.path.rstrip("/") or "/")
     return out
@@ -146,11 +149,13 @@ def read_site(site: str, fetch: Fetch, *, mode: Mode) -> SiteEmails:
         page = fetch(origin + path)
         if page is not None and page.text != home.text:
             pages.append(page)
-    raw = " ".join(p.text for p in pages)
-    decoded = unquote(html.unescape(raw))
-    hidden = cloudflare_emails(raw)
-    found = {e.lower().strip(".") for e in EMAIL.findall(decoded)} | hidden
-    found = {e for e in found if not JUNK.search(e) and not THIRD_PARTY.search(e)}
+    hidden: set[str] = set()
+    found: set[str] = set()
+    for page in pages:
+        hidden |= cloudflare_emails(page.text)
+        found |= {e.lower().strip(".") for e in EMAIL.findall(unquote(html.unescape(page.text)))}
+    found |= hidden
+    found = {e for e in found if len(e) <= 254 and not JUNK.search(e) and not THIRD_PARTY.search(e)}
 
     def ours(email: str) -> bool:
         domain = email.split("@")[1]

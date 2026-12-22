@@ -27,7 +27,7 @@ def test_connects_to_the_checked_address_with_the_real_host():
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append((request.url.host, request.headers["host"], request.extensions.get("sni_hostname")))
-        return httpx.Response(200, headers={"content-type": "text/html"}, text="<p>hi</p>")
+        return httpx.Response(200, headers={"content-type": "text/html"}, stream=httpx.ByteStream(b"<p>hi</p>"))
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as http:
         page = safe_get("https://venue.com/contact", http, resolve=_resolver({"venue.com": [PUBLIC]}))
@@ -54,3 +54,12 @@ def test_refuses_odd_urls_and_non_html():
         assert safe_get("https://user:pw@venue.com/", http, resolve=resolve) is None
         assert safe_get("https://venue.com:8443/", http, resolve=resolve) is None
         assert safe_get("ftp://venue.com/", http, resolve=resolve) is None
+
+
+def test_a_compressed_body_is_refused():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["accept-encoding"] == "identity"
+        return httpx.Response(200, headers={"content-type": "text/html", "content-encoding": "gzip"}, stream=httpx.ByteStream(b"x"))
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+        assert safe_get("https://venue.com/", http, resolve=_resolver({"venue.com": [PUBLIC]})) is None

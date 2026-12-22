@@ -53,3 +53,12 @@ def test_launch_site_keeps_only_its_own_domain():
 
 def test_unreachable_site():
     assert read_site("gone.com", _site({}), mode="business").reachable is False
+
+
+def test_a_long_run_without_an_at_sign_is_read_fast():
+    import time
+
+    fetch = _site({"/": "a" * 300_000 + " hello@venue.com"})
+    started = time.monotonic()
+    assert read_site("venue.com", fetch, mode="launch").emails == ["hello@venue.com"]
+    assert time.monotonic() - started < 2

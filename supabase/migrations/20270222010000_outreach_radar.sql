@@ -348,6 +348,13 @@ declare
 begin
   select * into v_settings from public.outreach_settings where user_id = p_user for update;
   if not found or not v_settings.enabled then return null; end if;
+  -- The radar spends Ferreto's money (Lurk, Reoon) at any price: a plan or credits first, and a paused CMO rests.
+  if not public.cmo_paid(p_user) or public.cmo_paused(p_user) then
+    update public.outreach_settings set status = 'no_credits', updated_at = now(),
+      status_detail = jsonb_build_object('paid', false)
+    where user_id = p_user and status is distinct from 'no_credits';
+    return null;
+  end if;
   if not exists (select 1 from public.outreach_zones where user_id = p_user and enabled) then return null; end if;
   if v_settings.last_run_on is not distinct from v_local::date then return null; end if;
   if not p_any_hour and extract(hour from v_local) < 6 then return null; end if;

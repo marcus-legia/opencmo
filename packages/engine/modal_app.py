@@ -266,6 +266,9 @@ fal_secret = modal.Secret.from_name("fal-secret")
 motion_secret = modal.Secret.from_name("opencmo-motion")
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+# httpx logs every request URL at INFO, and some services take their key in the query string (Reoon): never in a log.
+for _quiet in ("httpx", "httpcore"):
+    logging.getLogger(_quiet).setLevel(logging.WARNING)
 log = logging.getLogger("opencmo.worker")
 
 
