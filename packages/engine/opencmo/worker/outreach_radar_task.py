@@ -42,7 +42,8 @@ NO_SOURCES = "The radar could not reach any of its sources today. Nothing was ch
 NOT_SET_UP = "The radar is not set up on this server yet."
 #: Websites read per wanted person before the run gives up for the day (spec 01 §5).
 SITES_PER_PERSON = 3
-#: Stop taking new websites after this long: the Modal task's limit is 30 minutes.
+#: Stop taking new websites after this long: the Modal task's limit is 30 minutes, and a site already being read ends
+#: within SITE_BUDGET plus one page's limit (about 90 seconds).
 TIME_BUDGET = 25 * 60
 THREADS = 6
 

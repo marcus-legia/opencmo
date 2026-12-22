@@ -62,3 +62,18 @@ def test_a_long_run_without_an_at_sign_is_read_fast():
     started = time.monotonic()
     assert read_site("venue.com", fetch, mode="launch").emails == ["hello@venue.com"]
     assert time.monotonic() - started < 2
+
+
+def test_a_slow_site_stops_opening_pages(monkeypatch):
+    from opencmo.outreach import site_email
+
+    clock = iter(range(0, 10_000, 40))
+    monkeypatch.setattr(site_email.time, "monotonic", lambda: next(clock))
+    opened = []
+
+    def fetch(url):
+        opened.append(url)
+        return Page(url=url, text="hello@venue.com")
+
+    read_site("venue.com", fetch, mode="business")
+    assert len(opened) <= 3, "past the site's budget no new page is opened"

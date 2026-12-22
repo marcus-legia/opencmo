@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import html
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Literal
@@ -57,6 +58,9 @@ BUSINESS_PATHS = tuple(sorted(set(LAUNCH_PATHS) | {"/contact-us", "/contactus", 
                                                     "/our-team", "/catering", "/events", "/private-events"}))
 _LINK_WORD = re.compile(r"contact|about|team|location|reach|connect|staff|people|events|catering|inquir|enquir", re.IGNORECASE)
 MAX_PAGES = {"business": 24, "launch": 11}
+#: No new page of one site is opened after this many seconds: a site that drips its bytes cannot hold a worker thread
+#: for minutes, and the run ends inside the task's time limit.
+SITE_BUDGET = 60.0
 _SECOND_LEVEL = {"co", "com", "org", "net", "ac", "gov", "edu"}
 
 
@@ -135,6 +139,7 @@ def _rank(email: str) -> tuple[int, str]:
 
 def read_site(site: str, fetch: Fetch, *, mode: Mode) -> SiteEmails:
     """`site` is a bare host (venue.com). `fetch` is `web.safe_get` bound to a client."""
+    started = time.monotonic()
     root = f"https://{site}"
     home = fetch(root) or fetch(f"https://www.{site}") or fetch(root)  # one retry: sites time out now and then
     if home is None:
@@ -146,6 +151,8 @@ def read_site(site: str, fetch: Fetch, *, mode: Mode) -> SiteEmails:
     base = home.url.split("/", 3)
     origin = "/".join(base[:3])
     for path in paths[: MAX_PAGES[mode]]:
+        if time.monotonic() - started > SITE_BUDGET:
+            break
         page = fetch(origin + path)
         if page is not None and page.text != home.text:
             pages.append(page)

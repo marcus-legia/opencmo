@@ -402,6 +402,9 @@ begin
   for v_user in
     select s.user_id from public.outreach_settings s
     where s.enabled and (s.last_run_on is null or s.last_run_on < (now() at time zone 'UTC')::date + 1)
+      -- Only founders who can run today: the limit is never spent on accounts `outreach_radar_start` refuses.
+      and public.cmo_paid(s.user_id) and not public.cmo_paused(s.user_id)
+      and exists (select 1 from public.outreach_zones z where z.user_id = s.user_id and z.enabled)
     order by s.last_run_on nulls first, s.user_id
     limit greatest(1, least(coalesce(p_limit, 50), 500)) * 4
   loop

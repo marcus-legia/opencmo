@@ -22,8 +22,9 @@ import httpx
 
 MAX_REDIRECTS = 3
 DEFAULT_CAP = 400_000
-TIMEOUT = httpx.Timeout(14.0, connect=6.0)
-#: One page, redirects included, never takes longer than this, however slowly the server drips its bytes.
+TIMEOUT = httpx.Timeout(10.0, connect=6.0)
+#: One page, redirects included, stops reading after this; a read already waiting ends within TIMEOUT, so a page
+#: that drips its bytes costs at most DEADLINE + TIMEOUT.
 DEADLINE = 20.0
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 _HOST = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$")
