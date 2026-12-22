@@ -63,3 +63,40 @@ def test_a_compressed_body_is_refused():
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as http:
         assert safe_get("https://venue.com/", http, resolve=_resolver({"venue.com": [PUBLIC]})) is None
+
+
+def test_a_server_that_drips_its_headers_is_cut_off(monkeypatch):
+    import socket
+    import threading
+    import time
+
+    from opencmo.outreach import web
+
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    port = server.getsockname()[1]
+
+    def drip():
+        conn, _ = server.accept()
+        conn.recv(4096)
+        try:
+            conn.sendall(b"HTTP/1.1 200 OK\r\n")
+            for _ in range(100):
+                conn.sendall(b"X")  # a header that never ends, one byte at a time
+                time.sleep(0.2)
+        except OSError:
+            pass
+        finally:
+            conn.close()
+
+    threading.Thread(target=drip, daemon=True).start()
+    monkeypatch.setattr(web, "DEADLINE", 1.0)
+    # The address check refuses loopback, so connect the client straight at the dripping server, under the deadline.
+    monkeypatch.setattr(web, "public_address", lambda host, resolve=None: "127.0.0.1")
+    monkeypatch.setattr(web, "_target", lambda url: ("http", "slow.example", port, "/"))
+    with web.web_client() as http:
+        started = time.monotonic()
+        assert web.safe_get("http://slow.example/", http) is None
+        assert time.monotonic() - started < 3, "cut off at the deadline, not after every header byte"
+    server.close()

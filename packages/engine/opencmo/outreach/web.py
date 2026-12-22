@@ -13,23 +13,85 @@ from __future__ import annotations
 import ipaddress
 import re
 import socket
+import ssl
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urljoin, urlsplit
 
+import httpcore
 import httpx
 
 MAX_REDIRECTS = 3
 DEFAULT_CAP = 400_000
 TIMEOUT = httpx.Timeout(10.0, connect=6.0)
-#: One page, redirects included, stops reading after this; a read already waiting ends within TIMEOUT, so a page
-#: that drips its bytes costs at most DEADLINE + TIMEOUT.
+#: One page, redirects included, takes at most this long: connect, TLS, headers and body. `web_client()` enforces it
+#: on every socket call, so a server that drips its header bytes is cut off too.
 DEADLINE = 20.0
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 _HOST = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$")
 
 Resolver = Callable[[str], list[str]]
+
+
+_deadline = threading.local()
+
+
+def _left(timeout: float | None) -> float | None:
+    """The socket call's timeout, never past this thread's page deadline."""
+    end = getattr(_deadline, "at", None)
+    if end is None:
+        return timeout
+    left = end - time.monotonic()
+    if left <= 0:
+        raise httpcore.ReadTimeout("The page took too long.")
+    return left if timeout is None else min(timeout, left)
+
+
+class _Stream(httpcore.NetworkStream):
+    def __init__(self, inner: httpcore.NetworkStream) -> None:
+        self._inner = inner
+
+    def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
+        return self._inner.read(max_bytes, _left(timeout))
+
+    def write(self, buffer: bytes, timeout: float | None = None) -> None:
+        self._inner.write(buffer, _left(timeout))
+
+    def close(self) -> None:
+        self._inner.close()
+
+    def start_tls(self, ssl_context: ssl.SSLContext, server_hostname: str | None = None,
+                  timeout: float | None = None) -> httpcore.NetworkStream:
+        return _Stream(self._inner.start_tls(ssl_context, server_hostname, _left(timeout)))
+
+    def get_extra_info(self, info: str):
+        return self._inner.get_extra_info(info)
+
+
+class _Backend(httpcore.NetworkBackend):
+    def __init__(self) -> None:
+        self._inner = httpcore.SyncBackend()
+
+    def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        return _Stream(self._inner.connect_tcp(host, port, _left(timeout), local_address, socket_options))
+
+    def connect_unix_socket(self, path, timeout=None, socket_options=None):
+        raise httpcore.ConnectError("No unix sockets here.")
+
+    def sleep(self, seconds: float) -> None:
+        self._inner.sleep(seconds)
+
+
+def web_client() -> httpx.Client:
+    """The client `safe_get` wants: every socket call stops at the page deadline. No proxy from the environment."""
+    transport = httpx.HTTPTransport(trust_env=False)
+    transport._pool = httpcore.ConnectionPool(
+        ssl_context=httpx.create_ssl_context(), max_connections=20, max_keepalive_connections=0,
+        network_backend=_Backend(),
+    )
+    return httpx.Client(transport=transport, trust_env=False)
 
 
 @dataclass(frozen=True)
@@ -89,6 +151,16 @@ def safe_get(
     Bodies are asked for uncompressed and read raw: a small gzip bomb cannot expand past `cap` in one chunk.
     """
     deadline = time.monotonic() + DEADLINE
+    _deadline.at = deadline
+    try:
+        return _get(url, http, cap=cap, resolve=resolve, deadline=deadline)
+    except httpcore.TimeoutException:
+        return None
+    finally:
+        _deadline.at = None
+
+
+def _get(url: str, http: httpx.Client, *, cap: int, resolve: Resolver, deadline: float) -> Page | None:
     for _ in range(MAX_REDIRECTS + 1):
         target = _target(url)
         if target is None:

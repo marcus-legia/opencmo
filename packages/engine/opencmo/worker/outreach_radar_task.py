@@ -32,7 +32,7 @@ from opencmo.outreach.email_check import (
 from opencmo.outreach.reoon import Reoon
 from opencmo.outreach.site_email import read_site
 from opencmo.outreach.sources import Lead, Zone, find
-from opencmo.outreach.web import safe_get
+from opencmo.outreach.web import safe_get, web_client
 from opencmo.worker.task_run import TaskContext, TaskError, run_task
 
 log = logging.getLogger(__name__)
@@ -105,7 +105,7 @@ def _run(ctx: TaskContext) -> None:
     found = read = 0
     reasons: dict[str, int] = {}
 
-    with httpx.Client(timeout=httpx.Timeout(60.0, connect=10.0)) as api, httpx.Client() as web:
+    with httpx.Client(timeout=httpx.Timeout(60.0, connect=10.0)) as api, web_client() as web:
         lurk = Lurk(lurk_key, api)
         sc_key = os.environ.get("SCRAPECREATORS_API_KEY", "")
         sc = ScrapeCreators(sc_key, api) if sc_key else None
