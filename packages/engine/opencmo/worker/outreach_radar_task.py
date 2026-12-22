@@ -46,6 +46,8 @@ SITES_PER_PERSON = 3
 #: within SITE_BUDGET plus one page's limit (about 90 seconds).
 TIME_BUDGET = 25 * 60
 THREADS = 6
+#: The recheck of people kept unchecked takes at most this long, so it never eats the day's search.
+RECHECK_BUDGET = 5 * 60
 
 
 def process(store: Any, task: Task) -> None:
@@ -123,7 +125,7 @@ def _run(ctx: TaskContext) -> None:
                 return zone, lead, None  # not proof of anything: a later run may read it again
             return zone, lead, check(candidates(emails, lead.site, person_name=lead.person_name))
 
-        rechecked = _recheck(store, task, reoon, need, check) if reoon.ready else 0
+        rechecked = _recheck(ctx, reoon, need, check, deadline=started + RECHECK_BUDGET) if reoon.ready else 0
 
         streams = [(z, find(z, lurk=lurk, sc=sc, http=api, first_run=first_run)) for z in zones]
         leads = _round_robin(streams, failed)
@@ -179,15 +181,18 @@ def _run(ctx: TaskContext) -> None:
     ctx.complete(lambda: _finish(store, task, status, detail))
 
 
-def _recheck(store: Any, task: Task, reoon: Reoon, need: int, check: Callable[[list[Candidate]], Choice]) -> int:
+def _recheck(ctx: TaskContext, reoon: Reoon, need: int, check: Callable[[list[Candidate]], Choice], *, deadline: float) -> int:
     """Spec 02 §8: people kept unchecked while Reoon was down are checked first, from the addresses already found
     (the chosen one, then its backups); no website is read again. Stops at the first sign Reoon is still down."""
+    store, task = ctx.store, ctx.task
     checked = 0
     for row in store.outreach_unchecked(task.user_id, need):
+        if ctx.lost() or time.monotonic() > deadline:
+            break
         emails = [row["email"], *[e for e in (row.get("backups") or []) if isinstance(e, str)]]
         options = [Candidate(e, row.get("email_source") or "") for e in emails if e][:MAX_CHECKS]
         choice = check(options)
-        if choice.state == "unchecked":
+        if choice.state == "unchecked" or ctx.lost():
             break
         lead = Lead(site=row["site"], name=row.get("name") or "", source_url=row.get("source_url"),
                     signal=row.get("signal") or "", mode="business", person_name=row.get("person_name"))
