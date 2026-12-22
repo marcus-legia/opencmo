@@ -51,10 +51,10 @@ assert.deepEqual(lines([c("What does one reply cost in emails? About 12.", 2)]),
 const full = `Short start.\n\n${"a".repeat(262)}`;
 assert.deepEqual(goodHooks(full, [c("This one makes the post too long."), c("Fits today.", 4)], offered, SHORT_PROFILE, rules).map((h) => h.line), ["Fits today."], "the platform's limit counts the whole post");
 
-// The card's versions: the new first lines, then the writer's own while there is room.
-assert.deepEqual(versionsOf("A.\n\nB.", [{ line: "One.", formula: "PERMISSION" }]), { texts: ["One.\n\nB.", "A.\n\nB."], hooks: ["PERMISSION", ""] });
+// The card's versions: the post as written is the one picked at first, then up to four new first lines (owner, 2026-12-22).
+assert.deepEqual(versionsOf("A.\n\nB.", [{ line: "One.", formula: "PERMISSION" }]), { texts: ["A.\n\nB.", "One.\n\nB."], hooks: ["", "PERMISSION"] });
 assert.deepEqual(versionsOf("A.\n\nB.", []), { texts: ["A.\n\nB."], hooks: [""] }, "no line survived: the post as written");
-assert.equal(versionsOf("A.\n\nB.", ["1", "2", "3", "4", "5"].map((n) => ({ line: `L${n}.`, formula: n }))).texts.length, 5);
+assert.equal(versionsOf("A.\n\nB.", ["1", "2", "3", "4", "5"].map((n) => ({ line: `L${n}.`, formula: n }))).texts.join("|"), "A.\n\nB.|L1.\n\nB.|L2.\n\nB.|L3.\n\nB.|L4.\n\nB.");
 
 // What Opus reads: the finished post and the formulas it may use, numbered. Never a score, never an edit.
 const prompt = hooksPrompt(SHORT_PROFILE, "Hello <b>.", offered, ["An old line"], "");
@@ -62,8 +62,11 @@ assert.match(prompt, /<post>\nHello &lt;b&gt;\.\n<\/post>|<post>\nHello [^<]+\n<
 assert.match(prompt, /1\. BELIEF CORRECTION/);
 assert.match(prompt, /An old line/);
 // The writer is told what fits: the limit less every line that stays.
-assert.match(hooksPrompt(SHORT_PROFILE, `First.\n\n${"b".repeat(200)}`, offered, [], ""), /at most 78 characters/);
-assert.match(hooksPrompt(profileOf("linkedin")!, "First.\n\nRest.", offered, [], ""), /at most 200 characters/);
+assert.match(hooksPrompt(SHORT_PROFILE, `First.\n\n${"b".repeat(200)}`, offered, [], ""), /about 70 characters/);
+assert.match(hooksPrompt(profileOf("linkedin")!, "First.\n\nRest.", offered, [], ""), /about 70 characters/);
+assert.match(hooksPrompt(SHORT_PROFILE, `First.\n\n${"b".repeat(218)}`, offered, [], ""), /at most 60 characters/, "a full post leaves less");
+assert.equal(lines([c(`${"word ".repeat(16)}end.`)]).length, 0, "85 characters is too long for a first line");
+assert.equal(lines([c(`${"words ".repeat(12)}end.`)]).length, 1, "76 is not");
 assert.match(HOOK_SYSTEM, /tired stranger/);
 assert.ok(!/\bscore\b|\brewrite the post\b/i.test(HOOK_SYSTEM));
 

@@ -451,7 +451,10 @@ async function main() {
     const texts = [made.body.text as string, ...(made.body.alternates as string[])];
     assert.equal(texts.length, 5, "five versions of one post");
     assert.ok(texts.every((t) => t.endsWith(`\n\n${body}`)), "the rest of the post is the same, word for word");
-    assert.deepEqual(texts.map((t) => t.split("\n")[0]).sort(), [...lines].sort());
+    assert.equal(texts[0], `The first line.\n\n${body}`, "the post as written is the one picked at first");
+    assert.ok(texts.slice(1).every((t) => lines.includes(t.split("\n")[0]!)), "then four of the new lines");
+    // A brief asks for its own point, and both the format picker and the writer are told so.
+    for (const call of calls.slice(0, 2)) assert.match(call.prompt, /answer that in the post itself/);
     assert.equal(made.body.format, "habit_fix");
     assert.equal((made.body.hooks as string[]).length, 5);
     assert.deepEqual(calls.map((c) => [c.label, c.agent]), [["pick_format", "checker"], ["draft_post", "x_writer"], ["write_hooks", "hook_writer"]], "three calls and no review");
@@ -466,6 +469,8 @@ async function main() {
     five.enqueue("post_draft", { idea: "Late invoices, part two", platform: "threads" });
     await drainCmoQueue(five.store, { think: answer(new Error("Opus is down")) });
     assert.ok(!calls[0]!.prompt.includes("habit_fix:"), "a format just used is not offered");
+    const offeredThen = made.body.hooks as string[];
+    assert.ok(!calls[2]!.prompt.includes(`. ${offeredThen[1]}: `), "an opening just shown rests, though the post as written comes first");
     assert.match(calls[2]!.prompt, new RegExp(texts[0]!.split("\n")[0]!.slice(0, 20)));
     const second = five.items.filter((i) => i.status === "in_review").at(-1)!;
     assert.deepEqual([second.body.text, second.body.alternates], [`The first line.\n\n${body}`, []], "with the hook writer down the post goes out as written");

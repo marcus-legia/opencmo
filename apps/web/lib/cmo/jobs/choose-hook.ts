@@ -25,8 +25,10 @@ export { HOOKS_PER_POST } from "../writer/hooks";
 
 /** The longest of the fourteen measured hooks is eighteen words. Past twenty it is a paragraph, not a first line. */
 export const MAX_HOOK_WORDS = 20;
-/** And in characters, because twenty words is no limit when one of them runs for four hundred. */
-export const MAX_HOOK_CHARS = 200;
+/** And in characters: the first real lines ran to 113, three lines on a phone. */
+export const MAX_HOOK_CHARS = 80;
+/** What the writer is asked for (owner, 2026-12-22: about 70); a line a little over it still reads as one. */
+export const HOOK_CHARS = 70;
 
 /** `formula` comes last on purpose: a short required field after the text keeps the model from ending the list early. */
 export const HooksSchema = z.object({
@@ -57,7 +59,7 @@ Rules:
 - Write ${HOOKS_PER_POST} lines, each on a different formula from <formulas>, and give the formula's number. They must feel like five different ways in, not one line reworded.
 - Your first two ideas are usually the ones everybody has. Think past them.
 - A formula is a request for material. Use only what the post says: never a number, a name, a customer or a result that is not in it. When the post does not have what a formula needs, take another.
-- One sentence, two at most, and never more than ${MAX_HOOK_WORDS} words. Plain words. The second line has to pay what the first one promises.
+- One sentence, two at most, about ${HOOK_CHARS} characters. The line people stop for is usually the shortest one that is still exact. Plain words. The second line has to pay what the first one promises.
 - Be exact enough that the line could not open a post in another industry.
 - A question is fine when the reader can answer it from their own week or the post answers it.
 - Never: "bookmark this", all capitals, an arrow or "thread", "here's why", "the secret to", "most people get this wrong", hype words, a dash between clauses, or a "not X, it's Y" contrast.
@@ -67,14 +69,15 @@ Rules:
 /** What the hook writer reads: the platform, the founder's rules, their last openings, the formulas, the post. */
 export function hooksPrompt(profile: PlatformProfile, post: string, offered: readonly NamedHook[], recent: readonly string[], founderRules: string): string {
   // What the platform's limit leaves once every other line stays: a longer line would be refused.
-  const room = Math.min(MAX_HOOK_CHARS, profile.limit - withHook(post, "").length);
+  const left = profile.limit - withHook(post, "").length;
+  const room = left < HOOK_CHARS ? `at most ${left}` : `about ${HOOK_CHARS}`;
   return [
     profileBlock(profile),
     founderRules,
     `<recent_hooks>\n${recent.map((line) => `- ${escapeForTag(line)}`).join("\n") || "(none yet)"}\n</recent_hooks>`,
     `<formulas>\n${offered.map((hook, i) => `${i + 1}. ${hook.name === hook.pattern ? "" : `${hook.name}: `}${hook.pattern} Needs ${NEEDS[hook.needs]}.`).join("\n")}\n</formulas>`,
     `<post>\n${escapeForTag(post)}\n</post>`,
-    `Write ${HOOKS_PER_POST} first lines for this post, each at most ${room} characters long, spaces included. Shorter is better.`,
+    `Write ${HOOKS_PER_POST} first lines for this post, each ${room} characters long or shorter, spaces included.`,
   ].filter(Boolean).join("\n\n");
 }
 
@@ -111,9 +114,9 @@ export function goodHooks(text: string, candidates: readonly HookCandidate[], of
   return kept.slice(0, HOOKS_PER_POST);
 }
 
-/** The card's versions: one per new first line, then the post as it was written while there is room for it. */
+/** The card's versions: the post as it was written, which the card picks at first, then the new first lines. */
 export function versionsOf(text: string, hooks: readonly Hook[]): { texts: string[]; hooks: string[] } {
-  const all = [...hooks.map((h) => ({ text: withHook(text, h.line), hook: h.formula })), { text: text.trim(), hook: "" }];
+  const all = [{ text: text.trim(), hook: "" }, ...hooks.map((h) => ({ text: withHook(text, h.line), hook: h.formula }))];
   const seen = new Set<string>();
   const versions = all.filter((v) => !seen.has(v.text) && seen.add(v.text)).slice(0, HOOKS_PER_POST);
   return { texts: versions.map((v) => v.text), hooks: versions.map((v) => v.hook) };

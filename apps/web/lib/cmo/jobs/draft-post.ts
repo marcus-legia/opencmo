@@ -304,7 +304,7 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
   // own rule says not to name it, and a closing CTA would contradict that inside one prompt.
   const angle = fromFounder ? null : due?.body?.angle === "cta" && !rules.noProduct ? "cta" : "share";
   const briefNote = [
-    fromFounder ? "The founder wrote this brief: its facts and numbers are theirs. Use them; do not replace them with facts from the documents." : "",
+    fromFounder ? "The founder wrote this brief: its facts and numbers are theirs. Use them; do not replace them with facts from the documents. The post makes the brief's own point: when the brief says why or how something works, answer that in the post itself, never turn it into a question for the reader." : "",
     briefed.noProduct ? "The brief asks for no product pitch: do not name the product." : "",
     pillarNoProduct ? "This post is not about the product: do not name it, and do not invite anyone to try it." : "",
     angle === "share" ? "Share what people asked and what helps; no call to action." : "",
@@ -424,7 +424,8 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
     throw new LlmError("The draft did not pass our checks. Try again, or add more detail to your strategy.");
   }
 
-  const used = lately.flatMap((i) => (Array.isArray(i.body.hooks) ? (i.body.hooks as unknown[]).slice(0, 1) : [])).filter((h): h is string => typeof h === "string" && h !== "").slice(0, 5);
+  // The first new opening of each of the last posts ("" is the writer's own line, which comes first).
+  const used = lately.flatMap((i) => (Array.isArray(i.body.hooks) ? (i.body.hooks as unknown[]).filter((h): h is string => typeof h === "string" && h !== "").slice(0, 1) : [])).slice(0, 5);
   const versions = await ctx.step(
     "write_hooks",
     "Writing 5 first lines",
