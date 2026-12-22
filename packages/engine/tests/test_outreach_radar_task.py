@@ -11,13 +11,14 @@ from opencmo.worker import outreach_radar_task as radar
 
 
 class FakeStore:
-    def __init__(self, zones, sites=(), enabled=True, unchecked=()):
+    def __init__(self, zones, sites=(), enabled=True, unchecked=(), blocks=()):
         self.zones, self.sites, self.enabled, self.unchecked = zones, set(sites), enabled, list(unchecked)
+        self.blocks = set(blocks)
         self.saved, self.finished, self.completed, self.failed, self.invalid = [], [], [], [], []
 
     def outreach_context(self, user_id):
         return {"settings": {"enabled": self.enabled, "per_day": 30, "location": "Austin, Texas"},
-                "zones": self.zones, "sites": set(self.sites)}
+                "zones": self.zones, "sites": set(self.sites), "blocks": set(self.blocks)}
 
     def outreach_unchecked(self, user_id, limit):
         return self.unchecked[:limit]
@@ -96,6 +97,15 @@ def test_known_sites_are_not_read_again(world):
     store = FakeStore(ZONES, sites=[f"venue{i}.com" for i in range(20)])
     radar.process(store, _task(need=2))
     assert not any(p["site"].startswith("venue") for p in store.saved)
+
+
+def test_the_founders_block_list_holds(world):
+    store = FakeStore(ZONES, blocks=["venue0.com", "hello@venue1.com"])
+    radar.process(store, _task(need=4))
+    assert not any(p["site"] == "venue0.com" for p in store.saved), "a blocked domain is never brought back"
+    venue1 = [p for p in store.saved if p["site"] == "venue1.com"]
+    assert all(p["email"] != "hello@venue1.com" for p in venue1), "a blocked address is never chosen"
+    assert any(p["email"] == "hello@venue2.com" for p in store.saved)
 
 
 def test_brake_three_websites_per_wanted_person(world):

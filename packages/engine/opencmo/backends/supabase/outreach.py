@@ -9,7 +9,7 @@ from opencmo.backends.supabase.http import _Http
 
 class OutreachMixin(_Http):
     def outreach_context(self, user_id: str) -> dict[str, Any]:
-        """The founder's settings, their switched-on zones in order, and every site already in their list."""
+        """The founder's settings, their switched-on zones in order, every site already in their list, their block list."""
         settings = self._send("GET", "/rest/v1/outreach_settings", idempotent=True,
                               params={"user_id": f"eq.{user_id}", "select": "enabled,per_day,location"}).json()
         zones = self._send("GET", "/rest/v1/outreach_zones", idempotent=True,
@@ -25,7 +25,11 @@ class OutreachMixin(_Http):
             if len(rows) < 1000:
                 break
             offset += 1000
-        return {"settings": settings[0] if settings else None, "zones": zones, "sites": sites}
+        # The founder's own block list (spec 05): addresses and whole domains the radar never brings back.
+        blocks = self._send("GET", "/rest/v1/outreach_blocks", idempotent=True,
+                            params={"user_id": f"eq.{user_id}", "select": "value", "limit": "5000"}).json()
+        return {"settings": settings[0] if settings else None, "zones": zones, "sites": sites,
+                "blocks": {str(b["value"]).lower() for b in blocks}}
 
     def outreach_unchecked(self, user_id: str, limit: int) -> list[dict[str, Any]]:
         """People whose address waits for the mail-server check (Reoon was down or out of credits), oldest first."""

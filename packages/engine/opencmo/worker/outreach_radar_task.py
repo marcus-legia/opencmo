@@ -99,6 +99,13 @@ def _run(ctx: TaskContext) -> None:
         return
 
     seen: set[str] = set(context["sites"])
+    # The founder's block list (spec 05): a blocked domain is never read, a blocked address never chosen.
+    blocks: set[str] = set(context.get("blocks") or ())
+    seen |= {b for b in blocks if "@" not in b}
+
+    def blocked(email: str) -> bool:
+        email = email.lower()
+        return email in blocks or email.split("@")[-1] in blocks
     first_run = not seen
     started = time.monotonic()
     failed: dict[str, str] = {}
@@ -116,7 +123,7 @@ def _run(ctx: TaskContext) -> None:
 
         def check(options: list[Candidate]) -> Choice:
             return choose(options, reoon, has_mx=mx_lookup, invalid=store.email_is_invalid,
-                          blocked=lambda _e: False,  # the founder's block list arrives with sending (spec 05)
+                          blocked=blocked,
                           add_invalid=lambda e: store.email_invalid_add(e, "reoon_invalid"))
 
         def work(zone: Zone, lead: Lead) -> tuple[Zone, Lead, Choice | None]:
