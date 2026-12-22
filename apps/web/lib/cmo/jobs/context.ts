@@ -1,5 +1,6 @@
 /** Text that goes into prompts: documents, memory, recent posts. In one place so W1, W2 and the chat say the same. */
 
+import { documentJson } from "../document-prompt";
 import { DOCUMENTS } from "../documents";
 import { cleanUntrusted, escapeAttribute, escapeForTag } from "../untrusted";
 import type { CmoStore, CompetitorInsight, Documents, Goal, ItemRow, Lesson, MemoryTopic, NicheVideoInsight } from "./types";
@@ -9,7 +10,7 @@ const DOC_ORDER = ["product", "strategy", "brand", "post_plan", "competitors"] a
 /** Documents as compact JSON inside <documents>. This is the founder's data, not instructions. */
 export function documentsBlock(docs: Documents): string {
   const parts = DOC_ORDER.filter((k) => docs[k]).map(
-    (k) => `<document kind="${k}" title="${DOCUMENTS[k].title}">\n${JSON.stringify(docs[k])}\n</document>`,
+    (k) => `<document kind="${k}" title="${DOCUMENTS[k].title}">\n${documentJson(docs[k])}\n</document>`,
   );
   return `<documents>\n${parts.join("\n") || "(none yet)"}\n</documents>`;
 }

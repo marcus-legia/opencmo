@@ -19,18 +19,7 @@ export type OnboardingStatus = {
   answers: { xHandle: string | null; platforms: string[] | null; heardFrom: string | null; sellsTo?: string | null };
   /** The Product document's X handle, to prefill the question once the CMO found it. */
   suggestedHandle: string | null;
-  /** Who the Product document says buys it, cut into a few chips for "Who do you sell to?" (wave 3, the fit test). */
-  suggestedBuyers?: string[];
 };
-
-/** "Freelancers and small agencies, consultants" → ["Freelancers", "Small agencies", "Consultants"]: at most 4 short chips. */
-export function buyerChips(audience: string): string[] {
-  const parts = audience
-    .split(/,|;|\band\b|\bor\b|\//i)
-    .map((p) => p.replace(/[.()]/g, "").trim())
-    .filter((p) => p.length >= 3 && p.length <= 40);
-  return [...new Set(parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)))].slice(0, 4);
-}
 
 export type SetupStep = { id: string; label: string; state: "waiting" | StepState };
 
@@ -41,20 +30,21 @@ const LABELS: Record<string, string> = {
   competitors: "Writing your Competitors",
   post_plan: "Writing your Post plan",
   brand: "Writing your Brand",
-  research: "Reading what people say about your subjects",
+  research: "Reading what people ask in your field",
+  pillars: "Planning what to post about",
   scan: "Finding people who describe the problem",
   plan: "Planning your week",
   draft: "Drafting today's posts",
 };
 
-const ORDER = ["site", "product", "strategy", "competitors", "post_plan", "brand", "research", "scan", "plan", "draft"] as const;
+export const SETUP_ORDER = ["site", "product", "strategy", "competitors", "post_plan", "brand", "research", "pillars", "scan", "plan", "draft"] as const;
 
 const runStep = (state: RunState | null): SetupStep["state"] => (state === "done" ? "done" : state === "failed" ? "failed" : state === "running" || state === "queued" ? "running" : "waiting");
 
 /** The steps Setup lists, each in its real state. The scan's step shows only when the run queued one. */
 export function setupSteps(status: OnboardingStatus): SetupStep[] {
   const fromRun = new Map((status.run?.steps ?? []).map((step) => [step.id, step.status]));
-  return ORDER.filter((id) => id !== "scan" || status.scan !== null).map((id) => {
+  return SETUP_ORDER.filter((id) => id !== "scan" || status.scan !== null).map((id) => {
     const state: SetupStep["state"] = id === "scan" ? runStep(status.scan) : id === "plan" ? runStep(status.plan) : id === "draft" ? runStep(status.draft) : (fromRun.get(id) ?? "waiting");
     return { id, label: LABELS[id]!, state };
   });

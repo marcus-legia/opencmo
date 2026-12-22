@@ -25,7 +25,7 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
 /** One pillar as this page edits it. Every other field of the stored pillar is left alone on save. */
-type Pillar = { name: string; promise: string; evidence: string[] };
+type Pillar = { name: string; promise: string; evidence: string[]; quotes: string[]; sources: string[] };
 
 /** The pillars of a Post plan document, defensively: a founder can edit this body by hand. */
 function readPillars(value: unknown): Pillar[] {
@@ -34,7 +34,8 @@ function readPillars(value: unknown): Pillar[] {
     const pillar = row as Record<string, unknown>;
     const name = text(pillar.name);
     if (!name) return [];
-    return [{ name, promise: text(pillar.promise), evidence: (Array.isArray(pillar.evidence) ? pillar.evidence : []).map(text).filter(Boolean) }];
+    const lines = (value: unknown) => (Array.isArray(value) ? value : []).map(text).filter(Boolean);
+    return [{ name, promise: text(pillar.promise), evidence: lines(pillar.evidence), quotes: lines(pillar.quotes), sources: lines(pillar.sources).filter((url) => url.startsWith("https://")) }];
   });
 }
 
@@ -51,9 +52,9 @@ export function planSummary(plan: PostingPlan, accounts: ScheduleScreen["account
 /**
  * The Post plan (owner, 2026-11-29; moved in with the business documents 2026-12-19). How often (the posting plan, saved
  * as it changes) and what to write about (the Post plan document's content plan). The
- * Calendar and the Feed only point here.
+ * Calendar and the Feed only point here. `version`: raised when something else wrote the document, to read it again.
  */
-export function PlanView({ embedded = false, cadence = true }: { embedded?: boolean; cadence?: boolean } = {}) {
+export function PlanView({ embedded = false, cadence = true, version = 0 }: { embedded?: boolean; cadence?: boolean; version?: number } = {}) {
   const [state, reload] = useScreen("schedule");
   const { toast } = useShellState();
   const data = state.status === "ready" ? state.data : null;
@@ -92,7 +93,7 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
     return () => {
       alive = false;
     };
-  }, []);
+  }, [version]);
 
   const savedPlan = typeof doc?.body.content_plan === "string" ? doc.body.content_plan : "";
   const savedPillars = readPillars(doc?.body.pillars);
@@ -115,13 +116,15 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
         .then((s) => s.documents.post_plan?.body ?? doc?.body ?? {})
         .catch(() => doc?.body ?? {});
       // The pillars keep every field the founder does not edit here (proof, formats, sources, the product mark).
-      const edited = (Array.isArray(latest.pillars) ? latest.pillars : []) as Record<string, unknown>[];
+      // By the name they were loaded with, never by position: a plan written meanwhile holds other pillars.
+      const stored = (Array.isArray(latest.pillars) ? latest.pillars : []) as Record<string, unknown>[];
+      const storedAs = (i: number) => stored.find((row) => text(row?.name) === savedPillars[i]?.name) ?? { quotes: pillars[i]!.quotes, sources: pillars[i]!.sources };
       const body = {
         ...latest,
         content_plan: contentPlan.trim(),
         // A person looked at this plan: what stops the reminder, whether they changed anything or not.
         reviewed_at: new Date().toISOString(),
-        pillars: pillars.map((pillar, i) => ({ ...(edited[i] ?? {}), name: pillar.name, promise: pillar.promise, evidence: pillar.evidence })),
+        pillars: pillars.map((pillar, i) => ({ ...storedAs(i), name: pillar.name, promise: pillar.promise, evidence: pillar.evidence })),
       };
       const saved = await api<DocumentRow>("/cmo/documents/post_plan", jsonBody({ body }, "PUT"));
       setDoc(saved);
@@ -188,8 +191,7 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
 
                 <h3 className={fieldLabel}>What it would write about</h3>
                 <p className="text-sm leading-normal text-muted-foreground">
-                  Each post takes one of these lines and teaches it. Correct anything that is wrong, and add what only you know: a post can state
-                  these as fact.
+                  Each post teaches one line. Fix what is wrong and add what you know: posts state these as fact.
                 </p>
                 {pillars.length ? (
                   pillars.map((pillar, i) => (
@@ -225,10 +227,27 @@ export function PlanView({ embedded = false, cadence = true }: { embedded?: bool
                           }
                         />
                       </label>
+                      {pillar.quotes.length || pillar.sources.length ? (
+                        <details className="text-sm text-muted-foreground" data-testid="plan-pillar-sources">
+                          <summary className="cursor-pointer">Where this comes from</summary>
+                          <ul className="m-0 mt-1.5 flex flex-col gap-1 pl-[18px] [overflow-wrap:anywhere]">
+                            {pillar.quotes.map((quote) => (
+                              <li key={quote}>{quote}</li>
+                            ))}
+                            {pillar.sources.map((url) => (
+                              <li key={url}>
+                                <a href={url} target="_blank" rel="noopener noreferrer nofollow">
+                                  {url.split("/")[2]?.replace(/^www\./, "")}
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      ) : null}
                     </div>
                   ))
                 ) : (
-                  <p className="text-sm leading-normal text-muted-foreground">No subjects yet. Read your website on the Business page and Ferreto writes them.</p>
+                  <p className="text-sm leading-normal text-muted-foreground">Nothing to teach yet. Read your website again on the Business page, or write the content plan below.</p>
                 )}
               </section>
 

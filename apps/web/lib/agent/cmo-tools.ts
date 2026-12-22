@@ -16,6 +16,8 @@ import { firstRow, rpcOrThrow, type SupabaseClient } from "@/lib/api/handler";
 import { AGENT_CHANNELS, type AgentChannel } from "@/lib/cmo/agent-flags";
 import { planOrDefault, REDDIT_PER_WEEK_MAX, TEXT_MAX, type PostingPlan, type TextPlatform } from "@/lib/cmo/posting-plan";
 import { SCAN_WINDOWS } from "@/lib/cmo/jobs/reddit-scan";
+import { documentJson, forModel, keepSources } from "@/lib/cmo/document-prompt";
+import { followPillars } from "@/lib/cmo/generate";
 import { clampDocument, DOCUMENT_KINDS, DOCUMENT_SCHEMAS, DOCUMENTS, wasCut, type DocumentKind } from "@/lib/cmo/documents";
 import { researchCard, type PriceCard } from "@/lib/cmo/jobs/price-card";
 import { startCmoRun } from "@/lib/cmo/jobs/start";
@@ -249,6 +251,19 @@ export const CMO_TOOL_SPECS: ToolSpec[] = [
     },
     strict: false,
   },
+  // Last, so the cached prompt prefix stays the same.
+  {
+    name: "scan_website",
+    description:
+      "Read the founder's OWN website again and write their documents and content pillars from it. Use it when they ask you to scan, read or re-read their site, or say their business changed. It opens Your business with what was read, for the founder to confirm; nothing is saved until they do. To review a website or read a competitor's, use read_site.",
+    schema: {
+      type: "object",
+      properties: { url: { type: "string", description: "The founder's website, like example.com." } },
+      required: ["url"],
+      additionalProperties: false,
+    },
+    strict: true,
+  },
 ];
 
 // open_editor can create a New edit, and its prompt is sent to the editor's Assistant as the founder's request.
@@ -266,7 +281,7 @@ export const isCmoWrite = (name: string) => WRITES.has(name);
 export const TAINTING_TOOLS = new Set([...[...RESEARCH_TOOLS].filter((name) => name !== "research_credits"), "read_site", "find_competitors", "read_community_rules"]);
 // Decisions too: after a page or a stranger's post was read, a decision needs the founder's next message.
 // The editor handoff too: its prompt is sent as the founder's own request, so a page must not write it.
-export const TAINT_GATED_TOOLS = new Set(["remember", "update_document", "set_week_goal", "open_editor", "set_agent", ...DECISION_WRITES]);
+export const TAINT_GATED_TOOLS = new Set(["remember", "update_document", "set_week_goal", "open_editor", "set_agent", "scan_website", ...DECISION_WRITES]);
 export const TAINT_MESSAGE = "This came after reading outside content. Ask the founder to confirm it in their next message.";
 
 const agentInput = z
@@ -386,7 +401,7 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
       const { data: row, error } = await supabase.from("marketing_documents_latest").select("body, created_by, version").eq("kind", parsed.data.kind).maybeSingle();
       if (error) return readFailed;
       if (!row) return { ok: true, content: JSON.stringify({ missing: true }), summary: `No ${DOCUMENTS[parsed.data.kind].title} yet` };
-      return { ok: true, content: data(row), summary: `Read ${DOCUMENTS[parsed.data.kind].title}` };
+      return { ok: true, content: data({ ...row, body: forModel(row.body) }), summary: `Read ${DOCUMENTS[parsed.data.kind].title}` };
     }
     case "update_document": {
       const parsed = updateInput.safeParse(input);
@@ -519,6 +534,16 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
         return { ok: false, content: JSON.stringify({ error: message }), summary: "Could not read the website" };
       }
     }
+    case "scan_website": {
+      const parsed = siteInput.safeParse(input);
+      if (!parsed.success) return invalid("url must be a website address, like example.com.");
+      return {
+        ok: true,
+        content: JSON.stringify({ opened: true, note: "The founder now sees what was read and has to confirm it. Nothing is saved yet: ask them to check it, and do not say it is done." }),
+        summary: "Opened your website scan",
+        view: { open: { scan: parsed.data.url } },
+      };
+    }
     case "get_run_result": {
       const parsed = runInput.safeParse(input ?? {});
       if (!parsed.success) return invalid("run_id must be a run id from create_task.");
@@ -643,7 +668,7 @@ export async function cmoContext(supabase: SupabaseClient): Promise<string> {
     supabase.from("marketing_documents_latest").select("kind, body"),
     supabase.from("cmo_insights").select("body").eq("kind", "competitors").order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
-  const docs = ((rows ?? []) as { kind: string; body: unknown }[]).map((r) => `<document kind="${r.kind}">${JSON.stringify(r.body)}</document>`);
+  const docs = ((rows ?? []) as { kind: string; body: unknown }[]).map((r) => `<document kind="${r.kind}">${documentJson(r.body)}</document>`);
   // Điều Research đã học (W7): CMO dùng khi giao việc, không phải nghiên cứu lại từ đầu.
   const works = insightBlock((insight as { body?: CompetitorInsight } | null)?.body ?? null);
   return `<documents>\n${docs.join("\n") || "(none yet)"}\n</documents>${works ? `\n${works}` : ""}`;
@@ -670,8 +695,10 @@ async function updateDocument(supabase: SupabaseClient, kind: DocumentKind, fiel
   const { data: latest, error: readError } = await supabase.from("marketing_documents_latest").select("body").eq("kind", kind).maybeSingle();
   // Merging into {} after a failed read would save a document with every other field blanked.
   if (readError) return { ok: false, content: JSON.stringify({ error: "Could not read the document. Try again in a moment." }), summary: "Could not read the document" };
-  const merged = { ...((latest?.body as Record<string, unknown> | undefined) ?? {}), ...(fields as Record<string, unknown>) };
-  const body = clampDocument(kind, merged);
+  const before = (latest?.body as Record<string, unknown> | undefined) ?? null;
+  const merged = keepSources(before, { ...(before ?? {}), ...(fields as Record<string, unknown>) });
+  const clamped = clampDocument(kind, merged);
+  const body = kind === "post_plan" ? followPillars(before, clamped) : clamped;
   // Fields longer than the document allows are cut; say so instead of saving half a sentence silently.
   const shortened = changed.filter((key) => wasCut(merged[key], body[key]));
   const row = firstRow(await rpcOrThrow<{ version: number } | { version: number }[]>(supabase, "cmo_chat_save_document", { p_kind: kind, p_body: body }));
