@@ -15,6 +15,7 @@ import { Button, ButtonLink } from "@/components/ui";
 import { intentFor } from "@/lib/departments/publish/intent";
 import { chainFor } from "@/lib/departments/publish/split";
 import { isPublishPlatform } from "@/lib/departments/publish/types";
+import { swapFirstLine } from "@/lib/screens/first-line";
 import { PRIMARY_ACTION, type ApprovalCard as Card, type Caption, type ScheduleOptions } from "@/lib/screens/approval-card";
 import { PLATFORM_LABEL } from "@/lib/screens/common";
 
@@ -490,10 +491,11 @@ export function ApprovalCard({
               editing={postEditing}
               draft={draft}
               onDraft={setDraft}
-              // Another version replaces what is being edited: the card shows one post, and that is the one it sends.
-              onPick={(text) => {
+              // The card shows one post, and that is the one it sends. Another first line replaces the first line only,
+              // so what the founder already fixed below it stays.
+              onPick={(text, from) => {
                 setShown(text);
-                setDraft(text);
+                setDraft((was) => swapFirstLine(was, from, text));
               }}
               onRewrite={canRewrite ? (platform) => void rewrite(platform) : undefined}
               rewriting={rewriting}

@@ -21,7 +21,7 @@ export const PlatformProfileSchema = z
     platform: PlatformSchema.nullable(),
     kind: z.enum(PROFILE_KINDS),
     // X takes a long post (X Premium, D6). 4,000 is what an approved post is kept in (`content_items.final_text`) and
-    // what a draft's three versions and a schedule card carry; a longer limit failed on Approve.
+    // what a draft's versions and a schedule card carry; a longer limit failed on Approve.
     limit: z.number().int().min(1).max(5000),
     title: z.number().int().min(1).max(500).nullable(),
     visibleBeforeMore: z.number().int().min(1).nullable(),

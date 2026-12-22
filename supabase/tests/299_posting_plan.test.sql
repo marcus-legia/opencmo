@@ -67,8 +67,8 @@ reset role;
 
 select is((select string_agg(idea || '=' || platform || ' ' || (body->>'targets'), ', ' order by idea) from public.content_items
   where user_id = 'e2990000-0000-4000-8000-00000000000a' and department = 'post' and status = 'planned' and day > current_date),
-  'Bad targets=Threads ["threads", "linkedin"], First slot=Threads ["threads", "linkedin"], Second slot=Threads ["threads", "linkedin"]',
-  'every planned post after today takes the new plan''s slot (capped at the last one) and the first target''s label');
+  'Bad targets=Threads ["threads"], First slot=Threads ["threads"], Second slot=LinkedIn ["linkedin"]',
+  'every planned post after today takes the new plan''s slot (LinkedIn has its own since 20270222010000) and the first target''s label');
 select is((select platform || ' ' || (body->>'targets') from public.content_items where user_id = 'e2990000-0000-4000-8000-00000000000a' and idea = 'Drafted already'),
   'X ["x"]', 'a drafted post is left alone');
 select is((select platform || ' ' || (body->>'targets') from public.content_items where user_id = 'e2990000-0000-4000-8000-00000000000a' and idea = 'Due today'),

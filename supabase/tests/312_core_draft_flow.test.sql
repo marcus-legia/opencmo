@@ -21,8 +21,8 @@ select public.social_account_save('e3120000-0000-4000-8000-00000000000a', 'threa
 -- A post is scheduled only for a connected platform (20270206040000): LinkedIn is connected too.
 select public.social_account_save('e3120000-0000-4000-8000-00000000000a', 'linkedin', 'Founder', null, 'acc-flow-li');
 
--- The week plan as the runner writes it (`toPlanItems`, checked in jobs.check.ts): today's slot already for the three
--- platforms, tomorrow's from before the founder changed the plan.
+-- The week plan as the runner writes it (`toPlanItems`, checked in jobs.check.ts): today's slot from before LinkedIn
+-- took its own (three platforms on one post still go out), tomorrow's from before the founder changed the plan.
 insert into public.cmo_runs (id, user_id, kind, status) values
   ('e3121000-0000-4000-8000-00000000000a', 'e3120000-0000-4000-8000-00000000000a', 'plan_week', 'running'),
   ('e3121000-0000-4000-8000-00000000000b', 'e3120000-0000-4000-8000-00000000000b', 'plan_week', 'running');
@@ -82,7 +82,7 @@ grant execute on all functions in schema pg_temp to authenticated;
 select is((select body->'targets' from public.content_items where id = pg_temp.item('e3120000-0000-4000-8000-00000000000a', 'Today')),
   '["x", "threads", "linkedin"]'::jsonb, 'today''s item targets the three platforms');
 select is((select platform || ' ' || (body->>'targets') from public.content_items where id = pg_temp.item('e3120000-0000-4000-8000-00000000000a', 'Tomorrow')),
-  'X ["x", "threads", "linkedin"]', 'saving the plan retargets tomorrow''s item to the three platforms');
+  'X ["x", "threads"]', 'saving the plan retargets tomorrow''s item to the two that share a post (LinkedIn has its own since 20270222010000)');
 
 -- 2. One draft, one card. The model's own targets are not taken: the planner's stay.
 select pg_temp.draft('e3120000-0000-4000-8000-00000000000a', 'e3121000-0000-4000-8000-00000000000c',

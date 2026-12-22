@@ -53,7 +53,8 @@ const PostBody = z.object({
     .array(
       z.object({
         platform: PlatformSchema,
-        versions: z.array(z.string().max(4000)).min(1).max(3),
+        /** One post with up to five first lines (owner, 2026-12-22); an older card holds up to three different posts. */
+        versions: z.array(z.string().max(4000)).min(1).max(5),
         limit: z.number().int().positive(),
         /** Characters shown before the platform's "more" on a phone (LinkedIn); null when the whole post shows. */
         visibleBeforeMore: z.number().int().positive().nullable(),
@@ -74,6 +75,10 @@ const PostBody = z.object({
     )
     .min(1),
   checks: z.array(z.string().max(60)),
+  /** The format the post was written in, by its name ("Steps"). Absent on a card from before 2026-12-22. */
+  format: z.string().max(60).optional(),
+  /** What each version's first line is, in the versions' order; "" when its formula has no short name. */
+  openings: z.array(z.string().max(60)).max(5).optional(),
   /** "Why": the insight or plan line the draft came from. */
   why: z.string().max(200).nullable(),
   /**

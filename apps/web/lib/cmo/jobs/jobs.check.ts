@@ -787,14 +787,16 @@ async function main() {
   );
   assert.deepEqual(fakeRules(rated.filter((r) => r.verdict === "up")), [], "thumbs up only: no rule");
 
-  // cmo-review-3 2.2–2.3: the sheet takes the first post's versions, then the next posts' first, five at most; the
+  // cmo-review-3 2.2–2.3: the sheet takes each waiting post once, then other first lines while there is room (one post's
+  // versions share their body since 2026-12-22, so rating them all says little), five at most; the
   // history says each change in plain words.
   const draftRow = (id: string, alternates: string[]) => ({ id, platform: "X", idea: id, body: { text: `${id} text`, alternates }, created_at: "" });
   assert.deepEqual(
     sheetDrafts([draftRow("a", ["a1", "a2"]), draftRow("b", ["b1"]), draftRow("c", []), draftRow("d", [])]).map((d) => `${d.itemId}:${d.version}`),
-    ["a:0", "a:1", "a:2", "b:0", "c:0"],
+    ["a:0", "b:0", "c:0", "d:0", "a:1"],
     "the sheet's five versions",
   );
+  assert.deepEqual(sheetDrafts([draftRow("a", ["a1", "a2", "a3", "a4", "a5"])]).map((d) => d.version), [0, 1, 2, 3, 4], "one post alone brings its five");
   const rule = { correction_id: "r", field: null, before_status: null as string | null, after_status: "active" as string | null, before: null as unknown, after: "Help first." as unknown };
   assert.equal(eventLine(rule), "Rule added: “Help first.”");
   assert.equal(eventLine({ ...rule, before_status: "active", before: "Old words." }), "Rule changed: “Old words.” → “Help first.”");

@@ -230,6 +230,9 @@ export const HOOK_FORMULAS: readonly HookFormula[] = [
   { pattern: "Want the outcome? Here is the one thing to do.", needs: "promise" },
 ] as const;
 
+/** First lines a founder picks from on one post. SQL allows the same number (`cmo_draft_outcomes.chosen_version`). */
+export const HOOKS_PER_POST = 5;
+
 /**
  * Twenty-five more openings (owner, 2026-12-22), named so a post format can point at the ones that suit it. The kinds
  * come from an article on growing from zero on X; the words here are ours. NOT measured. `founder` ones need something
@@ -417,7 +420,6 @@ export const BODY_SHAPES: readonly BodyShape[] = [
   { name: "COMPARISON", pattern: "A against B on one criterion that matters, and which you picked.", needs: "name" },
   { name: "CORRECTION", pattern: "The common practice, why it fails, what you do instead.", needs: "belief" },
   { name: "WHAT WE TESTED", pattern: "The test, the method in one line, and a result that was not obvious.", needs: "number" },
-  { name: "NEWS TAKE", pattern: "Anchor the exact story, say what it means for the reader's own situation, say what to watch.", needs: "name" },
 ] as const;
 
 export const POST_SHAPES = `<post_shapes note="not measured; a menu only">

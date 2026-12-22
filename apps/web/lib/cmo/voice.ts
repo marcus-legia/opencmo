@@ -26,7 +26,7 @@ type ItemRow = { id: string; platform: string | null; idea: string; body: { text
 const versionsOf = (body: ItemRow["body"]): string[] => {
   const text = typeof body?.text === "string" ? body.text : "";
   const alternates = Array.isArray(body?.alternates) ? body.alternates.filter((a): a is string => typeof a === "string") : [];
-  return [text, ...alternates].slice(0, 3);
+  return [text, ...alternates].slice(0, SHEET_MAX);
 };
 
 /** Waiting post drafts, oldest card first, as `ratingSheet` and Today read them. */
@@ -53,18 +53,13 @@ async function waitingPosts(supabase: SupabaseClient): Promise<ItemRow[]> {
 }
 
 /**
- * The drafts to put on the sheet: every version of the first waiting post, then the first version of the next ones,
- * up to five. A thread is rated by its first post (the card approves the thread as written).
+ * The drafts to put on the sheet: every waiting post once, then other first lines while there is room, up to five. The
+ * versions of one post share their body (2026-12-22), so rating five of one says little about the founder's taste. A
+ * thread is rated by its first post (the card approves the thread as written).
  */
 export function sheetDrafts(posts: readonly ItemRow[]): RatingDraft[] {
-  const out: RatingDraft[] = [];
-  posts.forEach((post, index) => {
-    const versions = versionsOf(post.body);
-    const take = index === 0 ? versions : versions.slice(0, 1);
-    take.forEach((words, version) => {
-      if (words.trim() && out.length < SHEET_MAX) out.push({ itemId: post.id, version, words, platform: post.platform ?? "X", idea: post.idea });
-    });
-  });
+  const all = posts.map((post) => versionsOf(post.body).map((words, version) => ({ itemId: post.id, version, words, platform: post.platform ?? "X", idea: post.idea })));
+  const out = [...all.flatMap((v) => v.slice(0, 1)), ...all.flatMap((v) => v.slice(1))].filter((d) => d.words.trim()).slice(0, SHEET_MAX);
   return out;
 }
 

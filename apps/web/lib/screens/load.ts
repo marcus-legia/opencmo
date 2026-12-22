@@ -1,3 +1,4 @@
+import { HOOKS_PER_POST } from "@/lib/cmo/writer/hooks";
 import "server-only";
 
 import type { SupabaseClient } from "@/lib/api/handler";
@@ -1225,7 +1226,7 @@ async function writer({ supabase, userId }: LoadContext): Promise<Partial<Writer
           day: r.day.slice(0, 10),
           title: (r.final_text ?? text).slice(0, 300),
           column: column[r.status],
-          versions: Math.min(3, Math.max(1, 1 + (Array.isArray(r.body.alternates) ? r.body.alternates.length : 0))),
+          versions: Math.min(HOOKS_PER_POST, Math.max(1, 1 + (Array.isArray(r.body.alternates) ? r.body.alternates.length : 0))),
           note: r.status === "published" || r.status === "approved" ? (edited ? "You edited it before approving" : "Approved as drafted") : null,
           ...cardOf(r.status, cards.get(r.id)),
           slotId: r.status === "approved" ? (slotOf.get(r.id) ?? null) : null,

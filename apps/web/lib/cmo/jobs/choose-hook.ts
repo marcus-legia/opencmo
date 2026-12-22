@@ -17,12 +17,11 @@ import type { PlatformProfile } from "../platforms";
 import { escapeForTag } from "../untrusted";
 import { checkPostFor } from "../writer/checks";
 import { profileBlock } from "../writer/context";
-import { borrowedHook, hookIssues, hookSpecificity, NEEDS, type NamedHook } from "../writer/hooks";
+import { borrowedHook, hookIssues, HOOKS_PER_POST, hookSpecificity, NEEDS, type NamedHook } from "../writer/hooks";
 import type { CheckRules } from "./check-post";
 import { tooAlike } from "./pillar-sources";
 
-/** First lines the founder picks from. `cmo_draft_outcomes.chosen_version` allows the same number. */
-export const HOOKS_PER_POST = 5;
+export { HOOKS_PER_POST } from "../writer/hooks";
 
 /** The longest of the fourteen measured hooks is eighteen words. Past twenty it is a paragraph, not a first line. */
 export const MAX_HOOK_WORDS = 20;
