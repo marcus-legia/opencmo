@@ -70,8 +70,32 @@ export function hasLink(text: string, names: readonly string[] = []): boolean {
 /** Hashtags the way the platforms count them ("#buildinpublic", not "#1" or "C#"), the same count the cards show. */
 export const hashtagCount = countHashtags;
 
+/** Openings that say "this is an example": "Say 100 people…", "You have $200…". */
+const SUPPOSE = /^["“]?(?:say|imagine|suppose)\s+(?!hello\b)/i;
+const SUPPOSE_READER = /^["“]?(?:if|you have)\b/i;
+/** A sentence about the founder is a claim whatever it opens with. */
+const ABOUT_US = /\b(?:we|we['’]\w+|our|ours|us|my|mine|i|i['’]\w+)\b/i;
+
+/**
+ * The text without its openly hypothetical sentences (owner, 2026-12-22): a number in "Say 100 people reach your
+ * page" or in "100 free users, or 12 paying ones?" is an example the reader sees as one. A percentage stays a claim
+ * unless the sentence says "say", "imagine" or "suppose".
+ */
+export function withoutHypotheticals(text: string): string {
+  return text
+    .split(/(?<=[.!?])\s+|\n+/)
+    .filter((sentence) => {
+      const s = sentence.trim();
+      if (ABOUT_US.test(s)) return true;
+      if (SUPPOSE.test(s)) return false;
+      const example = SUPPOSE_READER.test(s) || (/\bor\b/i.test(s) && s.endsWith("?"));
+      return !example || /\d\s?%/.test(s);
+    })
+    .join("\n");
+}
+
 /** Words the strategy says to avoid, and numbers the documents do not hold: the fact checks every kind shares. */
-export function factIssues(text: string, rules: CheckRules): string[] {
+export function factIssues(text: string, rules: CheckRules, claims = text): string[] {
   const issues: string[] = [];
   const lower = text.toLowerCase();
   for (const word of rules.avoid) {
@@ -79,7 +103,7 @@ export function factIssues(text: string, rules: CheckRules): string[] {
     if (w.length >= 3 && lower.includes(w)) issues.push(`It uses "${word}", which your strategy says to avoid.`);
   }
   // "2,000 users" is not the year 2000, and "5k users" is not 5: both are counts the documents must hold.
-  for (const { raw, n, percent, plain } of numberTokens(text)) {
+  for (const { raw, n, percent, plain } of numberTokens(claims)) {
     if (!percent && Number(n) < 10) continue;
     if (plain && /^(19|20)\d\d$/.test(n)) continue;
     if (!rules.known.has(n)) issues.push(`It says ${raw}, a number that is not in your documents.`);
@@ -96,7 +120,7 @@ export function checkPost(text: string, rules: CheckRules, profile: { limit: num
   // post the 280-character thread schemas take.
   const length = profile.platform === "X" ? Math.max([...t].length, xLength(t)) : [...t].length;
   if (length > profile.limit) issues.push(`It is ${length} characters; ${profile.platform} allows ${profile.limit}.`);
-  issues.push(...factIssues(t, rules));
+  issues.push(...factIssues(t, rules, withoutHypotheticals(t)));
   if (hasLink(t, rules.names)) issues.push("It has a link. Posts carry no links.");
   if (hashtagCount(t)) issues.push("It has a hashtag. Posts carry no hashtags; they go only on video captions.");
   issues.push(...slopIssues(t, new Set<string>([...POST_FORMAT_PATTERNS, ...(rules.allowSlop ?? [])])));
