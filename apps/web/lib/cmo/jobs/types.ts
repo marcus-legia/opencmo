@@ -28,8 +28,13 @@ export type CmoJobKind =
   | "compose_check"
   /** The Reddit agent (2026-12-17): one post for one community, written against that community's rules. */
   | "reddit_draft"
-  | "reddit_scan";
-export const CMO_JOB_KINDS: CmoJobKind[] = ["plan_week", "post_draft", "competitor_research", "pull_metrics", "summarize_memory", "review_week", "write_caption", "publish_post", "distill_ratings", "repurpose_post", "compose_check", "reddit_draft", "reddit_scan"];
+  | "reddit_scan"
+  /** Cold outreach spec 01 §2: the founder's website read once into the radar's zones (free; the radar has no model). */
+  | "outreach_zones";
+/** One kind of customer the outreach radar searches for (cold outreach spec 01 §2, `outreach_zones`). */
+export type OutreachZone = { who: string; why: string; source: "maps" | "launches" | "hiring"; query: string; location: string | null };
+
+export const CMO_JOB_KINDS: CmoJobKind[] = ["plan_week", "post_draft", "competitor_research", "pull_metrics", "summarize_memory", "review_week", "write_caption", "publish_post", "distill_ratings", "repurpose_post", "compose_check", "reddit_draft", "reddit_scan", "outreach_zones"];
 
 /** What a weekly goal counts. Only things the product can measure itself. */
 export type GoalMetric = "posts" | "replies" | "views";
@@ -463,6 +468,13 @@ export interface CmoStore {
   markOpportunitySkip(userId: string, runId: string, id: string, why: string): Promise<boolean>;
   /** P5 R1: a subreddit's cached verdict (any age; the scan decides what is fresh), and saving a new one. */
   subredditRule(subreddit: string): Promise<SubredditRule | null>;
+  /** Cold outreach: the site the founder onboarded with (newest `onboard` run) and their time zone. */
+  outreachSource(userId: string): Promise<{ site: string | null; timezone: string | null }>;
+  /**
+   * Cold outreach: writes the zones read from the site (`outreach_zones_from_ferreto`; false once the founder edited
+   * theirs) and starts the first radar run now (`outreach_radar_start`, any hour).
+   */
+  saveOutreachZones(userId: string, zones: OutreachZone[], location: string | null): Promise<{ saved: boolean; started: boolean }>;
   saveSubredditRule(rule: Omit<SubredditRule, "read_at">): Promise<void>;
   salesSettings(userId: string): Promise<SalesSettings>;
   /** The account has a plan or credits left (SQL `cmo_paid`): a free scan of an unpaid account writes no drafts. */

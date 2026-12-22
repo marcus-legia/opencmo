@@ -163,7 +163,9 @@ insert into allowed values
   ('revoke_api_key(uuid)'),
   ('save_autopilot(text[],smallint)'),
   ('composer_schedule(text,text,jsonb,timestamp with time zone,uuid)'),  -- 2026-12-20: schedule what the founder wrote in the Composer; 2026-12-21: and the draft it replaces
-  ('set_agent_flags(text,boolean,boolean)'),  -- 2026-12-17: pause one channel's agent, or let it write its own posts
+  ('set_agent_flags(text,boolean,boolean)'),
+  ('outreach_settings_set(boolean,integer,text)'),  -- 2026-12-22: the Radar tab's switch, emails a day and place
+  ('outreach_zones_save(jsonb)'),  -- 2026-12-22: the founder edits their outreach zones  -- 2026-12-17: pause one channel's agent, or let it write its own posts
   ('set_autopilot_paused(boolean)'),
   ('save_brand_kit(uuid,text,jsonb)'),
   ('save_cmo_settings(integer,text,smallint,text)'),

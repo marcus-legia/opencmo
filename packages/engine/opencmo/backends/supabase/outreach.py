@@ -1,0 +1,46 @@
+"""The outreach radar's reads and writes (migration 20270222010000_outreach_radar)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from opencmo.backends.supabase.http import _Http
+
+
+class OutreachMixin(_Http):
+    def outreach_context(self, user_id: str) -> dict[str, Any]:
+        """The founder's settings, their switched-on zones in order, and every site already in their list."""
+        settings = self._send("GET", "/rest/v1/outreach_settings", idempotent=True,
+                              params={"user_id": f"eq.{user_id}", "select": "enabled,per_day,location"}).json()
+        zones = self._send("GET", "/rest/v1/outreach_zones", idempotent=True,
+                           params={"user_id": f"eq.{user_id}", "enabled": "is.true",
+                                   "select": "id,who,source,query,location", "order": "position.asc"}).json()
+        sites: set[str] = set()
+        offset = 0
+        while True:
+            rows = self._send("GET", "/rest/v1/outreach_people", idempotent=True,
+                              params={"user_id": f"eq.{user_id}", "select": "site", "order": "site.asc",
+                                      "limit": "1000", "offset": str(offset)}).json()
+            sites.update(str(r["site"]) for r in rows)
+            if len(rows) < 1000:
+                break
+            offset += 1000
+        return {"settings": settings[0] if settings else None, "zones": zones, "sites": sites}
+
+    def outreach_radar_enqueue_due(self, limit: int = 200) -> int:
+        """Queue today's run for every founder whose morning has come (the hourly clock)."""
+        return int(self._rpc("outreach_radar_enqueue_due", {"p_limit": limit}, idempotent=False).json() or 0)
+
+    def outreach_person_save(self, task_id: str, person: dict[str, Any]) -> str:
+        return self._rpc("outreach_person_save", {"p_task": task_id, "p_person": person}, idempotent=True).json()
+
+    def outreach_radar_finish(self, task_id: str, status: str, detail: dict[str, Any]) -> None:
+        self._rpc("outreach_radar_finish", {"p_task": task_id, "p_status": status, "p_detail": detail}, idempotent=True)
+
+    def email_is_invalid(self, email: str) -> bool:
+        rows = self._send("GET", "/rest/v1/email_invalid_addresses", idempotent=True,
+                          params={"email": f"eq.{email.lower()}", "select": "email"}).json()
+        return bool(rows)
+
+    def email_invalid_add(self, email: str, reason: str) -> None:
+        self._rpc("email_invalid_add", {"p_email": email, "p_reason": reason}, idempotent=True)

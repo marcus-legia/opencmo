@@ -7,7 +7,7 @@ import type { LibrarySaveItem, LibraryTopTheme } from "../library";
 import { personKey, reachLevel, type ReachCheck, type ReachLevel } from "../reach";
 import type { VideoSource } from "../writer/types";
 import { latestPerTopic } from "./context";
-import { isoDay, type CmoStore, type DraftRating, type CompetitorInsight, type ConnectedAccountRow, type ReplyOutcomeDue, type MetricRow, type ZernioPostRow, type NicheVideoInsight, type SalesSettings, type SubredditRule, type Documents, type Goal, type ItemRow, type Lesson, type MemoryEvent, type Opportunity, type PostSource, type QueuedRun, type Step, type VoiceNoteRow, type WeekResults } from "./types";
+import { isoDay, type CmoStore, type DraftRating, type CompetitorInsight, type ConnectedAccountRow, type ReplyOutcomeDue, type MetricRow, type ZernioPostRow, type NicheVideoInsight, type SalesSettings, type SubredditRule, type OutreachZone, type Documents, type Goal, type ItemRow, type Lesson, type MemoryEvent, type Opportunity, type PostSource, type QueuedRun, type Step, type VoiceNoteRow, type WeekResults } from "./types";
 import type { AccountMetricRow } from "./metrics-source";
 import { chosenChannels, defaultPostingPlan, type PostingPlan } from "../posting-plan";
 import type { AgentChannel } from "../agent-flags";
@@ -47,6 +47,10 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
   /** URLs of cards the founder already decided (replied or dismissed): no reply is written for them. */
   const decided = new Set<string>();
   const rules = new Map<string, SubredditRule>();
+  /** Cold outreach: the founder's site, and the zones Ferreto wrote (`edited`: the founder's own list, never rewritten). */
+  const outreach: { site: string | null; timezone: string | null; edited: boolean; zones: OutreachZone[]; location: string | null; started: number } = {
+    site: null, timezone: null, edited: false, zones: [], location: null, started: 0,
+  };
   const salesSettings: SalesSettings = { excluded: [], pairs: [], platforms: [...SALES_PLATFORMS], cadence: "mwf" };
   const mentions = { used: 0 };
   /** The account's plan (`cmo_paid`); checks flip it to run a free scan. */
@@ -232,6 +236,15 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
       rules.set(rule.subreddit.toLowerCase(), { ...rule, subreddit: rule.subreddit.toLowerCase(), read_at: new Date().toISOString() });
     },
     salesSettings: async () => salesSettings,
+    outreachSource: async () => ({ site: outreach.site, timezone: outreach.timezone }),
+    async saveOutreachZones(_u, zones, location) {
+      if (!outreach.edited) {
+        outreach.zones = zones;
+        outreach.location ??= location;
+      }
+      outreach.started += 1;
+      return { saved: !outreach.edited, started: true };
+    },
     paid: async () => account.paid,
     agentFlags: async () => ({ paused: posting.paused ?? [], ownPosts: posting.ownPosts ?? [] }),
     recentMentions: async () => mentions.used,
@@ -449,5 +462,5 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
     runs.push(run);
     return run;
   };
-  return { store, posting, runs, items, news, opps, library, people, decided, rules, salesSettings, mentions, account, insights, niche, metrics, zernio, replies, lessons, goals, results, enqueue, voice, videos, captions, variants, ratings, ratingRules };
+  return { store, posting, runs, items, news, opps, library, people, decided, rules, outreach, salesSettings, mentions, account, insights, niche, metrics, zernio, replies, lessons, goals, results, enqueue, voice, videos, captions, variants, ratings, ratingRules };
 }

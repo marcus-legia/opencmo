@@ -1,0 +1,130 @@
+"""The daily run: saves each person once, stops at enough, brakes, keeps people unchecked when Reoon is missing."""
+
+from __future__ import annotations
+
+import pytest
+
+from opencmo.backends.supabase.models import Task
+from opencmo.outreach.site_email import SiteEmails
+from opencmo.outreach.sources import Lead
+from opencmo.worker import outreach_radar_task as radar
+
+
+class FakeStore:
+    def __init__(self, zones, sites=(), enabled=True):
+        self.zones, self.sites, self.enabled = zones, set(sites), enabled
+        self.saved, self.finished, self.completed, self.failed, self.invalid = [], [], [], [], []
+
+    def outreach_context(self, user_id):
+        return {"settings": {"enabled": self.enabled, "per_day": 30, "location": "Austin, Texas"},
+                "zones": self.zones, "sites": set(self.sites)}
+
+    def outreach_person_save(self, task_id, person):
+        self.saved.append(person)
+        return "p"
+
+    def outreach_radar_finish(self, task_id, status, detail):
+        self.finished.append((status, detail))
+
+    def email_is_invalid(self, email):
+        return False
+
+    def email_invalid_add(self, email, reason):
+        self.invalid.append(email)
+
+    def complete_task(self, task_id, attempt_id, output):
+        self.completed.append(output)
+        return True
+
+    def fail_task(self, task_id, attempt_id, error):
+        self.failed.append(error)
+
+    def heartbeat_task(self, task_id, attempt_id):
+        return True
+
+
+ZONES = [{"id": "z1", "who": "Wedding venues", "source": "maps", "query": "wedding venue", "location": None},
+         {"id": "z2", "who": "Photographers", "source": "maps", "query": "wedding photographer", "location": None}]
+
+
+def _task(need):
+    return Task(id="t1", user_id="u1", kind="outreach_radar", payload={"need": need, "held": 0}, status="running",
+                attempt_id="a1")
+
+
+@pytest.fixture
+def world(monkeypatch):
+    monkeypatch.setenv("LURK_API_KEY", "k")
+    monkeypatch.delenv("REOON_API_KEY", raising=False)
+    monkeypatch.delenv("SCRAPECREATORS_API_KEY", raising=False)
+    monkeypatch.setattr(radar, "mx_lookup", lambda _d: True)
+    leads = {"z1": [f"venue{i}.com" for i in range(20)], "z2": [f"photo{i}.com" for i in range(20)]}
+    pulled: list[str] = []
+
+    def find(zone, **_kw):
+        for site in leads[zone.id]:
+            pulled.append(site)
+            yield Lead(site=site, name=site, source_url=f"https://{site}", signal=zone.who, mode="business")
+
+    def read_site(site, fetch, *, mode):
+        if site.endswith("3.com"):
+            return SiteEmails(reachable=False)
+        if site.startswith("photo"):
+            return SiteEmails(reachable=True)  # no address printed
+        return SiteEmails(reachable=True, emails=[f"hello@{site}"])
+
+    monkeypatch.setattr(radar, "find", find)
+    monkeypatch.setattr(radar, "read_site", read_site)
+    return pulled
+
+
+def test_stops_at_need_and_keeps_people_unchecked_without_reoon(world):
+    store = FakeStore(ZONES)
+    radar.process(store, _task(need=4))
+    with_email = [p for p in store.saved if p["email"]]
+    assert len(with_email) >= 4
+    assert all(p["state"] == "unchecked" and p["email_label"] == "unclear" and p["checked_at"] is None for p in with_email)
+    assert {p["zone_id"] for p in store.saved} == {"z1", "z2"}, "zones take turns"
+    assert store.finished[0][0] == "enough" and store.completed and not store.failed
+    assert len(world) < 20, "stops pulling leads once it has enough"
+
+
+def test_known_sites_are_not_read_again(world):
+    store = FakeStore(ZONES, sites=[f"venue{i}.com" for i in range(20)])
+    radar.process(store, _task(need=2))
+    assert not any(p["site"].startswith("venue") for p in store.saved)
+
+
+def test_brake_three_websites_per_wanted_person(world):
+    store = FakeStore([ZONES[1]])  # photographers print no address
+    radar.process(store, _task(need=2))
+    assert len(store.saved) <= 6
+    status, detail = store.finished[0]
+    assert status == "short" and detail["read"] == 6
+    assert all(p["state"] == "dropped" and p["drop_reason"] == "no address on the site" for p in store.saved)
+
+
+def test_switched_off_between_queue_and_run(world):
+    store = FakeStore(ZONES, enabled=False)
+    radar.process(store, _task(need=5))
+    assert store.saved == [] and store.finished == [("short", {"off": True})]
+
+
+def test_every_source_down_fails_the_task(monkeypatch, world):
+    from opencmo.outreach.clients import SourceError
+
+    def broken(zone, **_kw):
+        raise SourceError("Lurk said: upstream_error")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(radar, "find", broken)
+    store = FakeStore(ZONES)
+    radar.process(store, _task(need=3))
+    assert store.failed == [radar.NO_SOURCES] and store.finished == []
+
+
+def test_no_lurk_key(monkeypatch, world):
+    monkeypatch.delenv("LURK_API_KEY")
+    store = FakeStore(ZONES)
+    radar.process(store, _task(need=3))
+    assert store.failed == [radar.NOT_SET_UP]

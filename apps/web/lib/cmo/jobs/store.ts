@@ -347,6 +347,20 @@ export function supabaseStore(admin: BaseClient): CmoStore {
     saveNudge: (userId, runId, id, text) => rpc<boolean>("cmo_save_nudge", { p_user: userId, p_run: runId, p_id: id, p_text: text }),
     markAnsweredBack: (userId, id) => rpc<boolean>("cmo_mark_answered_back", { p_user: userId, p_id: id }),
     nudgesDue: (userId, limit = 10) => rpc<NudgeDue[]>("cmo_nudges_due", { p_user: userId, p_limit: limit }).then((rows) => rows ?? []),
+    async outreachSource(userId) {
+      const [{ data: run, error: runError }, { data: profile, error: profileError }] = await Promise.all([
+        admin.from("cmo_runs").select("input").eq("user_id", userId).eq("kind", "onboard").order("created_at", { ascending: false }).limit(1).maybeSingle<{ input: { site?: unknown } | null }>(),
+        admin.from("profiles").select("timezone").eq("id", userId).maybeSingle<{ timezone: string | null }>(),
+      ]);
+      if (runError || profileError) throw new Error(`outreach source: ${(runError ?? profileError)!.message}`);
+      const site = typeof run?.input?.site === "string" && run.input.site.trim() ? run.input.site.trim() : null;
+      return { site, timezone: profile?.timezone ?? null };
+    },
+    async saveOutreachZones(userId, zones, location) {
+      const saved = await rpc<boolean>("outreach_zones_from_ferreto", { p_user: userId, p_zones: zones, p_location: location });
+      const task = await rpc<string | null>("outreach_radar_start", { p_user: userId, p_any_hour: true });
+      return { saved: saved === true, started: Boolean(task) };
+    },
     async subredditRule(subreddit) {
       const { data, error } = await admin
         .from("subreddit_rules")

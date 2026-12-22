@@ -92,13 +92,15 @@ SHARED = (
 
 @dataclass(frozen=True)
 class Feature:
-    """A Vercel-only feature: off is a note, half set up (or switched on without its keys) is a problem."""
+    """A feature of one place: off is a note, half set up (or switched on without its keys) is a problem."""
 
     what: str
     #: Each entry is a key, or alternatives joined by "|" (either name works).
     keys: tuple[str, ...]
     #: (plain key, value) that switches it on. None: the keys alone switch it on.
     gate: tuple[str, str] | None = None
+    #: Where its keys live: Vercel for most, the worker for what runs on Modal.
+    place: str = VERCEL
 
 
 FEATURES = (
@@ -109,6 +111,11 @@ FEATURES = (
     Feature("Web push (VAPID)", ("NEXT_PUBLIC_VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY")),
     # The snapshot route runs on Vercel; Modal's x_news cron only calls it, so the key is Vercel's alone.
     Feature("X News (post hooks)", ("X_BEARER_TOKEN",)),
+    # Cold outreach (specs 01, 02): the radar runs as a worker task. Without Reoon it still runs, and every address
+    # waits unchecked; without ScrapeCreators only the "hiring" zones stop.
+    Feature("Outreach radar (Lurk)", ("LURK_API_KEY",), place=WORKER),
+    Feature("Outreach email check (Reoon)", ("REOON_API_KEY",), place=WORKER),
+    Feature("Outreach hiring zones (ScrapeCreators)", ("SCRAPECREATORS_API_KEY",), place=WORKER),
 )
 
 # The MCP server reads apps/web/lib with no VERCEL_ENV: everything Vercel has implicitly or by its
@@ -177,8 +184,8 @@ def keys_to_read(place: str) -> list[str]:
         keys |= set(MCP_REQUIRED)
     if place in MODERATION_PLACES:
         keys |= set(MODERATION_KEYS) | set(RETIRED_KEYS)
-    if place == VERCEL:
-        for feature in FEATURES:
+    for feature in FEATURES:
+        if feature.place == place:
             keys |= {name for entry in feature.keys for name in entry.split("|")}
             if feature.gate:
                 keys.add(feature.gate[0])
@@ -257,8 +264,10 @@ def check(seen: dict[str, dict[str, str | None]]) -> tuple[list[str], list[str]]
                 if get(place, key) is not None:
                     notes.append(f"{place}:{key} is set but nothing reads it any more (Claude only): remove it")
 
+    for place in sorted({feature.place for feature in FEATURES}):
+        if place in seen:
+            _check_features(place, seen[place], problems, notes)
     if VERCEL in seen:
-        _check_features(seen[VERCEL], problems, notes)
         creem = get(VERCEL, CREEM_KEY)
         if creem and "(test key)" in creem:
             problems.append(f"{VERCEL}:{CREEM_KEY} is a test key: production checkouts go to Creem's sandbox and prompt screening refuses")
@@ -304,13 +313,13 @@ def _creem_mode(value: str | None) -> str | None:
     return "test" if "(test key)" in value else "live" if "(live key)" in value else None
 
 
-def _check_features(vercel: dict[str, str | None], problems: list[str], notes: list[str]) -> None:
+def _check_features(place: str, vercel: dict[str, str | None], problems: list[str], notes: list[str]) -> None:
     """"" is a Sensitive value the CLI hid: set, as far as this check can tell."""
 
     def present(entry: str) -> bool:
         return any(vercel.get(name) is not None for name in entry.split("|"))
 
-    for feature in FEATURES:
+    for feature in (f for f in FEATURES if f.place == place):
         missing = [entry.replace("|", " or ") for entry in feature.keys if not present(entry)]
         if feature.gate:
             gate_key, on_value = feature.gate
@@ -320,9 +329,9 @@ def _check_features(vercel: dict[str, str | None], problems: list[str], notes: l
             else:
                 notes.append(f"{feature.what} is off ({gate_key} is not {on_value})")
         elif len(missing) == len(feature.keys):
-            notes.append(f"{feature.what} is off: set {', '.join(missing)} on {VERCEL}")
+            notes.append(f"{feature.what} is off: set {', '.join(missing)} on {place}")
         elif missing:
-            problems.append(f"{feature.what} is half set up: {', '.join(missing)} not set on {VERCEL}")
+            problems.append(f"{feature.what} is half set up: {', '.join(missing)} not set on {place}")
 
 
 def parse_dotenv(text: str) -> dict[str, str]:

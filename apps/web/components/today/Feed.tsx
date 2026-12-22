@@ -41,6 +41,7 @@ import { CalendarView } from "./CalendarView";
 import { PageHeader } from "./PageHeader";
 import { dayLabel, draftsLeftOver, draftsThisWeek } from "./week";
 
+import { Icon } from "@/components/icons";
 import { buttonVariants } from "@/components/shadcn/button";
 import { chip, icon, iconSm, segment, surface } from "@/components/shadcn/classes";
 import { cn } from "@/lib/utils";
@@ -624,6 +625,14 @@ export function Feed({ email }: { email?: string | null }) {
                     <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{cadenceLine(a)}</span>
                   </Link>
                 ))}
+                {/* The Email agent (cold outreach, 2026-12-22): not a social channel, so not in `agents`; its own page. */}
+                <Link className="flex min-w-0 flex-col gap-2 rounded-md border bg-card p-4 text-foreground no-underline hover:border-input hover:bg-accent" href="/app/agents/email" data-testid="feed-agent-email">
+                  <span className="flex size-7 items-center justify-center rounded-md bg-muted" aria-hidden="true">
+                    <Icon name="mail" size={16} />
+                  </span>
+                  <span className="text-sm font-semibold">Email</span>
+                  <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">Finds people to email every morning</span>
+                </Link>
               </div>
             </>
           ) : null}
