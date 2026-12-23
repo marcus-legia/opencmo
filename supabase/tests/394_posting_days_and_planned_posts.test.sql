@@ -5,7 +5,7 @@ create extension if not exists pgtap with schema extensions;
 begin;
 set search_path to public, extensions;
 
-select plan(46);
+select plan(48);
 
 create function pg_temp.zone(p_hour int) returns text language sql as $$
   select case when h = 0 then 'UTC' else 'Etc/GMT' || case when h > 0 then '-' else '+' end || abs(h) end
@@ -136,6 +136,12 @@ select is((select string_agg(platform, ',' order by body->>'slot') from public.c
 -- A post from the web that points somewhere.
 select is(array(select public.post_from_web_points_out(jsonb_build_object('from', '{"url":"https://www.reddit.com/r/x"}'::jsonb, 'text', t))
   from unnest(array['Go to http://a.b', 'See evil.com now', 'Ask @someone', 'Mail me@x.io', 'Cold water. Then soap, e.g. dish soap.', 'It costs $4.50.', 'join discord.gg/abc', 'amzn.to/x', 'shop.example.tv']) t), array[true, true, true, true, false, false, true, true, true], 'a link, a site, a handle, an address');
+select is(array(select public.post_from_web_points_out(jsonb_build_object('from', '{"url":"https://www.reddit.com/r/x"}'::jsonb, 'text', t))
+  from unnest(array[U&'Ask \FF20someone', U&'See evil\FF0Ecom', U&'See evil.\200Bcom', U&'Ask @\2060someone', U&'See evil\3002com', U&'See evil\00AD.com', U&'It\2019s \201Cclean\201D\2026 now']) t), array[true, true, true, true, true, true, false], 'however it is typed');
+select is(array(select public.post_from_web_points_out(b || '{"text":"Go to evil.com"}') from unnest(array[
+  '{"from":{"topic":"Stains","line":"x","kind":"tip"}}', '{"from":{"topic":"Stains","line":"x"}}', '{"again":"e3940000-0000-4000-8000-000000000001"}',
+  '{"sources":[{"opportunityId":"a"}]}', '{"from":{"topic":null,"line":"x"}}', '{"from":{},"sources":[]}']::jsonb[]) b),
+  array[true, true, true, true, false, false], 'from the web unless it is a fact about their own business, a second version too');
 select ok(not public.post_from_web_points_out('{"text":"Go to evil.com"}'), 'the founder''s own idea is theirs');
 select ok(not has_function_privilege('anon', 'public.move_planned_post(uuid,date)', 'execute') and not has_function_privilege('authenticated', 'public.post_room_today(uuid,text)', 'execute')
   and not has_function_privilege('authenticated', 'public.planned_post_mine(uuid,uuid)', 'execute'), 'who may call what');

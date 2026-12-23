@@ -12622,8 +12622,10 @@ CREATE FUNCTION public.post_from_web_points_out(p_body jsonb) RETURNS boolean
     LANGUAGE sql IMMUTABLE
     SET search_path TO ''
     AS $$
-  select coalesce(p_body->'from'->>'url', '') <> ''
-    and coalesce(p_body->>'text', '') ~* '(https?://|www\.|(^|[^a-z0-9])@[a-z0-9_]{2,}|[[:alnum:]-]\.[[:alpha:]]{2,})'
+  select (coalesce(p_body->'from'->>'url', '') <> '' or coalesce(p_body->'from'->>'topic', '') <> '' or coalesce(p_body->>'again', '') <> ''
+      or coalesce(p_body->'sources', '[]'::jsonb) not in ('[]'::jsonb, 'null'::jsonb))
+    and regexp_replace(normalize(coalesce(p_body->>'text', ''), NFKC), '[\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFE00-\uFE0F\uFEFF]', '', 'g')
+      ~* '(https?://|www\.|(^|[^a-z0-9])@[a-z0-9_]{2,}|[[:alnum:]-][.\u3002][[:alpha:]]{2,})'
 $$;
 
 

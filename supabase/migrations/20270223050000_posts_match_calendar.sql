@@ -719,13 +719,18 @@ begin
 end;
 $$;
 
--- A stranger's page can ask for a link or a name in what it says. A post that came from one and carries either waits for
--- the founder, whatever Auto-schedule says. Any `name.ending` counts as a link: a list of endings always misses some.
+-- A stranger's page can ask for a link or a name in what it says. A post that may come from one and carries either waits
+-- for the founder, whatever Auto-schedule says. Only a fact about their own business (`from` with no topic) is not from
+-- the web: an idea on a topic, a second version of an older post and a post from Library conversations all may be, with or
+-- without the page's address. Any `name.ending` counts as a link: a list of endings always misses some. Read as X and
+-- browsers read it: full-width signs as plain ones, hidden characters gone.
 create or replace function public.post_from_web_points_out(p_body jsonb) returns boolean
 language sql immutable set search_path = ''
 as $$
-  select coalesce(p_body->'from'->>'url', '') <> ''
-    and coalesce(p_body->>'text', '') ~* '(https?://|www\.|(^|[^a-z0-9])@[a-z0-9_]{2,}|[[:alnum:]-]\.[[:alpha:]]{2,})'
+  select (coalesce(p_body->'from'->>'url', '') <> '' or coalesce(p_body->'from'->>'topic', '') <> '' or coalesce(p_body->>'again', '') <> ''
+      or coalesce(p_body->'sources', '[]'::jsonb) not in ('[]'::jsonb, 'null'::jsonb))
+    and regexp_replace(normalize(coalesce(p_body->>'text', ''), NFKC), '[\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFE00-\uFE0F\uFEFF]', '', 'g')
+      ~* '(https?://|www\.|(^|[^a-z0-9])@[a-z0-9_]{2,}|[[:alnum:]-][.\u3002][[:alpha:]]{2,})'
 $$;
 revoke all on function public.post_from_web_points_out(jsonb) from public, anon, authenticated;
 
