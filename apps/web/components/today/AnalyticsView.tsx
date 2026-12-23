@@ -169,6 +169,22 @@ export function AnalyticsView({ platform: only }: { platform?: string } = {}) {
         </div>
       </div>
 
+      {!only && data?.review ? (
+        <section className={surface} aria-labelledby="review-title" data-testid="weekly-review">
+          <div className={surfaceHead}>
+            <h2 id="review-title">Last week</h2>
+            <span className="text-xs leading-snug text-muted-foreground">{rangeText(data.review.from, data.review.to)}</span>
+          </div>
+          <dl className="m-0 grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm leading-normal">
+            {data.review.lines.map((l, i) => (
+              <div key={i} className="contents">
+                <dt className="text-muted-foreground">{l.label}</dt>
+                <dd className="m-0 text-foreground [overflow-wrap:anywhere]">{l.text}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
 
       <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 @max-[760px]/uip:grid-cols-1">
         <section className={surface} aria-labelledby="views-title">

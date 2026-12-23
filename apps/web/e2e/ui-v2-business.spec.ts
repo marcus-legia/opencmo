@@ -106,7 +106,7 @@ test("Your business: five documents, Brand voice and look, a pasted sample, and 
   const { data: strategy } = await admin().from("marketing_documents_latest").select("body").eq("user_id", user.id).eq("kind", "strategy").single();
   expect((strategy!.body as { icp: string }).icp).toBe("Studios that bill by the hour");
 
-  // On What to write, the page shows the pillars just written, not the ones it opened with; a save keeps their sources.
+  // On What to write, the page shows the pillars just written, not the ones it opened with.
   await admin().from("marketing_documents").insert({ user_id: user.id, kind: "post_plan", version: 90, created_by: "agent", body: { topics: ["Old subject"], channels: ["x"], rhythm: "", content_plan: "", pillars: [{ name: "Old subject", promise: "Old", standing: "", proof: "reasoned", evidence: ["An old line"], formats: [], quotes: ["“old words” (r/old)"], sources: [] }] } });
   await page.goto("/app/business?d=post_plan");
   const written = page.getByTestId("v2-plan");
@@ -114,8 +114,11 @@ test("Your business: five documents, Brand voice and look, a pasted sample, and 
   await nav.getByRole("button", { name: "Read my website again" }).click();
   await confirm.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByTestId("rescan-status")).toHaveCount(0, { timeout: 60_000 });
-  await expect(written.getByTestId("plan-pillar-sources")).toContainText("I put this off until it cost me");
-  await expect(written.getByTestId("plan-pillar-sources")).toHaveCount(1);
+  await expect(written.getByText("Old subject").or(written.locator('input[value="Old subject"]'))).toHaveCount(0);
+  await expect(written.getByTestId("plan-pillar").first()).toBeVisible();
+  // The words and the link behind each idea are in the Library.
+  await page.goto("/app/library");
+  await expect(page.getByTestId("ingredient-shelf").first()).toContainText("I put this off until it cost me");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/app/business?d=brand");

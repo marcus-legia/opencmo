@@ -1,9 +1,11 @@
+import type { ReactNode } from "react";
+
 import { POST_FORMATS, type Material } from "@/lib/cmo/writer/formats";
-import { ALL_HOOKS, BODY_SHAPES, HOOK_FORMULAS, MEASURED_SHAPES, NEEDS, READER_FORMULAS, type FormulaNeed } from "@/lib/cmo/writer/hooks";
+import { BODY_SHAPES, HOOK_FORMULAS, MEASURED_SHAPES, NEEDS, READER_FORMULAS, type FormulaNeed } from "@/lib/cmo/writer/hooks";
 
-import { PageHeader } from "./PageHeader";
-
-import { chip, surface, surfaceHead } from "@/components/shadcn/classes";
+import { Badge } from "@/components/shadcn/badge";
+import { cardSurfaceClassName } from "@/components/shadcn/card";
+import { chip } from "@/components/shadcn/classes";
 import { cn } from "@/lib/utils";
 
 const NEED_LABEL: Record<FormulaNeed, string> = {
@@ -25,23 +27,41 @@ const MATERIAL_LABEL: Record<keyof Material, string> = {
 const sentence = (name: string) => name.charAt(0) + name.slice(1).toLowerCase();
 const NEED_ORDER: readonly FormulaNeed[] = ["number", "story", "belief", "promise", "name", "action", "quote"];
 
+/** One closed card: five titles fit a phone, and each opens to its list. */
+function Section({ id, title, about, count, children }: { id: string; title: string; about: string; count: number; children: ReactNode }) {
+  return (
+    <details className={cn(cardSurfaceClassName, "group min-w-0")} data-testid={id}>
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl p-5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+        <div className="grid min-w-0 flex-auto gap-1">
+          <h2 className="m-0 text-base leading-snug font-semibold">{title}</h2>
+          <p className="m-0 text-sm text-muted-foreground">{about}</p>
+        </div>
+        <Badge variant="secondary" className="tabular-nums">
+          {count}
+        </Badge>
+        <svg viewBox="0 0 24 24" className="size-4 shrink-0 fill-none stroke-current text-muted-foreground transition-transform [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:2] group-open:rotate-180" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </summary>
+      <div className="px-5 pb-5">{children}</div>
+    </details>
+  );
+}
+
 /**
- * The Library (owner, 2026-12-20: "library là của hooks"): the openings and post formats every agent writes from, read
+ * The Library's "Templates" tab: the openings and post formats every agent writes from, read
  * straight from `lib/cmo/writer/hooks.ts` and `formats.ts`, so the page and the writers cannot disagree. Each opening says what the post
  * must already have to use it; the measured ones carry one real line, there to show the shape, never to be reused.
  */
 export function HookLibrary() {
   const byNeed = NEED_ORDER.map((need) => ({ need, list: HOOK_FORMULAS.filter((f) => f.needs === need) })).filter((g) => g.list.length);
   return (
-    <main className="relative mx-auto min-h-0 w-full max-w-[920px] flex-auto overflow-auto px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8 has-[>.ag-work]:max-w-[1240px] has-[>.ag-work]:[container-type:inline-size] grid gap-4" data-testid="hook-library">
-      <PageHeader title="Library" status={`${ALL_HOOKS.length} openings and ${POST_FORMATS.length} post formats your agents write from.`} />
+    <div className="grid min-w-0 gap-4" data-testid="hook-library">
+      <p className="m-0 text-sm text-muted-foreground">
+        How your agents write: first lines and post layouts. Tap one to see what is inside.
+      </p>
 
-      <section className={surface} data-testid="post-formats">
-        <div className={surfaceHead}>
-          <h2>Post formats</h2>
-          <span className={cn(chip, "tabular-nums")}>{POST_FORMATS.length}</span>
-        </div>
-        <p className="text-sm leading-normal text-muted-foreground">How a post is built. Each draft takes the one its material can fill, and a format just used rests. The examples are made up, to show the shape.</p>
+      <Section id="post-formats" title="Ways to build a post" about="Your agent picks the one that fits the idea. Examples are made up." count={POST_FORMATS.length}>
         <ul className="mt-3 mb-0 grid list-none gap-0 p-0">
           {POST_FORMATS.map((f) => (
             <li key={f.id}>
@@ -56,13 +76,9 @@ export function HookLibrary() {
             </li>
           ))}
         </ul>
-      </section>
+      </Section>
 
-      <section className={surface} data-testid="hook-reader">
-        <div className={surfaceHead}>
-          <h2>Openings about the reader</h2>
-          <span className={cn(chip, "tabular-nums")}>{READER_FORMULAS.length}</span>
-        </div>
+      <Section id="hook-reader" title="First lines about the reader" about="Start with the reader, not with you." count={READER_FORMULAS.length}>
         <ul className="mt-3 mb-0 grid gap-3 pl-5">
           {READER_FORMULAS.map((h) => (
             <li key={h.name} className="text-sm leading-normal">
@@ -72,14 +88,9 @@ export function HookLibrary() {
             </li>
           ))}
         </ul>
-      </section>
+      </Section>
 
-      <section className={surface} data-testid="hook-measured">
-        <div className={surfaceHead}>
-          <h2>Measured openings</h2>
-          <span className={cn(chip, "tabular-nums")}>{MEASURED_SHAPES.length}</span>
-        </div>
-        <p className="text-sm leading-normal text-muted-foreground">Shapes measured on 1,369 saved posts. The example line is one real person&apos;s: the agents copy the shape, never the words.</p>
+      <Section id="hook-measured" title="First lines from real posts" about="Your agent copies the pattern, never the words." count={MEASURED_SHAPES.length}>
         <ol className="mt-3 mb-0 grid gap-3 pl-5">
           {MEASURED_SHAPES.map((s) => (
             <li key={s.name} className="grid gap-1">
@@ -96,14 +107,9 @@ export function HookLibrary() {
             </li>
           ))}
         </ol>
-      </section>
+      </Section>
 
-      <section className={surface} data-testid="hook-formulas">
-        <div className={surfaceHead}>
-          <h2>Opening formulas</h2>
-          <span className={cn(chip, "tabular-nums")}>{HOOK_FORMULAS.length}</span>
-        </div>
-        <p className="text-sm leading-normal text-muted-foreground">Grouped by what the post must already have. An agent only picks a formula the day&apos;s material can carry.</p>
+      <Section id="hook-formulas" title="Fill-in first lines" about="Grouped by what your post needs to have." count={HOOK_FORMULAS.length}>
         {byNeed.map(({ need, list }) => (
           <details key={need} className="border-t py-3 [&>summary]:cursor-pointer" open={need === "number"}>
             <summary>
@@ -118,13 +124,9 @@ export function HookLibrary() {
             </ul>
           </details>
         ))}
-      </section>
+      </Section>
 
-      <section className={surface} data-testid="hook-bodies">
-        <div className={surfaceHead}>
-          <h2>Body shapes for Reddit</h2>
-          <span className={cn(chip, "tabular-nums")}>{BODY_SHAPES.length}</span>
-        </div>
+      <Section id="hook-bodies" title="Ways to build a Reddit post" about="Longer posts, for Reddit only." count={BODY_SHAPES.length}>
         <ol className="mt-3 mb-0 grid gap-3 pl-5">
           {BODY_SHAPES.map((b) => (
             <li key={b.name} className="grid gap-1">
@@ -139,7 +141,7 @@ export function HookLibrary() {
             </li>
           ))}
         </ol>
-      </section>
-    </main>
+      </Section>
+    </div>
   );
 }

@@ -26,6 +26,7 @@ test("the founder picks a first line, keeps their own fix, and approves what the
   const { user, itemId, cardId } = await seedCoreDraft({
     text: versions[0], alternates: versions.slice(1), targets: ["x", "threads"],
     format: "habit_fix", hooks: ["BELIEF CORRECTION", "WHICH ONE ARE YOU", "LOOKS LIKE ONE THING, IS ANOTHER", "PERMISSION", ""],
+    from: { topic: "Getting paid on time", kind: "mistake", line: "Few late clients refuse", url: "https://www.reddit.com/r/freelance/comments/1/", place: "r/freelance" },
   });
   await signIn(page, user);
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -37,6 +38,7 @@ test("the founder picks a first line, keeps their own fix, and approves what the
   const card = page.locator(`[data-testid="feed-row"][data-card-id="${cardId}"]`).getByTestId("approval-card");
 
   await expect(card.getByTestId("post-format")).toHaveText("Fix a habit");
+  await expect(card.getByTestId("post-from")).toHaveText("From: Getting paid on time · Common mistake · See the post ↗");
   const lines = card.getByTestId("post-first-lines");
   await expect(lines).toContainText("Pick a first line");
   await expect(lines.getByRole("radio")).toHaveCount(5);

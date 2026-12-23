@@ -23,6 +23,7 @@ import { researchCard, type PriceCard } from "@/lib/cmo/jobs/price-card";
 import { startCmoRun } from "@/lib/cmo/jobs/start";
 import { PLATFORM_LABEL } from "@/lib/cmo/social/conversations";
 import { insightBlock, latestPerTopic } from "@/lib/cmo/jobs/context";
+import { founderToday } from "@/lib/cmo/founder-today";
 import { mondayOf } from "@/lib/cmo/jobs/summarize-memory";
 import { readSite, SiteError } from "@/lib/cmo/site";
 import { isoDay, type CompetitorInsight, type Lesson } from "@/lib/cmo/jobs/types";
@@ -409,15 +410,16 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
       return updateDocument(supabase, parsed.data.kind, parsed.data.fields_json);
     }
     case "list_calendar": {
+      const today = await founderToday(supabase);
       const { data: rows, error } = await supabase
         .from("content_items")
         .select("id, day, department, platform, idea, reason, status")
-        .gte("day", isoDay())
-        .lte("day", isoDay(13))
+        .gte("day", today)
+        .lte("day", isoDay(13, new Date(`${today}T00:00:00Z`)))
         .order("day")
         .limit(40);
       if (error) return readFailed;
-      return { ok: true, content: data({ today: isoDay(), items: rows ?? [] }), summary: `Read the calendar (${rows?.length ?? 0} items)` };
+      return { ok: true, content: data({ today, items: rows ?? [] }), summary: `Read the calendar (${rows?.length ?? 0} items)` };
     }
     case "list_approvals": {
       const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
@@ -469,7 +471,7 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
         if (scheduled) {
           // reddit_writer too: a community's rules are read at drafting time, and a dated item would carry none.
           if (task.agent === "planner" || task.agent === "research" || task.agent === "reddit_writer" || task.agent === "reddit_scanner") return invalid(`The ${task.agent} only runs now.`);
-          const day = task.when === "now" ? isoDay() : task.when;
+          const day = task.when;
           const item = await rpcOrThrow<{ id: string; day: string }>(supabase, "cmo_add_item", {
             p_department: DEPARTMENT_OF[task.agent],
             p_idea: task.brief,
@@ -567,7 +569,7 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
     case "set_week_goal": {
       const parsed = goalInput.safeParse(input);
       if (!parsed.success) return invalid("week must be this or next; goal 3 to 200 characters; metric posts, replies or views; target 1 to 1,000,000.");
-      const week = isoDay(parsed.data.week === "next" ? 7 : 0, new Date(`${mondayOf()}T00:00:00Z`));
+      const week = isoDay(parsed.data.week === "next" ? 7 : 0, new Date(`${mondayOf(await founderToday(supabase))}T00:00:00Z`));
       await rpcOrThrow(supabase, "cmo_set_week_goal", { p_week: week, p_goal: parsed.data.goal, p_metric: parsed.data.metric, p_target: parsed.data.target });
       return {
         ok: true,
@@ -638,9 +640,10 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
 
 /** State appended after the request: items awaiting approval + today's calendar, short to stay cheap. */
 export async function cmoState(supabase: SupabaseClient): Promise<string> {
+  const day = await founderToday(supabase);
   const [{ count: pending }, { data: today }, { data: runs }, { data: memories }] = await Promise.all([
     supabase.from("approvals").select("id", { count: "exact", head: true }).eq("status", "waiting"),
-    supabase.from("content_items").select("department, platform, idea, status").eq("day", isoDay()).limit(10),
+    supabase.from("content_items").select("department, platform, idea, status").eq("day", day).limit(10),
     supabase.from("cmo_runs").select("kind, status").in("status", ["queued", "running"]).limit(5),
     // Most important unexpired notes first (memory tier 2); lessons below are tier 3.
     supabase
@@ -653,7 +656,7 @@ export async function cmoState(supabase: SupabaseClient): Promise<string> {
   ]);
   const { data: lessonRows } = await supabase.from("cmo_lessons").select("week, topic, body").order("week", { ascending: false }).limit(20);
   return `<cmo_state>${JSON.stringify({
-    today: isoDay(),
+    today: day,
     awaiting_approval: pending ?? 0,
     calendar_today: today ?? [],
     jobs_running: runs ?? [],

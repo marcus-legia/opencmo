@@ -121,6 +121,8 @@ insert into allowed values
   ('mcp_confirm_use(uuid)'),
   ('mcp_grant_record(text)'),
   ('mcp_grant_revoke(text)'),
+  ('ingredient_add(text,text)'),  -- the Library (2026-12-23): the founder's own idea
+  ('ingredient_set(uuid,text)'),  -- the Library: Pin and Remove
   ('my_library(text)'),  -- wave 3 A2
   ('competitor_add(text,text,text,text,text,text)'),  -- wave 3 A6
   ('competitor_remove(uuid)'),  -- wave 3 A6

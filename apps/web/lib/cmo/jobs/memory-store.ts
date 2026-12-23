@@ -3,11 +3,13 @@
  * Supabase. Not `server-only`, so `tsx` scripts can import it.
  */
 
+import { stocked, type Ingredient } from "../ingredients";
 import type { LibrarySaveItem, LibraryTopTheme } from "../library";
 import { personKey, reachLevel, type ReachCheck, type ReachLevel } from "../reach";
 import type { VideoSource } from "../writer/types";
 import { latestPerTopic } from "./context";
 import { isoDay, type CmoStore, type DraftRating, type CompetitorInsight, type ConnectedAccountRow, type ReplyOutcomeDue, type MetricRow, type ZernioPostRow, type NicheVideoInsight, type SalesSettings, type SubredditRule, type Documents, type Goal, type ItemRow, type Lesson, type MemoryEvent, type Opportunity, type PostSource, type QueuedRun, type Step, type VoiceNoteRow, type WeekResults } from "./types";
+import type { ReviewPost, WeeklyReview } from "../weekly-review";
 import type { AccountMetricRow } from "./metrics-source";
 import { chosenChannels, defaultPostingPlan, type PostingPlan } from "../posting-plan";
 import type { AgentChannel } from "../agent-flags";
@@ -51,6 +53,10 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
   const insights: CompetitorInsight[] = [];
   const niche: NicheVideoInsight[] = [];
   const metrics: MetricRow[] = [];
+  const reviewPosts: ReviewPost[] = [];
+  const reviews: WeeklyReview[] = [];
+  const ingredients: Ingredient[] = [];
+  const settings = { timezone: "UTC" };
   const zernio: { profileId: string | null; accounts: ConnectedAccountRow[]; posts: ZernioPostRow[]; days: AccountMetricRow[] } = {
     profileId: null,
     accounts: [],
@@ -98,7 +104,7 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
       r.error = error;
       return true;
     },
-    documents: async () => docs,
+    documents: async () => stocked(docs, ingredients.filter((i) => i.status === "new" || i.status === "used")),
     memories: async () => memories,
     voiceNotes: async (_u, limit) => voice.slice(0, limit),
     videoSource: async (_u, clipId) => videos.find((video) => video.clipId === clipId) ?? null,
@@ -149,24 +155,26 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
     async planWeek(_u, runId, plan) {
       for (let i = items.length - 1; i >= 0; i--) if (items[i].status === "planned") items.splice(i, 1);
       for (const p of plan) {
-        const { targets, slot, sources, planned_from, ...item } = p;
+        const { targets, slot, sources, planned_from, angle, plan, ...item } = p;
         // As `cmo_plan_week` writes it: a post keeps its slot's platforms in `body.targets` and its index in `body.slot`,
         // and its valid Library sources in `body.sources`.
         const kept = item.department === "post" ? cleanSources(sources) : null;
         const body = {
           ...(targets?.length ? { targets, ...(slot === undefined ? {} : { slot }) } : {}),
           ...(kept ? { sources: kept } : item.department === "post" && planned_from ? { planned_from } : {}),
+          ...(angle ? { angle } : {}),
+          ...(plan ? { plan } : {}),
         };
         items.push({ id: id(), run_id: runId, ...item, status: "planned", priority: "medium", body, final_text: null, external_url: null, decided_at: null, published_at: null, created_at: new Date().toISOString() });
       }
       return plan.length;
     },
     postingPlan: async () => posting.plan ?? defaultPostingPlan(zernio.accounts.map((a) => a.platform), chosenChannels(docs.post_plan)),
-    async queueDueDrafts(run) {
+    async queueDueDrafts(run, today) {
       // As `enqueueDueDrafts`: one run per due item, at most ten a day (X takes ten since 2026-11-30), and none past
       // the backlog guard of ten drafts in review.
       const waiting = items.filter((i) => i.department === "post" && i.status === "in_review").length;
-      const due = items.filter((i) => i.run_id === run.id && i.department === "post" && i.status === "planned" && i.day <= isoDay())
+      const due = items.filter((i) => i.run_id === run.id && i.department === "post" && i.status === "planned" && i.day <= today)
         .slice(0, Math.min(10, Math.max(0, 10 - waiting)));
       for (const item of due) enqueue("post_draft", { source: "schedule", loop: "daily-post-draft", item_id: item.id });
       return due.length;
@@ -306,7 +314,7 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
     },
     async saveDayFillIdea(userId, runId, itemId, idea) {
       // As `cmo_day_fill_idea`: a running draft of this founder, the fill's own planned item, a non-empty idea.
-      const item = items.find((i) => i.id === itemId && i.department === "post" && i.status === "planned" && i.body?.planned_from === "day_fill");
+      const item = items.find((i) => i.id === itemId && i.department === "post" && i.status === "planned" && (i.body?.planned_from === "day_fill" || i.body?.plan));
       const run = runs.find((r) => r.id === runId && r.user_id === userId && r.kind === "post_draft" && r.status === "running");
       const text = Array.from(idea.trim()).slice(0, 300).join("");
       if (!item || !run || !text || (run.input?.item_id != null && run.input.item_id !== itemId)) return false;
@@ -391,6 +399,20 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
       }
       return ok.length;
     },
+    timezone: async () => settings.timezone,
+    reviewPosts: async () => [...reviewPosts],
+    async saveWeeklyReview(_u, _run, review) {
+      const i = reviews.findIndex((r) => r.week === review.week);
+      if (i >= 0) reviews[i] = review;
+      else reviews.push(review);
+    },
+    latestReview: async () => [...reviews].sort((a, b) => b.week.localeCompare(a.week))[0] ?? null,
+    ingredients: async () => [...ingredients],
+    async addIngredients(_u, _run, rows) {
+      const fresh = rows.filter((r) => !ingredients.some((i) => i.line.toLowerCase() === r.line.toLowerCase()));
+      for (const r of fresh) ingredients.push({ ...r, id: id(), origin: "scan", status: "new", pinned: false, used_at: null, created_at: new Date().toISOString() });
+      return fresh.length;
+    },
     refreshBestSlots: async () => 0,
     replyOutcomesDue: async (_u, limit) => replies.filter((r) => !r.check).slice(0, limit),
     async saveReplyOutcome(_u, outcomeId, check) {
@@ -405,5 +427,5 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
     runs.push(run);
     return run;
   };
-  return { store, posting, runs, items, opps, library, people, decided, rules, salesSettings, mentions, account, insights, niche, metrics, zernio, replies, lessons, goals, results, enqueue, voice, videos, captions, variants, ratings, ratingRules };
+  return { store, posting, runs, items, opps, library, people, decided, rules, salesSettings, mentions, account, insights, niche, metrics, reviewPosts, reviews, ingredients, settings, zernio, replies, lessons, goals, results, enqueue, voice, videos, captions, variants, ratings, ratingRules };
 }

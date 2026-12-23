@@ -27,6 +27,8 @@ export type Pillar = {
   standing: string;
   proof: PillarProof;
   evidence: string[];
+  /** Lines posts already took (`ingredients.ts` `stocked`): never offered, but a post planned from one still finds its pillar. */
+  used?: string[];
   formats: string[];
   product: boolean;
 };
@@ -41,6 +43,9 @@ export const EVIDENCE_PER_POST = 2;
 export const NO_PILLARS =
   "No post written: your Library has no conversations yet and your Post plan has no content pillars. Open Post > Plan to set them up, or ask in the chat for a post on a topic you choose.";
 
+/** A pillar's lines as a job reads them: a full shelf of the store. */
+const MAX_LINES = 24;
+
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const lines = (v: unknown, max: number, each: number) =>
   (Array.isArray(v) ? v : []).flatMap((item) => {
@@ -52,8 +57,11 @@ const lines = (v: unknown, max: number, each: number) =>
 export const pillarId = (name: string) =>
   name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "pillar";
 
-/** The founder's pillars, from the Post plan document. Anything malformed is left out rather than half-read. */
-export function readPillars(docs: Documents | undefined): Pillar[] {
+/**
+ * The founder's pillars, from the Post plan document. Anything malformed is left out rather than half-read, and so is
+ * a pillar with nothing to teach, unless `empty` asks for it: the Sunday refresh fills those.
+ */
+export function readPillars(docs: Documents | undefined, { empty = false }: { empty?: boolean } = {}): Pillar[] {
   const raw = docs?.post_plan?.pillars;
   const rows = Array.isArray(raw) ? (raw as unknown[]) : [];
   const out: Pillar[] = [];
@@ -61,8 +69,9 @@ export function readPillars(docs: Documents | undefined): Pillar[] {
     if (!row || typeof row !== "object" || Array.isArray(row)) continue;
     const body = row as Record<string, unknown>;
     const name = text(body.name, 200);
-    const evidence = lines(body.evidence, 6, 300);
-    if (!name || !evidence.length) continue;
+    const evidence = lines(body.evidence, MAX_LINES, 300);
+    const used = lines(body.used, MAX_LINES, 300);
+    if (!name || (!evidence.length && !empty)) continue;
     const proof = PILLAR_PROOFS.includes(body.proof as PillarProof) ? (body.proof as PillarProof) : "reasoned";
     // A name with no a-z in it (another script, or only punctuation) slugs to "pillar", and so does the next one:
     // dropping the duplicate would leave a founder writing in their own language with one pillar out of five.
@@ -76,6 +85,7 @@ export function readPillars(docs: Documents | undefined): Pillar[] {
       standing: text(body.standing, 600),
       proof,
       evidence,
+      ...(used.length ? { used } : {}),
       formats: lines(body.formats, 6, 60),
       product: body.product === "product",
     });
@@ -132,12 +142,12 @@ export function pickPillar(idea: string, pillars: Pillar[], recent: readonly Ite
     if (pick && !lastUsed.has(pick.id)) lastUsed.set(pick.id, i);
   });
   const ranked = [...pillars]
-    .map((pillar) => ({ pillar, score: [...words(`${pillar.name} ${pillar.promise}`)].filter((w) => mine.has(w)).length, planned: pillar.evidence.some((line) => grounded(idea, line)) }))
+    .map((pillar) => ({ pillar, score: [...words(`${pillar.name} ${pillar.promise}`)].filter((w) => mine.has(w)).length, planned: [...pillar.evidence, ...(pillar.used ?? [])].some((line) => grounded(idea, line)) }))
     // A pillar that holds the very line the idea was planned from beats one that only shares words with it.
     .sort((a, b) => Number(b.planned) - Number(a.planned) || b.score - a.score || (lastUsed.get(b.pillar.id) ?? Infinity) - (lastUsed.get(a.pillar.id) ?? Infinity));
   const pillar = ranked[0]!.pillar;
   // The line the idea was planned from comes first: a post about the shower is not written from the line about dust.
-  const planned = pillar.evidence.filter((line) => grounded(idea, line)).slice(0, 1);
+  const planned = [...pillar.evidence, ...(pillar.used ?? [])].filter((line) => grounded(idea, line)).slice(0, 1);
   return { pillar, evidence: [...new Set([...planned, ...freshEvidence(pillar, recent)])].slice(0, EVIDENCE_PER_POST) };
 }
 

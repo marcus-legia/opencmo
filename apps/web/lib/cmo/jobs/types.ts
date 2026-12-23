@@ -7,6 +7,9 @@ import type { PostingPlan } from "../posting-plan";
 import type { AgentFlags } from "../agent-flags";
 import type { DocumentKind } from "../documents";
 import type { VideoSource } from "../writer/types";
+import type { ReviewPost, WeeklyReview } from "../weekly-review";
+import type { Ingredient, NewIngredient } from "../ingredients";
+import type { SlotPlan } from "../week-schedule";
 import type { AccountMetricRow } from "./metrics-source";
 import type { SalesPlatform } from "../social/conversations";
 import type { LibrarySaveItem, LibraryTopTheme } from "../library";
@@ -19,6 +22,8 @@ export type CmoJobKind =
   | "pull_metrics"
   | "summarize_memory"
   | "review_week"
+  /** New ideas for the pillars' shelves, Sunday after the review (2026-12-23). Free; only the schedule queues it. */
+  | "refresh_ingredients"
   | "write_caption"
   | "publish_post"
   /** cmo-review-3 2.2: the founder's draft ratings → up to five rules, free (`cmo_rate_drafts` queues it). */
@@ -29,7 +34,7 @@ export type CmoJobKind =
   /** The Reddit agent (2026-12-17): one post for one community, written against that community's rules. */
   | "reddit_draft"
   | "reddit_scan";
-export const CMO_JOB_KINDS: CmoJobKind[] = ["plan_week", "post_draft", "competitor_research", "pull_metrics", "summarize_memory", "review_week", "write_caption", "publish_post", "distill_ratings", "repurpose_post", "compose_check", "reddit_draft", "reddit_scan"];
+export const CMO_JOB_KINDS: CmoJobKind[] = ["plan_week", "post_draft", "competitor_research", "pull_metrics", "summarize_memory", "review_week", "refresh_ingredients", "write_caption", "publish_post", "distill_ratings", "repurpose_post", "compose_check", "reddit_draft", "reddit_scan"];
 
 /** What a weekly goal counts. Only things the product can measure itself. */
 export type GoalMetric = "posts" | "replies" | "views";
@@ -106,6 +111,8 @@ export type MetricRow = {
   replies: number | null;
   reposts: number | null;
   source?: "public" | "zernio";
+  /** The channel the numbers are from: a shared post has one reading per channel. */
+  platform?: string;
   impressions?: number | null;
   engagements?: number | null;
 };
@@ -178,9 +185,10 @@ export type ItemRow = {
 /** `sources`: posts only, the Library conversations it is written from (B3); `cmo_plan_week` keeps the valid ones. */
 /**
  * `planned_from: "day_fill"`: made by the morning fill
- * for a slot the week plan did not cover; its idea is written by the draft.
+ * for a slot the week plan did not cover; its idea is written by the draft. `plan`: what the week's schedule gave the
+ * post to be written from (`week-schedule.ts`).
  */
-export type PlanItem = { department: "post" | "sales" | "video"; platform: string; day: string; idea: string; reason: string; image?: boolean; targets?: string[]; slot?: number; sources?: PostSource[]; planned_from?: "brief" | "onboarding" | "day_fill"; angle?: PostAngle };
+export type PlanItem = { department: "post" | "sales" | "video"; platform: string; day: string; idea: string; reason: string; image?: boolean; targets?: string[]; slot?: number; sources?: PostSource[]; planned_from?: "brief" | "onboarding" | "day_fill"; angle?: PostAngle; plan?: SlotPlan };
 
 /** The X News story a draft of before 2026-12-22 rode, on its body as `news`: its card still shows it. No new draft has one. */
 export type PostNews = {
@@ -340,6 +348,7 @@ export interface CmoStore {
   claim(runId?: string): Promise<QueuedRun | null>;
   step(run: QueuedRun, steps: Step[]): Promise<boolean>;
   complete(run: QueuedRun, ok: boolean, output: Record<string, unknown> | null, error: string | null): Promise<boolean>;
+  /** The documents, with each pillar's lines taken from the ingredient store (`stocked`). */
   documents(userId: string): Promise<Documents>;
   /**
    * Unexpired notes, most important first; with a topic, that topic plus `general`. `voice: false` leaves out the
@@ -374,7 +383,7 @@ export interface CmoStore {
   /** The founder's posting plan (`profiles.posting_plan`), else the default for their connected accounts. */
   postingPlan(userId: string): Promise<PostingPlan>;
   /** Queues the drafts of this plan's posts due today, one per platform (`schedule.ts`); returns how many. */
-  queueDueDrafts(run: QueuedRun): Promise<number>;
+  queueDueDrafts(run: QueuedRun, today: string): Promise<number>;
   /** The post a rewrite starts from: its core text, while it can still be rewritten (in review or approved, not posted). */
   variantSource(userId: string, itemId: string): Promise<{ text: string; platform: string } | null>;
   /** One platform's rewrite of a post (`cmo_save_variant`, which checks the length again); a new one replaces the old. */
@@ -410,7 +419,7 @@ export interface CmoStore {
    * not take a later day's draft. False when the item is no longer planned, or not this run's.
    */
   skipUnwritten(userId: string, runId: string, itemId: string): Promise<boolean>;
-  /** Part B6: the morning fill's item keeps the idea its draft planned (`cmo_day_fill_idea`); false when not a fill. */
+  /** The idea a draft gave its own item: the morning fill's, or a planned one whose idea left the Library (`cmo_day_fill_idea`). */
   saveDayFillIdea(userId: string, runId: string, itemId: string, idea: string): Promise<boolean>;
   /**
    * Wave 3 A3: the scan's reach checks (`cmo_save_reach`). SQL works the level out from the checks (Hacker News never
@@ -464,6 +473,18 @@ export interface CmoStore {
   saveMetrics(userId: string, rows: MetricRow[]): Promise<number>;
   /** P6 A1: published slots Zernio can measure, newest first (SQL `cmo_zernio_posts`). */
   zernioPosts(userId: string, since: string): Promise<ZernioPostRow[]>;
+  /** The founder's time zone (Settings). */
+  timezone(userId: string): Promise<string>;
+  /** What the weekly review compares: each published post on each channel, with its first settled reading before `until`. */
+  reviewPosts(userId: string, until: string): Promise<ReviewPost[]>;
+  /** Keeps the week's review; a second run of the same week replaces it. */
+  saveWeeklyReview(userId: string, runId: string, review: WeeklyReview): Promise<void>;
+  /** The newest review of the last two weeks; null when there is none, or it cannot be read. */
+  latestReview(userId: string): Promise<WeeklyReview | null>;
+  /** Every idea of the founder, whatever became of it: a new one must not repeat one used or removed. */
+  ingredients(userId: string): Promise<Ingredient[]>;
+  /** Saves new ideas and tidies the shelves (SQL `cmo_add_ingredients`); returns how many are new. */
+  addIngredients(userId: string, runId: string, rows: NewIngredient[]): Promise<number>;
   /** P6 A1: the founder's Zernio profile and connected accounts; no profile = nothing connected. */
   connectedAccounts(userId: string): Promise<{ zernioProfileId: string | null; accounts: ConnectedAccountRow[] }>;
   saveAccountMetrics(userId: string, rows: AccountMetricRow[]): Promise<number>;
@@ -475,7 +496,7 @@ export interface CmoStore {
   saveReplyOutcome(userId: string, outcomeId: string, check: { status: "found" | "not_found" | "gone"; votes: number | null; replies: number | null }): Promise<boolean>;
 }
 
-/** The UTC date as YYYY-MM-DD, plus `offset` days. The same clock as Postgres's `current_date` (UTC). */
+/** The UTC date as YYYY-MM-DD, plus `offset` days. A founder's today is `founderClock`, not this. */
 export function isoDay(offset = 0, from = new Date()): string {
   const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate() + offset));
   return d.toISOString().slice(0, 10);

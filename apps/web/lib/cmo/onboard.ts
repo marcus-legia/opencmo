@@ -101,6 +101,12 @@ export async function runOnboarding(supabase: SupabaseClient, userId: string, si
     const pillars = await within(planning, started + PLAN_MS - Date.now(), []);
     open = false;
     if (pillars.length) await rpcOrThrow(supabase, "save_marketing_document", { p_kind: "post_plan", p_body: keepFounderContentPlan(withPillars(drafts, pillars), postPlan).post_plan, p_run: run.id });
+    // The save above put the lines on their shelves; this adds the words and the link behind each. Without them the
+    // ideas still work, so a failure here does not fail the run.
+    const found = pillars.flatMap((p) => p.ingredients ?? []);
+    if (found.length) await createAdminClient().rpc("cmo_add_ingredients", { p_user: userId, p_run: run.id, p_rows: found }).then(({ error }) => {
+      if (error) console.warn("[cmo] ingredient sources not saved", error.message);
+    });
     await steps.set("research", "done");
     await steps.set("pillars", "done");
     // Answers given while the run worked (CMO review 3, 3.2) reach the documents before the first plan reads them. The

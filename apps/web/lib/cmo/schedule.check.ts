@@ -10,7 +10,8 @@ import assert from "node:assert/strict";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { isoDay } from "./jobs/types";
-import { BACKLOG_MAX, backlogRoom, daySlots, draftWave, enqueueDueDrafts, enqueueDueLoops, loopHour, loopKey } from "./schedule";
+import { founderClock } from "@/lib/time-zone";
+import { BACKLOG_MAX, backlogRoom, daySlots, draftWave, enqueueDueDrafts, enqueueDueLoops, loopKey } from "./schedule";
 
 type Row = Record<string, unknown>;
 const MAX_ROWS = 1000;
@@ -79,56 +80,67 @@ async function main() {
   // The last founder has no plan and no credits: no loop for them.
   const { admin } = fakeAdmin(tables, new Set(founders.slice(0, -1)));
 
-  // A founder's loops start at 06:00 where they are, or at 00:00 UTC when that is already past.
-  const winter = new Date("2026-01-15T10:00:00Z");
-  assert.equal(loopHour("Asia/Ho_Chi_Minh", winter), 0, "07:00 in Vietnam, as before");
-  assert.equal(loopHour("UTC", winter), 6);
-  assert.equal(loopHour("Europe/Berlin", winter), 5);
-  assert.equal(loopHour("America/New_York", winter), 11, "06:00 in New York");
-  assert.equal(loopHour("America/Los_Angeles", winter), 14, "06:00 in California");
-  assert.equal(loopHour("America/Los_Angeles", new Date("2026-07-15T10:00:00Z")), 13, "an hour earlier in summer time");
-  assert.equal(loopHour("Pacific/Auckland", winter), 0);
-  assert.equal(loopHour("Pacific/Honolulu", winter), 16);
-  assert.equal(loopHour("Not/AZone", winter), 0, "an unknown timezone runs at the start of the day");
-  assert.equal(loopHour(null, winter), 6);
+  // A founder's day, weekday and hour are their own: 06:05 on Monday is their Monday morning wherever they are.
+  assert.deepEqual(founderClock(new Date("2026-01-11T23:05:00Z"), "Asia/Ho_Chi_Minh"), { today: "2026-01-12", weekday: 1, hour: 6 });
+  assert.deepEqual(founderClock(new Date("2026-01-11T17:05:00Z"), "Pacific/Auckland"), { today: "2026-01-12", weekday: 1, hour: 6 });
+  assert.deepEqual(founderClock(new Date("2026-01-12T14:05:00Z"), "America/Los_Angeles"), { today: "2026-01-12", weekday: 1, hour: 6 });
+  assert.deepEqual(founderClock(new Date("2026-01-13T03:05:00Z"), "America/New_York"), { today: "2026-01-12", weekday: 1, hour: 22 }, "an evening is still the same day");
+  assert.equal(founderClock(new Date("2026-07-15T13:05:00Z"), "America/Los_Angeles").hour, 6, "summer time counts");
+  assert.deepEqual(founderClock(new Date("2026-01-12T06:05:00Z"), "Not/AZone"), { today: "2026-01-12", weekday: 1, hour: 6 }, "an unknown zone runs on UTC");
 
   const at = (hour: number) => new Date(`${today}T${String(hour).padStart(2, "0")}:05:00Z`);
-  const early = await enqueueDueLoops(admin, at(0));
-  assert.deepEqual([early.users, early.waiting], [900, 300], "at 00:05 UTC only Vietnam is up; California waits");
+  const night = await enqueueDueLoops(admin, new Date(at(0).getTime() - 2 * 3_600_000));
+  assert.equal(night.users, 300, "05:05 in Vietnam: only California is up, on its own yesterday");
+  assert.equal(tables.cmo_runs!.filter((run) => run.kind === "post_draft").length, 0, "and tomorrow's post is not drafted there today");
+  const early = await enqueueDueLoops(admin, new Date(at(0).getTime() - 3_600_000));
+  assert.equal(early.users, 1200, "06:05 in Vietnam, still yesterday in UTC");
   assert.equal(tables.cmo_runs!.filter((run) => run.kind === "post_draft").length, 900);
   const noon = await enqueueDueLoops(admin, at(12));
-  assert.equal(noon.queued, 0, "nothing new until California's morning");
+  assert.deepEqual([noon.users, noon.waiting, noon.queued], [900, 300, 0], "nothing new until California's morning");
 
-  const first = await enqueueDueLoops(admin, at(23));
+  const first = await enqueueDueLoops(admin, at(16));
   assert.equal(first.users, 1200, "every founder is read, past PostgREST's 1000 rows");
   const drafts = tables.cmo_runs!.filter((run) => run.kind === "post_draft");
   assert.equal(drafts.length, 1199, "each paid founder's due post has its draft");
   assert.equal(new Set(drafts.map((run) => run.user_id)).size, 1199, "one draft each");
   const last = drafts.find((run) => run.user_id === "user-1198")!.input as Row;
   assert.deepEqual([last.source, last.loop, last.item_id], ["schedule", "daily-post-draft", "item-1198"], "the draft names its calendar item");
-  assert.equal(early.queued + first.queued, tables.cmo_runs!.length);
+  assert.equal(night.queued + early.queued + first.queued, tables.cmo_runs!.length);
   const total = tables.cmo_runs!.length;
 
   // The cron is retried after a timeout, or called again later in the day: the runs of the first call have finished
   // (`cmo_enqueue` would no longer merge them), and nothing is queued twice.
   for (const run of tables.cmo_runs!) run.status = "done";
-  const again = await enqueueDueLoops(admin, at(23));
+  const again = await enqueueDueLoops(admin, at(16));
   assert.equal(again.queued, 0, "a second call the same day queues nothing");
   assert.equal(tables.cmo_runs!.length, total);
 
   // A call that stopped halfway picks up where it left off: only the founders it missed get their runs.
   tables.cmo_runs = tables.cmo_runs!.filter((run) => run.user_id !== "user-0007");
   const { admin: resumed } = fakeAdmin(tables, new Set(founders.slice(0, -1)));
-  const rest = await enqueueDueLoops(resumed, at(23));
+  const rest = await enqueueDueLoops(resumed, at(16));
   assert.ok(rest.queued >= 1, "the missed founder is queued");
   assert.equal(tables.cmo_runs.filter((run) => run.user_id === "user-0007" && run.kind === "post_draft").length, 1);
   assert.equal(tables.cmo_runs.filter((run) => run.kind === "post_draft").length, 1199);
 
   // Yesterday's run does not stand in for today's.
   assert.notEqual(loopKey("u", "weekly-plan"), loopKey("u", "daily-x-draft", "item"));
-  for (const run of tables.cmo_runs) run.created_at = `${isoDay(-1)}T00:05:00.000Z`;
-  const tomorrow = await enqueueDueLoops(resumed, at(23));
+  for (const run of tables.cmo_runs) run.input = { ...(run.input as Row), day: isoDay(-1) };
+  const tomorrow = await enqueueDueLoops(resumed, at(16));
   assert.ok(tomorrow.queued >= 1199, "a new day queues the loops again");
+
+  // A founder who flies west meets the same Monday twice: the week is planned, and charged, once.
+  const flight: Record<string, Row[]> = {
+    marketing_documents_latest: [{ user_id: "t", kind: "product", body: {} }], content_items: [], work_orders: [], social_accounts: [], cmo_draft_outcomes: [], opportunities: [],
+    profiles: [{ id: "t", timezone: "Asia/Ho_Chi_Minh" }], cmo_runs: [],
+  };
+  const flying = fakeAdmin(flight, new Set(["t"])).admin;
+  await enqueueDueLoops(flying, new Date("2026-12-20T23:05:00Z"));
+  assert.deepEqual(flight.cmo_runs!.map((run) => [run.kind, (run.input as Row).day]), [["plan_week", "2026-12-21"]], "Monday 06:05 in Vietnam plans the week");
+  flight.cmo_runs![0]!.created_at = "2026-12-20T23:05:00Z";
+  flight.profiles![0]!.timezone = "America/Los_Angeles";
+  await enqueueDueLoops(flying, new Date("2026-12-21T14:05:00Z"));
+  assert.equal(flight.cmo_runs!.filter((run) => run.kind === "plan_week").length, 1, "Monday 06:05 in California does not plan it again");
 
   // One run per due item, not per platform: X at 2 or 3 a day drafts every X slot (daily core drafts, 2026-11-12),
   // up to the planner's most posts a day.
@@ -145,22 +157,22 @@ async function main() {
   assert.equal(await enqueueDueDrafts(fiveAdmin, "u", [{ id: "old", platform: "X", day: isoDay(-1), slot: 2 }, ...slotted]), 10);
   assert.deepEqual(five.cmo_runs!.map((run) => (run.input as Row).item_id), ["old", "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"], "yesterday first, then by slot");
 
-  // Two waves: the first half of the day's slots from the morning, the rest six hours on, never past 23:00 UTC.
+  // Two waves: the first half of the day's slots from the morning, the rest six hours on, never past 23:00.
   assert.deepEqual([0, 1, 2, 3, 4].map((slot) => draftWave(slot, 5, 0, 0)), [true, true, true, false, false], "5 slots: 3 in the morning");
   assert.deepEqual([3, 4].map((slot) => draftWave(slot, 5, 6, 0)), [true, true], "the rest six hours on");
-  assert.equal(draftWave(1, 2, 18, 14), false, "California's second post waits for 20:00 UTC");
-  assert.equal(draftWave(1, 2, 23, 20), true, "a late morning's second wave is at 23:00 UTC at the latest");
+  assert.equal(draftWave(1, 2, 18, 14), false, "the second post waits for the second wave");
+  assert.equal(draftWave(1, 2, 23, 20), true, "a late morning's second wave is at 23:00 at the latest");
   assert.equal(draftWave(undefined, 5, 0, 0), true, "an item with no slot is in the first wave");
   assert.equal(draftWave(0, 1, 0, 0), true);
   const waves: Record<string, Row[]> = { work_orders: [], cmo_runs: [], content_items: [] };
   const { admin: waveAdmin } = fakeAdmin(waves, new Set());
   const daySet = [0, 1, 2, 3].map((slot) => ({ id: `w${slot}`, platform: "X", day: today, slot }));
-  assert.equal(await enqueueDueDrafts(waveAdmin, "u", daySet, { wave: { n: 4, hour: 2, loopHour: 0, today } }), 2, "morning: two of four");
+  assert.equal(await enqueueDueDrafts(waveAdmin, "u", daySet, { wave: { n: 4, hour: 2, morning: 0, today } }), 2, "morning: two of four");
   const done = new Set(waves.cmo_runs!.map((run) => loopKey("u", "daily-post-draft", (run.input as Row).item_id as string)));
-  assert.equal(await enqueueDueDrafts(waveAdmin, "u", daySet, { done, wave: { n: 4, hour: 6, loopHour: 0, today } }), 2, "six hours on: the other two");
+  assert.equal(await enqueueDueDrafts(waveAdmin, "u", daySet, { done, wave: { n: 4, hour: 6, morning: 0, today } }), 2, "six hours on: the other two");
   const overdue: Record<string, Row[]> = { work_orders: [], cmo_runs: [], content_items: [] };
   assert.equal(await enqueueDueDrafts(fakeAdmin(overdue, new Set()).admin, "u", [{ id: "y3", platform: "X", day: isoDay(-1), slot: 3 }],
-    { wave: { n: 4, hour: 0, loopHour: 0, today } }), 1, "yesterday's late slot is drafted in the first wave");
+    { wave: { n: 4, hour: 0, morning: 0, today } }), 1, "yesterday's late slot is drafted in the first wave");
   const tenDone = new Set(Array.from({ length: 10 }, (_, i) => loopKey("u", "daily-post-draft", `p${i + 1}`)));
   assert.equal(await enqueueDueDrafts(waveAdmin, "u", [{ id: "late", platform: "X", day: today, slot: 0 }], { done: tenDone }), 0,
     "ten drafts queued earlier today: the day's cap is spent, whatever is still planned");
@@ -198,10 +210,10 @@ async function main() {
   await enqueueDueLoops(fillAdmin, tuesday);
   assert.deepEqual(fills.map((a) => [a.p_day, a.p_items]), [["2026-12-01", [{ slot: 0, targets: ["x"] }, { slot: 1, targets: ["x"] }]]]);
   const drafted = () => filled.cmo_runs!.filter((r) => r.kind === "post_draft").map((r) => (r.input as Row).item_id);
-  assert.deepEqual(drafted(), ["planned-0"], "03:00 UTC: Vietnam's first wave (from 00:00) drafts slot 0; the filled slot 1 waits");
+  assert.deepEqual(drafted(), ["planned-0"], "10:00 in Vietnam: the first wave drafts slot 0; the filled slot 1 waits");
   for (const run of filled.cmo_runs!) run.created_at = tuesday.toISOString();
   await enqueueDueLoops(fillAdmin, new Date("2026-12-01T07:00:00Z"));
-  assert.deepEqual(drafted(), ["planned-0", "made-1"], "from 06:00 UTC the second wave drafts the filled slot");
+  assert.deepEqual(drafted(), ["planned-0", "made-1"], "from noon there the second wave drafts the filled slot");
   const monday: Record<string, Row[]> = { ...filled, cmo_runs: [] };
   fills.length = 0;
   await enqueueDueLoops(fakeAdmin(monday, new Set(["f"]), (args) => (fills.push(args), [])).admin, new Date("2026-11-30T03:00:00Z"));
@@ -210,10 +222,10 @@ async function main() {
   // A day in flight when the loop was renamed is not drafted twice: yesterday's name still counts for today.
   const renamed: Record<string, Row[]> = {
     ...tables,
-    cmo_runs: founders.map((user_id, i) => ({ id: `old-${i}`, user_id, kind: "post_draft", status: "done", created_at: `${today}T00:05:00.000Z`, input: { source: "schedule", loop: "daily-x-draft", item_id: `item-${i}` } })),
+    cmo_runs: founders.map((user_id, i) => ({ id: `old-${i}`, user_id, kind: "post_draft", status: "done", created_at: `${today}T15:05:00.000Z`, input: { source: "schedule", loop: "daily-x-draft", item_id: `item-${i}` } })),
   };
   const { admin: legacy } = fakeAdmin(renamed, new Set(founders.slice(0, -1)));
-  await enqueueDueLoops(legacy, at(23));
+  await enqueueDueLoops(legacy, at(16));
   assert.equal(renamed.cmo_runs!.filter((run) => String(run.id).startsWith("run-") && run.kind === "post_draft").length, 0, "the old loop name's runs count");
 
   // The Reddit agent's week (2026-12-20): on Monday, `perWeekPerSub` drafts in each community, each queued once; none

@@ -8,40 +8,21 @@ import { agentFlags } from "@/lib/cmo/agent-flags";
 import { dueLoops, type LoopState } from "@/lib/cmo/loops";
 import { MAX_POSTS_A_DAY, PostingPlanSchema, chosenChannels, connectedOnly, dayTargets, planOrDefault, redditWeek } from "@/lib/cmo/posting-plan";
 import { socialReaderReady } from "@/lib/cmo/social/reddit";
+import { founderClock } from "@/lib/time-zone";
 
 /**
  * Reads every user's state and enqueues the loops due today (`lib/cmo/loops.ts`). Only enqueues:
  * the runs are dispatched to `/api/internal/cmo/run` by Modal's `sweep()`, in parallel.
  *
- * Called every hour. A founder's loops are queued from their morning on (`loopHour`), once: a loop that already has a
- * run today (UTC) is skipped (`queuedToday`), whatever became of that run. `enqueue_cmo_run_for` alone only merges
+ * Called every hour. The day, the weekday and the hour are the founder's own (`founderClock`, their time zone in
+ * Settings): their loops are queued from 06:00 where they are, once. A loop that already has a run for their day is
+ * skipped (`queuedToday`), whatever became of that run. `enqueue_cmo_run_for` alone only merges
  * runs still queued or running, so a second call used to plan the week and charge for it again. An hour that failed
  * is made up by the next one.
  */
 
-/** The founder's local hour by which the day's drafts are being written. */
+/** The founder's local hour from which their day's loops are queued. */
 export const MORNING_HOUR = 6;
-
-/**
- * The UTC hour from which a founder's loops are queued: the first hour of the UTC day when it is 06:00 or later where
- * they are. The calendar's day is a UTC date (`current_date`), so the day's work cannot start before 00:00 UTC: east
- * of UTC+6 that is already their morning (07:00 in Vietnam, as before), and west of UTC it is 06:00 local instead of
- * the afternoon before. An unknown timezone counts as UTC+6 or east (hour 0, the old behaviour).
- */
-export function loopHour(timezone: string | null | undefined, now = new Date()): number {
-  const midnight = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  let parts: Intl.DateTimeFormatPart[];
-  try {
-    parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone || "UTC", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(midnight);
-  } catch {
-    return 0;
-  }
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  const hour = Number(part("hour"));
-  // Already the same date at 00:00 UTC: east of UTC (or on it). Otherwise it is still yesterday evening there.
-  const east = `${part("year")}-${part("month")}-${part("day")}` === isoDay(0, now);
-  return east ? Math.max(0, MORNING_HOUR - hour) : 24 - hour + MORNING_HOUR;
-}
 
 /**
  * Posts drafted for one founder in a day: one run per due item, the oldest first, up to the planner's most posts a day
@@ -66,13 +47,13 @@ export const SECOND_WAVE_HOURS = 6;
 
 /**
  * Two waves a day (owner, 2026-11-27, A7): the first `ceil(n / 2)` of a day's `n` slots are drafted from the founder's
- * morning (`loopHour`), the rest six hours later, so the later posts take fresher news. `hour` and `loopHour` are UTC
- * hours; the second wave is never later than 23:00 UTC, the last hour of the calendar's day. An item with no slot (an
+ * morning (`morning`), the rest six hours later, so the later posts take fresher news. Both hours are the founder's own;
+ * the second wave is never later than 23:00, the last hour of their day. An item with no slot (an
  * older plan), a plan of unknown width, or an overdue item from an earlier day is in the first wave.
  */
-export function draftWave(slot: number | undefined, n: number, hour: number, loopHour: number): boolean {
+export function draftWave(slot: number | undefined, n: number, hour: number, morning: number): boolean {
   const first = slot === undefined || !Number.isInteger(slot) || n <= 0 || slot < Math.ceil(n / 2);
-  return hour >= (first ? loopHour : Math.min(23, loopHour + SECOND_WAVE_HOURS));
+  return hour >= (first ? morning : Math.min(23, morning + SECOND_WAVE_HOURS));
 }
 export const DRAFT_LOOP = "daily-post-draft";
 /** The loop's name before 2026-11-12: a day in flight then is not drafted twice. Drop it after 2026-11-19. */
@@ -102,14 +83,23 @@ const REDDIT_LOOP = "reddit-week";
 /** One loop, for one founder (and one calendar item, for a draft): at most one run a day. */
 export const loopKey = (user: string, loop: string, item?: string | null) => `${user}:${loop}:${item ?? ""}`;
 
-/** The loops that already have a run today (UTC), by `loopKey`. */
-async function queuedToday(admin: SupabaseClient, today: string): Promise<Set<string>> {
-  const rows = await readAll<{ user_id: string; input: { loop?: unknown; item_id?: unknown; slot?: unknown } | null }>((from, to) =>
-    admin.from("cmo_runs").select("user_id, input").eq("input->>source", "schedule").gte("created_at", `${today}T00:00:00Z`).order("id").range(from, to),
+/** Two founders' dates differ by at most a day, so runs this old can still be for somebody's today. */
+const LOOK_BACK_MS = 50 * 3_600_000;
+
+/**
+ * The loops that already have a run for the founder's day, by `loopKey`. A run says which day it was for
+ * (`input.day`), so a founder who changes time zone mid-week does not get, and pay for, the same Monday twice.
+ */
+async function queuedToday(admin: SupabaseClient, now: Date, clockOf: (user: string) => { today: string; timezone: string }): Promise<Set<string>> {
+  const rows = await readAll<{ user_id: string; created_at: string; input: { loop?: unknown; day?: unknown; item_id?: unknown; slot?: unknown } | null }>((from, to) =>
+    admin.from("cmo_runs").select("user_id, created_at, input").eq("input->>source", "schedule").gte("created_at", new Date(now.getTime() - LOOK_BACK_MS).toISOString()).order("id").range(from, to),
   );
   const out = new Set<string>();
   for (const row of rows) {
     if (typeof row.input?.loop !== "string") continue;
+    const clock = clockOf(row.user_id);
+    const day = typeof row.input.day === "string" ? row.input.day : founderClock(new Date(row.created_at), clock.timezone).today;
+    if (day !== clock.today) continue;
     const loop = row.input.loop === OLD_DRAFT_LOOP ? DRAFT_LOOP : row.input.loop;
     // A Reddit draft has no calendar item; its `slot` ("saas#1") is what makes it one of the week's runs.
     const item = typeof row.input.item_id === "string" ? row.input.item_id : typeof row.input.slot === "string" ? row.input.slot : null;
@@ -127,13 +117,13 @@ export async function enqueueDueDrafts(
   admin: SupabaseClient,
   user: string,
   due: readonly { id: string; platform: string | null; day?: string; slot?: unknown }[],
-  opts: { done?: Set<string>; wave?: { n: number; hour: number; loopHour: number; today: string } } = {},
+  opts: { done?: Set<string>; day?: string; wave?: { n: number; hour: number; morning: number; today: string } } = {},
 ): Promise<number> {
   const slotOf = (d: { slot?: unknown }) => (typeof d.slot === "number" && Number.isInteger(d.slot) ? d.slot : undefined);
   // The oldest day first, then the day's slots in order (A7); the sort is stable, so the caller's order breaks ties.
   const ordered = [...due].sort((a, b) => (a.day ?? "").localeCompare(b.day ?? "") || (slotOf(a) ?? 99) - (slotOf(b) ?? 99));
   const wave = opts.wave;
-  const open = ordered.filter((d) => !opts.done?.has(loopKey(user, DRAFT_LOOP, d.id)) && (!wave || (d.day !== undefined && d.day < wave.today) || draftWave(slotOf(d), wave.n, wave.hour, wave.loopHour)));
+  const open = ordered.filter((d) => !opts.done?.has(loopKey(user, DRAFT_LOOP, d.id)) && (!wave || (d.day !== undefined && d.day < wave.today) || draftWave(slotOf(d), wave.n, wave.hour, wave.morning)));
   if (!open.length) return 0;
   // The backlog guard: count what waits for review before queuing anything (decision 6).
   const { count, error: countError } = await admin.from("content_items").select("id", { count: "exact", head: true })
@@ -159,6 +149,7 @@ export async function enqueueDueDrafts(
     const input = {
       source: "schedule",
       loop: DRAFT_LOOP,
+      ...(opts.day ? { day: opts.day } : {}),
       item_id: post.id,
       ...(links.get(post.id) ? { order_id: links.get(post.id) } : {}),
     };
@@ -216,17 +207,18 @@ export function daySlots(saved: unknown, connected: readonly string[], chosen: r
 
 /** `users`: the founders whose morning has come; `waiting`: those whose loops a later hour queues. */
 export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): Promise<{ users: number; waiting: number; queued: number }> {
-  const today = isoDay(0, now);
-  const weekday = now.getUTCDay();
-
   // Every read is paged: PostgREST answers at most 1000 rows, and past that founders silently lost their loops.
   const rows = await readAll<{ user_id: string; kind: string; body: Record<string, unknown> }>((from, to) =>
     admin.from("marketing_documents_latest").select("user_id, kind, body").in("kind", ["product", "competitors", "post_plan", "strategy"]).order("user_id").order("kind").range(from, to),
   );
   const everyone = [...new Set(rows.filter((r) => r.kind === "product").map((r) => r.user_id))];
   const profiles = await profilesOf(admin, everyone);
-  const hourOf = (user: string) => loopHour(profiles.get(user)?.timezone, now);
-  const users = everyone.filter((user) => hourOf(user) <= now.getUTCHours());
+  const clocks = new Map(everyone.map((user) => {
+    const timezone = profiles.get(user)?.timezone ?? "UTC";
+    return [user, { ...founderClock(now, timezone), timezone }] as const;
+  }));
+  const clockOf = (user: string) => clocks.get(user) ?? { ...founderClock(now, "UTC"), timezone: "UTC" };
+  const users = everyone.filter((user) => clockOf(user).hour >= MORNING_HOUR);
   const waiting = everyone.length - users.length;
   if (!users.length) return { users: 0, waiting, queued: 0 };
   const handles = new Map<string, number>();
@@ -245,8 +237,10 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
   const dueBy = new Map<string, DueRow[]>();
   for (const row of await readAll<DueRow>((from, to) =>
     admin.from("content_items").select("id, user_id, department, idea, day, platform, slot:body->slot").eq("department", "post").eq("status", "planned")
-      .lte("day", today).order("day").order("id").range(from, to),
+      // The latest date anybody is on; each founder's own day is checked below.
+      .lte("day", isoDay(1, now)).order("day").order("id").range(from, to),
   )) {
+    if ((row.day ?? "") > clockOf(row.user_id).today) continue;
     dueBy.set(row.user_id, [...(dueBy.get(row.user_id) ?? []), row]);
   }
   const since = new Date(now.getTime() - 14 * 86_400_000).toISOString();
@@ -273,10 +267,11 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
   const socialReader = socialReaderReady();
   // CMO review 3, 3.1: loops run for accounts with a plan or credits left, the same rule as `cmo_require_paid`.
   const paid = await paidUsers(admin, users);
-  const done = await queuedToday(admin, today);
+  const done = await queuedToday(admin, now, clockOf);
 
   let queued = 0;
   const enqueueFor = async (user: string) => {
+    const { today, weekday, hour } = clockOf(user);
     const due = dueBy.get(user) ?? [];
     const duePosts = due.filter((d) => d.department === "post");
     const slots = daySlots(profiles.get(user)?.postingPlan, platformsBy.get(user) ?? [], channelsBy.get(user) ?? [], profiles.get(user)?.ownPosts ?? []);
@@ -306,14 +301,14 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
       // core post per slot, which goes to every platform of the slot.
       if (run.kind === "post_draft") {
         // Awaited first: `queued += await …` reads `queued` before the wait, and the other workers' counts are lost.
-        const drafts = await enqueueDueDrafts(admin, user, duePosts, { done, wave: { n: slots.length, hour: now.getUTCHours(), loopHour: hourOf(user), today } });
+        const drafts = await enqueueDueDrafts(admin, user, duePosts, { done, day: today, wave: { n: slots.length, hour, morning: MORNING_HOUR, today } });
         queued += drafts;
         continue;
       }
       if (done.has(loopKey(user, run.loop))) continue;
       // Only `post_draft` carries a calendar item, and it returned above; every other loop runs on its own cadence,
       // with no item and no work order to link (the Sales scan was the other one, deleted 2026-12-18).
-      const input = { ...run.input, loop: run.loop };
+      const input = { ...run.input, loop: run.loop, day: today };
       const { error: enqueueError } = await admin.rpc("enqueue_cmo_run_for", { p_user: user, p_kind: run.kind, p_input: input });
       // Out of credits or at the daily cap: skip this run, keep going for the others.
       if (enqueueError) console.warn("[cron] cmo: skipped", run.loop, enqueueError.message);
@@ -326,10 +321,11 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
   // logged and the others still go.
   const enqueueReddit = async (user: string) => {
     if (!paid.has(user)) return;
+    const { today, weekday } = clockOf(user);
     const saved = PostingPlanSchema.safeParse(profiles.get(user)?.postingPlan);
     for (const run of redditWeek(saved.success ? saved.data : null, whereBy.get(user), profiles.get(user)?.paused ?? [], weekday)) {
       if (done.has(loopKey(user, REDDIT_LOOP, run.slot))) continue;
-      const { error } = await admin.rpc("enqueue_cmo_run_for", { p_user: user, p_kind: "reddit_draft", p_input: { source: "schedule", loop: REDDIT_LOOP, sub: run.sub, slot: run.slot } });
+      const { error } = await admin.rpc("enqueue_cmo_run_for", { p_user: user, p_kind: "reddit_draft", p_input: { source: "schedule", loop: REDDIT_LOOP, day: today, sub: run.sub, slot: run.slot } });
       if (error) console.warn("[cron] cmo: Reddit draft skipped for", user, run.slot, error.message);
       else queued += 1;
     }

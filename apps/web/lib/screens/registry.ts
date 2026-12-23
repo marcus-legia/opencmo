@@ -53,7 +53,7 @@ export const SCREENS = {
     release: ["cmo", "today", "week", "team", "agents", "log", "results", "outToday", "queue"],
   }),
   // P6 A1: from `account_metrics` and `post_metrics`. `brainReads` is live and empty until the brain writes its own lines.
-  analytics: entry({ schema: AnalyticsScreenSchema, fixture: analyticsFixture, empty: analyticsEmpty, live: ["range", "accounts", "kpis", "published", "daily", "brainReads", "byAccount", "posts", "bestTimes"], release: ["accounts", "kpis", "published", "daily", "byAccount", "posts", "bestTimes"] }),
+  analytics: entry({ schema: AnalyticsScreenSchema, fixture: analyticsFixture, empty: analyticsEmpty, live: ["range", "accounts", "kpis", "published", "daily", "brainReads", "review", "byAccount", "posts", "bestTimes"], release: ["accounts", "kpis", "published", "daily", "review", "byAccount", "posts", "bestTimes"] }),
   brain: entry({
     schema: BrainScreenSchema,
     fixture: brainFixture,
@@ -95,8 +95,8 @@ export const SCREENS = {
     fixture: settingsFixture,
     empty: settingsEmpty,
     // P4 A3: accounts read social_accounts (every publish platform, connected or not).
-    live: ["accounts", "cmo", "weeklyCreditBudget", "timezone", "digestHour", "digestDays", "emailLog", "plan", "autopilot"],
-    release: ["cmo", "weeklyCreditBudget", "timezone", "digestHour", "digestDays", "emailLog", "plan", "autopilot"],
+    live: ["accounts", "cmo", "weeklyCreditBudget", "timezone", "timezoneAuto", "digestHour", "digestDays", "emailLog", "plan", "autopilot"],
+    release: ["cmo", "weeklyCreditBudget", "timezone", "timezoneAuto", "digestHour", "digestDays", "emailLog", "plan", "autopilot"],
   }),
   setup: entry({ schema: SetupScreenSchema, fixture: setupFixture, empty: setupEmpty, live: [], release: ["site", "step", "done", "documents"] }),
 };

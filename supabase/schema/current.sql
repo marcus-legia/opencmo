@@ -2376,6 +2376,18 @@ begin
         'rationale', coalesce(body->>'rationale', reason))
         -- The founder's own photos are part of what they approve; a post without any keeps its old hash.
         || case when cardinality(photos) > 0 then jsonb_build_object('photos', to_jsonb(photos)) else '{}'::jsonb end
+        -- How the post is built and the opening each version uses (owner, 2026-12-22), named on the card. A post without
+        -- them keeps its old hash.
+        || case when jsonb_typeof(body->'format') = 'string' and body->>'format' <> '' then
+             jsonb_build_object('format', left(body->>'format', 40)) else '{}'::jsonb end
+        || case when jsonb_typeof(body->'hooks') = 'array' and jsonb_array_length(body->'hooks') between 1 and 5 then
+             jsonb_build_object('hooks', body->'hooks') else '{}'::jsonb end
+        -- Where the idea comes from (owner, 2026-12-23): the topic, its kind and the thread it was read in.
+        || case when jsonb_typeof(body->'from') = 'object' and coalesce(body->'from'->>'line', '') <> '' then
+             jsonb_build_object('from', jsonb_strip_nulls(jsonb_build_object(
+               'topic', left(body->'from'->>'topic', 200), 'kind', left(body->'from'->>'kind', 20),
+               'url', case when body->'from'->>'url' ~ '^https://(www\.|old\.)?(reddit|youtube)\.com/' then left(body->'from'->>'url', 500) end,
+               'place', left(body->'from'->>'place', 100)))) else '{}'::jsonb end
         -- The X News story the draft opens from (Part B7): shown on the card and part of what the founder approves. A
         -- post without one keeps its old hash.
         || case when jsonb_typeof(body->'news') = 'object' and coalesce(body->'news'->>'name', '') <> '' then
@@ -2834,18 +2846,20 @@ CREATE FUNCTION public.best_time_posts(p_user uuid) RETURNS TABLE(item_id uuid, 
     AS $$
   with r as (select public.best_time_rules() as j),
   latest as (
-    select distinct on (m.item_id) m.item_id, greatest(m.views, m.impressions) as views, m.measured_at
+    select distinct on (m.item_id, c.platform) m.item_id, c.platform, greatest(m.views, m.impressions) as views, m.measured_at
     from public.post_metrics m
+    -- A reading from before the column counts on the item's own channel, not beside it.
+    cross join lateral (select coalesce(m.platform, public.item_channel(m.item_id)) as platform) c
     where m.user_id = p_user
-    order by m.item_id, m.measured_at desc
+    order by m.item_id, c.platform, m.measured_at desc
   )
-  select p.item_id, public.slot_platform_of(p.platform),
+  select p.item_id, p.platform,
     extract(hour from p.published_at at time zone public.schedule_timezone(p_user))::smallint,
     l.views / greatest(1.0, extract(epoch from l.measured_at - p.published_at) / 3600.0)
-  from r, public.published_items(p_user, now() - make_interval(days => (r.j->>'windowDays')::integer)) p
-  join latest l on l.item_id = p.item_id
+  from r, public.published_on_channels(p_user, now() - make_interval(days => (r.j->>'windowDays')::integer)) p
+  join latest l on l.item_id = p.item_id and l.platform = p.platform
   where l.views is not null
-    and public.slot_platform_of(p.platform) in ('x', 'threads', 'linkedin', 'facebook', 'tiktok', 'youtube', 'instagram')
+    and p.platform in ('x', 'threads', 'linkedin', 'facebook', 'tiktok', 'youtube', 'instagram')
     and p.published_at <= now() - make_interval(hours => (r.j->>'settleHours')::integer)
 $$;
 
@@ -3457,7 +3471,7 @@ CREATE FUNCTION public.caption_targets(p_user uuid) RETURNS text[]
     (select array_agg(p order by array_position(public.caption_profiles(), p))
      from (select distinct public.platform_profile_id(c.platform) as p from public.content_items c
            where c.user_id = p_user and c.department = 'video' and c.clip_id is null
-             and c.day between date_trunc('week', current_date)::date and date_trunc('week', current_date)::date + 6) x
+             and c.day between date_trunc('week', public.user_today(p_user))::date and date_trunc('week', public.user_today(p_user))::date + 6) x
      where p = any(public.caption_profiles())),
     public.caption_profiles())
 $$;
@@ -3768,7 +3782,7 @@ CREATE TABLE public.cmo_runs (
     CONSTRAINT cmo_runs_credits_check CHECK ((credits >= 0)),
     CONSTRAINT cmo_runs_error_check CHECK ((char_length(error) <= 500)),
     CONSTRAINT cmo_runs_input_check CHECK (((jsonb_typeof(input) = 'object'::text) AND (octet_length((input)::text) <= 4096))),
-    CONSTRAINT cmo_runs_kind_check CHECK ((kind = ANY (ARRAY['onboard'::text, 'plan_week'::text, 'post_draft'::text, 'sales_scan'::text, 'competitor_research'::text, 'pull_metrics'::text, 'summarize_memory'::text, 'review_week'::text, 'write_caption'::text, 'write_video_brief'::text, 'write_slides'::text, 'publish_post'::text, 'niche_video_research'::text, 'distill_ratings'::text, 'repurpose_post'::text, 'photo_caption'::text, 'sales_reply_drafts'::text, 'compose_check'::text, 'reddit_draft'::text, 'reddit_scan'::text]))),
+    CONSTRAINT cmo_runs_kind_check CHECK ((kind = ANY (ARRAY['onboard'::text, 'plan_week'::text, 'post_draft'::text, 'sales_scan'::text, 'competitor_research'::text, 'pull_metrics'::text, 'summarize_memory'::text, 'review_week'::text, 'write_caption'::text, 'write_video_brief'::text, 'write_slides'::text, 'publish_post'::text, 'niche_video_research'::text, 'distill_ratings'::text, 'repurpose_post'::text, 'photo_caption'::text, 'sales_reply_drafts'::text, 'compose_check'::text, 'reddit_draft'::text, 'reddit_scan'::text, 'refresh_ingredients'::text]))),
     CONSTRAINT cmo_runs_output_check CHECK (((output IS NULL) OR ((jsonb_typeof(output) = 'object'::text) AND (octet_length((output)::text) <= 16384)))),
     CONSTRAINT cmo_runs_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'running'::text, 'done'::text, 'failed'::text]))),
     CONSTRAINT cmo_runs_steps_check CHECK (((jsonb_typeof(steps) = 'array'::text) AND (octet_length((steps)::text) <= 16384)))
@@ -3983,6 +3997,57 @@ $$;
 
 
 --
+-- Name: cmo_add_ingredients(uuid, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cmo_add_ingredients(p_user uuid, p_run uuid, p_rows jsonb) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+declare
+  v_row jsonb;
+  v_names text[];
+  v_new boolean;
+  v_count integer := 0;
+begin
+  if p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 60 then
+    raise exception 'These ideas are not valid.' using errcode = '22023';
+  end if;
+  select coalesce(array_agg(p.name), '{}') into v_names
+  from public.marketing_documents_latest d, public.plan_pillars(d.body) p
+  where d.user_id = p_user and d.kind = 'post_plan';
+  for v_row in select * from jsonb_array_elements(p_rows) loop
+    -- One bad row costs itself, not the week's ideas.
+    continue when public.ingredient_text(v_row->>'pillar', 200) <> all(v_names)
+      or public.ingredient_text(v_row->>'line', 300) = ''
+      or coalesce(v_row->>'kind', 'tip') not in ('question', 'mistake', 'debate', 'tip')
+      or coalesce(v_row->>'url', '') !~ '^(https://(www\.|old\.)?(reddit|youtube)\.com/.*)?$' or char_length(v_row->>'url') > 500
+      or not public.ingredient_clean(concat_ws(E'\n', v_row->>'line', v_row->>'quote', v_row->>'place'));
+    insert into public.ingredients (user_id, pillar, line, kind, quote, url, place, score, origin, run_id)
+    values (p_user, public.ingredient_text(v_row->>'pillar', 200), public.ingredient_text(v_row->>'line', 300),
+      coalesce(v_row->>'kind', 'tip'), public.ingredient_text(v_row->>'quote', 300), coalesce(v_row->>'url', ''),
+      public.ingredient_text(v_row->>'place', 100), least(greatest((v_row->>'score')::numeric, 0), 9999), 'scan', p_run)
+    on conflict (user_id, md5(lower(line))) do update
+      set kind = excluded.kind, quote = excluded.quote, url = excluded.url, place = excluded.place, score = excluded.score
+      where ingredients.quote = '' and ingredients.origin = 'plan'
+    returning xmax = 0 into v_new;
+    if found and v_new then
+      v_count := v_count + 1;
+    end if;
+  end loop;
+
+  update public.ingredients set status = 'shelved'
+  where user_id = p_user and status = 'new' and not pinned and origin <> 'founder' and created_at < now() - interval '6 weeks';
+  update public.ingredients i set status = 'shelved'
+  from (select id, row_number() over (partition by pillar order by score desc nulls last, created_at desc, id) as n
+        from public.ingredients where user_id = p_user and status = 'new' and not pinned and origin <> 'founder') r
+  where r.id = i.id and r.n > 12;
+  return v_count;
+end;
+$_$;
+
+
+--
 -- Name: cmo_add_item(text, text, date, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4001,7 +4066,7 @@ begin
   if p_idea is null or char_length(trim(p_idea)) = 0 or char_length(p_idea) > 300 then
     raise exception 'Write the idea in 300 characters or fewer.' using errcode = '22023';
   end if;
-  if p_day is null or p_day < current_date or p_day > current_date + 13 then
+  if p_day is null or p_day < public.user_today(v_user) or p_day > public.user_today(v_user) + 13 then
     raise exception 'Pick a day in the next two weeks.' using errcode = '22023';
   end if;
   if char_length(coalesce(p_reason, '')) > 300 then
@@ -4011,7 +4076,7 @@ begin
     raise exception 'This task has too much detail.' using errcode = '22023';
   end if;
   -- Trần mục còn mở: một agent chat lặp vòng không được đổ đầy lịch.
-  if (select count(*) from public.content_items where user_id = v_user and status = 'planned' and day >= current_date) >= 40 then
+  if (select count(*) from public.content_items where user_id = v_user and status = 'planned' and day >= public.user_today(v_user)) >= 40 then
     raise exception 'Your calendar is full for the next two weeks. Remove an item first.' using errcode = 'P0001';
   end if;
   v_platform := case p_department when 'post' then 'X' when 'sales' then 'Reddit' else 'Shorts' end;
@@ -4188,7 +4253,7 @@ begin
   end if;
   update public.content_items
   set idea = v_idea, updated_at = now()
-  where id = p_item and user_id = p_user and department = 'post' and status = 'planned' and body->>'planned_from' = 'day_fill'
+  where id = p_item and user_id = p_user and department = 'post' and status = 'planned' and (body->>'planned_from' = 'day_fill' or body ? 'plan')
   returning id into v_id;
   return v_id is not null;
 end;
@@ -4535,11 +4600,11 @@ begin
   update public.content_items set status = 'approved', final_text = v_text, decided_at = now(), updated_at = now()
   where id = p_id returning * into v_row;
 
-  -- Version 0 is `text`, 1–2 the alternates, in the order the card shows them.
+  -- Version 0 is `text`, 1–4 the alternates, in the order the card shows them.
   v_versions := array[v_row.body->>'text'] || coalesce(array(
     select jsonb_array_elements_text(v_row.body->'alternates')
     where jsonb_typeof(v_row.body->'alternates') = 'array'), '{}');
-  for i in 1 .. least(coalesce(array_length(v_versions, 1), 0), 3) loop
+  for i in 1 .. least(coalesce(array_length(v_versions, 1), 0), 5) loop
     continue when v_versions[i] is null;
     v_sim := case when v_versions[i] = v_text then 1 else extensions.similarity(v_versions[i], v_text) end;
     if v_best is null or v_sim > v_best then
@@ -5074,6 +5139,8 @@ CREATE FUNCTION public.cmo_job_daily_limit(p_kind text) RETURNS integer
     AS $$
   select case p_kind when 'plan_week' then 5 when 'post_draft' then 20 when 'sales_scan' then 3
     when 'competitor_research' then 2 when 'pull_metrics' then 2 when 'summarize_memory' then 1 when 'review_week' then 1
+    -- Once a week; the second is for a day that failed.
+    when 'refresh_ingredients' then 2
     when 'write_caption' then 20 when 'publish_post' then 100
     -- cmo-review-3 2.2: one rating round a day (`cmo_rate_drafts`), with room for a retry.
     when 'distill_ratings' then 2
@@ -5097,7 +5164,7 @@ CREATE FUNCTION public.cmo_job_price(p_kind text) RETURNS integer
     SET search_path TO ''
     AS $$
   select case p_kind when 'plan_week' then 1 when 'post_draft' then 1 when 'sales_scan' then 5
-    when 'competitor_research' then 2 when 'pull_metrics' then 0 when 'summarize_memory' then 0 when 'review_week' then 0
+    when 'competitor_research' then 2 when 'pull_metrics' then 0 when 'summarize_memory' then 0 when 'review_week' then 0 when 'refresh_ingredients' then 0
     when 'write_caption' then 1 when 'write_video_brief' then 1 when 'publish_post' then 0 when 'niche_video_research' then 2
     when 'repurpose_post' then 1
     when 'photo_caption' then 1
@@ -5600,10 +5667,10 @@ begin
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) > 120 then
     raise exception 'This plan is not valid.' using errcode = '22023';
   end if;
-  delete from public.content_items where user_id = p_user and status = 'planned' and day >= current_date;
+  delete from public.content_items where user_id = p_user and status = 'planned' and day >= public.user_today(p_user);
   for v_item in select * from jsonb_array_elements(p_items) loop
     v_day := (v_item->>'day')::date;
-    if v_day < current_date or v_day > current_date + 13 then
+    if v_day < public.user_today(p_user) or v_day > public.user_today(p_user) + 13 then
       continue;
     end if;
     v_targets := case when v_item->>'department' = 'post' then public.posting_plan_targets(v_item->'targets') end;
@@ -5627,6 +5694,8 @@ begin
         'news', case when v_item->>'department' = 'post' and v_item->>'news' in ('required', 'hook', 'none') then v_item->>'news' end,
         -- A post planned with no Library sources from the founder's brief or the first week (onboarding): the draft
         -- writes it without sources instead of refusing it for an empty Library.
+        -- What the week's schedule gave the post (`week_plan_clean`).
+        'plan', case when v_item->>'department' = 'post' then public.week_plan_clean(v_item->'plan') end,
         'planned_from', case when v_item->>'department' = 'post' and v_sources is null
                                and v_item->>'planned_from' in ('brief', 'onboarding') then v_item->>'planned_from' end))
     );
@@ -5791,7 +5860,7 @@ begin
   if p_week is null or extract(isodow from p_week) <> 1 then
     raise exception 'The week must start on a Monday.' using errcode = '22023';
   end if;
-  if p_week < date_trunc('week', current_date)::date or p_week > date_trunc('week', current_date)::date + 7 then
+  if p_week < date_trunc('week', public.user_today(p_user))::date or p_week > date_trunc('week', public.user_today(p_user))::date + 7 then
     raise exception 'Goals are for this week or next week.' using errcode = '22023';
   end if;
   if p_goal is null or char_length(trim(p_goal)) < 3 or char_length(p_goal) > 300 then
@@ -5856,7 +5925,7 @@ begin
     end if;
     v_version := (v_r->>'version')::numeric::integer;
     v_words := case when v_version = 0 then v_item.body->>'text'
-      when v_version in (1, 2) and jsonb_typeof(v_item.body->'alternates') = 'array' then v_item.body->'alternates'->>(v_version - 1) end;
+      when v_version between 1 and 4 and jsonb_typeof(v_item.body->'alternates') = 'array' then v_item.body->'alternates'->>(v_version - 1) end;
     if (v_r->>'version')::numeric <> v_version or coalesce(v_words, '') = '' then
       raise exception 'That version is not on the draft.' using errcode = '22023';
     end if;
@@ -6168,6 +6237,34 @@ $$;
 
 
 --
+-- Name: cmo_review_posts(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cmo_review_posts(p_user uuid, p_until timestamp with time zone) RETURNS TABLE(item_id uuid, platform text, title text, published_at timestamp with time zone, pillar_id text, pillar_name text, format text, reach bigint, measured_at timestamp with time zone)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select p.item_id, p.platform, left(split_part(btrim(coalesce(i.final_text, i.idea)), E'\n', 1), 200), p.published_at,
+    left(nullif(i.body->'pillar'->>'id', ''), 80), left(nullif(i.body->'pillar'->>'name', ''), 120),
+    left(nullif(i.body->>'format', ''), 60), m.reach, m.measured_at
+  from public.published_on_channels(p_user, p_until - interval '35 days') p
+  join public.content_items i on i.id = p.item_id and i.department = 'post'
+  left join lateral (
+    select greatest(m.views, m.impressions) as reach, m.measured_at
+    from public.post_metrics m
+    where m.item_id = p.item_id and coalesce(m.platform, public.slot_platform_of(i.platform)) = p.platform
+      and m.measured_at >= p.published_at + interval '48 hours' and m.measured_at < p_until
+      and greatest(m.views, m.impressions) is not null
+      and (p.platform <> 'x' or greatest(m.views, m.impressions) > 0)
+    order by m.measured_at limit 1
+  ) m on true
+  where p.published_at < p_until
+  order by p.published_at desc
+  limit 1000
+$$;
+
+
+--
 -- Name: cmo_run_step(uuid, integer, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6202,7 +6299,7 @@ begin
     return new;
   end if;
   select * into v_root from public.work_orders
-  where user_id = new.user_id and parent_id is null and week = date_trunc('week', current_date)::date;
+  where user_id = new.user_id and parent_id is null and week = date_trunc('week', public.user_today(new.user_id))::date;
   if not found then
     return new;
   end if;
@@ -6295,7 +6392,7 @@ begin
     return v_row;
   end if;
   insert into public.content_items (user_id, run_id, department, platform, day, idea, status, body, clip_id)
-  values (p_user, p_run, 'video', p_profile, current_date, left(coalesce(v_title, nullif(v_hook, ''), 'Caption'), 300), 'in_review',
+  values (p_user, p_run, 'video', p_profile, public.user_today(p_user), left(coalesce(v_title, nullif(v_hook, ''), 'Caption'), 300), 'in_review',
     jsonb_strip_nulls(jsonb_build_object('text', v_text, 'title', v_title, 'drafted_text', v_text, 'drafted_title', v_title,
       'gen', coalesce(p_gen, '{}'::jsonb))),
     p_clip)
@@ -6349,7 +6446,7 @@ begin
     end if;
   else
     insert into public.content_items (user_id, run_id, department, platform, day, idea, status, priority, body)
-    values (p_user, p_run, 'post', v_platform, current_date,
+    values (p_user, p_run, 'post', v_platform, public.user_today(p_user),
             left(coalesce(nullif(p_idea, ''), 'Post for ' || case when v_post then v_profile->>'label' else 'X' end), 300),
             'in_review', coalesce(p_priority, 'medium'),
             (p_body - 'targets' - 'slot' - 'sources')
@@ -6509,13 +6606,16 @@ declare
   v_source text;
   v_item uuid;
   v_zernio uuid[];
+  v_pairs text[];
+  v_platform text;
 begin
   if p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 200 then
     raise exception 'These numbers are not valid.' using errcode = '22023';
   end if;
   -- Once per save, not per row.
   if exists (select 1 from jsonb_array_elements(p_rows) r where r->>'source' = 'zernio') then
-    v_zernio := array(select z.item_id from public.cmo_zernio_posts_all(p_user, '-infinity') z where z.item_id is not null);
+    select array_agg(z.item_id), array_agg(z.item_id || ':' || z.platform) into v_zernio, v_pairs
+      from public.cmo_zernio_posts_all(p_user, '-infinity') z where z.item_id is not null;
   end if;
   for v_row in select * from jsonb_array_elements(p_rows) loop
     v_source := coalesce(v_row->>'source', 'public');
@@ -6523,18 +6623,21 @@ begin
       raise exception 'These numbers are not valid.' using errcode = '22023';
     end if;
     v_item := (v_row->>'item_id')::uuid;
+    -- The public reading only ever reads X. A Zernio row without a channel comes from a worker older than this column.
+    v_platform := case when v_source = 'public' then 'x' else v_row->>'platform' end;
     -- Only the founder's own published posts: the job never writes numbers onto someone else's.
     if (v_source = 'public' and exists (select 1 from public.content_items i
           where i.id = v_item and i.user_id = p_user and i.status = 'published'))
-       or (v_source = 'zernio' and v_item = any(v_zernio)) then
+       or (v_source = 'zernio' and v_item = any(v_zernio)
+           and (v_platform is null or (v_item || ':' || v_platform) = any(v_pairs))) then
       if coalesce(v_row->>'views', v_row->>'impressions', v_row->>'likes', v_row->>'replies', v_row->>'reposts', v_row->>'engagements') is null then
         continue;
       end if;
-      insert into public.post_metrics (user_id, item_id, url, views, likes, replies, reposts, source, impressions, engagements)
+      insert into public.post_metrics (user_id, item_id, url, views, likes, replies, reposts, source, impressions, engagements, platform)
       values (p_user, v_item, left(coalesce(v_row->>'url', ''), 500),
         public.nonneg((v_row->>'views')::bigint), public.nonneg((v_row->>'likes')::bigint),
         public.nonneg((v_row->>'replies')::bigint), public.nonneg((v_row->>'reposts')::bigint),
-        v_source, public.nonneg((v_row->>'impressions')::bigint), public.nonneg((v_row->>'engagements')::bigint));
+        v_source, public.nonneg((v_row->>'impressions')::bigint), public.nonneg((v_row->>'engagements')::bigint), v_platform);
       v_count := v_count + 1;
     end if;
   end loop;
@@ -6646,7 +6749,7 @@ begin
     end if;
   end loop;
   update public.content_items set status = 'published', published_at = now(), updated_at = now()
-  where user_id = p_user and department = 'sales' and status = 'planned' and day <= current_date;
+  where user_id = p_user and department = 'sales' and status = 'planned' and day <= public.user_today(p_user);
   return v_count;
 end;
 $$;
@@ -6875,6 +6978,29 @@ $$;
 
 
 --
+-- Name: cmo_save_weekly_review(uuid, uuid, date, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cmo_save_weekly_review(p_user uuid, p_run uuid, p_week date, p_body jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if p_week is null or extract(isodow from p_week) <> 1 then
+    raise exception 'The week must start on a Monday.' using errcode = '22023';
+  end if;
+  if p_body is null or jsonb_typeof(p_body) <> 'object' then
+    raise exception 'This review is not valid.' using errcode = '22023';
+  end if;
+  insert into public.weekly_reviews (user_id, week, run_id, body) values (p_user, p_week, p_run, p_body)
+  on conflict (user_id, week) do update set body = excluded.body, run_id = excluded.run_id, created_at = now();
+  -- As the lessons: a year is kept.
+  delete from public.weekly_reviews where user_id = p_user and week < p_week - 364;
+end;
+$$;
+
+
+--
 -- Name: cmo_script_edit_beat(uuid, integer, text, text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7015,10 +7141,12 @@ begin
   if p_idea is null or char_length(trim(p_idea)) = 0 or char_length(p_idea) > 300 then
     raise exception 'Write the idea in 300 characters or fewer.' using errcode = '22023';
   end if;
-  if p_day is null or p_day < current_date or p_day > current_date + 13 then
+  if p_day is null or p_day < public.user_today(v_user) or p_day > public.user_today(v_user) + 13 then
     raise exception 'Pick a day in the next two weeks.' using errcode = '22023';
   end if;
-  update public.content_items set idea = trim(p_idea), day = p_day, updated_at = now()
+  update public.content_items set idea = trim(p_idea), day = p_day, updated_at = now(),
+    -- An idea in the founder's own words replaces the one the week planned; a new day alone keeps it.
+    body = case when idea is distinct from trim(p_idea) then body - 'plan' else body end
   where id = p_id and user_id = v_user and status = 'planned'
   returning * into v_row;
   if not found then
@@ -8041,6 +8169,26 @@ $$;
 
 
 --
+-- Name: content_items_ingredients(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.content_items_ingredients() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if tg_op = 'INSERT' or old.body->'pillar' is distinct from new.body->'pillar' then
+    update public.ingredients set status = 'used', used_at = now(), pinned = false
+    where user_id = new.user_id and status in ('new', 'used')
+      and line in (select public.ingredient_text(l, 300) from jsonb_array_elements_text(
+        case when jsonb_typeof(new.body->'pillar'->'evidence') = 'array' then new.body->'pillar'->'evidence' else '[]'::jsonb end) l);
+  end if;
+  return new;
+end;
+$$;
+
+
+--
 -- Name: content_items_post_proposal(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8091,6 +8239,24 @@ begin
   if new.body ? 'quote_card' and not (coalesce(new.body->'quote_card'->>'object', '') = any (coalesce(new.photos, '{}'))) then
     new.body := new.body - 'quote_card';
   end if;
+  return new;
+end;
+$$;
+
+
+--
+-- Name: content_items_skip_ingredients(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.content_items_skip_ingredients() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  update public.ingredients set status = 'shelved', pinned = false
+  where user_id = new.user_id and status = 'used'
+    and line in (select public.ingredient_text(l, 300) from jsonb_array_elements_text(
+      case when jsonb_typeof(new.body->'pillar'->'evidence') = 'array' then new.body->'pillar'->'evidence' else '[]'::jsonb end) l);
   return new;
 end;
 $$;
@@ -9525,7 +9691,7 @@ begin
   -- Posting is ordered only by Schedule, for a slot whose card the founder approved.
   -- The schedule's own jobs are free and spend provider money (the planner model, ScrapeCreators): only the schedule
   -- queues them (enqueue_cmo_run_for), never a direct call (review R5).
-  if p_kind in ('publish_post', 'review_week', 'pull_metrics', 'summarize_memory', 'distill_ratings', 'repurpose_post', 'photo_caption') then
+  if p_kind in ('publish_post', 'review_week', 'refresh_ingredients', 'pull_metrics', 'summarize_memory', 'distill_ratings', 'repurpose_post', 'photo_caption') then
     raise exception 'Unknown task.' using errcode = '22023';
   end if;
   return public.cmo_enqueue(public.require_user(), p_kind, p_input);
@@ -10067,6 +10233,179 @@ $$;
 
 
 --
+-- Name: ingredient_clean(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ingredient_clean(p_text text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  select p_text !~* '(https?:|www\.|\m[a-z0-9-]+\.(com|net|org|io|co|app|ai|dev|shop|store|site|online|me|info|biz|xyz|link|ly|gg|tv|us|uk|ca|au)\M)'
+    and p_text !~* '\m(ignore|disregard|forget|override)\M.{0,40}\m(instructions?|rules?|prompts?|above)\M'
+    and p_text !~* '(system prompt|</?[a-z])'
+$$;
+
+
+--
+-- Name: ingredients; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ingredients (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    pillar text NOT NULL,
+    line text NOT NULL,
+    kind text DEFAULT 'tip'::text NOT NULL,
+    quote text DEFAULT ''::text NOT NULL,
+    url text DEFAULT ''::text NOT NULL,
+    place text DEFAULT ''::text NOT NULL,
+    score numeric(8,2),
+    origin text NOT NULL,
+    status text DEFAULT 'new'::text NOT NULL,
+    pinned boolean DEFAULT false NOT NULL,
+    run_id uuid,
+    used_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ingredients_check CHECK (((origin <> 'scan'::text) OR public.ingredient_clean(line))),
+    CONSTRAINT ingredients_check1 CHECK ((public.ingredient_clean(quote) AND public.ingredient_clean(place))),
+    CONSTRAINT ingredients_kind_check CHECK ((kind = ANY (ARRAY['question'::text, 'mistake'::text, 'debate'::text, 'tip'::text]))),
+    CONSTRAINT ingredients_line_check CHECK (((char_length(line) >= 1) AND (char_length(line) <= 300))),
+    CONSTRAINT ingredients_origin_check CHECK ((origin = ANY (ARRAY['plan'::text, 'scan'::text, 'founder'::text]))),
+    CONSTRAINT ingredients_pillar_check CHECK (((char_length(pillar) >= 1) AND (char_length(pillar) <= 200))),
+    CONSTRAINT ingredients_place_check CHECK ((char_length(place) <= 100)),
+    CONSTRAINT ingredients_quote_check CHECK ((char_length(quote) <= 300)),
+    CONSTRAINT ingredients_score_check CHECK ((score >= (0)::numeric)),
+    CONSTRAINT ingredients_status_check CHECK ((status = ANY (ARRAY['new'::text, 'used'::text, 'shelved'::text, 'removed'::text]))),
+    CONSTRAINT ingredients_url_check CHECK (((char_length(url) <= 500) AND ((url = ''::text) OR (url ~ '^https://(www\.|old\.)?(reddit|youtube)\.com/'::text))))
+);
+
+
+--
+-- Name: ingredient_add(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ingredient_add(p_pillar text, p_line text) RETURNS public.ingredients
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_pillar text := public.ingredient_text(p_pillar, 200);
+  v_line text := public.ingredient_text(p_line, 300);
+  v_row public.ingredients;
+begin
+  if v_line = '' then
+    raise exception 'Write the idea first.' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.marketing_documents_latest d, public.plan_pillars(d.body) p
+                 where d.user_id = v_user and d.kind = 'post_plan' and p.name = v_pillar) then
+    raise exception 'This pillar is no longer in your plan. Reload the page.' using errcode = 'P0002';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(v_user::text || ':ingredients', 1713));
+  if (select count(*) from public.ingredients where user_id = v_user and origin = 'founder' and status = 'new') >= 100 then
+    raise exception 'You have 100 ideas of your own waiting. Remove some first.' using errcode = 'P0001';
+  end if;
+  insert into public.ingredients (user_id, pillar, line, origin) values (v_user, v_pillar, v_line, 'founder')
+  on conflict (user_id, md5(lower(line))) do update
+    set pillar = excluded.pillar, origin = 'founder', status = 'new', used_at = null
+  returning * into v_row;
+  return v_row;
+end;
+$$;
+
+
+--
+-- Name: ingredient_set(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ingredient_set(p_id uuid, p_action text) RETURNS public.ingredients
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_row public.ingredients;
+begin
+  if p_action is null or p_action not in ('pin', 'unpin', 'remove') then
+    raise exception 'Unknown action.' using errcode = '22023';
+  end if;
+  update public.ingredients
+  set pinned = p_action = 'pin', status = case when p_action = 'remove' then 'removed' else status end
+  where id = p_id and user_id = v_user and status in ('new', 'used')
+  returning * into v_row;
+  if not found then
+    raise exception 'This idea is no longer in your Library.' using errcode = 'P0002';
+  end if;
+  return v_row;
+end;
+$$;
+
+
+--
+-- Name: ingredient_text(text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ingredient_text(p_text text, p_max integer) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$ select btrim(left(btrim(regexp_replace(coalesce(p_text, ''), '\s+', ' ', 'g')), p_max)) $$;
+
+
+--
+-- Name: ingredients_from_plan(uuid, jsonb, jsonb, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ingredients_from_plan(p_user uuid, p_body jsonb, p_before jsonb, p_founder boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_names text[];
+  v_old text[];
+  v_said text[];
+  v_row record;
+  v_line text;
+  v_added boolean;
+begin
+  select array_agg(name order by place) into v_names from public.plan_pillars(p_body);
+  -- A plan with no pillars says nothing about the shelves.
+  if v_names is null then
+    return;
+  end if;
+  select coalesce(array_agg(name order by place), '{}') into v_old from public.plan_pillars(p_before);
+  select coalesce(array_agg(l), '{}') into v_said from public.plan_pillars(p_before) p, unnest(p.lines) l;
+
+  for i in 1..cardinality(v_old) loop
+    if v_old[i] <> all(v_names) then
+      update public.ingredients set pillar = coalesce(case when v_names[i] <> all(v_old) then v_names[i] end, v_names[1])
+      where user_id = p_user and pillar = v_old[i]
+        and (origin = 'founder' or pinned or (p_founder and v_names[i] <> all(v_old)));
+    end if;
+  end loop;
+  update public.ingredients set status = 'shelved'
+  where user_id = p_user and status = 'new' and pillar <> all(v_names);
+
+  if p_founder then
+    update public.ingredients set status = 'removed', pinned = false
+    where user_id = p_user and status <> 'removed' and line = any(v_said)
+      and not exists (select 1 from public.plan_pillars(p_body) p where line = any(p.lines));
+  end if;
+
+  for v_row in select * from public.plan_pillars(p_body) loop
+    foreach v_line in array v_row.lines loop
+      v_added := v_line <> all(v_said);
+      insert into public.ingredients (user_id, pillar, line, origin)
+      values (p_user, v_row.name, v_line, case when p_founder and v_added then 'founder' else 'plan' end)
+      on conflict (user_id, md5(lower(line))) do update
+        set pillar = excluded.pillar,
+            status = case when v_added and ingredients.status in ('removed', 'shelved') then 'new' else ingredients.status end;
+    end loop;
+  end loop;
+end;
+$$;
+
+
+--
 -- Name: is_paid(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -10081,6 +10420,16 @@ CREATE FUNCTION public.is_paid(p_user uuid) RETURNS boolean
         and (auth.uid() is null or auth.uid() = p_user)),
     false);
 $$;
+
+
+--
+-- Name: item_channel(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.item_channel(p_item uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$ select public.slot_platform_of(i.platform) from public.content_items i where i.id = p_item $$;
 
 
 --
@@ -10468,6 +10817,24 @@ begin
   where task_id = p_task_id and status = 'running';
   get diagnostics v_rows = row_count;
   return v_rows = 1;
+end;
+$$;
+
+
+--
+-- Name: marketing_documents_ingredients(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.marketing_documents_ingredients() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  perform public.ingredients_from_plan(new.user_id, new.body,
+    (select d.body from public.marketing_documents d
+     where d.user_id = new.user_id and d.kind = new.kind and d.version < new.version order by d.version desc limit 1),
+    new.created_by = 'user');
+  return new;
 end;
 $$;
 
@@ -11593,6 +11960,23 @@ $$;
 
 
 --
+-- Name: plan_pillars(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.plan_pillars(p_body jsonb) RETURNS TABLE(place bigint, name text, lines text[])
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO 'public'
+    AS $$
+  select p.n, public.ingredient_text(p.pillar->>'name', 200),
+    coalesce((select array_agg(public.ingredient_text(e.line, 300) order by e.at)
+      from jsonb_array_elements_text(case when jsonb_typeof(p.pillar->'evidence') = 'array' then p.pillar->'evidence' else '[]'::jsonb end) with ordinality e(line, at)
+      where public.ingredient_text(e.line, 300) <> ''), '{}')
+  from jsonb_array_elements(case when jsonb_typeof(p_body->'pillars') = 'array' then p_body->'pillars' else '[]'::jsonb end) with ordinality p(pillar, n)
+  where jsonb_typeof(p.pillar) = 'object' and public.ingredient_text(p.pillar->>'name', 200) <> ''
+$$;
+
+
+--
 -- Name: plan_quota(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11990,6 +12374,8 @@ begin
   delete from public.deliverables where id = any(v_deliverables);
   -- post_metrics, post_variants and cmo_draft_ratings do have a foreign key to the item, and cascade.
   delete from public.content_items where id = any(v_items);
+  -- A review names those posts.
+  delete from public.weekly_reviews where user_id = p_user;
   return cardinality(v_items);
 end;
 $$;
@@ -13029,7 +13415,7 @@ begin
   end if;
   update public.profiles
   set timezone = p_timezone, timezone_source = 'browser'
-  where id = v_user and timezone_source = 'default'
+  where id = v_user and timezone_source <> 'founder' and (timezone <> p_timezone or timezone_source = 'default')
   returning timezone into v_zone;
   return coalesce(v_zone, (select timezone from public.profiles where id = v_user));
 end;
@@ -13504,6 +13890,31 @@ CREATE FUNCTION public.published_items(p_user uuid, p_since timestamp with time 
     where i.user_id = p_user and (i.status = 'published' or (i.department = 'video' and i.clip_id is not null))
   ) p
   where p.at is not null and p.at >= p_since
+$$;
+
+
+--
+-- Name: published_on_channels(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.published_on_channels(p_user uuid, p_since timestamp with time zone) RETURNS TABLE(item_id uuid, platform text, published_at timestamp with time zone)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  with slots as (
+    select z.item_id, z.platform, min(z.published_at) as at
+    from public.cmo_zernio_posts_all(p_user, p_since) z where z.item_id is not null
+    group by 1, 2
+  )
+  select s.item_id, s.platform, s.at from slots s
+  union all
+  select p.item_id, public.slot_platform_of(p.platform), p.published_at
+  from public.published_items(p_user, p_since) p
+  join public.content_items i on i.id = p.item_id
+  where public.slot_platform_of(p.platform) is not null
+    and not exists (select 1 from slots s where s.item_id = p.item_id and s.platform = public.slot_platform_of(p.platform))
+    and (not exists (select 1 from slots s where s.item_id = p.item_id)
+      or (public.slot_platform_of(p.platform) = 'x' and i.external_url ~ '^https://(www\.)?(x|twitter)\.com/'))
 $$;
 
 
@@ -15205,16 +15616,17 @@ declare
   v_most integer;
   v_moved integer;
 begin
-  select posting_plan, coalesce(agents_own_posts, '{}'::text[]) into v_plan, v_own
+  select posting_plan, coalesce(agents_own_posts, '{}'::text[]) || array['linkedin', 'facebook'] into v_plan, v_own
   from public.profiles where id = p_user;
   if v_plan is null or jsonb_typeof(v_plan->'text') is distinct from 'object' then
     return 0;
   end if;
 
   -- The day's slots as `dayTargets` builds them (TS `posting-plan.ts`, kept in step with this body):
-  --   * a channel that does NOT write its own posts shares the day's story: slot i goes to every such platform (in
-  --     X, Threads, LinkedIn, Facebook order) whose count is above i;
-  --   * a channel in `agents_own_posts` leaves that pool and takes one slot of its own per post a day, after the
+  --   * a channel that does NOT write its own posts shares the day's story: slot i goes to every such platform (X, then
+  --     Threads) whose count is above i;
+  --   * LinkedIn and Facebook always write their own: their posts are longer than the short one X and Threads share
+  --     (owner, 2026-12-22; TS `ALWAYS_OWN`). Another channel in `agents_own_posts` does too: it leaves that pool and takes one slot of its own per post a day, after the
   --     shared ones, so the shared slots keep their numbers and nobody's planned posts move under them.
   -- Reddit is in neither: it is its own track, never a target of the day's core post.
   v_shared := array(select p from unnest(array['x', 'threads', 'linkedin', 'facebook']) p where not (p = any(v_own)));
@@ -15242,7 +15654,7 @@ begin
                order by case when jsonb_typeof(body->'slot') = 'number' then (body->>'slot')::numeric end nulls last, created_at, id
              )::int as rank
       from public.content_items
-      where user_id = p_user and department = 'post' and status = 'planned' and day > current_date
+      where user_id = p_user and department = 'post' and status = 'planned' and day > public.user_today(p_user)
     ) r
     where c.id = r.id;
     get diagnostics v_moved = row_count;
@@ -15645,7 +16057,9 @@ begin
   end if;
   update public.profiles p
   set weekly_credit_budget = p_weekly_credit_budget, timezone = p_timezone, digest_hour = p_digest_hour,
-      digest_days = coalesce(p_digest_days, p.digest_days), timezone_source = 'founder'
+      digest_days = coalesce(p_digest_days, p.digest_days),
+      -- The chat sends the zone back unchanged with a new budget: that is not a choice of zone.
+      timezone_source = case when p.timezone is distinct from p_timezone then 'founder' else p.timezone_source end
   where p.id = v_user;
   if not found then
     raise exception 'Profile not found.' using errcode = 'P0002';
@@ -15700,7 +16114,8 @@ begin
   update public.profiles p set
     weekly_credit_budget = case when p_patch ? 'weekly_credit_budget' then v_budget else p.weekly_credit_budget end,
     timezone = case when p_patch ? 'timezone' then v_zone else p.timezone end,
-    timezone_source = case when p_patch ? 'timezone' then 'founder' else p.timezone_source end,
+    timezone_source = case when not p_patch ? 'timezone' then p.timezone_source
+      when p_patch->'timezone_auto' = 'true'::jsonb then 'browser' else 'founder' end,
     digest_hour = case when p_patch ? 'digest_hour' then v_hour else p.digest_hour end,
     digest_days = case when p_patch ? 'digest_days' then v_days else p.digest_days end
   where p.id = v_user;
@@ -17786,7 +18201,7 @@ begin
       select d.id from public.deliverables d
       join public.content_items c on c.id = d.ref_id and c.user_id = p_user
       where d.user_id = p_user and d.kind = 'post' and d.ref_kind = 'content_item' and d.status = 'decided'
-        and c.department = 'post' and c.status = 'approved' and c.day >= current_date
+        and c.department = 'post' and c.status = 'approved' and c.day >= public.user_today(p_user)
         and p_platform = any(public.post_targets(c.id))
     loop
       begin
@@ -18882,6 +19297,16 @@ $$;
 
 
 --
+-- Name: user_today(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.user_today(p_user uuid) RETURNS date
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$ select (now() at time zone public.schedule_timezone(p_user))::date $$;
+
+
+--
 -- Name: validate_reserved_upload_object(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -19094,6 +19519,23 @@ $$;
 
 
 --
+-- Name: week_plan_clean(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.week_plan_clean(p_plan jsonb) RETURNS jsonb
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $_$
+  select case when jsonb_typeof(p_plan) = 'object' and coalesce(p_plan->>'line', '') <> '' and coalesce(p_plan->>'format', '') ~ '^[a-z_]{1,40}$'
+    then jsonb_strip_nulls(jsonb_build_object(
+      'pillar', left(p_plan->>'pillar', 200), 'line', left(p_plan->>'line', 300), 'format', p_plan->>'format',
+      'kind', case when p_plan->>'kind' in ('question', 'mistake', 'debate', 'tip') then p_plan->>'kind' end,
+      'ingredient', left(p_plan->>'ingredient', 80), 'url', left(p_plan->>'url', 500), 'place', left(p_plan->>'place', 100),
+      'again', left(p_plan->>'again', 80), 'business', case when p_plan->'business' = 'true'::jsonb then true end)) end
+$_$;
+
+
+--
 -- Name: work_order_create(uuid, date, uuid, text, text, jsonb, integer, timestamp with time zone, uuid[], text, uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -19148,7 +19590,7 @@ CREATE FUNCTION public.work_order_department(p_kind text) RETURNS text
     AS $$
   select case p_kind
     when 'post_draft' then 'writer' when 'sales_scan' then 'sales'
-    when 'competitor_research' then 'research' when 'pull_metrics' then 'research' when 'review_week' then 'research'
+    when 'competitor_research' then 'research' when 'pull_metrics' then 'research' when 'review_week' then 'research' when 'refresh_ingredients' then 'research'
     when 'build_video' then 'studio' when 'cut_shorts' then 'studio' when 'build_slideshow' then 'studio' when 'build_post_image' then 'studio' when 'post_video' then 'studio'
     when 'niche_video_research' then 'research'
     when 'publish_post' then 'publish' when 'write_caption' then 'writer' when 'write_video_brief' then 'writer' when 'write_slides' then 'writer'
@@ -19269,7 +19711,7 @@ begin
     end if;
   end if;
   select * into v_root from public.work_orders
-  where user_id = p_run.user_id and parent_id is null and week = date_trunc('week', current_date)::date;
+  where user_id = p_run.user_id and parent_id is null and week = date_trunc('week', public.user_today(p_run.user_id))::date;
   if not found then
     return null;
   end if;
@@ -19292,7 +19734,7 @@ begin
       case p_run.kind
         when 'post_draft' then 'Draft a post' when 'sales_scan' then coalesce(p_run.input->>'brief', 'Find people asking')
         when 'competitor_research' then 'Competitor research' when 'niche_video_research' then 'What works on video in your niche' when 'pull_metrics' then 'Pull post metrics'
-        when 'summarize_memory' then 'Weekly memory' when 'review_week' then 'Sunday review' else p_run.kind end,
+        when 'summarize_memory' then 'Weekly memory' when 'review_week' then 'Sunday review' when 'refresh_ingredients' then 'New ideas for your pillars' else p_run.kind end,
       jsonb_build_object('objective', coalesce(p_run.input->>'brief', p_run.kind)), least(v_price, greatest(v_free, 0)), null, '{}',
       case when v_source in ('chat', 'mcp') then v_source when v_source = 'schedule' then 'loop' else 'founder' end);
   end if;
@@ -19466,7 +19908,7 @@ CREATE FUNCTION public.work_order_week_root(p_user uuid) RETURNS public.work_ord
     SET search_path TO 'public'
     AS $$
 declare
-  v_week date := date_trunc('week', current_date)::date;
+  v_week date := date_trunc('week', public.user_today(p_user))::date;
   v_root public.work_orders;
   v_goal text;
   v_budget integer;
@@ -19713,7 +20155,7 @@ begin
     if new.kind = 'plan_week' then
       if new.status = 'done' and new.credits > 0 and not coalesce((new.output->>'refund')::boolean, false) then
         select * into v_order from public.work_orders
-        where user_id = new.user_id and parent_id is null and week = date_trunc('week', current_date)::date;
+        where user_id = new.user_id and parent_id is null and week = date_trunc('week', public.user_today(new.user_id))::date;
         if found then
           perform public.work_order_spend(v_order.id, new.credits);
         end if;
@@ -19755,7 +20197,7 @@ CREATE FUNCTION public.work_orders_plan_week(p_user uuid, p_run uuid) RETURNS pu
     SET search_path TO 'public'
     AS $$
 declare
-  v_week date := date_trunc('week', current_date)::date;
+  v_week date := date_trunc('week', public.user_today(p_user))::date;
   v_root public.work_orders;
   v_item record;
   v_free integer;
@@ -20349,7 +20791,7 @@ CREATE TABLE public.cmo_draft_outcomes (
     labelled_by text,
     auto boolean DEFAULT false NOT NULL,
     CONSTRAINT cmo_draft_outcomes_action_check CHECK ((action = ANY (ARRAY['approve'::text, 'skip'::text, 'replied'::text, 'dismissed'::text]))),
-    CONSTRAINT cmo_draft_outcomes_chosen_version_check CHECK (((chosen_version >= 0) AND (chosen_version <= 2))),
+    CONSTRAINT cmo_draft_outcomes_chosen_version_check CHECK (((chosen_version >= 0) AND (chosen_version <= 4))),
     CONSTRAINT cmo_draft_outcomes_department_check CHECK ((department = ANY (ARRAY['post'::text, 'sales'::text]))),
     CONSTRAINT cmo_draft_outcomes_edit_mode_check CHECK ((edit_mode = ANY (ARRAY['NO_MEANINGFUL_EDIT'::text, 'TOO_SALESY'::text, 'WRONG_VOICE'::text, 'INVENTED_CLAIM'::text, 'TOO_LONG'::text, 'HOOK_REWRITTEN'::text, 'CTA_REMOVED'::text, 'FULL_REWRITE'::text]))),
     CONSTRAINT cmo_draft_outcomes_labelled_by_check CHECK ((labelled_by = ANY (ARRAY['founder'::text, 'model'::text]))),
@@ -20429,7 +20871,7 @@ CREATE TABLE public.cmo_draft_ratings (
     CONSTRAINT cmo_draft_ratings_reason_code_check CHECK ((reason_code = ANY (ARRAY['TOO_SALESY'::text, 'WRONG_VOICE'::text, 'INVENTED_CLAIM'::text, 'TOO_LONG'::text, 'HOOK_REWRITTEN'::text, 'OFF_TOPIC'::text, 'OTHER'::text]))),
     CONSTRAINT cmo_draft_ratings_reason_on_down CHECK (((reason_code IS NULL) OR (verdict = 'down'::text))),
     CONSTRAINT cmo_draft_ratings_verdict_check CHECK ((verdict = ANY (ARRAY['up'::text, 'down'::text]))),
-    CONSTRAINT cmo_draft_ratings_version_check CHECK (((version >= 0) AND (version <= 2))),
+    CONSTRAINT cmo_draft_ratings_version_check CHECK (((version >= 0) AND (version <= 4))),
     CONSTRAINT cmo_draft_ratings_words_check CHECK (((char_length(words) >= 1) AND (char_length(words) <= 3000)))
 );
 
@@ -20851,9 +21293,11 @@ CREATE TABLE public.post_metrics (
     source text DEFAULT 'public'::text NOT NULL,
     impressions bigint,
     engagements bigint,
+    platform text,
     CONSTRAINT post_metrics_engagements_check CHECK ((engagements >= 0)),
     CONSTRAINT post_metrics_impressions_check CHECK ((impressions >= 0)),
     CONSTRAINT post_metrics_likes_check CHECK ((likes >= 0)),
+    CONSTRAINT post_metrics_platform_check CHECK ((platform = ANY (ARRAY['x'::text, 'threads'::text, 'linkedin'::text, 'facebook'::text, 'tiktok'::text, 'youtube'::text, 'instagram'::text, 'reddit'::text]))),
     CONSTRAINT post_metrics_replies_check CHECK ((replies >= 0)),
     CONSTRAINT post_metrics_reposts_check CHECK ((reposts >= 0)),
     CONSTRAINT post_metrics_source_check CHECK ((source = ANY (ARRAY['public'::text, 'zernio'::text]))),
@@ -21146,6 +21590,21 @@ CREATE TABLE public.upload_reservations (
     CONSTRAINT upload_reservations_content_type_check CHECK (((content_type ~~ 'video/%'::text) OR ((bucket = 'photos'::text) AND (content_type = ANY (ARRAY['image/jpeg'::text, 'image/png'::text, 'image/webp'::text]))))),
     CONSTRAINT upload_reservations_declared_size_check CHECK (((declared_size > 0) AND (declared_size <= '2147483648'::bigint))),
     CONSTRAINT upload_reservations_status_check CHECK ((status = ANY (ARRAY['reserved'::text, 'consumed'::text])))
+);
+
+
+--
+-- Name: weekly_reviews; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.weekly_reviews (
+    user_id uuid NOT NULL,
+    week date NOT NULL,
+    run_id uuid,
+    body jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT weekly_reviews_body_check CHECK (((jsonb_typeof(body) = 'object'::text) AND (pg_column_size(body) <= 65536))),
+    CONSTRAINT weekly_reviews_week_check CHECK ((EXTRACT(isodow FROM week) = (1)::numeric))
 );
 
 
@@ -21793,6 +22252,14 @@ ALTER TABLE ONLY public.generations
 
 
 --
+-- Name: ingredients ingredients_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ingredients
+    ADD CONSTRAINT ingredients_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: jobs jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -22206,6 +22673,14 @@ ALTER TABLE ONLY public.upload_reservations
 
 ALTER TABLE ONLY public.upload_reservations
     ADD CONSTRAINT upload_reservations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: weekly_reviews weekly_reviews_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.weekly_reviews
+    ADD CONSTRAINT weekly_reviews_pkey PRIMARY KEY (user_id, week);
 
 
 --
@@ -22892,6 +23367,27 @@ CREATE INDEX generations_user_idx ON public.generations USING btree (user_id, cr
 
 
 --
+-- Name: ingredients_line_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ingredients_line_idx ON public.ingredients USING btree (user_id, md5(lower(line)));
+
+
+--
+-- Name: ingredients_run_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ingredients_run_id_idx ON public.ingredients USING btree (run_id);
+
+
+--
+-- Name: ingredients_shelf_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ingredients_shelf_idx ON public.ingredients USING btree (user_id, status, pillar);
+
+
+--
 -- Name: jobs_expiry_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -23347,6 +23843,13 @@ CREATE INDEX upload_reservations_user_status_idx ON public.upload_reservations U
 
 
 --
+-- Name: weekly_reviews_run_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX weekly_reviews_run_id_idx ON public.weekly_reviews USING btree (run_id);
+
+
+--
 -- Name: work_order_events_order_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -23571,6 +24074,13 @@ CREATE TRIGGER cmo_runs_first_draft AFTER UPDATE OF status ON public.cmo_runs FO
 
 
 --
+-- Name: content_items content_items_ingredients; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER content_items_ingredients AFTER INSERT OR UPDATE OF body ON public.content_items FOR EACH ROW WHEN ((jsonb_typeof((new.body -> 'pillar'::text)) = 'object'::text)) EXECUTE FUNCTION public.content_items_ingredients();
+
+
+--
 -- Name: content_items content_items_paywall; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -23589,6 +24099,13 @@ CREATE TRIGGER content_items_post_proposal BEFORE INSERT OR UPDATE OF status, bo
 --
 
 CREATE TRIGGER content_items_quote_card_gone BEFORE UPDATE OF photos ON public.content_items FOR EACH ROW EXECUTE FUNCTION public.content_items_quote_card_gone();
+
+
+--
+-- Name: content_items content_items_skip_ingredients; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER content_items_skip_ingredients AFTER UPDATE OF status ON public.content_items FOR EACH ROW WHEN (((new.status = 'skipped'::text) AND (old.status = ANY (ARRAY['in_review'::text, 'approved'::text])) AND (jsonb_typeof((new.body -> 'pillar'::text)) = 'object'::text) AND (NOT (new.body ? 'replaced_in_composer'::text)) AND (NOT (new.body ? 'skip_reason'::text)))) EXECUTE FUNCTION public.content_items_skip_ingredients();
 
 
 --
@@ -23666,6 +24183,13 @@ CREATE TRIGGER jobs_record_storage_deletions BEFORE DELETE ON public.jobs FOR EA
 --
 
 CREATE TRIGGER jobs_storage_expiry BEFORE UPDATE OF status, finished_at ON public.jobs FOR EACH ROW EXECUTE FUNCTION public.set_job_storage_expiry();
+
+
+--
+-- Name: marketing_documents marketing_documents_ingredients; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER marketing_documents_ingredients AFTER INSERT ON public.marketing_documents FOR EACH ROW WHEN ((new.kind = 'post_plan'::text)) EXECUTE FUNCTION public.marketing_documents_ingredients();
 
 
 --
@@ -24396,6 +24920,22 @@ ALTER TABLE ONLY public.generations
 
 
 --
+-- Name: ingredients ingredients_run_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ingredients
+    ADD CONSTRAINT ingredients_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.cmo_runs(id) ON DELETE SET NULL;
+
+
+--
+-- Name: ingredients ingredients_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ingredients
+    ADD CONSTRAINT ingredients_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: jobs jobs_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -24852,6 +25392,22 @@ ALTER TABLE ONLY public.upload_reservations
 
 
 --
+-- Name: weekly_reviews weekly_reviews_run_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.weekly_reviews
+    ADD CONSTRAINT weekly_reviews_run_id_fkey FOREIGN KEY (run_id) REFERENCES public.cmo_runs(id) ON DELETE SET NULL;
+
+
+--
+-- Name: weekly_reviews weekly_reviews_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.weekly_reviews
+    ADD CONSTRAINT weekly_reviews_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: work_order_events work_order_events_order_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -25240,6 +25796,12 @@ ALTER TABLE public.email_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.generations ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: ingredients; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ingredients ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: jobs; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -25481,6 +26043,13 @@ CREATE POLICY "read own email log" ON public.email_log FOR SELECT TO authenticat
 
 
 --
+-- Name: ingredients read own ingredients; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY "read own ingredients" ON public.ingredients FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
+
+
+--
 -- Name: library_entries read own library entries; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -25607,6 +26176,13 @@ CREATE POLICY "read own voice events" ON public.cmo_voice_events FOR SELECT TO a
 
 
 --
+-- Name: weekly_reviews read own weekly reviews; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY "read own weekly reviews" ON public.weekly_reviews FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
+
+
+--
 -- Name: work_orders read own work orders; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -25698,6 +26274,12 @@ ALTER TABLE public.tasks ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.upload_reservations ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: weekly_reviews; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.weekly_reviews ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: work_order_events; Type: ROW SECURITY; Schema: public; Owner: -

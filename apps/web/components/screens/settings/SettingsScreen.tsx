@@ -46,6 +46,17 @@ function offset(zone: string): string {
   }
 }
 
+/** The choice that follows the device, as the select's value; no IANA zone has this name. */
+const AUTO = "auto";
+
+function deviceZone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+}
+
 export function SettingsScreen({ mcpEndpoint, paid, editor = false }: { mcpEndpoint: string | null; paid: boolean; editor?: boolean }) {
   const [state] = useScreen("settings");
 
@@ -179,7 +190,11 @@ function AutopilotField({ initial, accounts, live }: { initial: Autopilot; accou
 
 function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boolean> }) {
   const [budget, setBudget] = useState(String(data.weeklyCreditBudget));
-  const [timezone, setTimezone] = useState(data.timezone);
+  const [zoneChoice, setZoneChoice] = useState(data.timezoneAuto ? AUTO : data.timezone);
+  const [savedChoice, setSavedChoice] = useState(zoneChoice);
+  const [device] = useState(deviceZone);
+  const autoZone = device ?? data.timezone;
+  const timezone = zoneChoice === AUTO ? autoZone : zoneChoice;
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -188,7 +203,7 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
   const savesForReal = live.weeklyCreditBudget && live.timezone;
   const budgetNumber = Number(budget);
   const budgetOk = budget.trim() !== "" && Number.isInteger(budgetNumber) && budgetNumber >= BUDGET_MIN && budgetNumber <= BUDGET_MAX;
-  const dirty = budgetNumber !== data.weeklyCreditBudget || timezone !== data.timezone;
+  const dirty = budgetNumber !== data.weeklyCreditBudget || zoneChoice !== savedChoice;
 
   async function save() {
     if (!budgetOk) return;
@@ -197,7 +212,8 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
     setSaved(false);
     try {
       // Sample settings change only on this page; live ones go through `save_cmo_settings` (brain plan W1-1).
-      if (savesForReal) await api("/cmo/settings", jsonBody({ weeklyCreditBudget: budgetNumber, timezone }, "PUT"));
+      if (savesForReal) await api("/cmo/settings", jsonBody({ weeklyCreditBudget: budgetNumber, ...(zoneChoice !== savedChoice ? { timezone, timezoneAuto: zoneChoice === AUTO } : {}) }, "PUT"));
+      setSavedChoice(zoneChoice);
       setSaved(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not save your settings.");
@@ -246,19 +262,24 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
               <select
                 id="timezone"
                 className={inputClassName}
-                value={timezone}
+                value={zoneChoice}
+                aria-describedby="timezone-note"
                 onChange={(e) => {
-                  setTimezone(e.target.value);
+                  setZoneChoice(e.target.value);
                   setSaved(false);
                 }}
               >
+                <option value={AUTO}>Automatic: {autoZone}{offset(autoZone)}</option>
                 {zoneList.map((zone) => (
                   <option key={zone} value={zone}>
                     {zone}
-                    {zone === timezone ? offset(zone) : ""}
+                    {zone === zoneChoice ? offset(zone) : ""}
                   </option>
                 ))}
               </select>
+              <span id="timezone-note" className="text-[13px] font-normal text-muted-foreground">
+                Your agents start at 06:00 in this time zone. Automatic follows this device.
+              </span>
             </label>
             <AutopilotField initial={data.autopilot} accounts={data.accounts} live={live.autopilot} />
             {error && <ErrorNote>{error}</ErrorNote>}

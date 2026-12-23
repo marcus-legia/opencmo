@@ -114,6 +114,8 @@ const PostBody = z.object({
       why: z.string().max(200),
     })
     .optional(),
+  /** Where the post's idea comes from (2026-12-23): its topic (null: about the business), its kind and the thread it was read in. */
+  from: z.object({ topic: z.string().max(200).nullable(), kind: z.enum(["question", "mistake", "debate", "tip"]).nullable(), url: z.union([z.literal(""), z.string().regex(/^https:\/\/(www\.|old\.)?(reddit|youtube)\.com\//)]) }).optional(),
   /**
    * Every platform the core post goes to, added when the card loads. `variant`: the platform's own rewrite, current
    * with the core text, which its slot posts instead (a schedule card shows it before it goes out).

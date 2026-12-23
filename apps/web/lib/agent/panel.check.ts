@@ -56,7 +56,8 @@ async function main() {
   assert.equal(wrong.view, undefined);
 
   // A refused write is a tool error the model can explain, never an exception that ends the turn (review R1).
-  const refusing = { rpc: async () => ({ data: null, error: { message: "This week's goal is already approved. Edit it on the goal card.", code: "P0001" } }) } as unknown as SupabaseClient;
+  const profiles = { select: () => profiles, maybeSingle: async () => ({ data: { timezone: "UTC" }, error: null }) };
+  const refusing = { from: () => profiles, rpc: async () => ({ data: null, error: { message: "This week's goal is already approved. Edit it on the goal card.", code: "P0001" } }) } as unknown as SupabaseClient;
   const goal = await runCmoTool(refusing, "set_week_goal", { week: "this", goal: "Post five times", metric: "posts", target: 5 });
   assert.ok(!goal.ok, "refused, not thrown");
   assert.match(goal.content, /already approved/);

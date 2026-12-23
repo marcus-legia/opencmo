@@ -40,6 +40,15 @@ export const analyticsFixture: AnalyticsScreen = {
     { text: "Question openers underperform.", evidence: "0.6× engagement · 4 posts", feeds: "matches the rule from your edits" },
     { text: "Not enough data on LinkedIn yet.", evidence: "3 of 10 posts needed before it changes anything", feeds: "" },
   ],
+  review: {
+    from: "2026-10-18",
+    to: "2026-10-24",
+    lines: [
+      { label: "Best post", text: "“Cut by words, a 20 s demo” · X · 2.8× your usual" },
+      { label: "Working", text: "Editing without a timeline: 4 posts, 1.9× your usual" },
+      { label: "No numbers", text: "1 post on LinkedIn" },
+    ],
+  },
   byAccount: [
     { where: { platform: "x", handle: "@opencmo" }, followers: 2410, change: 148, posts: 12, medianImpressions: 1920, engagementRate: 3.9, worksBest: "Demo clip, morning", noDataSince: null },
     { where: { platform: "tiktok", handle: "@opencmo" }, followers: 880, change: 121, posts: 5, medianImpressions: 3400, engagementRate: 6.1, worksBest: "Short under 25 s, 18:00", noDataSince: null },
@@ -75,6 +84,7 @@ export const analyticsEmpty: AnalyticsScreen = {
   published: 0,
   daily: [],
   brainReads: [],
+  review: null,
   byAccount: [],
   posts: [],
   bestTimes: null,

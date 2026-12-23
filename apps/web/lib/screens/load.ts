@@ -15,7 +15,7 @@ import { connectedPlatforms, withConnected } from "./connected";
 import { mondayOf } from "@/lib/cmo/jobs/summarize-memory";
 import { AGENT_CHANNELS, agentFlags, isPaused, writesOwnPosts } from "@/lib/cmo/agent-flags";
 import { chosenChannels, planOrDefault, redditPerWeekPerSub, type TextPlatform } from "@/lib/cmo/posting-plan";
-import { localDay, localMidnight, localMonday } from "@/lib/time-zone";
+import { dayStart, founderClock, fromLocalInput, localDay, localMidnight, localMonday } from "@/lib/time-zone";
 import { CONNECTABLE_PLATFORMS, PUBLISH_PLATFORMS } from "@/lib/departments/publish/types";
 import { isPaidPlan } from "@/lib/pricing";
 import { SITE_URL } from "@/lib/site";
@@ -23,6 +23,7 @@ import { SITE_URL } from "@/lib/site";
 import scheduleDefaults from "../../../../packages/contracts/schedule-defaults.json";
 
 import { RangeSchema, type AnalyticsScreen } from "./analytics";
+import { reviewLines, WeeklyReviewSchema } from "@/lib/cmo/weekly-review";
 import { buildAnalytics, buildResults, type AccountDayIn, type AccountIn, type PostIn } from "./analytics-build";
 import type { ApprovalCard } from "./approval-card";
 import type { BrainScreen, OrderRow, OrderState } from "./brain";
@@ -146,8 +147,11 @@ async function replyReach(supabase: SupabaseClient, rows: ApprovalRow[]): Promis
 type OrderDb = OrderLedgerRow & { user_id: string; root_id: string | null; week: string; created_at: string; done_reason: string | null };
 const ORDER_COLUMNS = "id, user_id, root_id, parent_id, week, kind, title, department, status, due_at, budget_credits, spent_credits, updated_at, created_at, brief, error, done_reason";
 
+/** The founder's own Monday: the week the database files their orders and goals under (`user_today`). */
+const founderMonday = async (prof: Promise<Profile>): Promise<string> => mondayOf(founderClock(new Date(), (await prof).timezone).today);
+
 /** This week's tree: the root and its orders, parents before children. */
-async function weekTree(supabase: SupabaseClient, week = mondayOf()): Promise<{ root: OrderDb | null; orders: OrderDb[] }> {
+async function weekTree(supabase: SupabaseClient, week: string): Promise<{ root: OrderDb | null; orders: OrderDb[] }> {
   const rows = must(await supabase.from("work_orders").select(ORDER_COLUMNS).eq("week", week).order("created_at").limit(500), "work_orders") as OrderDb[];
   const root = rows.find((o) => o.parent_id === null) ?? null;
   const children = rows.filter((o) => o.parent_id !== null);
@@ -223,7 +227,7 @@ function orderRows(orders: OrderDb[], cards: Map<string, string>, rootId: string
   }));
 }
 
-async function weekGoal(supabase: SupabaseClient, week = mondayOf()): Promise<string | null> {
+async function weekGoal(supabase: SupabaseClient, week: string): Promise<string | null> {
   const r = await supabase.from("cmo_goals").select("goal").eq("week", week).eq("status", "approved").maybeSingle();
   if (r.error) throw new Error(`cmo_goals: ${r.error.message}`);
   // Goals saved before the 200-character cap would fail the week strip's contract and blank it.
@@ -236,7 +240,8 @@ const OPEN: ReadonlySet<string> = new Set(["queued", "running", "waiting_founder
 async function dashboard({ supabase, userId }: LoadContext): Promise<Partial<DashboardScreen>> {
   const now = new Date();
   const prof = profile(supabase, userId);
-  const tree = weekTree(supabase);
+  const monday = founderMonday(prof);
+  const tree = monday.then((week) => weekTree(supabase, week));
   const queue = waitingCards(supabase, userId);
   return parts<DashboardScreen>("dashboard", {
     cmo: () => cmoState(prof),
@@ -254,20 +259,20 @@ async function dashboard({ supabase, userId }: LoadContext): Promise<Partial<Das
       });
     },
     week: async () => {
-      const [{ root, orders }, goal, p] = await Promise.all([tree, weekGoal(supabase), prof]);
+      const [{ root, orders }, goal, p] = await Promise.all([tree, monday.then((week) => weekGoal(supabase, week)), prof]);
       const open = orders.filter((o) => o.status !== "cancelled");
-      const today = now.toISOString().slice(0, 10);
+      const { today } = founderClock(now, p.timezone);
       const drafts = must(
         // Drafted today: approving or publishing an older draft is not new writing.
-        await supabase.from("content_items").select("body").eq("department", "post").gte("created_at", `${today}T00:00:00Z`).in("status", ["in_review", "approved", "published"]),
+        await supabase.from("content_items").select("body").eq("department", "post").gte("created_at", dayStart(today, p.timezone).toISOString()).in("status", ["in_review", "approved", "published"]),
         "content_items",
       ) as { body: { text?: string } }[];
       const words = drafts.reduce((n, d) => n + (typeof d.body.text === "string" ? d.body.text.split(/\s+/).filter(Boolean).length : 0), 0);
       // The calendar's items this week and the held cards, so the step bar matches what Writer lists.
-      const monday = mondayOf();
-      const nextMonday = new Date(Date.parse(`${monday}T12:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
+      const thisMonday = await monday;
+      const nextMonday = new Date(Date.parse(`${thisMonday}T12:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
       const [items, held] = await Promise.all([
-        supabase.from("content_items").select("id").in("department", ["post", "video"]).gte("day", monday).lt("day", nextMonday)
+        supabase.from("content_items").select("id").in("department", ["post", "video"]).gte("day", thisMonday).lt("day", nextMonday)
           .in("status", ["planned", "drafting", "in_review", "approved", "published"]).limit(500),
         supabase.from("approvals").select("id").eq("status", "held").limit(500),
       ]);
@@ -405,9 +410,9 @@ async function dashboard({ supabase, userId }: LoadContext): Promise<Partial<Das
 }
 
 /** One week's counts for the brain's measures, read under the founder's session. */
-async function weekCounts(supabase: SupabaseClient, monday: string, now: Date): Promise<WeekCounts> {
-  const from = `${monday}T00:00:00Z`;
-  const to = new Date(Date.parse(from) + 7 * 86_400_000).toISOString();
+async function weekCounts(supabase: SupabaseClient, monday: string, now: Date, timezone: string): Promise<WeekCounts> {
+  const from = dayStart(monday, timezone).toISOString();
+  const to = dayStart(new Date(Date.parse(`${monday}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10), timezone).toISOString();
   const [plans, drafts, orders, approved] = await Promise.all([
     supabase.from("approvals").select("status").eq("kind", "goal").in("status", ["approved", "edited", "skipped"]).gte("decided_at", from).lt("decided_at", to).limit(500),
     supabase.from("cmo_draft_outcomes").select("similarity").not("similarity", "is", null).gte("decided_at", from).lt("decided_at", to).limit(2000),
@@ -432,17 +437,18 @@ async function weekCounts(supabase: SupabaseClient, monday: string, now: Date): 
 async function brain({ supabase, userId }: LoadContext): Promise<Partial<BrainScreen>> {
   const now = new Date();
   const prof = profile(supabase, userId);
-  const tree = weekTree(supabase);
+  const monday = founderMonday(prof);
+  const tree = monday.then((week) => weekTree(supabase, week));
   return parts<BrainScreen>("brain", {
     measures: async () => {
-      const monday = mondayOf(now);
-      const before = mondayOf(new Date(Date.parse(`${monday}T00:00:00Z`) - 86_400_000));
-      const [week, last] = await Promise.all([weekCounts(supabase, monday, now), weekCounts(supabase, before, now)]);
+      const [thisMonday, { timezone }] = await Promise.all([monday, prof]);
+      const before = mondayOf(new Date(Date.parse(`${thisMonday}T00:00:00Z`) - 86_400_000));
+      const [week, last] = await Promise.all([weekCounts(supabase, thisMonday, now, timezone), weekCounts(supabase, before, now, timezone)]);
       return buildMeasures(week, last);
     },
     cmo: () => cmoState(prof),
     week: async () => {
-      const [{ root, orders }, goal, p] = await Promise.all([tree, weekGoal(supabase), prof]);
+      const [{ root, orders }, goal, p] = await Promise.all([tree, monday.then((week) => weekGoal(supabase, week)), prof]);
       const open = orders.filter((o) => o.status !== "cancelled");
       return {
         goal,
@@ -523,7 +529,7 @@ async function brain({ supabase, userId }: LoadContext): Promise<Partial<BrainSc
       }));
     },
     pastWeeks: async () => {
-      const thisWeek = mondayOf(now);
+      const thisWeek = await monday;
       const roots = must(
         await supabase.from("work_orders").select("id, week, budget_credits, spent_credits").is("parent_id", null).lt("week", thisWeek).order("week", { ascending: false }).limit(8),
         "work_orders",
@@ -742,6 +748,11 @@ async function settings({ supabase, userId }: LoadContext): Promise<Partial<Sett
     cmo: () => cmoState(prof),
     weeklyCreditBudget: async () => (await prof).weekly_credit_budget,
     timezone: async () => (await prof).timezone,
+    timezoneAuto: async () => {
+      const r = await supabase.from("profiles").select("timezone_source").eq("id", userId).maybeSingle<{ timezone_source: string }>();
+      if (r.error) throw new Error(`profiles: ${r.error.message}`);
+      return r.data?.timezone_source !== "founder";
+    },
     digestHour: async () => (await prof).digest_hour,
     // Wave 2 B2: own reads, like autopilot's, so the shared profile read does not depend on this migration.
     digestDays: async () => {
@@ -1022,7 +1033,7 @@ async function liveByRef(supabase: SupabaseClient, refKind: string): Promise<Map
   return new Map(rows.map((r) => [r.ref_id, { id: r.id, status: r.status, heldUntil: iso(r.held_until) }]));
 }
 
-async function research({ supabase }: LoadContext): Promise<Partial<ResearchScreen>> {
+async function research({ supabase, userId }: LoadContext): Promise<Partial<ResearchScreen>> {
   const now = new Date();
   const latest = supabase.from("cmo_insights").select("body, created_at").eq("kind", "competitors").order("created_at", { ascending: false }).limit(1).maybeSingle();
   // P5 R2: what works on video in the founder's niche, the newest run.
@@ -1033,11 +1044,13 @@ async function research({ supabase }: LoadContext): Promise<Partial<ResearchScre
       if (r.error) throw new Error(`cmo_runs: ${r.error.message}`);
       return iso((r.data as { finished_at: string | null } | null)?.finished_at);
     },
-    // The research loop runs on Sunday's 00:05 UTC schedule.
+    // The research loop is queued on Sunday from 06:00 where the founder is (`lib/cmo/schedule.ts`).
     nextRunAt: async () => {
-      const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ((7 - now.getUTCDay()) % 7), 0, 5));
-      if (next <= now) next.setUTCDate(next.getUTCDate() + 7);
-      return next.toISOString();
+      const { timezone } = await profile(supabase, userId);
+      const { today, weekday } = founderClock(now, timezone);
+      const sunday = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + (((7 - weekday) % 7) + n) * 86_400_000).toISOString().slice(0, 10);
+      const at = (day: string) => fromLocalInput(`${day}T06:00`, timezone) ?? `${day}T06:00:00Z`;
+      return new Date(Date.parse(at(sunday(0))) > now.getTime() ? at(sunday(0)) : at(sunday(7))).toISOString();
     },
     insights: async () => {
       const [r, n] = await Promise.all([latest, niche]);
@@ -1546,22 +1559,30 @@ async function measured(
     ? (must(
         await supabase
           .from("post_metrics")
-          .select("item_id, url, views, likes, replies, reposts, impressions, engagements, measured_at")
+          .select("item_id, platform, url, views, likes, replies, reposts, impressions, engagements, measured_at")
           .in("item_id", itemRows.map((i) => i.id))
           .order("measured_at", { ascending: false })
           .limit(5000),
         "post_metrics",
-      ) as { item_id: string; url: string; views: number | null; likes: number | null; replies: number | null; reposts: number | null; impressions: number | null; engagements: number | null }[])
+      ) as { item_id: string; platform: string | null; url: string; views: number | null; likes: number | null; replies: number | null; reposts: number | null; impressions: number | null; engagements: number | null }[])
     : [];
-  const newest = new Map<string, (typeof metricRows)[number]>();
-  for (const m of metricRows) if (!newest.has(m.item_id)) newest.set(m.item_id, m);
-  const posts: PostIn[] = itemRows.flatMap((i) => {
-    const m = newest.get(i.id);
+  // The newest reading per channel: a post shared on X and Threads has one of each. A row from before 2026-12-23 may
+  // not name its channel; it counts on the item's own.
+  const newest = new Map<string, Map<string, (typeof metricRows)[number]>>();
+  const labelOf = new Map(itemRows.map((i) => [i.id, i.platform]));
+  for (const m of metricRows) {
     // "tiktok_caption" → tiktok: a caption item is measured on its platform.
-    const platform = screenPlatform(i.platform, "x");
-    return m
-      ? [{
-          id: i.id,
+    const platform = screenPlatform(m.platform ?? labelOf.get(m.item_id) ?? "x", "x");
+    const mine = newest.get(m.item_id) ?? new Map<string, (typeof metricRows)[number]>();
+    if (!mine.has(platform)) mine.set(platform, m);
+    newest.set(m.item_id, mine);
+  }
+  const posts: PostIn[] = itemRows.flatMap((i) => {
+    const own = screenPlatform(i.platform, "x");
+    return [...(newest.get(i.id) ?? [])].flatMap(([platform, m]) =>
+      [{
+          id: platform === own ? i.id : `${i.id}:${platform}`,
+          itemId: i.id,
           title: (i.final_text ?? i.idea).split("\n")[0]!.slice(0, 200),
           platform,
           publishedAt: new Date(i.published_at).toISOString(),
@@ -1572,8 +1593,8 @@ async function measured(
           replies: orNull(m.replies),
           reposts: orNull(m.reposts),
           url: m.url || null,
-        }]
-      : [];
+        }],
+    );
   });
   const fromRange = new Date(now.getTime() - range * 86_400_000).toISOString();
   return {
@@ -1591,17 +1612,28 @@ async function measured(
   };
 }
 
+/** The newest Sunday review, as lines; null when there is none from the last two weeks, or it cannot be read. */
+async function latestReview(supabase: SupabaseClient, now: Date): Promise<AnalyticsScreen["review"]> {
+  const since = new Date(now.getTime() - 14 * 86_400_000).toISOString().slice(0, 10);
+  const { data, error } = await supabase.from("weekly_reviews").select("body").gte("week", since).order("week", { ascending: false }).limit(1).maybeSingle<{ body: unknown }>();
+  // The page's numbers do not depend on it: a review that cannot be read is left out.
+  if (error) console.warn("[screens] weekly review not read", error.message);
+  const review = WeeklyReviewSchema.safeParse(data?.body);
+  return review.success ? { from: review.data.from, to: review.data.to, lines: reviewLines(review.data) } : null;
+}
+
 async function analytics({ supabase, userId, params }: LoadContext): Promise<Partial<AnalyticsScreen>> {
   const parsed = RangeSchema.safeParse(Number(params.get("range") ?? 30));
   const range = parsed.success ? parsed.data : 30;
   const now = new Date();
   // The two reads do not need each other: one round trip, not two.
   // `brainReads` is live and empty: no model reads these numbers yet, and a sample line would read as a real finding.
-  const [m, timezone] = await Promise.all([
+  const [m, timezone, review] = await Promise.all([
     measured(supabase, range, now),
     profile(supabase, userId).then((p) => p.timezone, () => "UTC"),
+    latestReview(supabase, now),
   ]);
-  return buildAnalytics({ range, now, accounts: m.accounts, days: m.days, posts: m.posts, publishedInRange: m.published, published: m.publishedAt, timezone });
+  return { ...buildAnalytics({ range, now, accounts: m.accounts, days: m.days, posts: m.posts, publishedInRange: m.published, published: m.publishedAt, timezone }), review };
 }
 
 /**

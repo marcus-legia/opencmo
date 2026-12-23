@@ -5,6 +5,7 @@
  * Pure (no server-only): `screens.check.ts` runs it on sample rows.
  */
 
+import { INGREDIENT_KINDS } from "@/lib/cmo/ingredients";
 import { formatOf } from "@/lib/cmo/writer/formats";
 import { HOOKS_PER_POST, hookNamed } from "@/lib/cmo/writer/hooks";
 import { profileIdOf, profileOf } from "../cmo/platforms";
@@ -110,6 +111,20 @@ function newsOf(raw: unknown): { news?: NonNullable<PostBody["news"]> } {
   return { news: { name, url: /^https:\/\/x\.com\/i\/status\/[0-9]{1,19}$/.test(url) ? url : "", why: clip(str(n?.why), 200) } };
 }
 
+/** Where the post's idea comes from (2026-12-23); absent on a post written before the week's schedule. */
+function fromOf(raw: unknown): { from?: NonNullable<PostBody["from"]> } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const f = raw as { topic?: unknown; kind?: unknown; url?: unknown };
+  const url = str(f.url);
+  return {
+    from: {
+      topic: clip(str(f.topic), 200) || null,
+      kind: INGREDIENT_KINDS.find((k) => k === f.kind) ?? null,
+      url: /^https:\/\/(www\.|old\.)?(reddit|youtube)\.com\//.test(url) ? url : "",
+    },
+  };
+}
+
 /** Each version's opening by its short name ("Belief correction"); absent on a card written before 2026-12-22. */
 function openingsOf(raw: unknown, count: number): string[] | undefined {
   if (!Array.isArray(raw) || !raw.length) return undefined;
@@ -172,6 +187,7 @@ function build(row: ApprovalRow): Built | null {
           ...(row.ref_kind === "content_item" ? { itemId: row.ref_id } : {}),
           ...(strings(s.photos).length ? { photos: strings(s.photos).slice(0, 4) } : {}),
           ...newsOf(s.news),
+          ...fromOf(s.from),
         },
       };
     }

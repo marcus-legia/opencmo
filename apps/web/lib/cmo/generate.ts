@@ -133,6 +133,11 @@ export type PlanFields = {
 };
 
 export function firstContentPlan(postPlan: PlanFields): string {
+  return contentPlanWith(postPlan, HOOK, NEVER, "scheduled");
+}
+
+/** As onboarding wrote it on 2026-12-22 and 23, with posts from what a Sales scan found. */
+export function firstContentPlan20261223(postPlan: PlanFields): string {
   return contentPlanWith(postPlan, HOOK, NEVER, "any business");
 }
 
@@ -185,9 +190,9 @@ export function firstContentPlan20261208(postPlan: PlanFields): string {
  * it was written until then, unchanged — so a founder who never had pillars keeps the plan they read, and
  * `keepFounderContentPlan` can still tell an untouched plan from one they edited.
  */
-function contentPlanWith(postPlan: PlanFields, hook: string, never: string, written: "with news" | "founders" | "any business" = "with news"): string {
+function contentPlanWith(postPlan: PlanFields, hook: string, never: string, written: "with news" | "founders" | "any business" | "scheduled" = "with news"): string {
   const withNews = written === "with news";
-  const anyBusiness = written === "any business";
+  const anyBusiness = written === "any business" || written === "scheduled";
   const topics = (postPlan.topics ?? []).map((t) => t.trim()).filter(Boolean);
   const rhythm = postPlan.rhythm?.trim();
   const pillars = (postPlan.pillars ?? []).flatMap((p) => {
@@ -197,7 +202,13 @@ function contentPlanWith(postPlan: PlanFields, hook: string, never: string, writ
   // Kept for the older plans only, so an untouched one is still recognised; no post rides the news since 2026-12-22.
   const news =
     "- X News posts. On news days, the first post opens from a fresh story on that day's X News about AI, SaaS or B2B. Share what happened and our view on it, as a founder talking to other founders. Never reuse a story already posted this week. If no story fits honestly, write a conversation post instead.";
-  const mix = pillars.length
+  // The mix the week's schedule follows (`week-schedule.ts`, 2026-12-23).
+  const mix = written === "scheduled"
+    ? [
+        `- Four posts in five each teach one idea from my Library, ${pillars.length ? "shared evenly over my pillars below" : "on one of the subjects below"}: say the thing plainly, then what the reader can do with it. Never the same idea twice in a week.`,
+        "- One post in five is about the business: what we do and how, from our website.",
+      ]
+    : pillars.length
     ? [
         "- Pillar posts, most of the week. Each one takes a single piece of evidence from one of my pillars below and teaches it: say the thing plainly, then what the reader can do with it. Never the same piece of evidence twice in a week.",
         ...(withNews ? [news] : []),
@@ -232,7 +243,7 @@ function contentPlanWith(postPlan: PlanFields, hook: string, never: string, writ
   ].join("\n");
 }
 
-const TEMPLATES = [firstContentPlan, firstContentPlan20261222, firstContentPlan20261212, firstContentPlan20261208, firstContentPlan20261201, firstContentPlan20261130, legacyFirstContentPlan];
+const TEMPLATES = [firstContentPlan, firstContentPlan20261223, firstContentPlan20261222, firstContentPlan20261212, firstContentPlan20261208, firstContentPlan20261201, firstContentPlan20261130, legacyFirstContentPlan];
 
 /** The content plan is still one that onboarding wrote, from any of its templates: the founder never changed it. */
 export function untouchedContentPlan(plan: string, postPlan: PlanFields): boolean {
@@ -300,7 +311,7 @@ export function finishDrafts(drafts: OnboardingDrafts, site: SiteSnapshot, busin
 }
 
 /**
- * What code decides about the pillars, never the model: at most six, at most one of them the product pillar, and a
+ * What code decides about the pillars, never the model: at most three (owner, 2026-12-23), at most one of them the product pillar, and a
  * pillar with no evidence dropped (it is not material, and `readPillars` would refuse it later anyway).
  */
 function finishPillars(pillars: OnboardingDrafts["post_plan"]["pillars"]): NonNullable<OnboardingDrafts["post_plan"]["pillars"]> {
@@ -325,7 +336,7 @@ function finishPillars(pillars: OnboardingDrafts["post_plan"]["pillars"]): NonNu
     // asking two questions up front "chưa mindful lắm" — correcting what we show is the easier and truer signal).
     const proof = pillar.proof === "measured" ? "observed" : pillar.proof;
     out.push({ ...pillar, evidence, proof, product: mine ? "product" : "" });
-    if (out.length >= 6) break;
+    if (out.length >= 3) break;
   }
   return out;
 }

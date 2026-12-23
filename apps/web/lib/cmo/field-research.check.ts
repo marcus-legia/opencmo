@@ -32,6 +32,13 @@ async function main() {
   assert.match(threads[0]!.text, /Comment on/);
   assert.deepEqual(sources.filter((s) => s.where === "YouTube").map((s) => s.text), ["Video big\nSpoken words."], "a video with no transcript is left out");
   assert.deepEqual(sources.map((s) => s.id), sources.map((_, i) => `S${i + 1}`));
+  // How each did against the middle one of its search, a link read before is skipped, and a wider time only when needed.
+  const asked: string[] = [];
+  const weekly = (found: Record<string, never[]>): FieldReaders => ({ ...readers, redditSearch: async (_q, _b, o) => (asked.push(o!.timeframe!), found[o!.timeframe!] ?? []) });
+  const counted = await gatherSources({ reddit: ["a b"], youtube: [] }, weekly({ week: [post("w1", { replies: 30 }), post("w2", { replies: 10 }), post("w3", { replies: 5 })], month: [post("w1", { replies: 30 }), post("m1", { replies: 4 })] }), undefined, { timeframes: ["week", "month"], skip: new Set(["https://www.reddit.com/r/CleaningTips/comments/w3/x/"]) });
+  assert.deepEqual(asked, ["week", "month"], "two new threads are too few for a week");
+  assert.deepEqual(counted.map((s) => [s.text.split("\n")[0], s.times]), [["Title w1", 3], ["Title w2", 1], ["Title m1", 1]]);
+
   // Nothing set up on this server: nothing read, and no error.
   const off = async () => Promise.reject(new SocialReadError("Not set up", "setup"));
   assert.deepEqual(await gatherSources({ reddit: ["a b"], youtube: ["c d"] }, { redditSearch: off, redditThread: off, youtubeSearch: off, transcript: off }), []);

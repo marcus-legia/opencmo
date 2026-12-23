@@ -168,6 +168,11 @@ check("cards: one draft with five first lines names its format and each opening 
   const old = card({ alternates: ["Another post.\n\nAnother body."], format: "gone" });
   ApprovalCardSchema.parse(old);
   assert.ok(old.body.kind === "post" && !("format" in old.body) && !("openings" in old.body), "an unknown format and a card without hooks show neither");
+  // Where the idea comes from (2026-12-23), and only a link we read.
+  const from = (raw: unknown) => { const c = card({ from: raw }); ApprovalCardSchema.parse(c); return c.body.kind === "post" ? c.body.from : null; };
+  assert.deepEqual(from({ topic: "Cleaning order", kind: "mistake", url: "https://www.reddit.com/r/a/" }), { topic: "Cleaning order", kind: "mistake", url: "https://www.reddit.com/r/a/" });
+  assert.deepEqual(from({ kind: "rumour", url: "https://evil.test/reddit.com/" }), { topic: null, kind: null, url: "" });
+  assert.equal(from(undefined), undefined);
   assert.match(old.meta, /^2 versions · X/);
 });
 

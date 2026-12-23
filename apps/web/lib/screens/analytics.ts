@@ -36,6 +36,8 @@ export const AnalyticsScreenSchema = z.object({
   daily: z.array(z.object({ day, values: z.partialRecord(PlatformSchema, z.number().int().min(0).nullable()) })),
   /** "What the Brain takes from this": the line, its evidence, and what it feeds. */
   brainReads: z.array(z.object({ text: z.string().max(200), evidence: z.string().max(200), feeds: z.string().max(120) })),
+  /** The Sunday review of last week, as short lines written by code (`lib/cmo/weekly-review.ts`); null before the first. */
+  review: z.object({ from: day, to: day, lines: z.array(z.object({ label: z.string().max(40), text: z.string().max(320) })).max(30) }).nullable().optional(),
   byAccount: z.array(
     z.object({
       where: WhereSchema,

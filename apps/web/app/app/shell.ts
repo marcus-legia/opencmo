@@ -18,6 +18,8 @@ export type ShellAccount = {
   usage: PlanUsage;
   /** When the founder finished the setup tour (hard paywall, owner 2026-11-30); null before. */
   setupDoneAt: string | null;
+  /** The time zone everything runs on, and whether the founder chose it themselves (`TimezoneSync`). */
+  timezone: { saved: string; chosen: boolean };
   /**
    * Post > Plan still waits on the founder's two answers (2026-12-11). Read here, not only from `/account`: the shell
    * refreshes that endpoint on focus, so a reminder that waited for it would never reach a founder who just lands.
@@ -43,7 +45,8 @@ export async function shellAccount(
 ): Promise<ShellAccount> {
   const [{ data: balance }, { data: profile }, pending, { data: usage }, planAsks] = await Promise.all([
     supabase.rpc("credit_balance", { p_user_id: user.id }),
-    supabase.from("profiles").select("plan, setup_done_at").eq("id", user.id).maybeSingle<{ plan: string; setup_done_at: string | null }>(),
+    supabase.from("profiles").select("plan, setup_done_at, timezone, timezone_source").eq("id", user.id)
+      .maybeSingle<{ plan: string; setup_done_at: string | null; timezone: string; timezone_source: string }>(),
     cmoPending(supabase),
     supabase.rpc("plan_usage"),
     postPlanAsks(supabase),
@@ -57,6 +60,8 @@ export async function shellAccount(
     pending,
     usage: parsePlanUsage(usage),
     setupDoneAt: profile?.setup_done_at ?? null,
+    // A profile that could not be read is left alone: `chosen` stops the sync.
+    timezone: { saved: profile?.timezone ?? "UTC", chosen: !profile || profile.timezone_source === "founder" },
     planAsks,
   };
 }

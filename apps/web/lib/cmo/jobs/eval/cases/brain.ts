@@ -49,7 +49,7 @@ async function runProfile(profile: BrainEvalProfile, env: EvalEnv): Promise<Case
   const id = (output: string) => `b4:${profile.name}:${output}`;
   const mem = memoryStore(profile.docs, []);
   seedLibrary(mem, profile.docs);
-  mem.goals.push({ id: `goal-${profile.name}`, week: mondayOf(), goal: profile.goal, metric: "posts", target: 5, status: "approved", result: null });
+  mem.goals.push({ id: `goal-${profile.name}`, week: mondayOf(new Date()), goal: profile.goal, metric: "posts", target: 5, status: "approved", result: null });
   const run = mem.enqueue("plan_week", profile.brief ? { brief: profile.brief } : {});
   await env.drain(mem.store, { runId: run.id, budgetMs: BUDGET_MS });
   const state = mem.runs.find((r) => r.id === run.id);

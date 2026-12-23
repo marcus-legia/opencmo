@@ -16,7 +16,8 @@ import { EDIT_MODES } from "./edit-taxonomy";
 import { DRAFT_REASONS } from "../../../components/cards/labels";
 import { mondayOf } from "./summarize-memory";
 import { goalBlock, knownNumbers, recall } from "./context";
-import { goalLine, nextGoalFallback } from "./review-week";
+import { founderClock } from "@/lib/time-zone";
+import { goalLine, nextGoal } from "./review-week";
 import { DAY_FILL_STAND_IN, pickDueItem } from "./draft-post";
 import { fakePlan, toPlanItems } from "./plan-week";
 import type { PostingPlan } from "../posting-plan";
@@ -690,7 +691,8 @@ async function main() {
   assert.deepEqual(dueLoops({ ...base, weekday: 1, paid: false }), []);
   assert.deepEqual(
     dueLoops({ ...base, weekday: 0, competitorHandles: 2, publishedRecently: 3 }).map((r) => r.kind),
-    ["competitor_research", "summarize_memory", "review_week", "pull_metrics"],
+    ["competitor_research", "summarize_memory", "review_week", "refresh_ingredients"],
+    "Sunday reviews the numbers Saturday read",
   );
   // Nothing runs on Wednesday any more: Reddit has its own cadence (posts a week per community) and its scan is
   // asked for, never queued by the cron (2026-12-18).
@@ -722,8 +724,18 @@ async function main() {
   assert.deepEqual([w8q.status, quiet.lessons.length], ["done", 0], "a quiet week writes nothing");
 
   // Weekly review: measures the approved goal, writes the general lesson, proposes next week's goal.
-  const week = mondayOf();
+  const week = mondayOf(new Date());
   const nextWeek = isoDay(7, new Date(`${week}T00:00:00Z`));
+  // A week is planned from the founder's own today: 26 hours apart, these two are never on the same date.
+  for (const timezone of ["Etc/GMT-14", "Etc/GMT+12"]) {
+    const abroad = memoryStore(docs, []);
+    abroad.settings.timezone = timezone;
+    abroad.enqueue("plan_week", { source: "chat" });
+    await drainCmoQueue(abroad.store);
+    const days = abroad.items.map((item) => item.day).sort();
+    assert.equal(days[0], founderClock(new Date(), timezone).today, `${timezone}: the first planned day is today there`);
+  }
+
   const mem9 = memoryStore(docs, []);
   mem9.goals.push({ id: "g1", week, goal: "Approve 3 posts on X", metric: "posts", target: 3, status: "approved", result: null });
   Object.assign(mem9.results, { posts: 4, replies: 1, views: 120 });
@@ -734,7 +746,16 @@ async function main() {
   assert.ok(mem9.lessons.some((l) => l.topic === "general" && l.body.includes("met")), "general lesson written");
   const proposal = mem9.goals.find((g) => g.week === nextWeek);
   assert.deepEqual([proposal?.status, proposal?.metric, proposal?.target], ["proposed", "posts", 4], "met → next target a little higher, still only proposed");
-  assert.equal(nextGoalFallback(null, mem9.results).metric, "posts", "no goal yet → start with posts");
+  assert.equal(nextGoal(null, mem9.results).metric, "posts", "no goal yet → start with posts");
+  const met = { posts: 9, replies: 0, views: 5_000_000 };
+  const raised = (goal: string, metric: "posts" | "views", target: number) => { const g = nextGoal({ ...mem9.goals[0]!, goal, metric, target }, met); return [g.goal, g.target]; };
+  assert.deepEqual(raised("Get 1,000 views", "views", 1000), ["Get 1,200 views", 1200], "a number with a separator is one number");
+  assert.deepEqual(raised("Get 2 posts past 500 views", "views", 500), ["Get 2 posts past 600 views", 600], "only the target's number changes");
+  assert.deepEqual(raised("Post every weekday", "posts", 5), ["Approve and post 6 posts", 6], "no target in the wording: a plain goal");
+  assert.deepEqual(raised("Reach 1k views", "views", 1000), ["Reach 1,200 views", 1200]);
+  assert.deepEqual(raised("Reach 900,000 views", "views", 900_000), ["Reach 1,000,000 views", 1_000_000], "never past what the database takes");
+  assert.equal(nextGoal({ ...mem9.goals[0]!, metric: "replies" }, mem9.results).metric, "posts", "nothing counts replies any more");
+  assert.deepEqual(mem9.reviews.map((r) => [r.week, r.enough]), [[week, false]], "the review is kept, and says when it cannot tell");
   assert.ok(goalLine({ ...mem9.goals[0]!, target: 10 }, mem9.results).includes("not met"));
   // An approved next-week goal is never replaced by a proposal.
   const mem9b = memoryStore(docs, []);

@@ -2,6 +2,8 @@ import "server-only";
 
 import type { SupabaseClient } from "@/lib/api/handler";
 
+import { founderClock } from "@/lib/time-zone";
+
 import { startCmoRun } from "./jobs/start";
 
 /**
@@ -16,7 +18,8 @@ import { startCmoRun } from "./jobs/start";
  * limit) waits for Monday as before.
  */
 export async function planAfterConnect(supabase: SupabaseClient, userId: string, now = new Date()): Promise<boolean> {
-  const today = now.toISOString().slice(0, 10);
+  const { data: profile } = await supabase.from("profiles").select("timezone").eq("id", userId).maybeSingle<{ timezone: string | null }>();
+  const { today } = founderClock(now, profile?.timezone);
   const { count, error } = await supabase
     .from("content_items")
     .select("id", { count: "exact", head: true })

@@ -10,7 +10,7 @@ import { emailSender, SUPPORT_EMAIL, unsubscribeUrl, type EmailSender } from "./
 import { cardTitle } from "@/lib/cmo/digest";
 
 import { digestDue, sendDigestEmail } from "./send";
-import { buildWeekly, countFunnel, whatWorked } from "@/lib/cmo/weekly-report";
+import { buildWeekly, countFunnel, loadWeeklyInput, whatWorked } from "@/lib/cmo/weekly-report";
 import { strongLine } from "./strong-match";
 
 async function main() {
@@ -115,6 +115,19 @@ async function main() {
   assert.equal(weekly.p_subject, "Your week: 2 people found, 1 replied, 1 answered back");
   assert.ok(!week.calls.some(([n, a]) => n === "email_log_claim" && a.p_kind === "digest"), "no morning email beside it");
 
+  // The week a review is filed under is a local Monday: an email sent on Monday evening in Los Angeles goes out on
+  // Tuesday in UTC and still finds it, and not the one before.
+  const from: string[] = [];
+  const recorder = { from: (name: string) => {
+    const q: Record<string, unknown> = {};
+    for (const m of ["select", "eq", "gt", "order", "limit", "or"]) q[m] = () => q;
+    q.gte = (_column: string, value: string) => (name === "weekly_reviews" && from.push(value), q);
+    q.then = (resolve: (v: unknown) => void) => resolve({ data: [], error: null });
+    return q;
+  } };
+  await loadWeeklyInput(recorder as never, "u-1", { appUrl: "https://ferreto.io", dateLabel: "Monday 2 Nov", now: new Date("2026-11-03T01:05:00Z") });
+  assert.ok(from[0]! <= "2026-10-26" && from[0]! > "2026-10-19", `reviews from ${from[0]}`);
+
   // The report itself: counts as `my_funnel` counts, where the answers came from, nothing invented.
   const since = new Date("2026-10-26T08:00:00Z");
   const counted = countFunnel([
@@ -134,6 +147,13 @@ async function main() {
   assert.ok(!/in your voice|every day/i.test(report.text), "no copy the rules forbid");
   assert.ok(report.html.includes("Answered back") && !report.html.includes("<script"), "html escapes what it shows");
   assert.equal(buildWeekly({ appUrl: "https://ferreto.io", dateLabel: "d", schedule: "s", total: { found: 0, replied: 0, answeredBack: 0, signedUp: 0 }, bySource: [], topTheme: null, posts: [] }).empty, true);
+
+  // The Monday email leads with the Sunday review; with no conversations it does not draw a row of zeros.
+  const zero = { found: 0, replied: 0, answeredBack: 0, signedUp: 0 };
+  const postsOnly = buildWeekly({ appUrl: "https://ferreto.io", dateLabel: "d", schedule: "s", total: zero, bySource: [], topTheme: null, posts: [{ title: "T", where: "X" }], review: [{ label: "Best post", text: "“A <b>” · X · 2.4× your usual" }] });
+  assert.ok(postsOnly.text.includes("- Best post: “A <b>” · X · 2.4× your usual") && !postsOnly.text.includes("Found: 0"));
+  assert.ok(postsOnly.html.includes("A &lt;b&gt;") && !postsOnly.html.includes("Answered back"));
+  assert.equal(postsOnly.preview, "Best post: “A <b>” · X · 2.4× your usual");
 
   // The strong-match push's line (the service worker shows it).
   assert.equal(strongLine({ platform: "reddit", community: "freelance" }), "Strong match on r/freelance, posted in the last day. Reply while it is fresh.");

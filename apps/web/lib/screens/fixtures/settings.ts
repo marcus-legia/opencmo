@@ -7,6 +7,7 @@ export const settingsFixture: SettingsScreen = {
   cmo: { pausedAt: null },
   weeklyCreditBudget: 80,
   timezone: TZ,
+  timezoneAuto: true,
   digestHour: 7,
   digestDays: "weekdays",
   emailLog: [
@@ -22,6 +23,7 @@ export const settingsEmpty: SettingsScreen = {
   cmo: { pausedAt: null },
   weeklyCreditBudget: 0,
   timezone: "UTC",
+  timezoneAuto: true,
   digestHour: null,
   digestDays: "weekdays",
   emailLog: [],

@@ -17,6 +17,7 @@ import { draftPost } from "./draft-post";
 import { LlmError } from "./llm-error";
 import { planWeek } from "./plan-week";
 import { pullMetrics } from "./pull-metrics";
+import { refreshIngredients } from "./refresh-ingredients";
 import { reviewWeek } from "./review-week";
 import { composeCheck } from "./compose-check";
 import type { HnThread } from "../social/hn";
@@ -28,6 +29,7 @@ import { publishPost } from "@/lib/departments/publish/job";
 import { think, type ThinkOptions } from "./think";
 import type { CmoJobKind, CmoStore, QueuedRun, Step } from "./types";
 import { SocialReadError } from "@/lib/cmo/social/scrapecreators";
+import { founderClock } from "@/lib/time-zone";
 import { assertSpendAllowed, SPEND_CAP_MESSAGE, SpendCapError, withSpend } from "@/lib/spend/record";
 
 /**
@@ -47,6 +49,9 @@ export type JobContext = {
   step<T>(tool: string, label: string, fn: () => Promise<T>, done?: (value: T) => string): Promise<T>;
   /** The run's clock, read once when it starts, so every step of one run sees the same week. */
   now: Date;
+  /** The founder's date (`YYYY-MM-DD`) and time zone when the run started: "today" and "this week" for every job. */
+  today: string;
+  timezone: string;
   /** One structured model call (`think.ts`). */
   think<S extends z.ZodType>(opts: ThinkOptions<S>): Promise<z.infer<S>>;
   /** Stands in for the Hacker News search (P6 R4: evals, checks); production leaves it unset. */
@@ -72,6 +77,7 @@ export const JOBS: Record<CmoJobKind, Job> = {
   pull_metrics: pullMetrics,
   summarize_memory: summarizeMemory,
   review_week: reviewWeek,
+  refresh_ingredients: (ctx) => refreshIngredients(ctx),
   write_caption: writeCaption,
   // P4: only Schedule's sweep queues it (enqueue_cmo_run refuses it), for one approved slot.
   publish_post: publishPost,
@@ -131,6 +137,8 @@ export async function runOne(store: CmoStore, run: QueuedRun, opts: RunOptions =
       }
     },
     now,
+    today: "",
+    timezone: "UTC",
     think: opts.think ?? ((call) => think(call)),
     searchHn: opts.searchHn,
     ...(opts.analytics !== undefined ? { analytics: opts.analytics } : {}),
@@ -143,6 +151,8 @@ export async function runOne(store: CmoStore, run: QueuedRun, opts: RunOptions =
   }
   let output: JobOutput;
   try {
+    ctx.timezone = await store.timezone(run.user_id);
+    ctx.today = founderClock(now, ctx.timezone).today;
     // Every paid provider call of the job is recorded for this founder and run, and refused past their daily cap.
     output = store.spendClient
       ? await withSpend({ via: "service", client: store.spendClient, userId: run.user_id, refKind: "cmo_run", refId: run.id }, async () => {

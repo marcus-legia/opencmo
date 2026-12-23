@@ -40,7 +40,6 @@ const sources = [
   "lib/agent/scope.ts", // CMO chat
   "lib/cmo/generate.ts", // onboarding documents
   "lib/cmo/jobs/plan-week.ts",
-  "lib/cmo/jobs/review-week.ts",
   "lib/cmo/jobs/competitor-research.ts",
   "lib/cmo/jobs/draft-post.ts",
   "lib/cmo/jobs/judge.ts",
