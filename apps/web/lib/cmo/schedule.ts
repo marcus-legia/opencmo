@@ -6,7 +6,7 @@ import { readAll } from "@/lib/cmo/jobs/progress-run";
 import { isoDay, type CmoJobKind } from "@/lib/cmo/jobs/types";
 import { agentFlags } from "@/lib/cmo/agent-flags";
 import { dueLoops, type LoopState } from "@/lib/cmo/loops";
-import { MAX_POSTS_A_DAY, PostingPlanSchema, chosenChannels, connectedOnly, dayTargets, planOrDefault, redditWeek } from "@/lib/cmo/posting-plan";
+import { DAY_FILL_STAND_IN, MAX_POSTS_A_DAY, activeOnly, chosenChannels, connectedOnly, dayTargets, planOrDefault, redditWeek, savedPlan } from "@/lib/cmo/posting-plan";
 import { socialReaderReady } from "@/lib/cmo/social/reddit";
 import { founderClock } from "@/lib/time-zone";
 
@@ -25,9 +25,8 @@ import { founderClock } from "@/lib/time-zone";
 export const MORNING_HOUR = 6;
 
 /**
- * Posts drafted for one founder in a day: one run per due item, the oldest first, up to the planner's most posts a day
- * (`posting-plan.ts`: X takes 10 since 2026-11-30). Each item is one core post for every platform of its slot (daily
- * core drafts, 2026-11-12).
+ * Posts drafted for one founder in a day: one run per due item, the oldest first, up to the most posts a day over all
+ * platforms (`posting-plan.ts`). All of them from their morning.
  */
 const POST_RUNS_A_DAY = MAX_POSTS_A_DAY;
 
@@ -37,29 +36,19 @@ const POST_RUNS_A_DAY = MAX_POSTS_A_DAY;
  */
 export const BACKLOG_MAX = 10;
 
-/** How many more drafts may be queued with `waiting` post drafts in review: never above the guard. */
-export function backlogRoom(waiting: number): number {
-  return Math.max(0, BACKLOG_MAX - Math.max(0, waiting));
-}
-
-/** Hours after the founder's morning when the day's second wave of drafts is queued. */
-export const SECOND_WAVE_HOURS = 6;
-
 /**
- * Two waves a day (owner, 2026-11-27, A7): the first `ceil(n / 2)` of a day's `n` slots are drafted from the founder's
- * morning (`morning`), the rest six hours later, so the later posts take fresher news. Both hours are the founder's own;
- * the second wave is never later than 23:00, the last hour of their day. An item with no slot (an
- * older plan), a plan of unknown width, or an overdue item from an earlier day is in the first wave.
+ * How many more drafts may be queued with `waiting` post drafts in review: never above the guard, which is one day's
+ * posts for a plan that asks for more than ten (owner, 2026-12-23), or such a day was never written whole.
  */
-export function draftWave(slot: number | undefined, n: number, hour: number, morning: number): boolean {
-  const first = slot === undefined || !Number.isInteger(slot) || n <= 0 || slot < Math.ceil(n / 2);
-  return hour >= (first ? morning : Math.min(23, morning + SECOND_WAVE_HOURS));
+export function backlogRoom(waiting: number, perDay = 0): number {
+  return Math.max(0, Math.max(BACKLOG_MAX, perDay) - Math.max(0, waiting));
 }
+
 export const DRAFT_LOOP = "daily-post-draft";
 /** The loop's name before 2026-11-12: a day in flight then is not drafted twice. Drop it after 2026-11-19. */
 const OLD_DRAFT_LOOP = "daily-x-draft";
 
-type DueRow = { id: string; user_id: string; department: string; idea: string; day?: string; platform: string | null; slot?: unknown };
+type DueRow = { id: string; user_id: string; department: string; idea: string; day?: string; platform: string | null; slot?: unknown; targets?: unknown };
 
 /**
  * The open work order of each due calendar item. The run carries it (`input.order_id`), so a failed run fails its
@@ -117,13 +106,12 @@ export async function enqueueDueDrafts(
   admin: SupabaseClient,
   user: string,
   due: readonly { id: string; platform: string | null; day?: string; slot?: unknown }[],
-  opts: { done?: Set<string>; day?: string; wave?: { n: number; hour: number; morning: number; today: string } } = {},
+  opts: { done?: Set<string>; day?: string; perDay?: number } = {},
 ): Promise<number> {
   const slotOf = (d: { slot?: unknown }) => (typeof d.slot === "number" && Number.isInteger(d.slot) ? d.slot : undefined);
   // The oldest day first, then the day's slots in order (A7); the sort is stable, so the caller's order breaks ties.
   const ordered = [...due].sort((a, b) => (a.day ?? "").localeCompare(b.day ?? "") || (slotOf(a) ?? 99) - (slotOf(b) ?? 99));
-  const wave = opts.wave;
-  const open = ordered.filter((d) => !opts.done?.has(loopKey(user, DRAFT_LOOP, d.id)) && (!wave || (d.day !== undefined && d.day < wave.today) || draftWave(slotOf(d), wave.n, wave.hour, wave.morning)));
+  const open = ordered.filter((d) => !opts.done?.has(loopKey(user, DRAFT_LOOP, d.id)));
   if (!open.length) return 0;
   // The backlog guard: count what waits for review before queuing anything (decision 6).
   const { count, error: countError } = await admin.from("content_items").select("id", { count: "exact", head: true })
@@ -133,7 +121,7 @@ export async function enqueueDueDrafts(
     console.warn("[cron] cmo: backlog not read for", user, countError.message);
     return 0;
   }
-  const room = backlogRoom(count ?? 0);
+  const room = backlogRoom(count ?? 0, opts.perDay);
   if (room === 0) {
     console.info("[cron] cmo: backlog full, no draft queued for", user);
     return 0;
@@ -199,10 +187,10 @@ async function profilesOf(admin: SupabaseClient, users: string[]): Promise<Map<s
 
 /**
  * Today's slots as `[{slot, targets}]` for `cmo_fill_day_slots` (A6): the plan as it really runs (the saved plan or the
- * default, with no post for a platform that has no connected account), as the week plan reads it.
+ * default, with no post for a paused agent or a platform that has no connected account), as the week plan reads it.
  */
-export function daySlots(saved: unknown, connected: readonly string[], chosen: readonly string[], own: readonly string[] = []): { slot: number; targets: string[] }[] {
-  return dayTargets(connectedOnly(planOrDefault(saved, connected, chosen), connected), own).map((targets, slot) => ({ slot, targets }));
+export function daySlots(saved: unknown, connected: readonly string[], chosen: readonly string[], own: readonly string[] = [], paused: readonly string[] = []): { slot: number; targets: string[] }[] {
+  return dayTargets(activeOnly(connectedOnly(planOrDefault(saved, connected, chosen), connected), paused), own).map((targets, slot) => ({ slot, targets }));
 }
 
 /** `users`: the founders whose morning has come; `waiting`: those whose loops a later hour queues. */
@@ -236,7 +224,7 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
   const whereBy = new Map(rows.filter((r) => r.kind === "strategy").map((r) => [r.user_id, r.body.where_they_ask]));
   const dueBy = new Map<string, DueRow[]>();
   for (const row of await readAll<DueRow>((from, to) =>
-    admin.from("content_items").select("id, user_id, department, idea, day, platform, slot:body->slot").eq("department", "post").eq("status", "planned")
+    admin.from("content_items").select("id, user_id, department, idea, day, platform, slot:body->slot, targets:body->targets").eq("department", "post").eq("status", "planned")
       // The latest date anybody is on; each founder's own day is checked below.
       .lte("day", isoDay(1, now)).order("day").order("id").range(from, to),
   )) {
@@ -271,10 +259,13 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
 
   let queued = 0;
   const enqueueFor = async (user: string) => {
-    const { today, weekday, hour } = clockOf(user);
+    const { today, weekday } = clockOf(user);
     const due = dueBy.get(user) ?? [];
-    const duePosts = due.filter((d) => d.department === "post");
-    const slots = daySlots(profiles.get(user)?.postingPlan, platformsBy.get(user) ?? [], channelsBy.get(user) ?? [], profiles.get(user)?.ownPosts ?? []);
+    // The founder's own idea stays on the calendar while its agent is paused, and waits there.
+    const paused = profiles.get(user)?.paused ?? [];
+    const waits = (d: DueRow) => Array.isArray(d.targets) && d.targets.length > 0 && d.targets.every((t) => paused.includes(t));
+    const duePosts = due.filter((d) => d.department === "post" && !waits(d));
+    const slots = daySlots(profiles.get(user)?.postingPlan, platformsBy.get(user) ?? [], channelsBy.get(user) ?? [], profiles.get(user)?.ownPosts ?? [], paused);
     // A6: today's slots the week plan did not fill (the founder raised a count mid-week) get a planned item before the
     // drafts are queued. Not on Monday: the week plan written today fills them, and an item made here would be drafted
     // beside the plan's own. Not for an unpaid account: it gets no draft.
@@ -282,7 +273,7 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
       const { data: made, error: fillError } = await admin.rpc("cmo_fill_day_slots", { p_user: user, p_day: today, p_items: slots });
       if (fillError) console.warn("[cron] cmo: today's empty slots not filled for", user, fillError.message);
       for (const row of (made ?? []) as { id?: unknown; slot?: unknown }[]) {
-        if (typeof row.id === "string") duePosts.push({ id: row.id, user_id: user, department: "post", idea: "Today's post, from your content plan", day: today, platform: null, slot: row.slot });
+        if (typeof row.id === "string") duePosts.push({ id: row.id, user_id: user, department: "post", idea: DAY_FILL_STAND_IN, day: today, platform: null, slot: row.slot });
       }
     }
     const state: LoopState = {
@@ -301,7 +292,7 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
       // core post per slot, which goes to every platform of the slot.
       if (run.kind === "post_draft") {
         // Awaited first: `queued += await …` reads `queued` before the wait, and the other workers' counts are lost.
-        const drafts = await enqueueDueDrafts(admin, user, duePosts, { done, day: today, wave: { n: slots.length, hour, morning: MORNING_HOUR, today } });
+        const drafts = await enqueueDueDrafts(admin, user, duePosts, { done, day: today, perDay: slots.length });
         queued += drafts;
         continue;
       }
@@ -322,8 +313,7 @@ export async function enqueueDueLoops(admin: SupabaseClient, now = new Date()): 
   const enqueueReddit = async (user: string) => {
     if (!paid.has(user)) return;
     const { today, weekday } = clockOf(user);
-    const saved = PostingPlanSchema.safeParse(profiles.get(user)?.postingPlan);
-    for (const run of redditWeek(saved.success ? saved.data : null, whereBy.get(user), profiles.get(user)?.paused ?? [], weekday)) {
+    for (const run of redditWeek(savedPlan(profiles.get(user)?.postingPlan), whereBy.get(user), profiles.get(user)?.paused ?? [], weekday)) {
       if (done.has(loopKey(user, REDDIT_LOOP, run.slot))) continue;
       const { error } = await admin.rpc("enqueue_cmo_run_for", { p_user: user, p_kind: "reddit_draft", p_input: { source: "schedule", loop: REDDIT_LOOP, day: today, sub: run.sub, slot: run.slot } });
       if (error) console.warn("[cron] cmo: Reddit draft skipped for", user, run.slot, error.message);

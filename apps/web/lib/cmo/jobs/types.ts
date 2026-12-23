@@ -188,7 +188,7 @@ export type ItemRow = {
  * for a slot the week plan did not cover; its idea is written by the draft. `plan`: what the week's schedule gave the
  * post to be written from (`week-schedule.ts`).
  */
-export type PlanItem = { department: "post" | "sales" | "video"; platform: string; day: string; idea: string; reason: string; image?: boolean; targets?: string[]; slot?: number; sources?: PostSource[]; planned_from?: "brief" | "onboarding" | "day_fill"; angle?: PostAngle; plan?: SlotPlan };
+export type PlanItem = { department: "post" | "sales" | "video"; platform: string; day: string; idea: string; reason: string; image?: boolean; targets?: string[]; slot?: number; sources?: PostSource[]; planned_from?: "brief" | "onboarding" | "day_fill"; angle?: PostAngle; plan?: SlotPlan; /** The idea is a line of the founder's content plan. */ source?: "content_plan" };
 
 /** The X News story a draft of before 2026-12-22 rode, on its body as `news`: its card still shows it. No new draft has one. */
 export type PostNews = {

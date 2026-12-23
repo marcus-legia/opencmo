@@ -18,7 +18,8 @@ import { mondayOf } from "./summarize-memory";
 import { goalBlock, knownNumbers, recall } from "./context";
 import { founderClock } from "@/lib/time-zone";
 import { goalLine, nextGoal } from "./review-week";
-import { DAY_FILL_STAND_IN, pickDueItem } from "./draft-post";
+import { DAY_FILL_STAND_IN } from "../posting-plan";
+import { pickDueItem } from "./draft-post";
 import { fakePlan, toPlanItems } from "./plan-week";
 import type { PostingPlan } from "../posting-plan";
 import { drainCmoQueue } from "./runner";
@@ -406,7 +407,7 @@ async function main() {
     assert.equal(r6.status, "done", `the filled slot is written (${r6.error})`);
     assert.deepEqual(r6.steps.slice(0, 4).map((s) => s.tool), ["next_due_item", "read_doc", "plan_idea", "pick_format"]);
     assert.ok(fillAsks.some((p) => p.includes("<content_plan") && p.includes("one post on chasing invoices")), "the plan reads the content plan");
-    assert.ok(fillAsks.some((p) => p.includes("Today's calendar item: \"What we learned this week about finding customers\"")), "the writer gets the planned idea, not the stand-in");
+    assert.ok(fillAsks.some((p) => p.includes("<calendar_item") && p.includes(">What we learned this week about finding customers</calendar_item>")), "the writer gets the planned idea, not the stand-in");
     assert.equal(fill.items.find((i) => i.id === "fill")!.status, "in_review");
     assert.equal(fill.items.find((i) => i.id === "fill")!.idea, "What we learned this week about finding customers", "the card keeps the planned idea");
 

@@ -26,8 +26,8 @@ const shelf = (): Ingredient[] =>
   pillars.flatMap((p) => THINGS.map((thing, n) => ({ id: `${p.name}-${n}`, pillar: p.name, line: `In ${p.name.toLowerCase()} the ${thing} needs ${["warm soap", "dry cloth", "slow drying", "white vinegar", "cold rinsing", "gentle brushing", "short soaking", "daily airing"][n]}`, kind: KINDS[n % 4]!, quote: "", url: "https://www.reddit.com/r/CleaningTips/comments/1/", place: "r/CleaningTips", score: n, origin: "scan" as const, status: "new" as const, pinned: false, used_at: null, created_at: "2026-12-20T00:00:00Z" })));
 
 type Call = { label: string; prompt: string; system: string };
-const stocked = (rows = shelf()) => {
-  const m = memoryStore(docs, []);
+const stocked = (rows = shelf(), content_plan?: string) => {
+  const m = memoryStore(content_plan ? { ...docs, post_plan: { ...docs.post_plan, content_plan } } : docs, []);
   m.posting.plan = { text: { x: 1, threads: 1, linkedin: 0, facebook: 0 }, video: { tiktok: 0, instagram: 0, youtube: 0 } };
   m.ingredients.push(...rows);
   return m;
@@ -51,7 +51,7 @@ async function main() {
       const lines = [...call.prompt.matchAll(/^<post id="(s\d+)"[\s\S]*?^What it teaches: (.+)$/gm)];
       assert.equal(lines.length, 6, "six posts teach an idea, one is about the business");
       good = `Why ${lines[0]![2]!.toLowerCase()}`;
-      return { items: [{ slot: lines[0]![1], angle: good }, { slot: lines[1]![1], angle: "Vinegar dissolves limescale in ten minutes" }, { slot: "s99", angle: "Nowhere" }] };
+      return { items: [{ slot: lines[0]![1], angle: good }, { slot: lines[2]![1], angle: `The post looks at this: ${lines[2]![2]}` }, { slot: lines[1]![1], angle: "Vinegar dissolves limescale in ten minutes" }, { slot: "s99", angle: "Nowhere" }] };
     });
     assert.equal(run.status, "done", run.error ?? "");
     assert.equal(calls.filter((c) => c.label === "plan_week").length, 1);
@@ -62,6 +62,7 @@ async function main() {
     assert.ok(planned.every((p) => p.plan), "every planned post carries what it is written from");
     assert.equal(planned.filter((p) => p.plan.business && p.i.body.angle === "cta").length, 1);
     assert.ok(week.some((i) => i.idea === good), "an angle on its own idea is kept");
+    assert.ok(!week.some((i) => /the post/i.test(i.idea)), "nor one about the post itself");
     assert.ok(!week.some((i) => /Vinegar/.test(i.idea)), "one from what the model knows is not: the idea itself stands");
     assert.ok(planned.filter((p) => p.i.idea !== good).every((p) => p.i.idea === p.plan.line));
   }
@@ -148,6 +149,32 @@ async function main() {
     const none = await draft(bare, extra(bare));
     assert.equal((none.run.output as { refund?: boolean }).refund, true);
     assert.equal(none.card.status, "skipped");
+  }
+  // The founder's own hand: an idea they wrote stays on its day, and a line of their content plan takes its weekday.
+  {
+    const at = (n: number) => new Date(Date.parse(`${isoDay()}T00:00:00Z`) + n * 86_400_000);
+    const name = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"][at(3).getUTCDay()];
+    const m = stocked(shelf(), `On ${name}, share a before and after of one room`);
+    m.items.push({ id: "mine", run_id: null, department: "post", platform: "X", day: isoDay(2), idea: "Why I quote by the room", reason: "Your idea.", status: "planned", priority: "medium", body: { slot: 0, targets: ["x", "threads"], source: "founder" }, final_text: null, external_url: null, decided_at: null, published_at: null, created_at: new Date().toISOString() } as ItemRow);
+    m.enqueue("plan_week", {});
+    await drain(m);
+    const on = (n: number) => posts(m).filter((i) => i.day === isoDay(n));
+    assert.deepEqual(on(2).map((i) => i.idea), ["Why I quote by the room"], "one post that day, theirs");
+    assert.deepEqual(on(3).map((i) => [i.idea, i.body.source, i.reason]), [["Share a before and after of one room", "content_plan", "From your content plan."]]);
+    // A post the founder moved stays, and its idea is not planned a second time.
+    const moved = stocked();
+    const line = moved.ingredients[0]!;
+    moved.items.push({ id: "moved", run_id: null, department: "post", platform: "X", day: isoDay(2), idea: line.line, reason: "", status: "planned", priority: "medium", body: { slot: 0, targets: ["x", "threads"], moved: true, plan: { pillar: line.pillar, line: line.line, format: "steps", ingredient: line.id } }, final_text: null, external_url: null, decided_at: null, published_at: null, created_at: new Date().toISOString() } as ItemRow);
+    moved.enqueue("plan_week", {});
+    await drain(moved);
+    assert.deepEqual(posts(moved).filter((i) => i.day === isoDay(2)).map((i) => i.id), ["moved"], "the moved post keeps its day");
+    assert.equal([...posts(moved), ...posts(moved, "in_review")].filter((i) => storedPlan(i.body)?.line === line.line || (i.body.from as { line?: string } | undefined)?.line === line.line).length, 1, "its idea once");
+    // A week of four days has four posts.
+    const four = stocked();
+    four.posting.plan!.days = [0, 1, 2, 3].map((n) => at(n).getUTCDay());
+    four.enqueue("plan_week", {});
+    await drain(four);
+    assert.deepEqual([...new Set([...posts(four), ...posts(four, "in_review")].map((i) => i.day))].sort(), [0, 1, 2, 3].map((n) => isoDay(n)));
   }
   // An empty Library: the week says so instead of repeating itself.
   {

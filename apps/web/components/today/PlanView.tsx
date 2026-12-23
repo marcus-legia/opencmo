@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { useShellState } from "@/components/shell-v2/ShellState";
 import { useScreen } from "@/components/screens/useScreen";
-import { TEXT_PLATFORMS, connectedOnly, dayTargets, type PostingPlan } from "@/lib/cmo/posting-plan";
+import { TEXT_PLATFORMS, connectedOnly, dayTargets, daysText, type PostingPlan } from "@/lib/cmo/posting-plan";
 import type { CmoState, DocumentRow } from "@/lib/cmo/state";
 import type { ScheduleScreen } from "@/lib/screens/schedule";
 
@@ -46,7 +46,7 @@ export function planSummary(plan: PostingPlan, accounts: ScheduleScreen["account
   const n = dayTargets(running).length;
   if (!n) return "nothing is written until a platform is connected";
   const where = listOf(TEXT_PLATFORMS.filter((id) => running.text[id] > 0).map((id) => TEXT_LABEL[id]));
-  return `${n} ${n === 1 ? "post" : "posts"} a day on ${where}`;
+  return `${n} ${n === 1 ? "post" : "posts"} a day on ${where}${plan.days ? `, ${daysText(plan)}` : ""}`;
 }
 
 /**

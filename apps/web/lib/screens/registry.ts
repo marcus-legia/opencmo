@@ -87,8 +87,8 @@ export const SCREENS = {
     schema: ScheduleScreenSchema,
     fixture: scheduleFixture,
     empty: scheduleEmpty,
-    live: ["timezone", "from", "to", "slots", "accounts", "rules", "postingPlan"],
-    release: ["slots", "accounts"],
+    live: ["timezone", "from", "to", "slots", "planned", "hasTopics", "accounts", "rules", "postingPlan"],
+    release: ["slots", "planned", "accounts"],
   }),
   settings: entry({
     schema: SettingsScreenSchema,

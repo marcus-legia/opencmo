@@ -241,3 +241,115 @@ test("no LinkedIn account: an approved post is scheduled nowhere, and the Linked
   await page.goto("/app/agents/linkedin");
   await expect(page.getByTestId("agent-linkedin")).toContainText("Off: no account is connected yet.");
 });
+
+// Posts a day and the calendar agree (owner, 2026-12-23): changing the count changes the planned days at once.
+test("the calendar follows the posts a day, and a post for X and Threads is on both", async ({ page }) => {
+  const db = admin();
+  const user = await founder(db);
+  await connectX(db, user.id);
+  const threads = await db.rpc("social_account_save", { p_user: user.id, p_platform: "threads", p_handle: "@founder", p_avatar_url: null, p_zernio_account_id: `acc-th-${user.id}` });
+  expect(threads.error).toBeNull();
+  expect((await db.from("profiles").update({ timezone: "UTC", posting_plan: { text: { x: 1, threads: 1, linkedin: 0, facebook: 0 }, video: { tiktok: 0, instagram: 0, youtube: 0 } } }).eq("id", user.id)).error).toBeNull();
+  const pillars = [{ name: "Finding buyers", promise: "Where buyers ask", evidence: [] }];
+  expect((await db.from("marketing_documents").insert({ user_id: user.id, kind: "post_plan", version: 1, created_by: "user", body: { pillars } })).error).toBeNull();
+  const lines = ["Read old forum threads before writing an offer", "Answer pricing questions with one number"];
+  expect((await db.from("ingredients").insert(lines.map((line) => ({ user_id: user.id, pillar: "Finding buyers", line, kind: "tip", origin: "founder" })))).error).toBeNull();
+
+  // Next week, so the days are ahead whatever day this runs on; the first of them already has its post.
+  const monday = new Date(`${mondayOf(new Date().toISOString())}T00:00:00Z`).getTime() + 7 * 86_400_000;
+  const day = (n: number) => new Date(monday + n * 86_400_000).toISOString().slice(0, 10);
+  const plan = (n: number) => ({ slot: 0, targets: ["x", "threads"], plan: { pillar: "Finding buyers", line: `Planned idea ${n}`, format: "steps", kind: "tip" } });
+  expect((await db.from("content_items").insert([0, 1].map((n) => ({ user_id: user.id, department: "post", platform: "X", day: day(n), idea: `Planned idea ${n}`, status: "planned", body: plan(n) })))).error).toBeNull();
+
+  await signIn(page, user);
+  await page.goto(`/app/agents/threads/calendar?from=${day(0)}`);
+  const posts = (n: number) => page.locator(`[data-day="${day(n)}"]`).getByTestId("calendar-planned");
+  await expect(posts(0)).toHaveCount(1);
+  await expect(posts(0)).toContainText("Planned idea 0");
+
+  await page.goto(`/app/agents/x/calendar?from=${day(0)}`);
+  await expect(posts(0)).toHaveCount(1);
+  await page.getByTestId("agent-panel").getByRole("button", { name: "More posts" }).click();
+  await expect(posts(0)).toHaveCount(2);
+  await expect(posts(1)).toHaveCount(2);
+  // Two ideas in the Library, more posts than that: it says so, and the calendar shows which.
+  await expect(page.getByTestId("calendar-missing")).toContainText("no idea yet");
+  await expect(posts(0).filter({ hasText: "No idea yet" })).toHaveCount(1);
+  await page.screenshot({ path: "test-results/calendar-planned-1440.png" });
+  await page.locator('[data-testid="calendar-planned"]').first().click();
+  await expect(page.getByTestId("planned-note")).toBeVisible();
+  await page.screenshot({ path: "test-results/calendar-planned-drawer-1440.png" });
+  await page.getByTestId("calendar-drawer").getByRole("button", { name: "Close" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "test-results/calendar-planned-390.png", fullPage: true });
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await page.screenshot({ path: "test-results/calendar-planned-1920.png" });
+  await page.getByTestId("post-view-switch").getByRole("link", { name: "Month" }).click();
+  await expect(page.getByTestId("calendar-day")).toHaveCount(28);
+  await page.screenshot({ path: "test-results/calendar-month-1920.png" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.screenshot({ path: "test-results/calendar-month-1440.png" });
+  await page.getByTestId("post-view-switch").getByRole("link", { name: "Week" }).click();
+  await expect(page.getByTestId("calendar-day")).toHaveCount(7);
+
+  await page.getByTestId("agent-panel").getByRole("button", { name: "Fewer posts" }).click();
+  await expect(posts(0)).toHaveCount(1);
+  await expect(posts(0)).toContainText("Planned idea 0");
+  await expect.poll(async () => (await db.from("content_items").select("id").eq("user_id", user.id).gte("day", day(0)).eq("status", "planned")).data?.length).toBe(2);
+});
+
+// The founder's own hand on the plan (owner, 2026-12-23): another day, another idea, fewer days a week.
+test("a planned post is moved and rewritten on the calendar, and the week keeps to the posting days", async ({ page }) => {
+  const db = admin();
+  const user = await founder(db);
+  await connectX(db, user.id);
+  expect((await db.from("profiles").update({ timezone: "UTC", posting_plan: { text: { x: 1, threads: 0, linkedin: 0, facebook: 0 }, video: { tiktok: 0, instagram: 0, youtube: 0 } } }).eq("id", user.id)).error).toBeNull();
+  // From today on, so every day is one a post can move to, on whatever weekday this runs.
+  const start = Date.now();
+  const day = (n: number) => new Date(start + n * 86_400_000).toISOString().slice(0, 10);
+  const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  expect((await db.from("content_items").insert([1, 2, 3].map((n) => ({ user_id: user.id, department: "post", platform: "X", day: day(n), idea: `Planned idea ${n}`, status: "planned", body: { slot: 0, targets: ["x"], plan: { pillar: "Buyers", line: `Planned idea ${n}`, format: "steps" } } })))).error).toBeNull();
+
+  await signIn(page, user);
+  await page.goto(`/app/agents/x/calendar?from=${day(0)}&range=month`);
+  const on = (n: number) => page.locator(`[data-day="${day(n)}"]`).getByTestId("calendar-planned");
+  await expect(on(1)).toContainText("08:00");
+
+  // Dragged onto a day that has its post: the two change places.
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await on(1).dispatchEvent("dragstart", { dataTransfer });
+  await page.locator(`[data-day="${day(2)}"]`).dispatchEvent("dragover", { dataTransfer });
+  await page.locator(`[data-day="${day(2)}"]`).dispatchEvent("drop", { dataTransfer });
+  await expect(page.getByText("The two posts changed days.")).toBeVisible();
+  await expect(on(2)).toHaveAttribute("title", /^Planned idea 1\./);
+  await expect(on(1)).toHaveAttribute("title", /^Planned idea 2\./);
+
+  // Its idea, in the founder's words.
+  await on(3).click();
+  const drawer = page.getByTestId("calendar-drawer");
+  await drawer.getByRole("button", { name: "Edit idea" }).click();
+  await drawer.getByLabel("What the post says").fill("Why I answer every quote within an hour");
+  await drawer.getByRole("button", { name: "Save idea" }).click();
+  await expect(drawer.getByRole("heading", { name: "Why I answer every quote within an hour" })).toBeVisible();
+  const mine = await db.from("content_items").select("body").eq("user_id", user.id).eq("idea", "Why I answer every quote within an hour").single();
+  expect(mine.data?.body).toMatchObject({ source: "founder" });
+  expect(mine.data?.body).not.toHaveProperty("plan");
+
+  // And by the picker, for a founder without a mouse.
+  await drawer.getByRole("button", { name: "Move" }).click();
+  await page.screenshot({ path: "test-results/calendar-move-1440.png" });
+  await drawer.getByRole("button", { name: new RegExp(`\\b${Number(day(1).slice(8))}$`) }).click();
+  await expect(on(1)).toHaveAttribute("title", /^Why I answer/);
+
+  // One weekday off: its post leaves, the others stay.
+  await page.keyboard.press("Escape");
+  const off = names[new Date(`${day(3)}T12:00:00Z`).getUTCDay()]!;
+  const button = page.getByTestId("agent-panel").getByTestId("posting-days").getByRole("button", { name: off });
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => (await db.from("content_items").select("day").eq("user_id", user.id).eq("status", "planned").eq("day", day(3))).data?.length).toBe(0);
+  await expect(page.locator(`[data-day="${day(3)}"]`)).toContainText("No posts");
+  await page.getByTestId("agent-panel").screenshot({ path: "test-results/posting-days.png" });
+  expect((await db.from("content_items").select("idea").eq("user_id", user.id).eq("status", "planned").eq("day", day(1))).data).toEqual([{ idea: "Why I answer every quote within an hour" }]);
+});

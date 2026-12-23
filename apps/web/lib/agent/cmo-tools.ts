@@ -14,7 +14,9 @@ import { z } from "zod";
 import { ApiError } from "@/lib/api/errors";
 import { firstRow, rpcOrThrow, type SupabaseClient } from "@/lib/api/handler";
 import { AGENT_CHANNELS, type AgentChannel } from "@/lib/cmo/agent-flags";
-import { planOrDefault, REDDIT_PER_WEEK_MAX, TEXT_MAX, type PostingPlan, type TextPlatform } from "@/lib/cmo/posting-plan";
+import { allWeek, daysText, REDDIT_PER_WEEK_MAX, TEXT_MAX, type PostingPlan, type TextPlatform } from "@/lib/cmo/posting-plan";
+import { readPostingPlan } from "@/lib/cmo/read-posting-plan";
+import { fillSlotIdeas } from "@/lib/cmo/slot-ideas";
 import { SCAN_WINDOWS } from "@/lib/cmo/jobs/reddit-scan";
 import { documentJson, forModel, keepSources } from "@/lib/cmo/document-prompt";
 import { followPillars } from "@/lib/cmo/generate";
@@ -223,8 +225,9 @@ export const CMO_TOOL_SPECS: ToolSpec[] = [
       "Turn one channel's agent on or off, and set how often it posts. The same switches the founder has on that agent's own page.",
       "channel: x, threads, linkedin, facebook or reddit.",
       "active: false pauses it — it drafts nothing and sends nothing until it is turned back on.",
-      "posts_a_day: for X, Threads, LinkedIn and Facebook (X takes up to 10, the others up to 3). One core post a day serves every channel whose count is above the slot, so this is each channel's own count, not a total.",
+      "posts_a_day: for X, Threads, LinkedIn and Facebook (X takes up to 10, Threads and Facebook up to 2, LinkedIn 1). X and Threads share a post, so this is each channel's own count, not a total. The planned week changes at once; when the answer has `ideas`, tell the founder that line.",
       "posts_a_week_per_sub: Reddit only, 0 to 3. Reddit counts by week and PER COMMUNITY, because that is how the communities' rules count; a community's own rule can cap it lower.",
+      "posting_days: the weekdays to post on, one list shared by X, Threads, LinkedIn and Facebook, so say that it changes all of them. All seven means every day.",
       "Say what you changed in your reply. Nothing is posted by any of this.",
     ].join(" "),
     schema: {
@@ -234,6 +237,7 @@ export const CMO_TOOL_SPECS: ToolSpec[] = [
         active: { type: "boolean", description: "false pauses the agent, true turns it back on." },
         posts_a_day: { type: "integer", description: "X, Threads, LinkedIn, Facebook only." },
         posts_a_week_per_sub: { type: "integer", description: "Reddit only: posts a week in one community." },
+        posting_days: { type: "array", items: { type: "string", enum: ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] }, description: "Not for Reddit: the weekdays every other channel posts on." },
       },
       required: ["channel"],
       additionalProperties: false,
@@ -285,14 +289,18 @@ export const TAINTING_TOOLS = new Set([...[...RESEARCH_TOOLS].filter((name) => n
 export const TAINT_GATED_TOOLS = new Set(["remember", "update_document", "set_week_goal", "open_editor", "set_agent", "scan_website", ...DECISION_WRITES]);
 export const TAINT_MESSAGE = "This came after reading outside content. Ask the founder to confirm it in their next message.";
 
+/** The weekdays as the chat names them, by `Date.getDay()`. */
+const DAY_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 const agentInput = z
   .object({
     channel: z.enum(AGENT_CHANNELS),
     active: z.boolean().optional(),
     posts_a_day: z.number().int().min(0).max(Math.max(...Object.values(TEXT_MAX))).optional(),
     posts_a_week_per_sub: z.number().int().min(0).max(REDDIT_PER_WEEK_MAX).optional(),
+    posting_days: z.array(z.enum(DAY_NAMES)).min(1).max(7).optional(),
   })
-  .refine((v) => v.active !== undefined || v.posts_a_day !== undefined || v.posts_a_week_per_sub !== undefined, "nothing to change")
+  .refine((v) => v.active !== undefined || v.posts_a_day !== undefined || v.posts_a_week_per_sub !== undefined || v.posting_days !== undefined, "nothing to change")
+  .refine((v) => v.channel !== "reddit" || v.posting_days === undefined, "Reddit keeps its own days")
   // Each channel counts in its own unit, and a call that mixes them is a misunderstanding worth refusing.
   .refine((v) => v.channel !== "reddit" || v.posts_a_day === undefined, "Reddit counts by week, per community")
   .refine((v) => v.channel === "reddit" || v.posts_a_week_per_sub === undefined, "the other channels count by day");
@@ -586,28 +594,33 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
       const parsed = agentInput.safeParse(input);
       if (!parsed.success) {
         return invalid(
-          `channel must be one of: ${AGENT_CHANNELS.join(", ")}; say at least one of active, posts_a_day (X up to ${TEXT_MAX.x}, the others up to ${TEXT_MAX.threads}) or posts_a_week_per_sub (Reddit only, up to ${REDDIT_PER_WEEK_MAX}).`,
+          `channel must be one of: ${AGENT_CHANNELS.join(", ")}; say at least one of active, posts_a_day (at most ${Object.entries(TEXT_MAX).map(([p, n]) => `${p} ${n}`).join(", ")}), posting_days (${DAY_NAMES.join(", ")}; not for Reddit) or posts_a_week_per_sub (Reddit only, up to ${REDDIT_PER_WEEK_MAX}).`,
         );
       }
-      const { channel, active, posts_a_day: perDay, posts_a_week_per_sub: perWeek } = parsed.data;
+      const { channel, active, posts_a_day: perDay, posts_a_week_per_sub: perWeek, posting_days: named } = parsed.data;
       const changed: string[] = [];
       if (active !== undefined) {
         await rpcOrThrow(supabase, "set_agent_flags", { p_platform: channel, p_paused: !active });
         changed.push(active ? "turned on" : "paused");
       }
-      if (perDay !== undefined || perWeek !== undefined) {
-        const row = firstRow(await supabase.from("profiles").select("posting_plan").limit(1));
-        const saved = planOrDefault((row as { posting_plan?: unknown } | null)?.posting_plan, []);
-        const next: PostingPlan =
-          perWeek !== undefined
-            ? { ...saved, reddit: { ...saved.reddit, perWeekPerSub: perWeek! } }
-            : { ...saved, text: { ...saved.text, [channel as TextPlatform]: perDay! } };
+      if (perDay !== undefined || perWeek !== undefined || named) {
+        const { plan: saved } = await readPostingPlan(supabase);
+        const next: PostingPlan = {
+          ...saved,
+          ...(perWeek !== undefined ? { reddit: { ...saved.reddit, perWeekPerSub: perWeek } } : {}),
+          ...(perDay !== undefined ? { text: { ...saved.text, [channel as TextPlatform]: perDay } } : {}),
+          ...(named ? { days: allWeek(named.map((d) => DAY_NAMES.indexOf(d))) } : {}),
+        };
         await rpcOrThrow(supabase, "save_posting_plan", { p_plan: next });
-        changed.push(perWeek !== undefined ? `${perWeek} a week in each community` : `${perDay} a day`);
+        if (perWeek !== undefined) changed.push(`${perWeek} a week in each community`);
+        if (perDay !== undefined) changed.push(`${perDay} a day`);
+        if (named) changed.push(`every channel posts ${daysText(next)}`);
       }
+      const me = firstRow(await supabase.from("profiles").select("id").limit(1)) as { id?: string } | null;
+      const ideas = me?.id ? await fillSlotIdeas(me.id) : null;
       return {
         ok: true,
-        content: JSON.stringify({ channel, changed, note: "Nothing is posted by this. The founder sees the same switches on the agent's page." }),
+        content: JSON.stringify({ channel, changed, ...(ideas ? { ideas } : {}), note: "Nothing is posted by this. The founder sees the same switches on the agent's page." }),
         summary: `${POST_PLATFORM_LABEL[channel as keyof typeof POST_PLATFORM_LABEL] ?? "Reddit"}: ${changed.join(", ")}`,
       };
     }

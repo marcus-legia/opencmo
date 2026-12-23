@@ -229,7 +229,7 @@ export function supabaseStore(admin: BaseClient): CmoStore {
       const { data, error } = await admin.from("content_items").select("id, platform").eq("user_id", run.user_id).eq("run_id", run.id)
         .eq("department", "post").eq("status", "planned").lte("day", today).order("day").order("id");
       if (error) throw new Error(`queueDueDrafts: ${error.message}`);
-      const queued = await enqueueDueDrafts(admin, run.user_id, (data ?? []) as { id: string; platform: string | null }[], { day: today });
+      const queued = await enqueueDueDrafts(admin, run.user_id, (data ?? []) as { id: string; platform: string | null }[], { day: today, perDay: data?.length ?? 0 });
       return queued;
     },
     async variantSource(userId, itemId) {

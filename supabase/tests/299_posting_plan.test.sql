@@ -25,7 +25,7 @@ set local request.jwt.claims = '{"sub":"e2990000-0000-4000-8000-00000000000a"}';
 
 select lives_ok($$ select public.save_posting_plan('{"text":{"x":2,"threads":1,"linkedin":0,"facebook":0},"video":{"tiktok":3,"instagram":0,"youtube":7}}'::jsonb) $$, 'a valid plan is saved');
 select throws_ok($$ select public.save_posting_plan('{"text":{"x":1,"threads":4,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,
-  '22023', 'X takes 0 to 10 posts a day; the others 0 to 3.', 'four posts a day on Threads is refused (20270207010000)');
+  '22023', 'X takes up to 10 posts a day, Threads and Facebook up to 2, LinkedIn 1.', 'four posts a day on Threads is refused (20270207010000)');
 select throws_ok($$ select public.save_posting_plan('{"text":{"x":1,"threads":1,"linkedin":0,"facebook":0},"video":{"tiktok":8,"instagram":0,"youtube":0}}'::jsonb) $$,
   '22023', 'Videos a week must be between 0 and 7.', 'eight videos a week is refused');
 select throws_ok($$ select public.save_posting_plan('{"text":{"x":1,"threads":1,"linkedin":0,"facebook":0,"myspace":1},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,
@@ -67,12 +67,12 @@ reset role;
 
 select is((select string_agg(idea || '=' || platform || ' ' || (body->>'targets'), ', ' order by idea) from public.content_items
   where user_id = 'e2990000-0000-4000-8000-00000000000a' and department = 'post' and status = 'planned' and day > current_date),
-  'Bad targets=Threads ["threads"], First slot=Threads ["threads"], Second slot=LinkedIn ["linkedin"]',
-  'every planned post after today takes the new plan''s slot (LinkedIn has its own since 20270222010000) and the first target''s label');
+  'First slot=Threads ["threads"]',
+  'a planned post goes on where the short post still goes, and the second X post leaves (20270223050000)');
 select is((select platform || ' ' || (body->>'targets') from public.content_items where user_id = 'e2990000-0000-4000-8000-00000000000a' and idea = 'Drafted already'),
   'X ["x"]', 'a drafted post is left alone');
 select is((select platform || ' ' || (body->>'targets') from public.content_items where user_id = 'e2990000-0000-4000-8000-00000000000a' and idea = 'Due today'),
-  'X ["x"]', 'a post due today is left alone: its draft may be running');
+  'Threads ["threads"]', 'today follows too, while its draft has not started (20270223050000)');
 select is((select body from public.content_items where user_id = 'e2990000-0000-4000-8000-00000000000a' and department = 'sales'),
   '{}'::jsonb, 'a Reddit item is left alone');
 
@@ -83,15 +83,15 @@ select lives_ok($$ select public.save_posting_plan('{"text":{"x":2,"threads":1,"
 reset role;
 select is((select string_agg(idea || '=' || (body->>'targets') || '/' || (body->>'slot'), ', ' order by idea) from public.content_items
   where user_id = 'e2990000-0000-4000-8000-00000000000a' and day = current_date + 1 and department = 'post'),
-  'First slot=["x", "threads"]/0, Second slot=["x"]/1', 'slot 0 takes the wide slot, slot 1 the narrow one');
+  'First slot=["x", "threads"]/0', 'the post takes the wide slot; with no account connected nothing is planned for the other');
 
 -- A save that leaves the text section as it is retargets nothing (a hand-set list stays as it is).
-update public.content_items set body = body || '{"targets": ["linkedin"]}' where user_id = 'e2990000-0000-4000-8000-00000000000a' and idea = 'Second slot';
+update public.content_items set body = body || '{"targets": ["linkedin"]}' where user_id = 'e2990000-0000-4000-8000-00000000000a' and idea = 'First slot';
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e2990000-0000-4000-8000-00000000000a"}';
 select lives_ok($$ select public.save_posting_plan('{"text":{"x":2,"threads":1,"linkedin":0,"facebook":0},"video":{"tiktok":1,"instagram":0,"youtube":0}}'::jsonb) $$, 'a video-only change is saved');
 reset role;
-select is((select body->>'targets' from public.content_items where user_id = 'e2990000-0000-4000-8000-00000000000a' and idea = 'Second slot'),
+select is((select body->>'targets' from public.content_items where user_id = 'e2990000-0000-4000-8000-00000000000a' and idea = 'First slot'),
   '["linkedin"]', 'a video-only change leaves every post''s targets alone');
 select is((select posting_plan->'video'->>'tiktok' from public.profiles where id = 'e2990000-0000-4000-8000-00000000000a'), '1', 'and the video change is stored');
 

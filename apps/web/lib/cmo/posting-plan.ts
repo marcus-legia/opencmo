@@ -17,6 +17,8 @@ export type VideoPlatform = (typeof VIDEO_PLATFORMS)[number];
 export type PostingPlan = {
   text: Record<TextPlatform, number>; // posts a day, 0 to TEXT_MAX
   video: Record<VideoPlatform, number>; // videos a week, 0–7
+  /** The weekdays to post on, 0 = Sunday (owner, 2026-12-23). Absent: every day. Reddit keeps its own days. */
+  days?: number[];
   /**
    * Reddit's cadence (owner, 2026-12-17). Absent on every plan saved before the Reddit agent, and read as none.
    *
@@ -35,10 +37,13 @@ export type PostingPlan = {
   };
 };
 
-/** Posts a day each text platform takes: X up to 10 (owner, 2026-11-30; 5 before), the others up to 3. */
-export const TEXT_MAX: Record<TextPlatform, number> = { x: 10, threads: 3, linkedin: 3, facebook: 3 };
-/** The most core posts a day can have: the largest `TEXT_MAX`. */
-export const MAX_POSTS_A_DAY = Math.max(...Object.values(TEXT_MAX));
+/**
+ * Posts a day each text platform takes: as many as the calendar has times for (`schedule-defaults.json` `dailyCap`;
+ * owner, 2026-12-23). A count above it was planned and drafted, then found no time that day.
+ */
+export const TEXT_MAX: Record<TextPlatform, number> = { x: 10, threads: 2, linkedin: 1, facebook: 2 };
+/** The most drafts one day can have: every platform at its most, with none sharing a post. */
+export const MAX_POSTS_A_DAY = Object.values(TEXT_MAX).reduce((a, b) => a + b, 0);
 
 /** Posts a week Reddit takes in ONE community. Three is already more than most communities allow. */
 export const REDDIT_PER_WEEK_MAX = 3;
@@ -52,6 +57,7 @@ function counts<K extends string>(keys: readonly K[], max: (key: K) => number) {
 export const PostingPlanSchema = z.object({
   text: counts(TEXT_PLATFORMS, (p) => TEXT_MAX[p]),
   video: counts(VIDEO_PLATFORMS, () => 7),
+  days: z.array(z.number().int().min(0).max(6)).min(1).max(7).refine((l) => new Set(l).size === l.length, "No repeats.").optional(),
   // Optional, so a plan saved before the Reddit agent still parses (SQL `save_posting_plan` takes it the same way).
   reddit: z
     .object({
@@ -60,6 +66,31 @@ export const PostingPlanSchema = z.object({
     })
     .optional(),
 }) as z.ZodType<PostingPlan>;
+
+/** The plan posts on this weekday (0 = Sunday). SQL `posting_day_on`. */
+export const postsOn = (plan: Pick<PostingPlan, "days">, weekday: number): boolean => !plan.days || plan.days.includes(weekday);
+
+/** Monday first, as the calendar shows them. */
+export const WEEK: readonly { day: number; name: string }[] = [
+  { day: 1, name: "Monday" }, { day: 2, name: "Tuesday" }, { day: 3, name: "Wednesday" }, { day: 4, name: "Thursday" },
+  { day: 5, name: "Friday" }, { day: 6, name: "Saturday" }, { day: 0, name: "Sunday" },
+];
+
+/** The days as a plan keeps them: in order, each once, and none when it is every day. */
+export function allWeek(days: readonly number[]): number[] | undefined {
+  const on = [...new Set(days)].sort((a, b) => a - b);
+  return on.length === 7 ? undefined : on;
+}
+
+/** "every day", "Monday to Friday", "Mon, Wed and Fri". */
+export function daysText(plan: PostingPlan): string {
+  const on = WEEK.filter((d) => postsOn(plan, d.day));
+  if (on.length === 7) return "every day";
+  const first = WEEK.indexOf(on[0]!);
+  if (on.length > 2 && on.every((d, i) => WEEK[first + i] === d)) return `${on[0]!.name} to ${on.at(-1)!.name}`;
+  const short = on.map((d) => d.name.slice(0, 3));
+  return short.length === 1 ? on[0]!.name : `${short.slice(0, -1).join(", ")} and ${short.at(-1)}`;
+}
 
 /** The most communities the Reddit agent writes for (owner, 2026-12-20: "5 subreddit mà chúng ta chọn cho user"). */
 export const REDDIT_SUBS_MAX = 5;
@@ -136,8 +167,7 @@ export const ALWAYS_OWN: readonly string[] = ["linkedin", "facebook"];
  * the day's story reworded — which is the whole point of the switch. It costs a draft per slot, and `monthlyCredits`
  * counts them.
  *
- * The shared slots keep their numbers and come first: `save_posting_plan` re-targets planned items by their `body.slot`
- * rank, and a slot that changed number would move a founder's planned posts around under them.
+ * The shared slots come first.
  */
 export function dayTargets(plan: PostingPlan, own: readonly string[] = []): string[][] {
   const owns = new Set([...own, ...ALWAYS_OWN]);
@@ -152,11 +182,14 @@ export function dayTargets(plan: PostingPlan, own: readonly string[] = []): stri
   return days;
 }
 
+/** The idea SQL's `post_day_sync` writes on a post it adds, until it gets one of its own. */
+export const DAY_FILL_STAND_IN = "Today's post, from your content plan";
+
 /** Week plans in a month: Monday's plan runs about four times (owner's estimate, 2026-11-27). */
 const WEEK_PLANS_A_MONTH = 4;
 
 /**
- * About how many credits the plan's posts use in a month: one draft per slot a day for 30 days (a shared slot goes to
+ * About how many credits the plan's posts use in a month: one draft per slot a posting day, 30 days (a shared slot goes to
  * every platform of that slot, so the shared ones are the most posts a day, not their sum; a channel that writes its
  * own posts adds its own slots), plus the week plans. A plan with
  * no posts uses none. An estimate for the panel, not a hold: refunds (no story fits, the backlog guard) make it lower.
@@ -167,7 +200,16 @@ export function monthlyCredits(plan: PostingPlan, redditSubs = 0, own: readonly 
   // passes how many communities are on; with none, Reddit adds nothing.
   const reddit = redditPerWeekPerSub(plan) * Math.max(0, redditSubs) * WEEK_PLANS_A_MONTH * (JOB_PRICES.reddit_draft ?? 1);
   if (posts === 0) return reddit;
-  return posts * 30 * (JOB_PRICES.post_draft ?? 1) + WEEK_PLANS_A_MONTH * (JOB_PRICES.plan_week ?? 1) + reddit;
+  return Math.round((posts * 30 * (plan.days?.length ?? 7)) / 7) * (JOB_PRICES.post_draft ?? 1) + WEEK_PLANS_A_MONTH * (JOB_PRICES.plan_week ?? 1) + reddit;
+}
+
+/** The saved plan; null when it does not parse. A count above today's most, saved before it was lowered, reads as the most. */
+export function savedPlan(saved: unknown): PostingPlan | null {
+  const text = (saved as { text?: Record<string, unknown> } | null | undefined)?.text;
+  const fits = text && typeof text === "object"
+    ? { ...(saved as object), text: Object.fromEntries(Object.entries(text).map(([p, n]) => [p, typeof n === "number" && n > (TEXT_MAX[p as TextPlatform] ?? n) ? TEXT_MAX[p as TextPlatform] : n])) }
+    : saved;
+  return PostingPlanSchema.safeParse(fits).data ?? null;
 }
 
 /**
@@ -175,8 +217,7 @@ export function monthlyCredits(plan: PostingPlan, redditSubs = 0, own: readonly 
  * longer parses counts as unset.
  */
 export function planOrDefault(saved: unknown, connected: readonly string[], chosen: readonly string[] = []): PostingPlan {
-  const parsed = PostingPlanSchema.safeParse(saved);
-  return parsed.success ? parsed.data : defaultPostingPlan(connected, chosen);
+  return savedPlan(saved) ?? defaultPostingPlan(connected, chosen);
 }
 
 /**

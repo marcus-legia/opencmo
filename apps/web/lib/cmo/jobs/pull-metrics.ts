@@ -20,7 +20,7 @@ import type { AccountMetricRow } from "./metrics-source";
 import type { JobContext, JobOutput } from "./runner";
 import type { ConnectedAccountRow, ItemRow, MetricRow, ZernioPostRow } from "./types";
 
-/** X posts read in one run: a week of the most posts a day (`MAX_POSTS_A_DAY`), one credit each. */
+/** X posts read in one run: a week of the most X takes a day (`TEXT_MAX`), one credit each. */
 const MAX_POSTS = 70;
 const READS_AT_ONCE = 5;
 const WINDOW_DAYS = 14;

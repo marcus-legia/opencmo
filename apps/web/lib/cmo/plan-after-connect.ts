@@ -1,18 +1,20 @@
 import "server-only";
 
 import type { SupabaseClient } from "@/lib/api/handler";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 import { founderClock } from "@/lib/time-zone";
 
 import { startCmoRun } from "./jobs/start";
+import { fillSlotIdeas } from "./slot-ideas";
 
 /**
  * Plans the week right after a platform is connected, when nothing is planned from today on.
  *
  * Posts are written only for connected platforms (`connectedOnly`), so a founder who onboards before connecting
  * anything gets a week plan with no posts, and the weekly plan runs again only on Monday. Connecting X on a Tuesday
- * then left the Post page empty for six days. A week that already has posts is left alone: `cmo_plan_week` replaces
- * the planned items from today, so planning again beside a post already drafted today would add a second one.
+ * then left the Post page empty for six days. A week that already has posts is not planned again: the new account's posts
+ * join it (`retarget_planned_posts`), with their ideas, so the calendar shows them at once (owner, 2026-12-23).
  *
  * Never fails the connect: the account is saved either way, and a plan that cannot start (paused, no credits, today's
  * limit) waits for Monday as before.
@@ -31,7 +33,16 @@ export async function planAfterConnect(supabase: SupabaseClient, userId: string,
     console.error("[accounts] week not read after connect", error.message);
     return false;
   }
-  if ((count ?? 0) > 0) return false;
+  if ((count ?? 0) > 0) {
+    try {
+      const { error: joined } = await createAdminClient().rpc("retarget_planned_posts", { p_user: userId });
+      if (joined) throw new Error(joined.message);
+      await fillSlotIdeas(userId, now);
+    } catch (error) {
+      console.error("[accounts] the new account's posts not planned", error instanceof Error ? error.message : error);
+    }
+    return false;
+  }
   try {
     await startCmoRun(supabase, "plan_week", { source: "connect" });
     return true;

@@ -1,3 +1,4 @@
+import { readPillars } from "@/lib/cmo/jobs/pillar-sources";
 import { HOOKS_PER_POST } from "@/lib/cmo/writer/hooks";
 import "server-only";
 
@@ -14,7 +15,7 @@ import { storedSources } from "@/lib/cmo/jobs/library-sources";
 import { connectedPlatforms, withConnected } from "./connected";
 import { mondayOf } from "@/lib/cmo/jobs/summarize-memory";
 import { AGENT_CHANNELS, agentFlags, isPaused, writesOwnPosts } from "@/lib/cmo/agent-flags";
-import { chosenChannels, planOrDefault, redditPerWeekPerSub, type TextPlatform } from "@/lib/cmo/posting-plan";
+import { DAY_FILL_STAND_IN, chosenChannels, planOrDefault, redditPerWeekPerSub, type TextPlatform } from "@/lib/cmo/posting-plan";
 import { dayStart, founderClock, fromLocalInput, localDay, localMidnight, localMonday } from "@/lib/time-zone";
 import { CONNECTABLE_PLATFORMS, PUBLISH_PLATFORMS } from "@/lib/departments/publish/types";
 import { isPaidPlan } from "@/lib/pricing";
@@ -322,6 +323,7 @@ async function dashboard({ supabase, userId }: LoadContext): Promise<Partial<Das
           state: off ? ("off" as const) : isPaused(flags, channel) ? ("paused" as const) : ("active" as const),
           perDay: channel === "reddit" ? null : (plan.text[channel as TextPlatform] ?? 0),
           perWeekPerSub: channel === "reddit" ? redditPerWeekPerSub(plan) : null,
+          ...(channel !== "reddit" && plan.days ? { days: plan.days } : {}),
           ownPosts: writesOwnPosts(flags, channel),
         };
       });
@@ -903,6 +905,35 @@ async function schedule({ supabase, userId, params }: LoadContext): Promise<Part
     from: async () => from.toISOString(),
     to: async () => to.toISOString(),
     slots: async () => scheduleSlots(supabase, from, to),
+    planned: async () => {
+      const today = founderClock(new Date(), timezone).today;
+      const [times, runs, items] = await Promise.all([
+        supabase.rpc("planned_post_times"),
+        supabase.from("cmo_runs").select("input").eq("kind", "post_draft").in("status", ["queued", "running"]).limit(100),
+        supabase.from("content_items").select("id, day, platform, idea, body, status").eq("department", "post").in("status", ["planned", "drafting"])
+          .gte("day", monday > today ? monday : today).lt("day", nextMonday).order("day").order("id").limit(500),
+      ]);
+      const rows = must(items, "content_items") as { id: string; day: string; platform: string; idea: string; status: string; body: Record<string, unknown> | null }[];
+      // Without them the posts still show, on their day.
+      const at = new Map(((times.data ?? []) as { id: string; at: string | null }[]).map((t) => [t.id, t.at]));
+      const started = new Set(((runs.data ?? []) as { input: { item_id?: unknown } | null }[]).map((r) => r.input?.item_id));
+      const slotOf = (r: (typeof rows)[number]) => (typeof r.body?.slot === "number" ? r.body.slot : 99);
+      return [...rows].sort((a, b) => a.day.localeCompare(b.day) || slotOf(a) - slotOf(b)).flatMap((r) => {
+        const targets = Array.isArray(r.body?.targets) && r.body.targets.length ? r.body.targets : [profileIdOf(r.platform)];
+        const platforms = PUBLISH_PLATFORMS.filter((p) => targets.includes(p));
+        if (!platforms.length) return [];
+        // A post added since the week was planned has no idea of its own until the Library gives it one.
+        const time = at.get(r.id);
+        return [{
+          id: r.id, day: r.day, platforms, title: r.idea === DAY_FILL_STAND_IN ? null : r.idea.slice(0, 300),
+          at: time ? new Date(time).toISOString() : null, writing: r.status === "drafting" || started.has(r.id),
+        }];
+      });
+    },
+    hasTopics: async () => {
+      const doc = must(await supabase.from("marketing_documents_latest").select("body").eq("kind", "post_plan").limit(1), "post_plan") as { body: Record<string, unknown> }[];
+      return readPillars({ post_plan: doc[0]?.body ?? {} }, { empty: true }).length > 0;
+    },
     accounts: async () => accountList(await accounts, false),
     rules: async () => SCHEDULE_RULES,
     postingPlan: async () => {

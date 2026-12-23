@@ -23,7 +23,7 @@ test("an agent's Settings tab sets how often that channel posts, and saves it to
   const { user } = await seedCoreDraft();
   await signIn(page, user);
   // How often each channel posts lives on that agent's page since 2026-12-19; the business keeps what to write.
-  await page.goto("/app/agents/linkedin/settings");
+  await page.goto("/app/agents/threads/settings");
   const settings = page.getByTestId("agent-settings");
   const cadence = settings.getByTestId("agent-cadence");
   await expect(cadence).toContainText("1");
@@ -39,10 +39,15 @@ test("an agent's Settings tab sets how often that channel posts, and saves it to
               .select("posting_plan")
               .eq("id", user.id)
               .single()
-          ).data?.posting_plan as { text: { linkedin: number } }
-        ).text.linkedin,
+          ).data?.posting_plan as { text: { threads: number } }
+        ).text.threads,
     )
     .toBe(2);
+  // Two is as many as the calendar has times for (2026-12-23); LinkedIn has one.
+  await expect(cadence.getByRole("button", { name: "More posts" })).toBeDisabled();
+  await page.goto("/app/agents/linkedin/settings");
+  await expect(cadence).toContainText("1");
+  await expect(cadence.getByRole("button", { name: "More posts" })).toBeDisabled();
 });
 
 test("one Feed card for three platforms; approving it gives the three schedule cards", async ({

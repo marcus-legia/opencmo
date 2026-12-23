@@ -18,6 +18,11 @@ export const scheduleFixture: ScheduleScreen = {
     { id: "sl-10", at: at("2026-10-30", "18:00"), where: { platform: "youtube", handle: "Ferreto" }, title: "Short 2 · B-roll on the line", status: "proposed", note: null, approvalId: null },
     { id: "sl-11", at: at("2026-10-31", "11:00"), where: { platform: "instagram", handle: "@opencmo" }, title: "Short 3 · Cut by words", status: "proposed", note: null, approvalId: null },
   ],
+  planned: [
+    { id: "pl-1", day: "2026-10-31", platforms: ["x", "threads"], title: "The step that makes a demo feel slow", at: at("2026-10-31", "09:00"), writing: false },
+    { id: "pl-2", day: "2026-11-01", platforms: ["linkedin"], title: "Cutting by words or by timeline: when each one wins", at: at("2026-11-01", "16:00"), writing: false },
+  ],
+  hasTopics: true,
   accounts: [
     ...ACCOUNTS.filter((a) => a.platform !== "youtube"),
     { id: "acc-instagram", platform: "instagram", handle: "", status: "not_connected", syncedAt: null, noDataSince: null },
@@ -31,4 +36,4 @@ export const scheduleFixture: ScheduleScreen = {
   postingPlan: { text: { x: 1, threads: 0, linkedin: 1, facebook: 0 }, video: { tiktok: 1, instagram: 0, youtube: 0 } },
 };
 
-export const scheduleEmpty: ScheduleScreen = { timezone: "UTC", from: at("2026-10-26", "00:00"), to: at("2026-11-02", "00:00"), slots: [], accounts: [], rules: [], postingPlan: { text: { x: 1, threads: 0, linkedin: 0, facebook: 0 }, video: { tiktok: 0, instagram: 0, youtube: 0 } } };
+export const scheduleEmpty: ScheduleScreen = { timezone: "UTC", from: at("2026-10-26", "00:00"), to: at("2026-11-02", "00:00"), slots: [], planned: [], hasTopics: false, accounts: [], rules: [], postingPlan: { text: { x: 1, threads: 0, linkedin: 0, facebook: 0 }, video: { tiktok: 0, instagram: 0, youtube: 0 } } };

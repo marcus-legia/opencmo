@@ -9,7 +9,7 @@
  *   3. one second version of a post that reached twice the usual;
  *   4. ideas come from the ingredient store: pinned, then the most answered, with the kinds taking turns;
  *   5. a format that suits the kind, the one rested longest;
- *   6. never the same pillar twice in a row, nor one format twice in three posts.
+ *   6. never the same pillar twice in a row, nor on two channels on one day, nor one format twice in three posts.
  * Pure.
  */
 
@@ -146,7 +146,8 @@ const targetsOf = (item: ItemRow): string[] =>
 export function scheduleWeek({ slots, own = [], pillars, shelf, review, history, facts, today }: ScheduleInput): ScheduledSlot[] {
   const groups = new Map<string, PostSlot[]>();
   for (const s of [...slots].sort((a, b) => a.day_offset - b.day_offset || a.slot - b.slot)) groups.set(groupOf(s.targets, own), [...(groups.get(groupOf(s.targets, own)) ?? []), s]);
-  const newest = [...history].sort((a, b) => b.day.localeCompare(a.day) || b.created_at.localeCompare(a.created_at));
+  // A slot still waiting for its idea says nothing about what was posted.
+  const newest = history.filter((i) => !(i.status === "planned" && i.body?.planned_from === "day_fill" && !storedPlan(i.body))).sort((a, b) => b.day.localeCompare(a.day) || b.created_at.localeCompare(a.created_at));
   const reuseBefore = new Date(Date.parse(`${today}T00:00:00Z`) - REUSE_AFTER_DAYS * 86_400_000).toISOString();
   // What the other groups took: their ideas are a second choice here, and their topics of the day are avoided.
   const elsewhere = new Set<string>();
@@ -179,38 +180,8 @@ export function scheduleWeek({ slots, own = [], pillars, shelf, review, history,
       left.set(donor, left.get(donor)! - 1);
     }
 
-    // Days: the topics that still fit without meeting themselves, and of those one the other channels do not have today.
-    const topics: (string | null)[] = [];
     const eve = past.find((p) => p.day <= dayOf(list[0]!, today))?.pillar;
-    let previous: string | null | undefined = eve;
-    for (let i = 0; i < n; i++) {
-      if (businessAt.has(i)) {
-        topics.push((previous = null));
-        continue;
-      }
-      const open = order.filter((name) => left.get(name)! > 0);
-      const after = open.reduce((sum, name) => sum + left.get(name)!, 0) - 1;
-      const fits = (name: string) => open.every((o) => (o === name ? left.get(o)! - 1 <= Math.floor(after / 2) : left.get(o)! <= Math.ceil(after / 2)));
-      const taken = sameDay.get(list[i]!.day_offset);
-      const rank = (name: string) => [name === previous ? 1 : 0, fits(name) ? 0 : 1, taken?.has(name) ? 1 : 0, -left.get(name)!, order.indexOf(name)];
-      const next = open.sort((a, b) => compare(rank(a), rank(b)))[0];
-      if (next === undefined) break;
-      left.set(next, left.get(next)! - 1);
-      topics.push((previous = next));
-    }
-    // One pass can end on a day with no good topic left: two days swap while that makes a better week.
-    const cost = () => topics.reduce((sum, t, i) => sum + (t !== null && t === (i ? topics[i - 1] : eve) ? 10 : 0) + (t !== null && sameDay.get(list[i]!.day_offset)?.has(t) ? 1 : 0), 0);
-    for (let now = cost(), better = now > 0; better; ) {
-      better = false;
-      for (let i = 0; i < topics.length; i++)
-        for (let j = i + 1; j < topics.length; j++) {
-          if (topics[i] === topics[j] || topics[i] === null || topics[j] === null) continue;
-          [topics[i], topics[j]] = [topics[j]!, topics[i]!];
-          const then = cost();
-          if (then < now) [now, better] = [then, true];
-          else [topics[i], topics[j]] = [topics[j]!, topics[i]!];
-        }
-    }
+    const topics = shareTopics({ days: list.map((s) => s.day_offset), business: businessAt, wanted: order.map((name) => ({ name, n: left.get(name)! })), eve, taken: sameDay, more: at < groups.size - 1 });
 
     // The second version of a winner, on the second post of its pillar so it does not open the week.
     const winner = review?.winners.flatMap((w) => {
@@ -279,7 +250,8 @@ export function scheduleWeek({ slots, own = [], pillars, shelf, review, history,
         );
       }
       const yesterday = result.at(-1)?.to.plan?.pillar;
-      const others = order.filter((name) => name !== topic).sort((a, b) => Number(a === yesterday) - Number(b === yesterday) || ready(b) - ready(a));
+      const taken = sameDay.get(slot.day_offset);
+      const others = order.filter((name) => name !== topic).sort((a, b) => Number(a === yesterday) - Number(b === yesterday) || Number(taken?.has(a) ?? false) - Number(taken?.has(b) ?? false) || ready(b) - ready(a));
       for (const name of topic ? [topic, ...others] : others) {
         const idea = ideaOn(name);
         if (!idea) continue;
@@ -298,6 +270,56 @@ export function scheduleWeek({ slots, own = [], pillars, shelf, review, history,
   function ready(name: string): number {
     return shelf.filter((r) => r.pillar === name && r.status === "new").length;
   }
+}
+
+/** What a week pays for a topic twice in a row, for one another channel has that day, and for leaving the next channel stuck. */
+const TWICE = 12;
+const SAME_DAY = 10;
+const STUCK = 3;
+/** Weeks kept at each step; every one that can matter for a week of a few posts a day. */
+const WEEKS_KEPT = 400;
+
+/**
+ * The topic of each post of one group's week (null: about the business). The best week, not a good guess: every order is
+ * tried a post at a time, and of those that end alike the cheapest goes on. `wanted` gives each topic's share, and the
+ * one posted longest ago first; a share moves only to keep two posts in a row, or two channels on one day, apart.
+ */
+function shareTopics({ days, business, wanted, eve, taken, more }: { days: number[]; business: Set<number>; wanted: { name: string; n: number }[]; eve: string | null | undefined; taken: Map<number, Set<string | null>>; more: boolean }): (string | null)[] {
+  type Week = { topics: (string | null)[]; count: number[]; cost: number; stuck: string };
+  let weeks: Week[] = [{ topics: [], count: wanted.map(() => 0), cost: 0, stuck: "" }];
+  const names = wanted.map((w) => w.name);
+  const over = (count: number[], done: boolean) => count.reduce((sum, c, i) => {
+    const off = c - wanted[i]!.n;
+    return sum + (off > 0 || done ? off * off : 0) + (done && c === 0 && wanted[i]!.n > 0 ? TWICE : 0);
+  }, 0);
+  for (let i = 0; i < days.length; i++) {
+    const day = days[i]!;
+    const others = taken.get(day);
+    const best = new Map<string, Week>();
+    for (const week of weeks) {
+      for (const topic of business.has(i) ? [null] : names) {
+        const at = topic === null ? -1 : names.indexOf(topic);
+        const before = i ? week.topics[i - 1] : eve;
+        const topics = [...week.topics, topic];
+        let cost = week.cost + (topic !== null && topic === before ? TWICE : 0) + (topic !== null && others?.has(topic) ? SAME_DAY : 0);
+        let stuck = week.stuck;
+        // The day is full: with one topic left on two days in a row, the next channel would have to repeat itself.
+        if (more && days[i + 1] !== day) {
+          const had = new Set([...(others ?? []), ...topics.filter((_, k) => days[k] === day)]);
+          const free = names.filter((name) => !had.has(name));
+          const only = free.length === 1 ? free[0]! : "";
+          if (names.length > 1 && (free.length === 0 || (only && only === stuck))) cost += STUCK;
+          stuck = only;
+        }
+        const count = week.count.map((c, k) => (k === at ? c + 1 : c));
+        const key = `${topics.slice(-2).join("|")}#${count.join(",")}#${stuck}`;
+        if (cost < (best.get(key)?.cost ?? Infinity)) best.set(key, { topics, count, cost, stuck });
+      }
+    }
+    const last = i === days.length - 1;
+    weeks = [...best.values()].map((week) => ({ week, total: week.cost + over(week.count, last) })).sort((a, b) => a.total - b.total).slice(0, WEEKS_KEPT).map((w) => w.week);
+  }
+  return weeks[0]!.topics;
 }
 
 const dayOf = (slot: PostSlot, today: string) => new Date(Date.parse(`${today}T00:00:00Z`) + slot.day_offset * 86_400_000).toISOString().slice(0, 10);

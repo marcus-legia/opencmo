@@ -11,7 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { isoDay } from "./jobs/types";
 import { founderClock } from "@/lib/time-zone";
-import { BACKLOG_MAX, backlogRoom, daySlots, draftWave, enqueueDueDrafts, enqueueDueLoops, loopKey } from "./schedule";
+import { BACKLOG_MAX, backlogRoom, daySlots, enqueueDueDrafts, enqueueDueLoops, loopKey } from "./schedule";
 
 type Row = Record<string, unknown>;
 const MAX_ROWS = 1000;
@@ -157,28 +157,17 @@ async function main() {
   assert.equal(await enqueueDueDrafts(fiveAdmin, "u", [{ id: "old", platform: "X", day: isoDay(-1), slot: 2 }, ...slotted]), 10);
   assert.deepEqual(five.cmo_runs!.map((run) => (run.input as Row).item_id), ["old", "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"], "yesterday first, then by slot");
 
-  // Two waves: the first half of the day's slots from the morning, the rest six hours on, never past 23:00.
-  assert.deepEqual([0, 1, 2, 3, 4].map((slot) => draftWave(slot, 5, 0, 0)), [true, true, true, false, false], "5 slots: 3 in the morning");
-  assert.deepEqual([3, 4].map((slot) => draftWave(slot, 5, 6, 0)), [true, true], "the rest six hours on");
-  assert.equal(draftWave(1, 2, 18, 14), false, "the second post waits for the second wave");
-  assert.equal(draftWave(1, 2, 23, 20), true, "a late morning's second wave is at 23:00 at the latest");
-  assert.equal(draftWave(undefined, 5, 0, 0), true, "an item with no slot is in the first wave");
-  assert.equal(draftWave(0, 1, 0, 0), true);
-  const waves: Record<string, Row[]> = { work_orders: [], cmo_runs: [], content_items: [] };
-  const { admin: waveAdmin } = fakeAdmin(waves, new Set());
-  const daySet = [0, 1, 2, 3].map((slot) => ({ id: `w${slot}`, platform: "X", day: today, slot }));
-  assert.equal(await enqueueDueDrafts(waveAdmin, "u", daySet, { wave: { n: 4, hour: 2, morning: 0, today } }), 2, "morning: two of four");
-  const done = new Set(waves.cmo_runs!.map((run) => loopKey("u", "daily-post-draft", (run.input as Row).item_id as string)));
-  assert.equal(await enqueueDueDrafts(waveAdmin, "u", daySet, { done, wave: { n: 4, hour: 6, morning: 0, today } }), 2, "six hours on: the other two");
-  const overdue: Record<string, Row[]> = { work_orders: [], cmo_runs: [], content_items: [] };
-  assert.equal(await enqueueDueDrafts(fakeAdmin(overdue, new Set()).admin, "u", [{ id: "y3", platform: "X", day: isoDay(-1), slot: 3 }],
-    { wave: { n: 4, hour: 0, morning: 0, today } }), 1, "yesterday's late slot is drafted in the first wave");
-  const tenDone = new Set(Array.from({ length: 10 }, (_, i) => loopKey("u", "daily-post-draft", `p${i + 1}`)));
-  assert.equal(await enqueueDueDrafts(waveAdmin, "u", [{ id: "late", platform: "X", day: today, slot: 0 }], { done: tenDone }), 0,
-    "ten drafts queued earlier today: the day's cap is spent, whatever is still planned");
+  // Every draft of the day is queued in the morning, from all platforms together: ten X posts, two Threads, one LinkedIn, two Facebook.
+  const all: Record<string, Row[]> = { work_orders: [], cmo_runs: [], content_items: [] };
+  assert.equal(await enqueueDueDrafts(fakeAdmin(all, new Set()).admin, "u", Array.from({ length: 16 }, (_, slot) => ({ id: `w${slot}`, platform: "X", day: today, slot })), { perDay: 16 }), 15, "a plan of more than ten a day is written whole, up to the day's cap");
+  assert.equal(await enqueueDueDrafts(fakeAdmin({ work_orders: [], cmo_runs: [], content_items: [] }, new Set()).admin, "u", Array.from({ length: 16 }, (_, slot) => ({ id: `w${slot}`, platform: "X", day: today, slot }))), 10, "never past the backlog guard in one go");
+  const tenDone = new Set(Array.from({ length: 15 }, (_, i) => loopKey("u", "daily-post-draft", `p${i + 1}`)));
+  assert.equal(await enqueueDueDrafts(fakeAdmin({ work_orders: [], cmo_runs: [], content_items: [] }, new Set()).admin, "u", [{ id: "late", platform: "X", day: today, slot: 0 }], { done: tenDone }), 0,
+    "fifteen drafts queued earlier today: the day's cap is spent, whatever is still planned");
 
   // The backlog guard (decision 6): ten drafts in review stop new drafts; nine leave room for one.
   assert.deepEqual([backlogRoom(0), backlogRoom(9), backlogRoom(BACKLOG_MAX), backlogRoom(14), backlogRoom(-1)], [10, 1, 0, 0, 10]);
+  assert.deepEqual([backlogRoom(0, 15), backlogRoom(12, 15), backlogRoom(15, 15), backlogRoom(4, 3)], [15, 3, 0, 6], "a day of more than ten posts has room for all of them");
   const review = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i}`, user_id: "u", department: "post", status: "in_review" }));
   for (const [waiting, want] of [[10, 0], [9, 1]] as const) {
     const full: Record<string, Row[]> = { work_orders: [], cmo_runs: [], content_items: review(waiting) };
@@ -190,6 +179,7 @@ async function main() {
   assert.deepEqual(daySlots({ text: { x: 3, threads: 1, linkedin: 0, facebook: 0 }, video: {} }, ["x", "threads"], []),
     [{ slot: 0, targets: ["x", "threads"] }, { slot: 1, targets: ["x"] }, { slot: 2, targets: ["x"] }]);
   assert.deepEqual(daySlots({ text: { x: 3, threads: 1, linkedin: 0, facebook: 0 }, video: {} }, ["threads"], []), [{ slot: 0, targets: ["threads"] }]);
+  assert.deepEqual(daySlots({ text: { x: 1, threads: 1, linkedin: 1, facebook: 0 }, video: {} }, ["x", "threads", "linkedin"], [], [], ["threads", "linkedin"]), [{ slot: 0, targets: ["x"] }], "a paused agent has none");
   // The schedule fills today's empty slots (not on Monday) and drafts what it made in the same call.
   const tuesday = new Date("2026-12-01T03:00:00Z");
   const filled: Record<string, Row[]> = {
@@ -210,14 +200,25 @@ async function main() {
   await enqueueDueLoops(fillAdmin, tuesday);
   assert.deepEqual(fills.map((a) => [a.p_day, a.p_items]), [["2026-12-01", [{ slot: 0, targets: ["x"] }, { slot: 1, targets: ["x"] }]]]);
   const drafted = () => filled.cmo_runs!.filter((r) => r.kind === "post_draft").map((r) => (r.input as Row).item_id);
-  assert.deepEqual(drafted(), ["planned-0"], "10:00 in Vietnam: the first wave drafts slot 0; the filled slot 1 waits");
+  assert.deepEqual(drafted(), ["planned-0", "made-1"], "the planned post and the filled one, both in the morning");
   for (const run of filled.cmo_runs!) run.created_at = tuesday.toISOString();
   await enqueueDueLoops(fillAdmin, new Date("2026-12-01T07:00:00Z"));
-  assert.deepEqual(drafted(), ["planned-0", "made-1"], "from noon there the second wave drafts the filled slot");
+  assert.deepEqual(drafted(), ["planned-0", "made-1"], "and neither again at noon");
   const monday: Record<string, Row[]> = { ...filled, cmo_runs: [] };
   fills.length = 0;
   await enqueueDueLoops(fakeAdmin(monday, new Set(["f"]), (args) => (fills.push(args), [])).admin, new Date("2026-11-30T03:00:00Z"));
   assert.equal(fills.length, 0, "Monday's week plan fills its own slots");
+
+  // The founder's own idea outlives the pause of its agent, and waits for it; a post that also goes elsewhere is written.
+  const held: Record<string, Row[]> = {
+    ...filled, cmo_runs: [], profiles: [{ ...filled.profiles![0]!, agents_paused: ["x"] }],
+    content_items: [
+      { id: "own", user_id: "f", department: "post", status: "planned", idea: "Mine", day: "2026-12-01", platform: "X", slot: 0, targets: ["x"] },
+      { id: "both", user_id: "f", department: "post", status: "planned", idea: "Mine too", day: "2026-12-01", platform: "X", slot: 1, targets: ["x", "threads"] },
+    ],
+  };
+  await enqueueDueLoops(fakeAdmin(held, new Set(["f"]), () => []).admin, tuesday);
+  assert.deepEqual(held.cmo_runs!.filter((r) => r.kind === "post_draft").map((r) => (r.input as Row).item_id), ["both"], "nothing is drafted for a paused agent alone");
 
   // A day in flight when the loop was renamed is not drafted twice: yesterday's name still counts for today.
   const renamed: Record<string, Row[]> = {

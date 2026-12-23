@@ -174,6 +174,10 @@ insert into allowed values
   ('save_editor_skill(text,text,text)'),
   ('save_marketing_document(text,jsonb,uuid)'),
   ('save_posting_plan(jsonb)'),
+  -- A planned post on the Calendar (20270223050000): move it, write its idea, see its likely time. Their own only.
+  ('edit_planned_post(uuid,text)'),
+  ('move_planned_post(uuid,date)'),
+  ('planned_post_times()'),
   -- The Composer (20270206010000): the founder's own Reddit account.
   ('save_reddit_account(text,integer,date)'),
   ('save_scene_code(text)'),
