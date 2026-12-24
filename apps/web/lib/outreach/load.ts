@@ -3,6 +3,7 @@ import "server-only";
 import { ApiError } from "@/lib/api/errors";
 import type { SupabaseClient } from "@/lib/api/handler";
 
+import type { Conversation, ConversationState } from "./replies";
 import {
   DEFAULT_SETTINGS,
   type NotFitReason,
@@ -12,10 +13,24 @@ import {
   type RadarZone,
 } from "./view";
 
-/** People read for the Drafts tab, newest first; the filters work on these (spec 03). Sent people are read on their
- * own, so weeks of sending never push the people still waiting off the list (spec 05). */
+/** People read for the Drafts tab, newest first; the filters work on these (spec 03). Everyone written to is read on
+ * their own for the Replies tab (spec 06), so weeks of sending never push the people still waiting off the list. */
 const PEOPLE_SHOWN = 500;
-const SENT_SHOWN = 100;
+const CONVERSATIONS_SHOWN = 200;
+const DRAFT_STATES: RadarPerson["state"][] = [
+  "unchecked",
+  "waiting",
+  "dropped",
+  "skipped",
+  "not_fit",
+];
+const CONVERSATION_STATES: ConversationState[] = [
+  "sent",
+  "replied",
+  "declined",
+  "bounced",
+  "done",
+];
 
 type SettingsRow = {
   enabled: boolean;
@@ -62,9 +77,8 @@ export async function loadRadar(
     settings,
     zones,
     people,
-    sentPeople,
+    conversations,
     waiting,
-    sent,
     skipped,
     notFit,
     dropped,
@@ -93,20 +107,11 @@ export async function loadRadar(
         "id, name, site, source_url, signal, person_name, email, email_label, email_source, state, drop_reason, not_fit_reason, backups, zone_id, created_at, draft_subject, draft_body, draft_edited_at",
       )
       .eq("user_id", userId)
-      .neq("state", "sent")
+      .in("state", DRAFT_STATES)
       .order("created_at", { ascending: false })
       .limit(PEOPLE_SHOWN),
-    supabase
-      .from("outreach_people")
-      .select(
-        "id, name, site, source_url, signal, person_name, email, email_label, email_source, state, drop_reason, not_fit_reason, backups, zone_id, created_at, draft_subject, draft_body, draft_edited_at",
-      )
-      .eq("user_id", userId)
-      .eq("state", "sent")
-      .order("created_at", { ascending: false })
-      .limit(SENT_SHOWN),
+    loadConversations(supabase, userId),
     count(["waiting", "unchecked"]),
-    count(["sent"]),
     count(["skipped"]),
     count(["not_fit"]),
     count(["dropped"]),
@@ -149,9 +154,7 @@ export async function loadRadar(
     settings,
     zones,
     people,
-    sentPeople,
     waiting,
-    sent,
     skipped,
     notFit,
     dropped,
@@ -183,10 +186,7 @@ export async function loadRadar(
         }
       : DEFAULT_SETTINGS,
     zones: zoneRows,
-    people: [
-      ...((people.data ?? []) as PersonRow[]),
-      ...((sentPeople.data ?? []) as PersonRow[]),
-    ].map((p) => ({
+    people: ((people.data ?? []) as PersonRow[]).map((p) => ({
       id: p.id,
       name: p.name,
       site: p.site,
@@ -217,7 +217,6 @@ export async function loadRadar(
     waiting: waiting.count ?? 0,
     counts: {
       waiting: waiting.count ?? 0,
-      sent: sent.count ?? 0,
       skipped: skipped.count ?? 0,
       not_fit: notFit.count ?? 0,
       dropped: dropped.count ?? 0,
@@ -236,8 +235,122 @@ export async function loadRadar(
       sent: Number((today.data as { sent?: unknown } | null)?.sent ?? 0),
       cap: Number((today.data as { cap?: unknown } | null)?.cap ?? 0),
     },
+    conversations,
     hasSite:
       typeof onboard.data?.input?.site === "string" &&
       onboard.data.input.site.trim().length > 0,
   };
+}
+
+type ConversationRow = {
+  id: string;
+  name: string;
+  site: string;
+  person_name: string | null;
+  email: string | null;
+  state: ConversationState;
+  followups: number;
+  next_followup_at: string | null;
+  updated_at: string;
+};
+type MessageRow = {
+  person_id: string;
+  kind: "first" | "follow_up" | "answer";
+  subject: string;
+  body: string;
+  status: "sending" | "sent" | "failed" | "unknown";
+  thread_id: string | null;
+  sent_at: string | null;
+  created_at: string;
+};
+type ReplyRow = {
+  person_id: string;
+  from_email: string | null;
+  body: string | null;
+  received_at: string | null;
+};
+
+/** Spec 06: everyone written to, with what was sent and their latest real reply (auto-replies left out). */
+async function loadConversations(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<Conversation[]> {
+  const fail = (): never => {
+    throw new ApiError(500, "Could not read your radar. Refresh to try again.");
+  };
+  const { data: rows, error } = await supabase
+    .from("outreach_people")
+    .select(
+      "id, name, site, person_name, email, state, followups, next_followup_at, updated_at",
+    )
+    .eq("user_id", userId)
+    .in("state", CONVERSATION_STATES)
+    .order("updated_at", { ascending: false })
+    .limit(CONVERSATIONS_SHOWN);
+  if (error) fail();
+  const people = (rows ?? []) as ConversationRow[];
+  if (people.length === 0) return [];
+  const ids = people.map((p) => p.id);
+  const [messages, replies] = await Promise.all([
+    supabase
+      .from("outreach_messages")
+      .select(
+        "person_id, kind, subject, body, status, thread_id, sent_at, created_at",
+      )
+      .eq("user_id", userId)
+      .in("person_id", ids)
+      .in("status", ["sending", "sent", "unknown"])
+      .order("created_at", { ascending: true })
+      .limit(2000),
+    supabase
+      .from("outreach_inbox")
+      .select("person_id, from_email, body, received_at")
+      .eq("user_id", userId)
+      .in("person_id", ids)
+      .eq("event", "reply")
+      .eq("status", "done")
+      .eq("kind", "reply")
+      .order("received_at", { ascending: false })
+      .limit(1000),
+  ]);
+  if (messages.error || replies.error) fail();
+  const byPerson = new Map<string, MessageRow[]>();
+  for (const m of (messages.data ?? []) as MessageRow[]) {
+    byPerson.set(m.person_id, [...(byPerson.get(m.person_id) ?? []), m]);
+  }
+  const latestReply = new Map<string, ReplyRow>();
+  for (const r of (replies.data ?? []) as ReplyRow[]) {
+    if (!latestReply.has(r.person_id)) latestReply.set(r.person_id, r);
+  }
+  return people.map((p) => {
+    const mine = byPerson.get(p.id) ?? [];
+    const first = mine.find((m) => m.kind === "first");
+    const reply = latestReply.get(p.id);
+    return {
+      id: p.id,
+      name: p.name,
+      site: p.site,
+      personName: p.person_name,
+      email: p.email,
+      state: p.state,
+      followups: p.followups,
+      nextFollowupAt: p.next_followup_at,
+      subject: first?.subject ?? "",
+      threadId: first?.thread_id ?? null,
+      messages: mine.map((m) => ({
+        kind: m.kind,
+        body: m.body,
+        sentAt: m.sent_at,
+        sending: m.status !== "sent",
+      })),
+      reply: reply
+        ? {
+            from: reply.from_email,
+            body: reply.body ?? "",
+            receivedAt: reply.received_at,
+          }
+        : null,
+      updatedAt: p.updated_at,
+    };
+  });
 }

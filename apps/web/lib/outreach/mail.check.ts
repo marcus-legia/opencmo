@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 
 import {
   fakeMail,
+  fakeReplyId,
   mailAdapter,
   mailError,
   MailError,
@@ -83,6 +84,48 @@ async function main() {
       status: 200,
       body: { data: { id: "msg-1", threadId: "th-1" } },
     },
+    "POST /api/v1/email/messages/msg-1/reply": {
+      status: 201,
+      body: { data: { id: "msg-2", threadId: "th-1" } },
+    },
+    "GET /api/v1/email/messages/in-1": {
+      status: 200,
+      body: {
+        data: {
+          id: "in-1",
+          threadId: "th-1",
+          from: { email: "Ana@One.test", name: "Ana" },
+          subject: "Re: Hi",
+          text: "No thanks\n\nOn Mon, you wrote:\n> Body",
+          clean: { text: "No thanks", status: "stripped" },
+          headers: { "Auto-Submitted": "no" },
+        },
+      },
+    },
+    "GET /api/v1/email/threads/th-1": {
+      status: 200,
+      body: {
+        data: {
+          id: "th-1",
+          messages: [
+            { id: "msg-1", from: { email: "founder@gmail.com" } },
+            { id: "in-1", from: "Ana <ana@one.test>" },
+          ],
+        },
+      },
+    },
+    "GET /api/v1/email/threads/th-none": {
+      status: 200,
+      body: { data: { id: "th-none", messageIds: ["a"] } },
+    },
+    "GET /api/v1/email/messages": {
+      status: 200,
+      body: {
+        data: [
+          { id: "u-1", from: { email: "Bo@Two.test" }, subject: "unsubscribe" },
+        ],
+      },
+    },
   });
   const mail = zernioMail({ apiKey: "k", fetch: z.fetch });
 
@@ -134,7 +177,75 @@ async function main() {
     headers: {
       "List-Unsubscribe": "<mailto:founder@gmail.com?subject=unsubscribe>",
     },
+    trackReplies: true,
   });
+
+  // Spec 06: follow-ups and answers go in the thread; only follow-ups keep the unsubscribe header.
+  const replied = await mail.reply({
+    accountId: "acc-1",
+    from: "founder@gmail.com",
+    messageId: "msg-1",
+    to: "hi@one.test",
+    text: "Bump",
+    unsubscribe: true,
+    idempotencyKey: "m-2",
+  });
+  assert.deepEqual(replied, { id: "msg-2", threadId: "th-1" });
+  const replyCall = z.calls.at(-1)!;
+  assert.equal(replyCall.headers["Idempotency-Key"], "m-2");
+  assert.deepEqual(replyCall.body, {
+    accountId: "acc-1",
+    to: [{ email: "hi@one.test" }],
+    text: "Bump",
+    headers: {
+      "List-Unsubscribe": "<mailto:founder@gmail.com?subject=unsubscribe>",
+    },
+    trackReplies: true,
+  });
+  await mail.reply({
+    accountId: "acc-1",
+    from: "founder@gmail.com",
+    messageId: "msg-1",
+    text: "Sure",
+    unsubscribe: false,
+    idempotencyKey: "m-3",
+  });
+  assert.equal(
+    (z.calls.at(-1)!.body as { headers?: unknown }).headers,
+    undefined,
+    "an answer has no unsubscribe header",
+  );
+
+  const read = await mail.readMessage("acc-1", "in-1");
+  assert.deepEqual(read, {
+    id: "in-1",
+    threadId: "th-1",
+    from: "ana@one.test",
+    subject: "Re: Hi",
+    text: "No thanks",
+    headers: { "auto-submitted": "no" },
+  });
+  const readUrl = new URL(z.calls.at(-1)!.url);
+  assert.equal(readUrl.searchParams.get("clean"), "true");
+  assert.equal(readUrl.searchParams.get("includeHeaders"), "true");
+  assert.equal(readUrl.searchParams.get("accountId"), "acc-1");
+
+  assert.deepEqual(await mail.threadSenders("acc-1", "th-1"), [
+    { id: "msg-1", from: "founder@gmail.com" },
+    { id: "in-1", from: "ana@one.test" },
+  ]);
+  assert.equal(
+    await mail.threadSenders("acc-1", "th-none"),
+    null,
+    "no list to read: unknown, not empty",
+  );
+  assert.deepEqual(
+    await mail.findUnsubscribes("acc-1", new Date("2026-12-22T00:00:00Z")),
+    [{ id: "u-1", from: "bo@two.test", subject: "unsubscribe" }],
+  );
+  const findUrl = new URL(z.calls.at(-1)!.url);
+  assert.equal(findUrl.searchParams.get("subject"), "unsubscribe");
+  assert.equal(findUrl.searchParams.get("after"), "2026-12-22T00:00:00.000Z");
 
   // Zernio's answers as the founder reads them.
   assert.equal(
@@ -169,6 +280,14 @@ async function main() {
     await fake.connectLink("p1", "http://127.0.0.1:3000/cb"),
   );
   assert.ok(await fake.mailbox("p1", back.searchParams.get("accountId")!));
+  // The fake's inbox reads a reply back from its own id.
+  const fakeRead = await fake.readMessage(
+    "a",
+    fakeReplyId({ from: "Ana <ana@one.test>", text: "no", subject: "Re: Hi" }),
+  );
+  assert.equal(fakeRead.from, "ana@one.test");
+  assert.equal(fakeRead.text, "no");
+  await assert.rejects(fake.readMessage("a", "real-id"), MailError);
 
   console.log("outreach mail: ok");
 }

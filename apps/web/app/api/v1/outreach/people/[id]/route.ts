@@ -5,7 +5,7 @@ import { rpcOrThrow, withApi } from "@/lib/api/handler";
 import { kickCmoQueue } from "@/lib/cmo/jobs/start";
 import { PAUSED_EVERYWHERE, cmoPausedEverywhere } from "@/lib/cmo/pause";
 import { loadRadar } from "@/lib/outreach/load";
-import { sendFirstEmail } from "@/lib/outreach/sending";
+import { sendFirstEmail, sendInThread } from "@/lib/outreach/sending";
 import { NOT_FIT_REASONS } from "@/lib/outreach/view";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 /**
  * One person on the Drafts tab (cold outreach spec 03): skip, not a fit (with an optional reason), back to the list,
  * write to another address the radar saw, edit the first email or have it written again (spec 04). The database
- * functions hold the rules.
+ * functions hold the rules. After the first email (spec 06): a follow-up, an answer to their reply, or Done.
  */
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("skip") }),
@@ -39,6 +39,12 @@ const Body = z.discriminatedUnion("action", [
     subject: z.string().trim().min(1).max(150),
     body: z.string().trim().min(1).max(5000),
   }),
+  // Spec 06: in the first email's thread; Done (or Stop following up) closes it.
+  z.object({
+    action: z.enum(["follow_up", "answer"]),
+    body: z.string().trim().min(1).max(5000),
+  }),
+  z.object({ action: z.literal("close") }),
 ]);
 const Id = z.string().uuid();
 
@@ -60,6 +66,12 @@ export const PATCH = withApi(
         body.subject,
         body.body,
       );
+    } else if (body.action === "follow_up" || body.action === "answer") {
+      await sendInThread(supabase, user.id, params.id, body.action, body.body);
+    } else if (body.action === "close") {
+      await rpcOrThrow(supabase, "outreach_person_close", {
+        p_person: params.id,
+      });
     } else if (body.action === "edit") {
       await rpcOrThrow(supabase, "outreach_draft_edit", {
         p_person: params.id,

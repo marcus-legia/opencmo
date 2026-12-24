@@ -87,13 +87,45 @@ assert.equal(parseZernioEvent(JSON.stringify({ id: "e6", event: "post.platform.p
 assert.equal(parseZernioEvent(JSON.stringify({ id: "e7", event: "post.platform.published", post: { metadata: { opencmoSlotId: "1; drop" } } })).kind, "ignored");
 assert.equal(parseZernioEvent(JSON.stringify({ id: "e8", event: "webhook.test", test: true })).kind, "ignored");
 
+// Cold outreach spec 06: a reply and a bounce, by mailbox and thread; nothing else of the body is trusted.
+const replied = JSON.stringify({
+  id: "evt_r",
+  event: "email.thread_replied",
+  account: { accountId: "acc_g", platform: "google", username: "me@gmail.com" },
+  email: { messageId: "zm-1", threadId: "th-1", trackingId: "t" },
+  reply: { messageId: "in-1", from: { email: "ana@one.test" }, clean: { text: "no" }, count: 1 },
+});
+assert.deepEqual(parseZernioEvent(replied), {
+  kind: "outreach", eventId: "evt_r", event: "reply", zernioAccountId: "acc_g", messageId: "in-1", threadId: "th-1",
+  sentMessageId: "zm-1", recipient: null, bounceType: null, bounceAction: null,
+});
+const bounced = JSON.stringify({
+  id: "evt_b",
+  event: "email.bounced",
+  account: { accountId: "acc_g" },
+  email: { messageId: "zm-1", threadId: "th-1" },
+  bounce: { recipient: "hi@one.test", type: "hard", recommendedAction: "remove", category: "user_unknown" },
+});
+assert.deepEqual(parseZernioEvent(bounced), {
+  kind: "outreach", eventId: "evt_b", event: "bounce", zernioAccountId: "acc_g", messageId: "bounce:evt_b", threadId: "th-1",
+  sentMessageId: "zm-1", recipient: "hi@one.test", bounceType: "hard", bounceAction: "remove",
+});
+for (const bad of [
+  { id: "r1", event: "email.thread_replied", email: { threadId: "t" }, reply: { messageId: "m" } },
+  { id: "r2", event: "email.thread_replied", account: { accountId: "a" }, email: {}, reply: { messageId: "m" } },
+  { id: "r3", event: "email.thread_replied", account: { accountId: "a" }, email: { threadId: "t" }, reply: {} },
+  { id: "r4", event: "email.bounced", account: { accountId: "a" }, email: { threadId: "t" }, bounce: {} },
+]) {
+  assert.throws(() => parseZernioEvent(JSON.stringify(bad)), WebhookPayloadError);
+}
+
 // Not an event at all.
 for (const bad of ["not json", "[]", JSON.stringify({ event: "post.published" }), JSON.stringify({ id: "x".repeat(201), event: "e" })]) {
   assert.throws(() => parseZernioEvent(bad), WebhookPayloadError);
 }
 
 // The route's handler: receipts against replays, each event to its RPC, a failed apply gives its receipt back.
-function fakeDb(fail?: { code?: string; message: string }) {
+function fakeDb(fail?: { code?: string; message: string }, answers: Record<string, unknown> = {}) {
   const receipts = new Set<string>();
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const db: WebhookDb = {
@@ -105,11 +137,13 @@ function fakeDb(fail?: { code?: string; message: string }) {
         receipts.add(id);
         return { data: fresh, error: null };
       }
-      return { data: null, error: fail ?? null };
+      return { data: answers[name] ?? null, error: fail ?? null };
     },
     releaseReceipt: async (id) => void receipts.delete(id),
+    readReplyLater: (row) => void later.push(row),
   };
-  return { db, calls, receipts };
+  const later: { id: string; accountId: string; messageId: string }[] = [];
+  return { db, calls, receipts, later };
 }
 
 async function handlerChecks() {
@@ -146,6 +180,27 @@ async function handlerChecks() {
   const acct = fakeDb();
   await send(JSON.stringify({ id: "evt_a", event: "account.disconnected", account: { accountId: "acc_x" } }), acct.db);
   assert.deepEqual(acct.calls.at(-1), { name: "social_account_mark", args: { p_zernio_account_id: "acc_x", p_status: "disconnected" } });
+
+  // An outreach Gmail lost at Zernio: the mailbox is marked, and no social account is looked for.
+  const box = fakeDb(undefined, { outreach_mailbox_lost: true });
+  await send(JSON.stringify({ id: "evt_ab", event: "account.disconnected", account: { accountId: "acc_g" } }), box.db);
+  assert.deepEqual(box.calls.map((c) => c.name), ["zernio_receipt_claim", "outreach_mailbox_lost"]);
+
+  // A reply is noted, then read after the answer; a bounce is applied in SQL and read no further.
+  const r = fakeDb(undefined, { outreach_inbox_note: "00000000-0000-4000-8000-0000000000i1" });
+  assert.deepEqual(await send(replied, r.db), { status: 200, body: { ok: true } });
+  assert.deepEqual(r.calls.at(-1), {
+    name: "outreach_inbox_note",
+    args: {
+      p_event: "reply", p_account: "acc_g", p_message: "in-1", p_thread: "th-1", p_sent_message: "zm-1",
+      p_recipient: null, p_bounce_type: null, p_bounce_action: null,
+    },
+  });
+  assert.deepEqual(r.later, [{ id: "00000000-0000-4000-8000-0000000000i1", accountId: "acc_g", messageId: "in-1" }]);
+  const b = fakeDb();
+  await send(bounced, b.db);
+  assert.equal(b.calls.at(-1)!.args.p_recipient, "hi@one.test");
+  assert.equal(b.later.length, 0, "nothing to read for a bounce, or a reply SQL did not match");
 
   const ignored = fakeDb();
   assert.deepEqual(await send(JSON.stringify({ id: "evt_i", event: "post.published" }), ignored.db), { status: 200, body: { ok: true, ignored: "post.published" } });

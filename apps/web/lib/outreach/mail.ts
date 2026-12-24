@@ -12,6 +12,8 @@ import { createHash } from "node:crypto";
 
 import { ZERNIO_BASE_URL } from "@/lib/departments/publish/zernio";
 
+import { addressOf, headerMap } from "./replies";
+
 export type MailErrorKind =
   "not_configured" | "disconnected" | "cap" | "invalid" | "unavailable";
 
@@ -35,6 +37,33 @@ export type OutgoingEmail = {
   idempotencyKey: string;
 };
 
+/** A follow-up or an answer (spec 06): a reply in the first email's thread. */
+export type ThreadReply = {
+  accountId: string;
+  from: string;
+  /** Our last message (a follow-up) or theirs (an answer), at Zernio. */
+  messageId: string;
+  /**
+   * Set for a follow-up: it answers our own email, and a reply goes to the original sender by default (Zernio's docs),
+   * which would be the founder. An answer leaves it out and goes to whoever wrote.
+   */
+  to?: string;
+  text: string;
+  /** Follow-ups carry the List-Unsubscribe header like the first email; answers do not. */
+  unsubscribe: boolean;
+  idempotencyKey: string;
+};
+
+/** One email read back from Zernio: who sent it, its own words, its headers (lower-case names). */
+export type ReadEmail = {
+  id: string;
+  threadId: string | null;
+  from: string | null;
+  subject: string | null;
+  text: string | null;
+  headers: Record<string, string>;
+};
+
 export type MailAdapter = {
   name: "zernio" | "fake";
   /** The founder's Zernio profile id, made the first time. */
@@ -47,6 +76,18 @@ export type MailAdapter = {
     accountId: string,
   ): Promise<{ accountId: string; address: string } | null>;
   send(email: OutgoingEmail): Promise<{ id: string; threadId: string | null }>;
+  reply(email: ThreadReply): Promise<{ id: string; threadId: string | null }>;
+  readMessage(accountId: string, messageId: string): Promise<ReadEmail>;
+  /** Who wrote each message of a thread, oldest first; null when Zernio's answer has no list to read. */
+  threadSenders(
+    accountId: string,
+    threadId: string,
+  ): Promise<{ id: string; from: string | null }[] | null>;
+  /** Mail with the subject "unsubscribe" since a time (the List-Unsubscribe mailto opens a new one). */
+  findUnsubscribes(
+    accountId: string,
+    since: Date,
+  ): Promise<{ id: string; from: string | null; subject: string | null }[]>;
   /** Deletes the mailbox at Zernio (each one is billed); already gone counts as done. */
   disconnect(accountId: string): Promise<void>;
 };
@@ -234,18 +275,98 @@ export function zernioMail({
             subject: email.subject,
             text: email.text,
             headers: unsubscribeHeaders(email.from),
+            // Spec 06: Zernio's email.thread_replied fires only for mail sent with this (free).
+            trackReplies: true,
           },
         }),
       );
-      // v1 wraps the message in `data`; v2 does not.
-      const message = obj(body.data).id ? obj(body.data) : body;
-      const id = str(message.id) ?? str(message._id);
-      if (!id)
-        throw new MailError(
-          "unavailable",
-          "Gmail did not confirm the email. Check your Sent folder before sending again.",
-        );
-      return { id, threadId: str(message.threadId) };
+      return sentMessage(body);
+    },
+    async reply(email) {
+      const body = obj(
+        await call(
+          "POST",
+          `/email/messages/${encodeURIComponent(email.messageId)}/reply`,
+          {
+            idempotencyKey: email.idempotencyKey,
+            body: {
+              accountId: email.accountId,
+              ...(email.to ? { to: [{ email: email.to }] } : {}),
+              text: email.text,
+              ...(email.unsubscribe
+                ? { headers: unsubscribeHeaders(email.from) }
+                : {}),
+              trackReplies: true,
+            },
+          },
+        ),
+      );
+      return sentMessage(body);
+    },
+    async readMessage(accountId, messageId) {
+      const q = new URLSearchParams({
+        accountId,
+        clean: "true",
+        includeHeaders: "true",
+      });
+      const body = obj(
+        await call(
+          "GET",
+          `/email/messages/${encodeURIComponent(messageId)}?${q}`,
+        ),
+      );
+      const m = unwrap(body);
+      return {
+        id: str(m.id) ?? messageId,
+        threadId: str(m.threadId),
+        from: addressOf(m.from) ?? addressOf(m.sender),
+        subject: str(m.subject),
+        // The words they added, without the quoted email (Zernio's `clean`), else the whole text.
+        text: str(obj(m.clean).text) ?? str(m.text),
+        headers: headerMap(m.headers),
+      };
+    },
+    async threadSenders(accountId, threadId) {
+      const q = new URLSearchParams({ accountId });
+      const body = obj(
+        await call(
+          "GET",
+          `/email/threads/${encodeURIComponent(threadId)}?${q}`,
+        ),
+      );
+      const t = unwrap(body);
+      const list = Array.isArray(t.messages)
+        ? t.messages
+        : Array.isArray(obj(t.thread).messages)
+          ? (obj(t.thread).messages as unknown[])
+          : null;
+      if (!list) return null;
+      return list
+        .map(obj)
+        .map((m) => ({ id: str(m.id) ?? "", from: addressOf(m.from) }))
+        .filter((m) => m.id);
+    },
+    async findUnsubscribes(accountId, since) {
+      const q = new URLSearchParams({
+        accountId,
+        subject: "unsubscribe",
+        after: since.toISOString(),
+        limit: "50",
+      });
+      const body = obj(await call("GET", `/email/messages?${q}`));
+      const rows = Array.isArray(body.data)
+        ? body.data
+        : Array.isArray(body.messages)
+          ? body.messages
+          : [];
+      return rows
+        .map(obj)
+        .map((m) => ({
+          id: str(m.id) ?? "",
+          from: addressOf(m.from),
+          subject: str(m.subject),
+        }))
+        .filter((m) => m.id);
     },
     async disconnect(accountId) {
       await call("DELETE", `/accounts/${encodeURIComponent(accountId)}`, {
@@ -255,9 +376,42 @@ export function zernioMail({
   };
 }
 
+/** v1 wraps an object in `data`; v2 does not. */
+function unwrap(body: Record<string, unknown>): Record<string, unknown> {
+  const data = obj(body.data);
+  return Object.keys(data).length > 0 ? data : body;
+}
+
+function sentMessage(body: Record<string, unknown>): {
+  id: string;
+  threadId: string | null;
+} {
+  const message = unwrap(body);
+  const id = str(message.id) ?? str(message._id);
+  if (!id)
+    throw new MailError(
+      "unavailable",
+      "Gmail did not confirm the email. Check your Sent folder before sending again.",
+    );
+  return { id, threadId: str(message.threadId) };
+}
+
+/**
+ * The fake's inbox: a reply's id carries the reply itself, so a signed webhook made by hand (local, checks) reads back
+ * as that reply. `fake-in:` + base64url of `{ from, subject, text, headers }`.
+ */
+export function fakeReplyId(reply: {
+  from: string;
+  subject?: string;
+  text: string;
+  headers?: Record<string, string>;
+}): string {
+  return `fake-in:${Buffer.from(JSON.stringify(reply)).toString("base64url")}`;
+}
+
 /** Local and checks: everything answers, nothing leaves the machine. "[fake:down]" in a subject fails the send. */
 export function fakeMail(): MailAdapter {
-  const sent = new Map<string, { id: string; threadId: string }>();
+  const sent = new Map<string, { id: string; threadId: string | null }>();
   return {
     name: "fake",
     profile: async (userId, known) =>
@@ -290,6 +444,37 @@ export function fakeMail(): MailAdapter {
       sent.set(email.idempotencyKey, done);
       return done;
     },
+    async reply(email) {
+      if (email.text.includes("[fake:down]"))
+        throw new MailError(
+          "unavailable",
+          "Gmail did not answer. Try again in a minute.",
+        );
+      const known = sent.get(email.idempotencyKey);
+      if (known) return known;
+      const done = { id: `fake-msg-${email.idempotencyKey}`, threadId: null };
+      sent.set(email.idempotencyKey, done);
+      return done;
+    },
+    async readMessage(_accountId, messageId) {
+      if (!messageId.startsWith("fake-in:"))
+        throw new MailError("invalid", "That email is not in the mailbox.");
+      const r = obj(
+        JSON.parse(
+          Buffer.from(messageId.slice(8), "base64url").toString("utf8"),
+        ),
+      );
+      return {
+        id: messageId,
+        threadId: null,
+        from: addressOf(r.from),
+        subject: str(r.subject),
+        text: str(r.text),
+        headers: headerMap(r.headers),
+      };
+    },
+    threadSenders: async () => [],
+    findUnsubscribes: async () => [],
     disconnect: async () => undefined,
   };
 }

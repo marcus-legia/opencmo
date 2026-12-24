@@ -6,6 +6,8 @@ import { classifyEdits, supabaseOutcomeStore } from "@/lib/cmo/jobs/classify-edi
 import { llmReady } from "@/lib/cmo/jobs/llm";
 import { runProgressCheck } from "@/lib/cmo/jobs/progress-run";
 import { cmoPausedEverywhere } from "@/lib/cmo/pause";
+import { outreachHourly } from "@/lib/outreach/inbox";
+import { mailAdapter } from "@/lib/outreach/mail";
 import { enqueueDueLoops } from "@/lib/cmo/schedule";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -24,7 +26,7 @@ export const maxDuration = 300;
  * does not push every later post back. Once a day, in the first hour (UTC), it also runs the progress check over
  * every week's order tree (`progress-run.ts`: code only, at most one replan per founder) and labels yesterday's
  * edited approvals (`classify-edits.ts`), capped so it stays a small part of this call. A failure in any of the
- * three never fails the schedule.
+ * three never fails the schedule. Every hour it also does cold outreach's after-send work (`lib/outreach/inbox.ts`).
  */
 async function run(request: NextRequest) {
   if (!cronAuthorized(request.headers.get("authorization"), "cmo")) {
@@ -48,6 +50,8 @@ async function run(request: NextRequest) {
     console.error("[cron] cmo", error);
     return NextResponse.json({ error: "Could not read users." }, { status: 500 });
   }
+  // Cold outreach spec 06: replies still to read, unsubscribe mail, silent threads closed. Never fails the schedule.
+  await outreachHourly(admin, outreachMail());
   if (new Date().getUTCHours() !== 0) return NextResponse.json({ ...loops, expired, refreshed });
   const progress = await runProgressCheck(admin).catch((error) => {
     console.error("[cron] cmo progress check", error);
@@ -60,6 +64,14 @@ async function run(request: NextRequest) {
       })
     : null;
   return NextResponse.json({ ...loops, expired, refreshed, progress, edits });
+}
+
+function outreachMail() {
+  try {
+    return mailAdapter();
+  } catch {
+    return null;
+  }
 }
 
 /** Checks in with Sentry's cron monitor once the caller is the clock (`lib/ops/cron-monitor.ts`). */

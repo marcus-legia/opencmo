@@ -41,6 +41,7 @@ import {
 
 import { MailSettings } from "./MailSettings";
 import { PeopleList, type PersonAction } from "./PeopleList";
+import { ReplyList } from "./ReplyList";
 
 /** A zone as the form holds it: new ones have no id yet. */
 type DraftZone = Omit<RadarZone, "id"> & { id?: string; key: string };
@@ -49,9 +50,10 @@ const toDraft = (zones: RadarZone[]): DraftZone[] =>
   zones.map((z) => ({ ...z, key: z.id }));
 const POLL_MS = 8000;
 
-export type EmailTab = "drafts" | "radar" | "settings";
+export type EmailTab = "drafts" | "replies" | "radar" | "settings";
 const EMAIL_TABS: { tab: EmailTab; label: string; href: string }[] = [
   { tab: "drafts", label: "Drafts", href: "/app/agents/email" },
+  { tab: "replies", label: "Replies", href: "/app/agents/email/replies" },
   { tab: "radar", label: "Radar", href: "/app/agents/email/radar" },
   { tab: "settings", label: "Settings", href: "/app/agents/email/settings" },
 ];
@@ -245,6 +247,8 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
           act={act}
           connectGmail={connectGmail}
         />
+      ) : tab === "replies" ? (
+        <ReplyList view={view} busy={busy} act={act} />
       ) : tab === "settings" ? (
         <MailSettings
           view={view}

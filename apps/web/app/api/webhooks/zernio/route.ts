@@ -1,14 +1,18 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 
 import { handleZernioWebhook } from "@/lib/departments/publish/webhook-handle";
 import { MAX_WEBHOOK_BYTES } from "@/lib/departments/publish/webhook";
+import { readReply } from "@/lib/outreach/inbox";
+import { mailAdapter } from "@/lib/outreach/mail";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Zernio's post and account events (P4 B5). Open to anyone, so the body is capped before it is hashed, and nothing
- * is read or written until the signature over the raw body checks out.
+ * is read or written until the signature over the raw body checks out. Replies to outreach emails (spec 06) are read
+ * from Zernio after the answer, so the webhook stays inside Zernio's five seconds; a read that fails is tried again by
+ * the hourly schedule.
  */
 export async function POST(request: NextRequest) {
   const secret = process.env.ZERNIO_WEBHOOK_SECRET;
@@ -32,6 +36,16 @@ export async function POST(request: NextRequest) {
       const { error } = await admin.from("zernio_receipts").delete().eq("event_id", eventId);
       if (error) console.error("[zernio] could not release a receipt", error.message);
     },
+    readReplyLater: (row) =>
+      after(async () => {
+        let mail;
+        try {
+          mail = mailAdapter();
+        } catch {
+          return; // Sending is not switched on: the hourly schedule has nothing to read with either.
+        }
+        await readReply(admin, mail, row);
+      }),
   });
   if (answer.status >= 400) console.warn("[zernio] webhook answered", answer.status, answer.body.error);
   return NextResponse.json(answer.body, { status: answer.status });

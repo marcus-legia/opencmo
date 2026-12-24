@@ -176,6 +176,8 @@ insert into allowed values
   ('outreach_block_set(text,boolean)'),  -- 2026-12-22: the founder's own block list
   ('outreach_send_begin(uuid,text,text)'),  -- 2026-12-22: Send: every rule checked before Zernio is called
   ('outreach_send_today()'),  -- 2026-12-22: the founder's sent-today and cap  -- 2026-12-22: the founder edits their outreach zones  -- 2026-12-17: pause one channel's agent, or let it write its own posts
+  ('outreach_reply_begin(uuid,text,text)'),  -- 2026-12-24: send a follow-up or an answer in the thread (cold outreach spec 06)
+  ('outreach_person_close(uuid)'),  -- 2026-12-24: Done, or Stop following up
   ('set_autopilot_paused(boolean)'),
   ('save_brand_kit(uuid,text,jsonb)'),
   ('save_cmo_settings(integer,text,smallint,text)'),

@@ -74,6 +74,7 @@ insert into expected values
     ('outreach_blocks', 'authenticated', 'SELECT'),
     ('outreach_mailboxes', 'authenticated', 'SELECT'),
     ('outreach_messages', 'authenticated', 'SELECT'),
+    ('outreach_inbox', 'authenticated', 'SELECT'),
     ('page_captures', 'authenticated', 'SELECT'),
     ('post_metrics', 'authenticated', 'SELECT'),
     ('post_variants', 'authenticated', 'SELECT'),

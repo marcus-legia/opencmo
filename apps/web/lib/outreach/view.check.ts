@@ -43,7 +43,6 @@ const view = (
   waiting: over.waiting ?? 0,
   counts: {
     waiting: over.waiting ?? 0,
-    sent: 0,
     skipped: 0,
     not_fit: 0,
     dropped: 0,
@@ -52,6 +51,7 @@ const view = (
   signature: null,
   blocks: [],
   sending: { sent: 0, cap: 30 },
+  conversations: [],
   reading: over.reading ?? false,
   drafting: false,
   hasSite: over.hasSite ?? true,

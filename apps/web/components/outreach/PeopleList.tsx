@@ -45,7 +45,9 @@ export type PersonAction =
   | { action: "use_email"; email: string }
   | { action: "edit"; subject: string; body: string }
   | { action: "redo" }
-  | { action: "send"; subject: string; body: string };
+  | { action: "send"; subject: string; body: string }
+  | { action: "follow_up" | "answer"; body: string }
+  | { action: "close" };
 
 /**
  * The Drafts tab (cold outreach specs 03 and 04): the people the radar found, one open card at a time, newest on top
@@ -224,8 +226,6 @@ function emptyLine(filter: PeopleFilter, view: RadarView): string {
       return view.settings.enabled
         ? "Nobody waiting. The radar searches every morning."
         : "Nobody waiting. The radar is off.";
-    case "sent":
-      return "No emails sent yet.";
     case "skipped":
       return "Nobody skipped.";
     case "not_fit":
@@ -432,18 +432,6 @@ function PersonCard({
               )}
             </div>
           )
-        ) : null}
-
-        {p.state === "sent" && p.draft ? (
-          <div
-            className="flex flex-col gap-2 text-sm"
-            data-testid="person-sent"
-          >
-            <p className="font-medium">{p.draft.subject}</p>
-            <p className="whitespace-pre-wrap text-muted-foreground">
-              {p.draft.body}
-            </p>
-          </div>
         ) : null}
 
         {p.state === "not_fit" && p.notFitReason ? (

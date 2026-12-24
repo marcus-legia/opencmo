@@ -10,7 +10,9 @@ import { accountsStore } from "@/lib/departments/publish/accounts-store";
 import { requirePaid } from "@/lib/paid-first";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+import { readReply } from "./inbox";
 import { MailError, mailAdapter, type MailAdapter } from "./mail";
+import { MAILER } from "./replies";
 
 /**
  * Cold outreach spec 05 on the server: connect the founder's Gmail, send one first email, let the mailbox go. The
@@ -210,6 +212,117 @@ export async function sendFirstEmail(
     });
     throw new ApiError(422, error.message);
   }
+}
+
+type BegunReply = {
+  message: string;
+  account: string;
+  to: string;
+  body: string;
+  replyTo: string;
+  thread: string;
+  from: string;
+  kind: "follow_up" | "answer";
+};
+
+/**
+ * Spec 06: a follow-up or the founder's answer, in the first email's thread. Before a follow-up the thread is read once:
+ * if they wrote and the webhook missed it, that mail is read and sorted first, and a real reply stops the follow-up.
+ */
+export async function sendInThread(
+  supabase: SupabaseClient,
+  userId: string,
+  personId: string,
+  kind: "follow_up" | "answer",
+  body: string,
+): Promise<void> {
+  await requirePaid(supabase, userId);
+  const mail = adapter();
+  const begun = await rpcOrThrow<BegunReply>(supabase, "outreach_reply_begin", {
+    p_person: personId,
+    p_kind: kind,
+    p_body: body,
+  });
+  const admin = createAdminClient();
+  if (
+    kind === "follow_up" &&
+    (await theyWroteBack(admin, mail, begun, personId))
+  ) {
+    await admin.rpc("outreach_send_failed", {
+      p_message: begun.message,
+      p_error: "they wrote back",
+      p_disconnected: false,
+    });
+    throw new ApiError(409, "They wrote back. It's in Replies.");
+  }
+  try {
+    const sent = await mail.reply({
+      accountId: begun.account,
+      from: begun.from,
+      messageId: begun.replyTo,
+      to: kind === "follow_up" ? begun.to : undefined,
+      text: begun.body,
+      unsubscribe: kind === "follow_up",
+      idempotencyKey: begun.message,
+    });
+    const { error } = await admin.rpc("outreach_send_done", {
+      p_message: begun.message,
+      p_provider: sent.id,
+      p_thread: sent.threadId ?? begun.thread,
+    });
+    if (error) throw apiErrorFromPostgrest(error);
+  } catch (error) {
+    if (!(error instanceof MailError)) throw error;
+    if (error.kind === "unavailable") throw new ApiError(503, error.message);
+    await admin.rpc("outreach_send_failed", {
+      p_message: begun.message,
+      p_error: error.kind,
+      p_disconnected: error.kind === "disconnected",
+    });
+    throw new ApiError(422, error.message);
+  }
+}
+
+/** Mail in the thread from someone other than the founder, read and sorted; true when the person is no longer waiting. */
+async function theyWroteBack(
+  admin: ReturnType<typeof createAdminClient>,
+  mail: MailAdapter,
+  begun: BegunReply,
+  personId: string,
+): Promise<boolean> {
+  // Zernio's thread could not be read: send anyway (the webhook is the main way replies arrive).
+  const senders = await mail
+    .threadSenders(begun.account, begun.thread)
+    .catch(() => null);
+  const theirs = (senders ?? []).filter(
+    (m) => m.from && m.from !== begun.from && !MAILER.test(m.from),
+  );
+  if (theirs.length === 0) return false;
+  for (const m of theirs) {
+    const { data: id } = await admin.rpc("outreach_inbox_note", {
+      p_event: "reply",
+      p_account: begun.account,
+      p_message: m.id,
+      p_thread: begun.thread,
+      p_sent_message: null,
+      p_recipient: null,
+      p_bounce_type: null,
+      p_bounce_action: null,
+    });
+    if (typeof id === "string")
+      await readReply(admin, mail, {
+        id,
+        accountId: begun.account,
+        messageId: m.id,
+      });
+  }
+  const { data } = await admin
+    .from("outreach_people")
+    .select("state")
+    .eq("id", personId)
+    .maybeSingle<{ state: string }>();
+  // An auto-reply leaves them waiting: the follow-up still goes.
+  return data?.state !== "sent";
 }
 
 function toApi(error: unknown): never {

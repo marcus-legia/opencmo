@@ -1,3 +1,5 @@
+import type { Conversation } from "./replies";
+
 /**
  * What the Email agent's Radar tab shows (cold outreach specs 01 and 02): the radar's settings, its zones, the people
  * it found, and one status line that always tells the truth (spec 01 §1). Pure, so `view.check.ts` reads every line.
@@ -78,6 +80,8 @@ export type RadarView = {
   signature: string | null;
   blocks: string[];
   sending: { sent: number; cap: number };
+  /** Spec 06: everyone written to, for the Replies tab (newest activity first). */
+  conversations: Conversation[];
   /** Ferreto is writing first emails right now (spec 04). */
   drafting: boolean;
   /** Ferreto is reading the founder's website into zones right now. */
@@ -147,10 +151,9 @@ export function shouldReadSite(
   );
 }
 
-/** The Drafts tab's filters (spec 03 §3, §4). "Sent" stays here until the Replies tab (spec 06). */
+/** The Drafts tab's filters (spec 03 §3, §4). Everyone written to is on the Replies tab (spec 06). */
 export const PEOPLE_TABS = [
   "waiting",
-  "sent",
   "skipped",
   "not_fit",
   "dropped",
@@ -158,7 +161,6 @@ export const PEOPLE_TABS = [
 export type PeopleTab = (typeof PEOPLE_TABS)[number];
 export const PEOPLE_TAB_LABEL: Record<PeopleTab, string> = {
   waiting: "Waiting",
-  sent: "Sent",
   skipped: "Skipped",
   not_fit: "Not a fit",
   dropped: "Dropped",

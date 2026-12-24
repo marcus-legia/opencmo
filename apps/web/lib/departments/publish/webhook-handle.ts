@@ -14,12 +14,34 @@ import { WebhookPayloadError, parseZernioEvent, verifyZernioSignature, type Zern
 export type WebhookDb = {
   rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
   releaseReceipt(eventId: string): Promise<void>;
+  /** Spec 06: a noted reply is read from Zernio after the webhook has answered (the route runs it in `after()`). */
+  readReplyLater?(row: { id: string; accountId: string; messageId: string }): void;
 };
 
 export type WebhookAnswer = { status: number; body: Record<string, unknown> };
 
 async function apply(db: WebhookDb, update: Exclude<ZernioUpdate, { kind: "ignored" }>): Promise<{ error: { message: string; code?: string } | null }> {
+  if (update.kind === "outreach") {
+    const noted = await db.rpc("outreach_inbox_note", {
+      p_event: update.event,
+      p_account: update.zernioAccountId,
+      p_message: update.messageId,
+      p_thread: update.threadId,
+      p_sent_message: update.sentMessageId,
+      p_recipient: update.recipient,
+      p_bounce_type: update.bounceType,
+      p_bounce_action: update.bounceAction,
+    });
+    if (!noted.error && typeof noted.data === "string") {
+      db.readReplyLater?.({ id: noted.data, accountId: update.zernioAccountId, messageId: update.messageId });
+    }
+    return noted;
+  }
   if (update.kind === "account") {
+    // A founder's outreach Gmail is a Zernio account too (spec 05): the card asks them to connect it again.
+    const lost = await db.rpc("outreach_mailbox_lost", { p_account: update.zernioAccountId });
+    if (lost.error) return lost;
+    if (lost.data === true) return { error: null };
     return db.rpc("social_account_mark", { p_zernio_account_id: update.zernioAccountId, p_status: update.status });
   }
   // X refused it later, for its length: the same sentence and thread button as a refusal at posting time.

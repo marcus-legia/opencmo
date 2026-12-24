@@ -47,6 +47,21 @@ export type ZernioUpdate =
       error: string | null;
     }
   | { kind: "account"; eventId: string; zernioAccountId: string; status: "disconnected" }
+  /** Cold outreach spec 06: a reply to, or a bounce of, an email a founder sent from their Gmail. */
+  | {
+      kind: "outreach";
+      eventId: string;
+      event: "reply" | "bounce";
+      zernioAccountId: string;
+      /** The reply's id, or the bounce report's (the event id when Zernio gives none). */
+      messageId: string;
+      threadId: string | null;
+      /** Our email it answers or that bounced. */
+      sentMessageId: string | null;
+      recipient: string | null;
+      bounceType: string | null;
+      bounceAction: string | null;
+    }
   | { kind: "ignored"; eventId: string; event: string };
 
 type Json = Record<string, unknown>;
@@ -105,6 +120,32 @@ export function parseZernioEvent(rawBody: string): ZernioUpdate {
       externalId: null,
       url: null,
       error: reason && event !== "post.cancelled" ? `The platform refused the post: ${reason}` : (reason ?? "The platform refused the post."),
+    };
+  }
+
+  if (event === "email.thread_replied" || event === "email.bounced") {
+    const zernioAccountId = str(obj(body.account).accountId);
+    const email = obj(body.email);
+    const threadId = str(email.threadId);
+    const sentMessageId = str(email.messageId);
+    if (!zernioAccountId || (!threadId && !sentMessageId)) throw new WebhookPayloadError("Invalid webhook payload.");
+    const clip = (v: string | null) => (v && v.length <= 200 ? v : null);
+    if (event === "email.thread_replied") {
+      const messageId = clip(str(obj(body.reply).messageId));
+      if (!messageId) throw new WebhookPayloadError("Invalid webhook payload.");
+      return {
+        kind: "outreach", eventId, event: "reply", zernioAccountId, messageId, threadId: clip(threadId),
+        sentMessageId: clip(sentMessageId), recipient: null, bounceType: null, bounceAction: null,
+      };
+    }
+    const bounce = obj(body.bounce);
+    const recipient = str(bounce.recipient);
+    if (!recipient || recipient.length > 254) throw new WebhookPayloadError("Invalid webhook payload.");
+    return {
+      kind: "outreach", eventId, event: "bounce", zernioAccountId,
+      messageId: clip(str(bounce.bounceMessageId)) ?? `bounce:${eventId}`.slice(0, 200),
+      threadId: clip(threadId), sentMessageId: clip(sentMessageId), recipient,
+      bounceType: str(bounce.type), bounceAction: str(bounce.recommendedAction),
     };
   }
 
