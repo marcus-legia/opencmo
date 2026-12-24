@@ -39,15 +39,24 @@ export default function TermsPage() {
           body: <p>Ferreto shows you publicly available posts and suggests how to reply. Those posts belong to their authors and platforms. When you reply, you do so as yourself and must follow each community’s rules, including rules about mentioning your own product. Ferreto points out the rules it can read, but you remain responsible for what you post. When you send a direct message or an email Ferreto drafted, you are the sender: you must follow the laws that apply to it, such as anti-spam and data protection laws, and stop contacting anyone who asks you to.</p>,
         },
         {
-          heading: "5. Acceptable use",
+          heading: "5. Emails to businesses Ferreto finds",
+          body: (
+            <>
+              <p>Ferreto can find businesses that may need what you sell and draft a first email to each. Their names and email addresses come from public sources, such as business websites and public posts. Ferreto is a tool: you choose whom to email, you send every email yourself from your own mailbox, and you are responsible for what it says, how many you send and who receives them. Ferreto does not sell lists of people or email addresses.</p>
+              <p>You must follow the email laws where you and your recipients are, such as CAN-SPAM, GDPR, PECR and CASL, including saying who you are and honoring every request to stop. Ferreto adds an unsubscribe option to the first emails and follow-ups you send through it and stops suggesting anyone who said no, unsubscribed or whose address bounced, but you remain responsible for respecting those requests. You may not use Ferreto for spam, fraud, harassment or to impersonate anyone; we may suspend accounts that do.</p>
+            </>
+          ),
+        },
+        {
+          heading: "6. Acceptable use",
           body: <p>You must follow our <Link href="/acceptable-use">Acceptable Use Policy</Link> and the rules of every platform you use. We may suspend or remove content or accounts that break it.</p>,
         },
         {
-          heading: "6. AI output",
+          heading: "7. AI output",
           body: <p>Drafts are generated with AI and can be wrong or incomplete. Review every draft before you post or approve it; you are responsible for what you publish.</p>,
         },
         {
-          heading: "7. Plans and payment",
+          heading: "8. Plans and payment",
           body: (
             <>
               <p>Paid plans are subscriptions billed monthly or yearly. Each plan includes a fair-use allowance shown in the app; when it runs out, new searches pause until the next period. A paid plan starts with a 3-day free trial, once per account. The trial needs a card; you are charged the plan&apos;s price when it ends unless you cancel before then, and we email you a day before. A trial cancelled before its end costs nothing, and its trial credits end with it.</p>
@@ -56,19 +65,19 @@ export default function TermsPage() {
           ),
         },
         {
-          heading: "8. Third-party services",
+          heading: "9. Third-party services",
           body: <p>Ferreto works with third-party services such as social networks, data providers and AI model providers. Their availability can change, and your use of them is governed by their own terms. Ferreto is independent and not affiliated with or endorsed by any social network it works with.</p>,
         },
         {
-          heading: "9. Changes and termination",
+          heading: "10. Changes and termination",
           body: <p>We may change Ferreto or these terms; we will tell you about material changes by email or in the app. You may stop using Ferreto at any time. We may suspend accounts that break these terms or put other users or platforms at risk.</p>,
         },
         {
-          heading: "10. Disclaimers and liability",
+          heading: "11. Disclaimers and liability",
           body: <p>Ferreto is provided “as is”. We do not guarantee any particular result, such as replies, customers, reach or sales. To the extent permitted by law, our total liability is limited to the amount you paid us in the 12 months before the claim.</p>,
         },
         {
-          heading: "11. Contact",
+          heading: "12. Contact",
           body: <p>Questions about these terms: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>,
         },
       ]}

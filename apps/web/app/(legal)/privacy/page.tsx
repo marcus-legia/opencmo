@@ -29,6 +29,8 @@ export default function PrivacyPage() {
           body: (
             <>
               <p>To find people who describe the problem your product solves, Ferreto searches publicly available posts on online communities and social networks. We keep what is needed to show them to you: the link, the community, the date, a short summary and short quotes. We do not collect private messages, and we do not build profiles of the people who wrote the posts. When a post links to the author’s own business website, Ferreto may read that site’s public pages for an email address the author published, so you can reach them. We keep that address with the conversation it came from, and it is deleted with that conversation or on request.</p>
+              <p>To find businesses you may want to email, Ferreto also reads public business listings and business websites for the business’s name, the name of a person there when it is published, and a published email address, and asks an email verification provider whether that address can receive mail. This list belongs to your account only: other users do not see it, and it is deleted with your account or on request. An address that turned out not to exist, or whose mail bounced, is kept without any other details on a list shared by all accounts, so that no one emails it again.</p>
+              <p>When you connect a Gmail account, Ferreto uses it to send the emails you choose and reads only the replies in those threads and the unsubscribe requests sent to it, so it can show you who answered and stop suggesting people who said no.</p>
               <p>Anyone can ask us to delete what we kept from their post, and we do. To ask, email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> with the link. When Ferreto notices that a post was removed, it records that, and we delete what we kept from it on request.</p>
             </>
           ),
@@ -39,7 +41,7 @@ export default function PrivacyPage() {
         },
         {
           heading: "Service providers",
-          body: <p>We use providers to run Ferreto: hosting, database and processing providers; AI model providers that process prompts to produce drafts; email delivery; providers of publicly available social data; publishing integrations for the accounts you connect; and our payment provider, which acts as merchant of record. They process data only on our instructions and under their own security obligations.</p>,
+          body: <p>We use providers to run Ferreto: hosting, database and processing providers; AI model providers that process prompts to produce drafts; email delivery; providers of publicly available social data; an email verification provider; publishing integrations for the accounts you connect; and our payment provider, which acts as merchant of record. They process data only on our instructions and under their own security obligations.</p>,
         },
         {
           heading: "Cookies",

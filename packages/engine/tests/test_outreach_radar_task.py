@@ -169,3 +169,18 @@ def test_people_left_unchecked_are_checked_first_once_reoon_is_back(monkeypatch,
     assert (saved["site"], saved["email"], saved["email_label"], saved["state"]) == ("venue.com", "info@venue.com", "sure", "waiting")
     assert asked[:2] == ["rosa@venue.com", "info@venue.com"], "the addresses already found, no website read again"
     assert store.finished[0][1]["rechecked"] == 1
+
+
+def test_zones_take_turns_by_their_weight():
+    """Spec 07: a zone whose people write back gets three leads a turn, a quiet one gets one, never none."""
+    zones = [radar.Zone(id=z, who=z, source="maps", query=z, location="") for z in ("good", "quiet", "new")]
+
+    def stream(zone_id):
+        return iter([Lead(site=f"{zone_id}{i}.com", name="x", source_url=None, signal="", mode="business")
+                     for i in range(10)])
+
+    order = radar._round_robin([(z, stream(z.id)) for z in zones], {}, {"good": 3, "quiet": 1, "new": 0})
+    first_turn = [zone.id for zone, _ in (next(order) for _ in range(5))]
+    assert first_turn == ["good", "good", "good", "quiet", "new"]
+    unknown = radar._round_robin([(zones[0], stream("good"))], {}, {})
+    assert [next(unknown)[0].id for _ in range(2)] == ["good", "good"], "no numbers yet: the default"

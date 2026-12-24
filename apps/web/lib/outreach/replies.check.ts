@@ -86,6 +86,12 @@ assert.equal(addressOf("Ana Lee <Ana@Acme.com>"), "ana@acme.com");
 assert.equal(addressOf({ email: "Bo@X.io", name: "Bo" }), "bo@x.io");
 assert.equal(addressOf("nobody"), null);
 assert.equal(addressOf(null), null);
+// A display name cannot pass for the sender: quoted text and comments are dropped, two addresses is no sender.
+assert.equal(addressOf('"<boss@acme.com>" <eve@evil.test>'), "eve@evil.test");
+assert.equal(addressOf("eve@evil.test (boss@acme.com)"), "eve@evil.test");
+assert.equal(addressOf("boss@acme.com <eve@evil.test>"), "eve@evil.test");
+assert.equal(addressOf("<a@x.test> <b@y.test>"), null);
+assert.equal(addressOf("Bo <bo@x.test>, Al <al@y.test>"), null);
 
 // Follow-ups greet by first name only when it looks like one.
 assert.equal(greetingName("Ana Lee"), "Ana");

@@ -1,6 +1,7 @@
 """Task `outreach_radar`: one founder's daily run (cold outreach specs 01 and 02).
 
-The zones take turns, one lead each, so a zone with many results does not crowd out the others. Each lead's website
+The zones take turns, so a zone with many results does not crowd out the others: one to three leads a turn, more for a
+zone whose people write back and fewer for one nobody answers or the founder keeps calling Not a fit (spec 07). Each lead's website
 is read and its address checked on a small pool of threads; each person is saved the moment they are done, so a run
 cut short starts again without reading or paying for anyone twice. The run stops at `need` people with an address,
 at three websites per wanted person, or near the task's time limit, whichever comes first.
@@ -54,22 +55,28 @@ def process(store: Any, task: Task) -> None:
     run_task(store, task, name="outreach-radar", failed=FAILED, body=_run)
 
 
-def _round_robin(streams: list[tuple[Zone, Iterator[Lead]]], failed: dict[str, str]) -> Iterator[tuple[Zone, Lead]]:
+DEFAULT_WEIGHT = 2  # a zone's leads per turn until its numbers say otherwise (`outreach_zone_weights`)
+
+
+def _round_robin(streams: list[tuple[Zone, Iterator[Lead]]], failed: dict[str, str],
+                 weights: dict[str, int] | None = None) -> Iterator[tuple[Zone, Lead]]:
     live = list(streams)
     while live:
         for item in list(live):
             zone, stream = item
-            try:
-                lead = next(stream)
-            except StopIteration:
-                live.remove(item)
-                continue
-            except SourceError as error:
-                log.warning("Outreach zone %s stopped: %s", zone.id, error)
-                failed[zone.id] = str(error)[:200]
-                live.remove(item)
-                continue
-            yield zone, lead
+            # Never zero: a zone that has gone quiet still gets one lead a turn.
+            for _ in range(max(1, min(3, (weights or {}).get(zone.id, DEFAULT_WEIGHT)))):
+                try:
+                    lead = next(stream)
+                except StopIteration:
+                    live.remove(item)
+                    break
+                except SourceError as error:
+                    log.warning("Outreach zone %s stopped: %s", zone.id, error)
+                    failed[zone.id] = str(error)[:200]
+                    live.remove(item)
+                    break
+                yield zone, lead
 
 
 def _person(zone: Zone, lead: Lead, choice: Choice, now: datetime) -> dict[str, Any]:
@@ -135,7 +142,7 @@ def _run(ctx: TaskContext) -> None:
         rechecked = _recheck(ctx, reoon, need, check, deadline=started + RECHECK_BUDGET) if reoon.ready else 0
 
         streams = [(z, find(z, lurk=lurk, sc=sc, http=api, first_run=first_run)) for z in zones]
-        leads = _round_robin(streams, failed)
+        leads = _round_robin(streams, failed, context.get("weights") or {})
         pending: set[Future] = set()
         with ThreadPoolExecutor(max_workers=THREADS, thread_name_prefix="radar") as pool:
             exhausted = False

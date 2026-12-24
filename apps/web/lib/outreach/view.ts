@@ -1,3 +1,4 @@
+import type { RadarNumbers } from "./numbers";
 import type { Conversation } from "./replies";
 
 /**
@@ -82,6 +83,8 @@ export type RadarView = {
   sending: { sent: number; cap: number };
   /** Spec 06: everyone written to, for the Replies tab (newest activity first). */
   conversations: Conversation[];
+  /** Spec 07: what came of the first emails, per zone, for the Numbers tab. */
+  numbers: RadarNumbers;
   /** Ferreto is writing first emails right now (spec 04). */
   drafting: boolean;
   /** Ferreto is reading the founder's website into zones right now. */

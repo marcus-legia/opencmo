@@ -197,7 +197,9 @@ function ConversationCard({
       ? "Your Gmail lost its connection. Connect it again in Settings."
       : capReached
         ? `Today's ${view.sending.cap} emails are sent. The rest wait for tomorrow.`
-        : `From ${mailbox.address}`;
+        : tab === "replies" && c.reply?.from && c.reply.from !== c.email
+          ? `From ${mailbox.address} to ${c.reply.from}`
+          : `From ${mailbox.address}`;
 
   return (
     <Card data-testid="conversation">
@@ -224,8 +226,13 @@ function ConversationCard({
             className="flex flex-col gap-1.5 rounded-md border bg-muted/40 p-3 text-sm"
             data-testid="their-reply"
           >
-            <p className="text-xs text-muted-foreground">
-              They wrote
+            <p
+              className="text-xs text-muted-foreground"
+              data-testid="reply-from"
+            >
+              {c.reply.from && c.reply.from !== c.email
+                ? `${c.reply.from} wrote`
+                : "They wrote"}
               {c.reply.receivedAt ? ` on ${day(c.reply.receivedAt)}` : ""}
             </p>
             <p className="whitespace-pre-wrap">{c.reply.body || "(no text)"}</p>

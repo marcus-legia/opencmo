@@ -9,7 +9,8 @@ from opencmo.backends.supabase.http import _Http
 
 class OutreachMixin(_Http):
     def outreach_context(self, user_id: str) -> dict[str, Any]:
-        """The founder's settings, their switched-on zones in order, every site already in their list, their block list."""
+        """The founder's settings, their switched-on zones in order, every site already in their list, their block list,
+        and how many turns each zone gets."""
         settings = self._send("GET", "/rest/v1/outreach_settings", idempotent=True,
                               params={"user_id": f"eq.{user_id}", "select": "enabled,per_day,location"}).json()
         zones = self._send("GET", "/rest/v1/outreach_zones", idempotent=True,
@@ -28,8 +29,11 @@ class OutreachMixin(_Http):
         # The founder's own block list (spec 05): addresses and whole domains the radar never brings back.
         blocks = self._send("GET", "/rest/v1/outreach_blocks", idempotent=True,
                             params={"user_id": f"eq.{user_id}", "select": "value", "limit": "5000"}).json()
+        # Spec 07: each zone's turns per round, learned from its replies and Not a fit picks (1–3, default 2).
+        weights = self._rpc("outreach_zone_weights", {"p_user": user_id}, idempotent=True).json() or []
         return {"settings": settings[0] if settings else None, "zones": zones, "sites": sites,
-                "blocks": {str(b["value"]).lower() for b in blocks}}
+                "blocks": {str(b["value"]).lower() for b in blocks},
+                "weights": {str(w["zone_id"]): int(w["weight"]) for w in weights}}
 
     def outreach_unchecked(self, user_id: str, limit: int) -> list[dict[str, Any]]:
         """People whose address waits for the mail-server check (Reoon was down or out of credits), oldest first."""

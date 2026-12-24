@@ -102,6 +102,7 @@ export async function findUnsubscribes(
     zernio_account_id: string;
     since: string;
   }[]) {
+    const started = new Date();
     try {
       for (const m of await mail.findUnsubscribes(
         box.zernio_account_id,
@@ -131,8 +132,17 @@ export async function findUnsubscribes(
           );
         if (done === true) blocked++;
       }
+      // Only a search that went through moves the start of the next one.
+      const { error: checkedError } = await db.rpc(
+        "outreach_unsubscribe_checked",
+        { p_account: box.zernio_account_id, p_at: started.toISOString() },
+      );
+      if (checkedError)
+        throw new Error(
+          `outreach_unsubscribe_checked: ${checkedError.code ?? checkedError.message}`,
+        );
     } catch (err) {
-      // One mailbox that cannot be read does not stop the others; the next hour looks again (two days back).
+      // One mailbox that cannot be read does not stop the others; the next hour searches it again from the same start.
       console.warn(
         "[outreach] unsubscribe search failed for a mailbox",
         err instanceof Error ? err.message : err,

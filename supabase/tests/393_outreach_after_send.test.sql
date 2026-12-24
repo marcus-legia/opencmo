@@ -5,7 +5,7 @@ create extension if not exists pgtap with schema extensions;
 begin;
 set search_path to public, extensions;
 
-select plan(51);
+select plan(59);
 
 insert into auth.users (id, email) values
   ('e3930000-0000-4000-8000-00000000000a', 'after-a@test.local'),
@@ -92,7 +92,7 @@ select is((select state from public.outreach_people where id = 'e3931000-0000-40
   'an auto-reply changes nothing');
 select public.outreach_inbox_note('reply', 'acc-a', 'in-3', 'th-1', null, null, null, null);
 select is(public.outreach_inbox_apply((select id from public.outreach_inbox where provider_message_id = 'in-3'),
-  'hi@one.test', 'Re: Hello', 'Tell me more', 'reply'), 'reply', 'a real reply');
+  'ana@one.test', 'Re: Hello', 'Tell me more', 'reply'), 'reply', 'a real reply, from a colleague');
 select ok((select state = 'replied' and next_followup_at is null from public.outreach_people
   where id = 'e3931000-0000-4000-8000-000000000001'), 'replied, and no more follow-ups');
 
@@ -105,6 +105,8 @@ select is((public.outreach_reply_begin('e3931000-0000-4000-8000-000000000001', '
 reset role;
 select is((select reply_to from public.outreach_messages where person_id = 'e3931000-0000-4000-8000-000000000001'
   and kind = 'answer'), 'in-3', 'it answers their reply');
+select is((select to_email from public.outreach_messages where person_id = 'e3931000-0000-4000-8000-000000000001'
+  and kind = 'answer'), 'ana@one.test', 'to whoever wrote it');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3930000-0000-4000-8000-00000000000b"}';
@@ -127,9 +129,30 @@ select is((select count(*)::int from public.email_invalid_addresses where email 
 select public.outreach_inbox_note('bounce', 'acc-a', 'b-2', 'th-3', null, 'HI@three.test', 'hard', 'remove');
 select is((select state from public.outreach_people where id = 'e3931000-0000-4000-8000-000000000003'), 'bounced', 'a hard bounce');
 select is((select reason from public.email_invalid_addresses where email = 'hi@three.test'), 'bounced', 'on the shared list');
+select is((select count(*)::int from public.outreach_blocks where value = 'hi@three.test'), 1, 'and the founder''s block list');
 select public.outreach_inbox_note('bounce', 'acc-a', 'b-3', 'th-4', null, 'hi@four.test', 'soft', 'retry');
 select is((select state from public.outreach_people where id = 'e3931000-0000-4000-8000-000000000004'), 'sent',
   'a soft bounce changes nothing');
+select public.outreach_inbox_note('bounce', 'acc-a', 'b-4', 'th-4', null, 'hi@four.test', 'soft', 'remove');
+select is((select state from public.outreach_people where id = 'e3931000-0000-4000-8000-000000000004'), 'sent',
+  'Zernio''s "remove" alone is not a hard bounce');
+select is((select count(*)::int from public.email_invalid_addresses where email = 'hi@four.test'), 0,
+  'and the shared list does not take it');
+
+-- A reply not sorted yet holds the follow-up: it may be a "no".
+update public.outreach_people set next_followup_at = now() - interval '1 minute' where id = 'e3931000-0000-4000-8000-000000000004';
+select public.outreach_inbox_note('reply', 'acc-a', 'in-5', 'th-4', null, null, null, null);
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"e3930000-0000-4000-8000-00000000000a"}';
+select throws_ok($$ select public.outreach_reply_begin('e3931000-0000-4000-8000-000000000004', 'follow_up', 'Bump') $$,
+  'P0001', 'Ferreto is still reading a reply from them. Try again in a few minutes.', 'no follow-up while a reply is read');
+reset role;
+update public.outreach_inbox set status = 'failed' where provider_message_id = 'in-5';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"e3930000-0000-4000-8000-00000000000a"}';
+select throws_ok($$ select public.outreach_reply_begin('e3931000-0000-4000-8000-000000000004', 'follow_up', 'Bump') $$,
+  'P0001', 'They wrote back, but Ferreto could not read it. Open the thread in Gmail.', 'nor after the read failed');
+reset role;
 
 select is(public.outreach_unsubscribe_note('acc-a', 'u-1', 'stranger@x.test'), false, 'a stranger''s unsubscribe changes nothing');
 select is(public.outreach_unsubscribe_note('acc-a', 'u-2', 'HI@four.test'), true, 'an unsubscribe');
@@ -161,6 +184,14 @@ update public.outreach_inbox set created_at = now() - interval '10 minutes' wher
 select is((select count(*)::int from public.outreach_inbox_pending(50)), 1, 'a reply still to read');
 select public.outreach_inbox_retry((select id from public.outreach_inbox where provider_message_id = 'in-7')) from generate_series(1, 5);
 select is((select status from public.outreach_inbox where provider_message_id = 'in-7'), 'failed', 'five tries, then failed');
+
+select public.outreach_unsubscribe_checked('acc-a', now() - interval '3 hours');
+select public.outreach_unsubscribe_checked('acc-a', now() - interval '9 hours');
+select is((select since from public.outreach_unsubscribe_boxes(10) where zernio_account_id = 'acc-a'),
+  now() - interval '4 hours', 'the next search starts an hour before the last one that worked, never earlier');
+update public.outreach_mailboxes set unsubscribes_checked_at = now() - interval '90 days' where zernio_account_id = 'acc-a';
+select is((select since from public.outreach_unsubscribe_boxes(10) where zernio_account_id = 'acc-a'),
+  now() - interval '60 days', 'and never more than 60 days back');
 
 select is(public.outreach_mailbox_lost('acc-a'), true, 'Zernio says the mailbox is lost');
 set local role authenticated;

@@ -37,6 +37,7 @@ import {
   type RadarPerson,
   type RadarView,
 } from "@/lib/outreach/view";
+import { unclearWarning } from "@/lib/outreach/numbers";
 
 export type PersonAction =
   | { action: "skip" }
@@ -77,8 +78,20 @@ export function PeopleList({
     view.people.some((p) => p.zoneId === z.id),
   );
 
+  // Spec 07: Unclear addresses bounce too often from this Gmail lately. A warning, never a block: the founder decides.
+  const unclear = unclearWarning(view.numbers["30"]);
+
   return (
     <div className="flex max-w-[860px] min-w-0 flex-col gap-4">
+      {unclear ? (
+        <p
+          className="rounded-md border border-destructive/40 px-3 py-2 text-sm"
+          role="status"
+          data-testid="unclear-warning"
+        >
+          {unclear}
+        </p>
+      ) : null}
       <div
         className="flex flex-wrap items-end justify-between gap-3"
         data-testid="people-filters"

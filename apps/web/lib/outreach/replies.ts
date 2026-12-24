@@ -128,11 +128,28 @@ export function addressOf(from: unknown): string | null {
         ? ((from as { email?: unknown; address?: unknown }).email ??
           (from as { address?: unknown }).address)
         : null;
-  if (typeof raw !== "string") return null;
-  const m =
-    raw.match(/<([^<>\s]+@[^<>\s]+)>/) ?? raw.match(/([^\s<>"]+@[^\s<>"]+)/);
-  const address = m?.[1]?.toLowerCase() ?? null;
-  return address && address.length <= 254 ? address : null;
+  if (typeof raw !== "string" || raw.length > 1000) return null;
+  // A display name can hold anything, an address in angle brackets too: drop quoted text and comments, then the one
+  // address left is the sender. Two addresses, or none, is no sender at all.
+  const bare = raw
+    .replace(/"(?:[^"\\]|\\.)*"/g, " ")
+    .replace(/\([^()]*\)/g, " ")
+    .trim();
+  const angled = [...bare.matchAll(/<([^<>\s]+@[^<>\s]+)>/g)];
+  const plain = bare.match(/[^\s<>"(),;:]+@[^\s<>"(),;:]+/g) ?? [];
+  const address =
+    angled.length === 1 && /^[^<]*<[^<>]+>\s*$/.test(bare)
+      ? angled[0][1]
+      : angled.length === 0 && plain.length === 1
+        ? plain[0]
+        : null;
+  if (
+    !address ||
+    address.length > 254 ||
+    !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)
+  )
+    return null;
+  return address.toLowerCase();
 }
 
 export const MAILER = /^(mailer-daemon|postmaster)@/i;

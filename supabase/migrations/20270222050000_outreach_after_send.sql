@@ -61,6 +61,10 @@ revoke all on public.outreach_inbox from anon, authenticated;
 grant select on public.outreach_inbox to authenticated;
 grant select, insert, update, delete on public.outreach_inbox to service_role;
 
+-- The hourly search for "unsubscribe" mail starts where the last one that worked left off, so a day without the
+-- schedule loses nothing.
+alter table public.outreach_mailboxes add column unsubscribes_checked_at timestamptz;
+
 -- Follow-ups due now, for the radar's need and the Replies tab.
 create or replace function public.outreach_followups_due(p_user uuid) returns integer
   language sql stable security definer set search_path to 'public'
@@ -197,7 +201,10 @@ begin
   if v_id is null then
     return null;
   end if;
-  if v_type = 'hard' or p_bounce_action = 'remove' then
+  -- Only a hard bounce, never Zernio's advice alone: a soft or unclear bounce is often the server refusing the sender, and
+  -- the shared list must not take a live address. The founder's own block list takes it too.
+  if v_type = 'hard' then
+    perform public.outreach_block_add(v_msg.user_id, v_msg.to_email);
     insert into public.email_invalid_addresses (email, reason) values (v_msg.to_email, 'bounced')
     on conflict (email) do update set reason = 'bounced', seen_at = now();
     update public.outreach_people set state = 'bounced', closed_at = now(), next_followup_at = null, updated_at = now()
@@ -331,17 +338,32 @@ revoke all on function public.outreach_unsubscribe_note(text, text, text) from p
 grant execute on function public.outreach_unsubscribe_note(text, text, text) to service_role;
 
 -- Mailboxes the hourly schedule looks through for "unsubscribe" mail: connected, and with an email sent in 60 days.
+-- Each is searched from an hour before its last search that worked (or from when it was connected), never more than 60
+-- days back; the one searched longest ago comes first.
 create or replace function public.outreach_unsubscribe_boxes(p_limit integer default 200)
 returns table (zernio_account_id text, since timestamptz)
 language sql stable security definer set search_path to 'public'
 as $$
-  select b.zernio_account_id, greatest(b.connected_at, now() - interval '2 days') from public.outreach_mailboxes b
+  select b.zernio_account_id,
+    greatest(coalesce(b.unsubscribes_checked_at - interval '1 hour', b.connected_at), now() - interval '60 days')
+  from public.outreach_mailboxes b
   where b.disconnected_at is null and exists (select 1 from public.outreach_messages m
     where m.zernio_account_id = b.zernio_account_id and m.status = 'sent' and m.sent_at > now() - interval '60 days')
-  order by b.connected_at limit greatest(1, least(coalesce(p_limit, 200), 1000))
+  order by b.unsubscribes_checked_at nulls first, b.connected_at limit greatest(1, least(coalesce(p_limit, 200), 1000))
 $$;
 revoke all on function public.outreach_unsubscribe_boxes(integer) from public, anon, authenticated;
 grant execute on function public.outreach_unsubscribe_boxes(integer) to service_role;
+
+-- A mailbox's search worked: the next one starts from when this one began.
+create or replace function public.outreach_unsubscribe_checked(p_account text, p_at timestamptz)
+returns void language sql volatile security definer set search_path to 'public'
+as $$
+  update public.outreach_mailboxes set unsubscribes_checked_at = least(p_at, now())
+  where zernio_account_id = p_account
+    and (unsubscribes_checked_at is null or unsubscribes_checked_at < least(p_at, now()))
+$$;
+revoke all on function public.outreach_unsubscribe_checked(text, timestamptz) from public, anon, authenticated;
+grant execute on function public.outreach_unsubscribe_checked(text, timestamptz) to service_role;
 
 -- Seven days after the second follow-up, a silent thread closes.
 create or replace function public.outreach_close_silent()
@@ -385,6 +407,7 @@ declare
   v_first public.outreach_messages;
   v_msg public.outreach_messages;
   v_reply_to text;
+  v_to text;
   v_step smallint;
   v_sig text;
 begin
@@ -433,6 +456,13 @@ begin
   end if;
 
   if p_kind = 'follow_up' then
+    -- Mail from them that is not sorted yet: it may be a "no", so nothing goes until it is.
+    if exists (select 1 from public.outreach_inbox where person_id = p_person and event = 'reply' and status = 'failed') then
+      raise exception 'They wrote back, but Ferreto could not read it. Open the thread in Gmail.' using errcode = 'P0001';
+    end if;
+    if exists (select 1 from public.outreach_inbox where person_id = p_person and event = 'reply' and status = 'pending') then
+      raise exception 'Ferreto is still reading a reply from them. Try again in a few minutes.' using errcode = 'P0001';
+    end if;
     if v_person.followups >= 2 then
       raise exception 'Two follow-ups is the most Ferreto sends.' using errcode = '22023';
     end if;
@@ -440,22 +470,32 @@ begin
       raise exception 'The next follow-up is not due yet.' using errcode = '22023';
     end if;
     v_step := v_person.followups + 1;
+    v_to := v_first.to_email;
     select provider_message_id into v_reply_to from public.outreach_messages
     where person_id = p_person and kind in ('first', 'follow_up') and status = 'sent' and provider_message_id is not null
     order by sent_at desc limit 1;
   else
-    select provider_message_id into v_reply_to from public.outreach_inbox
+    -- The answer goes to whoever wrote the reply (a colleague, another address), checked like the first address.
+    select provider_message_id, from_email into v_reply_to, v_to from public.outreach_inbox
     where person_id = p_person and event = 'reply' and status = 'done' and kind = 'reply'
     order by received_at desc limit 1;
-    if v_reply_to is null then
+    if v_reply_to is null or v_to is null then
       raise exception 'They have not written back.' using errcode = '22023';
+    end if;
+    if exists (select 1 from public.outreach_blocks where user_id = v_user
+      and value in (v_to, split_part(v_to, '@', 2))) then
+      raise exception 'You blocked this address.' using errcode = '22023';
+    end if;
+    if exists (select 1 from public.email_invalid_addresses where email = v_to) then
+      raise exception 'That address does not exist: mail to it comes back.' using errcode = '22023';
     end if;
   end if;
 
   select * into v_msg from public.outreach_messages
   where person_id = p_person and kind = p_kind and status = 'sending' and step is not distinct from v_step;
   if found then
-    if v_msg.zernio_account_id = v_box.zernio_account_id then
+    if v_msg.zernio_account_id = v_box.zernio_account_id and v_msg.to_email = v_to
+      and v_msg.reply_to is not distinct from v_reply_to then
       return jsonb_build_object('message', v_msg.id, 'account', v_msg.zernio_account_id, 'to', v_msg.to_email,
         'body', v_msg.body, 'replyTo', v_msg.reply_to, 'thread', v_first.thread_id, 'from', v_box.address,
         'kind', v_msg.kind);
@@ -473,7 +513,7 @@ begin
   select signature into v_sig from public.outreach_settings where user_id = v_user;
   insert into public.outreach_messages (user_id, person_id, kind, step, reply_to, zernio_account_id, to_email, subject, body,
     thread_id)
-  values (v_user, p_person, p_kind, v_step, v_reply_to, v_box.zernio_account_id, v_first.to_email, v_first.subject,
+  values (v_user, p_person, p_kind, v_step, v_reply_to, v_box.zernio_account_id, v_to, v_first.subject,
     btrim(p_body) || coalesce(E'\n\n' || v_sig, '')
       || case when p_kind = 'follow_up'
         then E'\n\n' || 'If this isn''t relevant, just reply "no" and I won''t write again.' else '' end,

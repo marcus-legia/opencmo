@@ -244,15 +244,22 @@ export async function sendInThread(
     p_body: body,
   });
   const admin = createAdminClient();
-  if (
-    kind === "follow_up" &&
-    (await theyWroteBack(admin, mail, begun, personId))
-  ) {
+  const thread =
+    kind === "follow_up"
+      ? await theyWroteBack(admin, mail, begun, personId)
+      : "silent";
+  if (thread !== "silent") {
     await admin.rpc("outreach_send_failed", {
       p_message: begun.message,
-      p_error: "they wrote back",
+      p_error: thread === "wrote" ? "they wrote back" : "reply not read yet",
       p_disconnected: false,
     });
+    // Mail from them that is not sorted yet may be a "no": the follow-up waits for it.
+    if (thread === "reading")
+      throw new ApiError(
+        503,
+        "Ferreto is still reading a reply from them. Try again in a few minutes.",
+      );
     throw new ApiError(409, "They wrote back. It's in Replies.");
   }
   try {
@@ -260,7 +267,8 @@ export async function sendInThread(
       accountId: begun.account,
       from: begun.from,
       messageId: begun.replyTo,
-      to: kind === "follow_up" ? begun.to : undefined,
+      // Always the address checked by outreach_reply_begin: Zernio's default would be the replied-to message's sender.
+      to: begun.to,
       text: begun.body,
       unsubscribe: kind === "follow_up",
       idempotencyKey: begun.message,
@@ -283,23 +291,25 @@ export async function sendInThread(
   }
 }
 
-/** Mail in the thread from someone other than the founder, read and sorted; true when the person is no longer waiting. */
+/**
+ * Mail in the thread from someone other than the founder, read and sorted. "wrote": the person is no longer waiting;
+ * "reading": a reply from them is noted but not sorted (it may be a "no"); "silent": the follow-up can go.
+ */
 async function theyWroteBack(
   admin: ReturnType<typeof createAdminClient>,
   mail: MailAdapter,
   begun: BegunReply,
   personId: string,
-): Promise<boolean> {
-  // Zernio's thread could not be read: send anyway (the webhook is the main way replies arrive).
+): Promise<"wrote" | "reading" | "silent"> {
+  // Zernio's thread could not be read: the webhook is the main way replies arrive, and what it noted is checked below.
   const senders = await mail
     .threadSenders(begun.account, begun.thread)
     .catch(() => null);
   const theirs = (senders ?? []).filter(
     (m) => m.from && m.from !== begun.from && !MAILER.test(m.from),
   );
-  if (theirs.length === 0) return false;
   for (const m of theirs) {
-    const { data: id } = await admin.rpc("outreach_inbox_note", {
+    const { data: id, error } = await admin.rpc("outreach_inbox_note", {
       p_event: "reply",
       p_account: begun.account,
       p_message: m.id,
@@ -309,6 +319,7 @@ async function theyWroteBack(
       p_bounce_type: null,
       p_bounce_action: null,
     });
+    if (error) return "reading";
     if (typeof id === "string")
       await readReply(admin, mail, {
         id,
@@ -316,13 +327,23 @@ async function theyWroteBack(
         messageId: m.id,
       });
   }
-  const { data } = await admin
-    .from("outreach_people")
-    .select("state")
-    .eq("id", personId)
-    .maybeSingle<{ state: string }>();
+  const [person, unread] = await Promise.all([
+    admin
+      .from("outreach_people")
+      .select("state")
+      .eq("id", personId)
+      .maybeSingle<{ state: string }>(),
+    admin
+      .from("outreach_inbox")
+      .select("id", { count: "exact", head: true })
+      .eq("person_id", personId)
+      .eq("event", "reply")
+      .in("status", ["pending", "failed"]),
+  ]);
+  if (person.error || unread.error) return "reading";
   // An auto-reply leaves them waiting: the follow-up still goes.
-  return data?.state !== "sent";
+  if (person.data?.state !== "sent") return "wrote";
+  return (unread.count ?? 0) > 0 ? "reading" : "silent";
 }
 
 function toApi(error: unknown): never {

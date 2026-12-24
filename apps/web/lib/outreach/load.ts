@@ -3,6 +3,7 @@ import "server-only";
 import { ApiError } from "@/lib/api/errors";
 import type { SupabaseClient } from "@/lib/api/handler";
 
+import { readNumbers } from "./numbers";
 import type { Conversation, ConversationState } from "./replies";
 import {
   DEFAULT_SETTINGS,
@@ -88,6 +89,8 @@ export async function loadRadar(
     mailbox,
     blocks,
     today,
+    numbers30,
+    numbersAll,
   ] = await Promise.all([
     supabase
       .from("outreach_settings")
@@ -149,6 +152,8 @@ export async function loadRadar(
       .order("created_at", { ascending: false })
       .limit(500),
     supabase.rpc("outreach_send_today"),
+    supabase.rpc("outreach_numbers", { p_days: 30 }),
+    supabase.rpc("outreach_numbers", { p_days: 0 }),
   ]);
   for (const r of [
     settings,
@@ -164,6 +169,8 @@ export async function loadRadar(
     mailbox,
     blocks,
     today,
+    numbers30,
+    numbersAll,
   ]) {
     if (r.error)
       throw new ApiError(
@@ -236,6 +243,10 @@ export async function loadRadar(
       cap: Number((today.data as { cap?: unknown } | null)?.cap ?? 0),
     },
     conversations,
+    numbers: {
+      "30": readNumbers(numbers30.data),
+      all: readNumbers(numbersAll.data),
+    },
     hasSite:
       typeof onboard.data?.input?.site === "string" &&
       onboard.data.input.site.trim().length > 0,

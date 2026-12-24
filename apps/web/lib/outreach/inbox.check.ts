@@ -126,6 +126,11 @@ async function main() {
       ["u4", "late@x.test"],
     ],
   );
+  // A search that went through moves the next one's start; a failed one (below) does not.
+  assert.equal(
+    unsub.calls.filter((c) => c.name === "outreach_unsubscribe_checked").length,
+    1,
+  );
 
   // One mailbox that fails does not stop the hourly work, and it never throws.
   const failing: Pick<MailAdapter, "readMessage" | "findUnsubscribes"> = {

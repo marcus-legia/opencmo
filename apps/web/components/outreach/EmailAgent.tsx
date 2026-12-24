@@ -40,6 +40,7 @@ import {
 } from "@/lib/outreach/view";
 
 import { MailSettings } from "./MailSettings";
+import { NumbersView } from "./NumbersView";
 import { PeopleList, type PersonAction } from "./PeopleList";
 import { ReplyList } from "./ReplyList";
 
@@ -50,10 +51,11 @@ const toDraft = (zones: RadarZone[]): DraftZone[] =>
   zones.map((z) => ({ ...z, key: z.id }));
 const POLL_MS = 8000;
 
-export type EmailTab = "drafts" | "replies" | "radar" | "settings";
+export type EmailTab = "drafts" | "replies" | "numbers" | "radar" | "settings";
 const EMAIL_TABS: { tab: EmailTab; label: string; href: string }[] = [
   { tab: "drafts", label: "Drafts", href: "/app/agents/email" },
   { tab: "replies", label: "Replies", href: "/app/agents/email/replies" },
+  { tab: "numbers", label: "Numbers", href: "/app/agents/email/numbers" },
   { tab: "radar", label: "Radar", href: "/app/agents/email/radar" },
   { tab: "settings", label: "Settings", href: "/app/agents/email/settings" },
 ];
@@ -249,6 +251,8 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
         />
       ) : tab === "replies" ? (
         <ReplyList view={view} busy={busy} act={act} />
+      ) : tab === "numbers" ? (
+        <NumbersView view={view} />
       ) : tab === "settings" ? (
         <MailSettings
           view={view}

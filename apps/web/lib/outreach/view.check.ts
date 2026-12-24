@@ -4,6 +4,7 @@
  *     cd apps/web && npx tsx lib/outreach/view.check.ts
  */
 import assert from "node:assert/strict";
+import { EMPTY_NUMBERS } from "./numbers";
 
 import {
   ALL_PEOPLE,
@@ -52,6 +53,7 @@ const view = (
   blocks: [],
   sending: { sent: 0, cap: 30 },
   conversations: [],
+  numbers: { "30": EMPTY_NUMBERS, all: EMPTY_NUMBERS },
   reading: over.reading ?? false,
   drafting: false,
   hasSite: over.hasSite ?? true,
