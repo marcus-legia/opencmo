@@ -48,6 +48,10 @@ SITES_PER_PERSON = 3
 #: Stop taking new websites after this long: the Modal task's limit is 30 minutes, and a site already being read ends
 #: within SITE_BUDGET plus one page's limit (about 90 seconds).
 TIME_BUDGET = 25 * 60
+#: Paid credits (Lurk + ScrapeCreators) one run may spend on pages: about 10 credits a person found (spec 08 §14) with
+#: room for a bad day, so a run of empty or already-seen pages stops instead of reading the whole book.
+CREDITS_PER_PERSON = 15
+CREDITS_FLOOR = 40
 THREADS = 6
 #: The recheck of people kept unchecked takes at most this long, so it never eats the day's search.
 RECHECK_BUDGET = 5 * 60
@@ -156,8 +160,13 @@ def _run(ctx: TaskContext) -> None:
         services = Services(lurk, sc, api, first_run=first_run)
         cells = build(zones, context.get("book") or [], time.time())
         spent = (lambda: lurk.spend.lurk + (sc.spend.scrapecreators if sc else 0))
+        ceiling = CREDITS_FLOOR + CREDITS_PER_PERSON * need
+
+        def out_of_budget() -> bool:
+            return ctx.lost() or time.monotonic() - started > TIME_BUDGET or spent() >= ceiling
+
         leads = walk(cells, lambda c: read_page(c.plan, c.place, c.cursor, services), spent, time.time, failed,
-                     context.get("weights") or {})
+                     context.get("weights") or {}, stop=out_of_budget)
         pending: set[Future] = set()
         with ThreadPoolExecutor(max_workers=THREADS, thread_name_prefix="radar") as pool:
             exhausted = False

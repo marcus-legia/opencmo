@@ -236,3 +236,7 @@ def test_a_source_that_needs_google_says_so():
 
     with pytest.raises(SourceError, match="not set up"):
         read_page(Plan("instagram", "x"), None, None, Services(FakeLurk(), None, None, first_run=True))
+
+
+def test_found_emails_drops_third_party_addresses():
+    assert found_emails("Book: hello@venue.com · site by wix@wix.com") == ("hello@venue.com",)

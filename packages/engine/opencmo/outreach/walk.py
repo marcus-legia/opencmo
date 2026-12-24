@@ -109,9 +109,11 @@ def build(zones: list[Zone], book: list[dict[str, Any]], now: float) -> list[Cel
 
 
 def walk(cells: list[Cell], read: Callable[[Cell], Page], spent: Callable[[], int], now: Callable[[], float],
-         failed: dict[str, str], weights: dict[str, int] | None = None) -> Iterator[tuple[Cell, Lead]]:
+         failed: dict[str, str], weights: dict[str, int] | None = None,
+         stop: Callable[[], bool] | None = None) -> Iterator[tuple[Cell, Lead]]:
     """Leads one page at a time, from the cell that should be read next. A source that fails is left alone for the
-    rest of the run (`failed[source] = reason`); its cells keep their place in the book."""
+    rest of the run (`failed[source] = reason`); its cells keep their place in the book. `stop` is asked before every
+    paid page, so pages with no new lead (empty, all seen, all out of scope) never read past the run's limits."""
     groups: dict[tuple[str, str], list[Cell]] = {}
     for c in cells:
         groups.setdefault((c.zone.id, c.plan.key), []).append(c)
@@ -128,7 +130,7 @@ def walk(cells: list[Cell], read: Callable[[Cell], Page], spent: Callable[[], in
             live = [c for c in group if not c.done]
             if live:
                 heads.append((group, next((c for c in live if c.pages > 0), live[0])))
-        if not heads:
+        if not heads or (stop is not None and stop()):
             return
         untried = [h for h in heads if not any(c.pages > 0 for c in h[0])]
         if untried:

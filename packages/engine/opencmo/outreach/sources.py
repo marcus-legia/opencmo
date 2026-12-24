@@ -25,7 +25,15 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from opencmo.outreach.clients import Lurk, Post, ScrapeCreators, SourceError, hn_show
-from opencmo.outreach.site_email import EMAIL, JUNK, NOT_FOR_US, Mode, registered_domain, unglue
+from opencmo.outreach.site_email import (
+    EMAIL,
+    JUNK,
+    NOT_FOR_US,
+    THIRD_PARTY,
+    Mode,
+    registered_domain,
+    unglue,
+)
 
 LAUNCH_SUBREDDITS = ("SideProject", "SaaS", "microsaas", "buildinpublic")
 #: Lurk serves ten pages of twenty places for one search around one point (docs, 2026-12-24).
@@ -269,7 +277,8 @@ def found_emails(text: str | None) -> tuple[str, ...]:
     out: list[str] = []
     for raw in EMAIL.findall(text or ""):
         email = unglue(raw.lower().strip("."))
-        if "@www." in email or JUNK.search(email) or NOT_FOR_US.search(email) or email in out:
+        if ("@www." in email or JUNK.search(email) or NOT_FOR_US.search(email) or THIRD_PARTY.search(email)
+                or email in out):
             continue
         out.append(email)
     return tuple(out[:5])

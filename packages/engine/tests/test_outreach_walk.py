@@ -98,3 +98,17 @@ def test_only_cities_chosen_keeps_what_says_it_is_there():
     assert in_scope(google, _lead("d.com", None)), "the city is in the Google query itself"
     wide = Zone("w", "x", (Plan("instagram", "p"),), places=(TEXAS,))
     assert in_scope(build([wide], [], 0)[0], _lead("e.com", None)), "a region or a country keeps the unknown"
+
+
+def test_stop_is_asked_before_every_page_even_when_pages_are_empty():
+    zone = Zone("z", "Venues", (Plan("maps", "venue"),), (), ())
+    cells = build([zone], [], 0.0)
+    reads = []
+
+    def read(cell):
+        reads.append(cell.key)
+        return Page([], cursor=len(reads) + 1)  # never a lead, never done
+
+    gen = walk(cells, read, lambda: len(reads), lambda: 0.0, {}, stop=lambda: len(reads) >= 3)
+    assert list(gen) == []
+    assert len(reads) == 3
