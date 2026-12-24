@@ -120,9 +120,13 @@ async function main() {
   {
     const { f, seen } = fakeFetch([{ status: 502 }, { status: 404, body: { error: { code: "account_not_found" } } }]);
     await createZernioAdapter({ apiKey: "k", fetch: f }).disconnect("acc_x");
-    assert.deepEqual(seen.map((s) => [s.method, s.headers["Idempotency-Key"]]), [["DELETE", "disconnect:acc_x"], ["DELETE", "disconnect:acc_x"]]);
+    assert.deepEqual(seen.map((s) => s.method), ["DELETE", "DELETE"]);
+    assert.match(seen[0]!.headers["Idempotency-Key"]!, /^disconnect:acc_x:[0-9a-f-]{36}$/);
+    assert.equal(seen[1]!.headers["Idempotency-Key"], seen[0]!.headers["Idempotency-Key"], "the retry repeats the same disconnect");
+    // A later disconnect of the same id (reconnected in Zernio's grace hour) is a new one, never a replayed answer.
     const queued = fakeFetch([{ status: 202, body: { id: "job_1", status: "queued" } }]);
     await createZernioAdapter({ apiKey: "k", fetch: queued.f }).disconnect("acc_x");
+    assert.notEqual(queued.seen[0]!.headers["Idempotency-Key"], seen[0]!.headers["Idempotency-Key"]);
   }
 
   // Creator info (v2 publishing limits): privacy levels the account allows, toggles turned off in the app.

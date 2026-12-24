@@ -333,7 +333,9 @@ export function createZernioAdapter(options: ZernioOptions): PublishAdapter {
     async disconnect(zernioAccountId) {
       // v2 answers 202 with a job and keeps the account an hour in case it comes back. Already gone counts as done.
       await call("DELETE", `/accounts/${encodeURIComponent(zernioAccountId)}`, "disconnecting", {
-        idempotencyKey: `disconnect:${zernioAccountId}`,
+        // Fresh per disconnect: Zernio replays a key for 24 h, and an account reconnected in its grace hour keeps its id.
+        // The key only lets this call's own retry repeat safely.
+        idempotencyKey: `disconnect:${zernioAccountId}:${randomUUID()}`,
         okStatuses: [404],
       });
     },

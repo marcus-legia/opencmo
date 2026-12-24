@@ -8,7 +8,7 @@
  * `.env.local`, which points at production) never sends a real email.
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import {
   ZERNIO_BASE_URL,
@@ -410,7 +410,8 @@ export function zernioMail({
     async disconnect(accountId) {
       // v2 answers 202 with a job and needs a key; already gone counts as done.
       await call("DELETE", `/accounts/${encodeURIComponent(accountId)}`, {
-        idempotencyKey: `disconnect:${accountId}`,
+        // Fresh per disconnect: a key replays for 24 h, and a mailbox reconnected in Zernio's grace hour keeps its id.
+        idempotencyKey: `disconnect:${accountId}:${randomUUID()}`,
         ok: [404],
       });
     },

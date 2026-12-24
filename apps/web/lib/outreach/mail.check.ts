@@ -335,9 +335,14 @@ async function main() {
 
   // Letting go of a mailbox: v2 needs a key; already gone is fine.
   await mail.disconnect("acc-1");
-  assert.deepEqual(
-    [z.calls.at(-1)!.method, z.calls.at(-1)!.headers["Idempotency-Key"]],
-    ["DELETE", "disconnect:acc-1"],
+  const firstKey = z.calls.at(-1)!.headers["Idempotency-Key"];
+  assert.equal(z.calls.at(-1)!.method, "DELETE");
+  assert.match(firstKey!, /^disconnect:acc-1:[0-9a-f-]{36}$/);
+  await mail.disconnect("acc-1");
+  assert.notEqual(
+    z.calls.at(-1)!.headers["Idempotency-Key"],
+    firstKey,
+    "a second disconnect of the same id is never a replayed answer",
   );
 
   // Zernio's answers as the founder reads them.
