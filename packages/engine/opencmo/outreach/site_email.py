@@ -42,9 +42,19 @@ JUNK = re.compile(
 NOT_FOR_US = re.compile(
     r"^(abuse|dmca|legal|privacy|security|billing|noreply|no-reply|donotreply|do-not-reply|press|jobs|careers|"
     r"recruit\w*|postmaster|webmaster|hostmaster|dpo|gdpr|verify|copyright|unsubscribe|bounce|mailer|notifications?|"
-    r"alerts?|report|invest\w*|fraud|trust|compliance|accessibility)\b",
+    r"alerts?|report|invest\w*|fraud|trust|compliance|accessibility|opt-?out|optout|remove)\b",
     re.IGNORECASE,
 )
+#: A phone number glued to an address where two lines of a page ran together: "512-471-5482info@museum.org"
+#: (found measuring, 2026-12-24). The digits are cut off; what is left is the address.
+_GLUED_PHONE = re.compile(r"^[\d().\-+]{7,}(?=[a-z])")
+
+
+def unglue(email: str) -> str:
+    local, _, domain = email.partition("@")
+    return f"{_GLUED_PHONE.sub('', local)}@{domain}"
+
+
 #: Addresses of a tool or a web designer that sit on a client's page.
 THIRD_PARTY = re.compile(r"^(bugs?|wordpress|wp)@|@(wix|squarespace|godaddy|sentry|mailchimp|hubspot|moatable)\.", re.IGNORECASE)
 GENERIC = frozenset({
@@ -160,9 +170,10 @@ def read_site(site: str, fetch: Fetch, *, mode: Mode) -> SiteEmails:
     found: set[str] = set()
     for page in pages:
         hidden |= cloudflare_emails(page.text)
-        found |= {e.lower().strip(".") for e in EMAIL.findall(unquote(html.unescape(page.text)))}
+        found |= {unglue(e.lower().strip(".")) for e in EMAIL.findall(unquote(html.unescape(page.text)))}
     found |= hidden
-    found = {e for e in found if len(e) <= 254 and not JUNK.search(e) and not THIRD_PARTY.search(e)}
+    found = {e for e in found if len(e) <= 254 and "@www." not in e and not e.startswith("@")
+             and not JUNK.search(e) and not THIRD_PARTY.search(e)}
 
     def ours(email: str) -> bool:
         domain = email.split("@")[1]

@@ -6,7 +6,7 @@ import pytest
 
 from opencmo.backends.supabase.models import Task
 from opencmo.outreach.site_email import SiteEmails
-from opencmo.outreach.sources import Lead
+from opencmo.outreach.sources import Lead, Page
 from opencmo.worker import outreach_radar_task as radar
 
 
@@ -15,10 +15,14 @@ class FakeStore:
         self.zones, self.sites, self.enabled, self.unchecked = zones, set(sites), enabled, list(unchecked)
         self.blocks = set(blocks)
         self.saved, self.finished, self.completed, self.failed, self.invalid = [], [], [], [], []
+        self.book, self.book_saved = [], []
 
     def outreach_context(self, user_id):
         return {"settings": {"enabled": self.enabled, "per_day": 30, "location": "Austin, Texas"},
-                "zones": self.zones, "sites": set(self.sites), "blocks": set(self.blocks)}
+                "zones": self.zones, "sites": set(self.sites), "blocks": set(self.blocks), "book": list(self.book)}
+
+    def outreach_coverage_save(self, task_id, rows):
+        self.book_saved.append(rows)
 
     def outreach_unchecked(self, user_id, limit):
         return self.unchecked[:limit]
@@ -47,8 +51,8 @@ class FakeStore:
         return True
 
 
-ZONES = [{"id": "z1", "who": "Wedding venues", "source": "maps", "query": "wedding venue", "location": None},
-         {"id": "z2", "who": "Photographers", "source": "maps", "query": "wedding photographer", "location": None}]
+ZONES = [{"id": "z1", "who": "Wedding venues", "plans": [{"source": "maps", "query": "wedding venue", "enabled": True}]},
+         {"id": "z2", "who": "Photographers", "plans": [{"source": "maps", "query": "wedding photographer", "enabled": True}]}]
 
 
 def _task(need):
@@ -62,13 +66,15 @@ def world(monkeypatch):
     monkeypatch.delenv("REOON_API_KEY", raising=False)
     monkeypatch.delenv("SCRAPECREATORS_API_KEY", raising=False)
     monkeypatch.setattr(radar, "mx_lookup", lambda _d: True)
-    leads = {"z1": [f"venue{i}.com" for i in range(20)], "z2": [f"photo{i}.com" for i in range(20)]}
+    leads = {"wedding venue": [f"venue{i}.com" for i in range(20)], "wedding photographer": [f"photo{i}.com" for i in range(20)]}
     pulled: list[str] = []
 
-    def find(zone, **_kw):
-        for site in leads[zone.id]:
-            pulled.append(site)
-            yield Lead(site=site, name=site, source_url=f"https://{site}", signal=zone.who, mode="business")
+    def read_page(plan, place, cursor, svc):
+        start = int(cursor or 0)
+        sites = leads[plan.query][start:start + 2]
+        pulled.extend(sites)
+        nxt = start + 2 if start + 2 < len(leads[plan.query]) else None
+        return Page([Lead(site=s, name=s, source_url=f"https://{s}", signal=plan.query, mode="business") for s in sites], nxt)
 
     def read_site(site, fetch, *, mode):
         if site.endswith("3.com"):
@@ -77,7 +83,7 @@ def world(monkeypatch):
             return SiteEmails(reachable=True)  # no address printed
         return SiteEmails(reachable=True, emails=[f"hello@{site}"])
 
-    monkeypatch.setattr(radar, "find", find)
+    monkeypatch.setattr(radar, "read_page", read_page)
     monkeypatch.setattr(radar, "read_site", read_site)
     return pulled
 
@@ -126,11 +132,10 @@ def test_switched_off_between_queue_and_run(world):
 def test_every_source_down_fails_the_task(monkeypatch, world):
     from opencmo.outreach.clients import SourceError
 
-    def broken(zone, **_kw):
+    def broken(plan, place, cursor, svc):
         raise SourceError("Lurk said: upstream_error")
-        yield  # pragma: no cover
 
-    monkeypatch.setattr(radar, "find", broken)
+    monkeypatch.setattr(radar, "read_page", broken)
     store = FakeStore(ZONES)
     radar.process(store, _task(need=3))
     assert store.failed == [radar.NO_SOURCES] and store.finished == []
@@ -163,7 +168,7 @@ def test_people_left_unchecked_are_checked_first_once_reoon_is_back(monkeypatch,
            "person_name": None, "email": "rosa@venue.com", "email_source": "on venue.com", "backups": ["info@venue.com"]}
     store = FakeStore([], unchecked=[row])  # no zones: only the recheck runs
     store.zones = ZONES[:1]
-    monkeypatch.setattr(radar, "find", lambda zone, **_kw: iter(()))
+    monkeypatch.setattr(radar, "read_page", lambda plan, place, cursor, svc: Page([], None))
     radar.process(store, _task(need=3))
     saved = store.saved[0]
     assert (saved["site"], saved["email"], saved["email_label"], saved["state"]) == ("venue.com", "info@venue.com", "sure", "waiting")
@@ -171,16 +176,32 @@ def test_people_left_unchecked_are_checked_first_once_reoon_is_back(monkeypatch,
     assert store.finished[0][1]["rechecked"] == 1
 
 
-def test_zones_take_turns_by_their_weight():
-    """Spec 07: a zone whose people write back gets three leads a turn, a quiet one gets one, never none."""
-    zones = [radar.Zone(id=z, who=z, source="maps", query=z, location="") for z in ("good", "quiet", "new")]
+def test_the_book_is_written_and_tomorrow_goes_on_where_today_stopped(world):
+    store = FakeStore(ZONES[:1])
+    radar.process(store, _task(need=2))
+    rows = store.book_saved[0]
+    assert rows and rows[0]["zone_id"] == "z1" and rows[0]["plan_key"] == "maps:wedding venue" and not rows[0]["done"]
+    first = rows[0]["cursor"]
+    store2 = FakeStore(ZONES[:1])
+    store2.book = rows
+    radar.process(store2, _task(need=2))
+    assert store2.book_saved[0][0]["cursor"] > first, "the next run reads the next page, not page one again"
 
-    def stream(zone_id):
-        return iter([Lead(site=f"{zone_id}{i}.com", name="x", source_url=None, signal="", mode="business")
-                     for i in range(10)])
 
-    order = radar._round_robin([(z, stream(z.id)) for z in zones], {}, {"good": 3, "quiet": 1, "new": 0})
-    first_turn = [zone.id for zone, _ in (next(order) for _ in range(5))]
-    assert first_turn == ["good", "good", "good", "quiet", "new"]
-    unknown = radar._round_robin([(zones[0], stream("good"))], {}, {})
-    assert [next(unknown)[0].id for _ in range(2)] == ["good", "good"], "no numbers yet: the default"
+def test_an_address_on_the_profile_is_kept_when_the_site_prints_none(monkeypatch, world):
+    def read_page(plan, place, cursor, svc):
+        return Page([Lead(site="annaphoto.com", name="Anna", source_url=None, signal="Photographer", mode="business",
+                          emails=("annaphoto@gmail.com",))], None)
+
+    monkeypatch.setattr(radar, "read_page", read_page)
+    monkeypatch.setattr(radar, "read_site", lambda site, fetch, *, mode: SiteEmails(reachable=True))
+    store = FakeStore([{"id": "z9", "who": "Photographers", "plans": [{"source": "instagram", "query": "photographer"}]}])
+    radar.process(store, _task(need=1))
+    saved = store.saved[0]
+    assert (saved["email"], saved["email_source"], saved["source"]) == ("annaphoto@gmail.com", radar.ON_PROFILE, "instagram")
+
+
+def test_a_zone_with_no_known_way_of_searching_is_skipped(world):
+    store = FakeStore([{"id": "z9", "who": "x", "plans": [{"source": "carrier_pigeon", "query": "x"}]}])
+    radar.process(store, _task(need=1))
+    assert store.finished == [("short", {"off": True})]

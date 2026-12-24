@@ -27,13 +27,16 @@ import { Separator } from "@/components/shadcn/separator";
 import { Switch } from "@/components/shadcn/switch";
 import { cn } from "@/lib/utils";
 import {
+  MAX_PLANS,
   MAX_ZONES,
   PER_DAY_MAX,
+  SOURCE_HINT,
   SOURCE_LABEL,
   ZONE_SOURCES,
   shouldDraft,
   shouldReadSite,
   statusLine,
+  type RadarPlace,
   type RadarView,
   type RadarZone,
   type ZoneSource,
@@ -42,6 +45,7 @@ import {
 import { MailSettings } from "./MailSettings";
 import { NumbersView } from "./NumbersView";
 import { PeopleList, type PersonAction } from "./PeopleList";
+import { PlacePicker } from "./PlacePicker";
 import { ReplyList } from "./ReplyList";
 
 /** A zone as the form holds it: new ones have no id yet. */
@@ -71,14 +75,14 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
   const [busy, setBusy] = useState(false);
   const [zones, setZones] = useState<DraftZone[] | null>(null);
   const [perDay, setPerDay] = useState("30");
-  const [location, setLocation] = useState("");
+  const [scope, setScope] = useState<RadarPlace[]>([]);
   const askedToRead = useRef(false);
   const askedToDraft = useRef(false);
 
   const take = useCallback((next: RadarView) => {
     setView(next);
     setPerDay(String(next.settings.perDay));
-    setLocation(next.settings.location ?? "");
+    setScope(next.settings.scope);
   }, []);
 
   const send = useCallback(
@@ -161,7 +165,8 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
           {
             enabled: next.enabled ?? view.settings.enabled,
             perDay: n,
-            location: location.trim() || null,
+            location: view.settings.location,
+            scope: scope.map((p) => p.id),
           },
           "PUT",
         ),
@@ -176,9 +181,10 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
         "/outreach/zones",
         jsonBody(
           {
-            zones: zones.map(({ key: _key, ...z }) => ({
+            zones: zones.map(({ key: _key, scope: places, ...z }) => ({
               ...z,
-              location: z.location?.trim() || null,
+              plans: z.plans.map((p) => ({ ...p, query: p.query.trim() })),
+              scope: places ? places.map((p) => p.id) : null,
             })),
           },
           "PUT",
@@ -220,7 +226,8 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
   const shown = zones ?? toDraft(view.zones);
   const settingsChanged =
     perDay !== String(view.settings.perDay) ||
-    (location.trim() || null) !== (view.settings.location ?? null);
+    scope.map((p) => p.id).join() !==
+      view.settings.scope.map((p) => p.id).join();
 
   return (
     <>
@@ -357,19 +364,35 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-medium">{zone.who}</span>
-                          <Badge
-                            variant="outline"
-                            className="text-muted-foreground"
-                          >
-                            {SOURCE_LABEL[zone.source]}
-                          </Badge>
+                          {zone.plans
+                            .filter((p) => p.enabled)
+                            .map((p) => p.source)
+                            .filter((s, i, all) => all.indexOf(s) === i)
+                            .map((s) => (
+                              <Badge
+                                key={s}
+                                variant="outline"
+                                className="text-muted-foreground"
+                              >
+                                {SOURCE_LABEL[s]}
+                              </Badge>
+                            ))}
                           {zone.enabled ? null : (
                             <Badge variant="secondary">Off</Badge>
                           )}
                         </div>
                         <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-                          Searches “{zone.query}”
-                          {zone.location ? ` in ${zone.location}` : ""}
+                          Searches{" "}
+                          {[
+                            ...new Set(
+                              zone.plans
+                                .filter((p) => p.enabled)
+                                .map((p) => `“${p.query}”`),
+                            ),
+                          ].join(", ")}
+                          {zone.scope
+                            ? ` in ${zone.scope.map((p) => p.label).join(", ")}`
+                            : ""}
                           {zone.why ? ` · ${zone.why}` : ""}
                         </p>
                       </div>
@@ -389,9 +412,10 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
                             key: `new-${Date.now()}`,
                             who: "",
                             why: "",
-                            source: "maps",
-                            query: "",
-                            location: null,
+                            plans: [
+                              { source: "google", query: "", enabled: true },
+                            ],
+                            scope: null,
                             enabled: true,
                           },
                         ])
@@ -469,16 +493,21 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
                 </p>
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="radar-location">Where</Label>
-                <Input
-                  id="radar-location"
-                  placeholder="Austin, Texas"
-                  maxLength={120}
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
+                <Label htmlFor="radar-where">Where</Label>
+                <PlacePicker
+                  id="radar-where"
+                  value={scope}
+                  onChange={setScope}
+                  disabled={busy}
+                  empty={
+                    view.settings.location
+                      ? `Around ${view.settings.location}`
+                      : "Nowhere chosen yet"
+                  }
                 />
                 <p className="text-xs text-muted-foreground">
-                  For zones that search Google Maps or job posts.
+                  A country, a state or a city. The radar goes city by city
+                  inside it, the nearest first. US and UK for now.
                 </p>
               </div>
               <Button
@@ -580,6 +609,11 @@ function ZoneEditor({
   onRemove: () => void;
 }) {
   const id = `zone-${zone.key}`;
+  const setPlan = (index: number, next: Partial<DraftZone["plans"][number]>) =>
+    onChange({
+      ...zone,
+      plans: zone.plans.map((p, i) => (i === index ? { ...p, ...next } : p)),
+    });
   return (
     <div
       className="flex flex-col gap-3 rounded-md border p-3"
@@ -603,63 +637,98 @@ function ZoneEditor({
           <Icon name="trash" size={16} />
         </Button>
       </div>
-      <div className="grid grid-cols-2 gap-3 @max-[560px]:grid-cols-1">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={`${id}-who`}>Who</Label>
-          <Input
-            id={`${id}-who`}
-            maxLength={120}
-            placeholder="Wedding venues"
-            value={zone.who}
-            onChange={(e) => onChange({ ...zone, who: e.target.value })}
-          />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={`${id}-source`}>Where to look</Label>
-          <Select
-            value={zone.source}
-            onValueChange={(v) =>
-              onChange({ ...zone, source: v as ZoneSource })
-            }
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-who`}>Who</Label>
+        <Input
+          id={`${id}-who`}
+          maxLength={120}
+          placeholder="Wedding venues"
+          value={zone.who}
+          onChange={(e) => onChange({ ...zone, who: e.target.value })}
+        />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label>Ways to search</Label>
+        {zone.plans.map((plan, index) => (
+          <div
+            key={index}
+            className="grid grid-cols-[11rem_1fr_auto_auto] items-center gap-2 @max-[560px]:grid-cols-[1fr_auto_auto]"
+            data-testid="radar-plan"
           >
-            <SelectTrigger id={`${id}-source`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {ZONE_SOURCES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {SOURCE_LABEL[s]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={`${id}-query`}>Search</Label>
-          <Input
-            id={`${id}-query`}
-            maxLength={200}
-            placeholder={
-              zone.source === "hiring"
-                ? "head of marketing"
-                : zone.source === "launches"
-                  ? "*"
-                  : "wedding venue"
-            }
-            value={zone.query}
-            onChange={(e) => onChange({ ...zone, query: e.target.value })}
-          />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={`${id}-where`}>Place (optional)</Label>
-          <Input
-            id={`${id}-where`}
-            maxLength={120}
-            placeholder="Uses the radar's place"
-            value={zone.location ?? ""}
-            onChange={(e) => onChange({ ...zone, location: e.target.value })}
-          />
-        </div>
+            <Select
+              value={plan.source}
+              onValueChange={(v) => setPlan(index, { source: v as ZoneSource })}
+            >
+              <SelectTrigger
+                aria-label="Where to look"
+                className="w-full @max-[560px]:col-span-3"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ZONE_SOURCES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {SOURCE_LABEL[s]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              aria-label="Search"
+              maxLength={200}
+              placeholder={SOURCE_HINT[plan.source]}
+              value={plan.query}
+              onChange={(e) => setPlan(index, { query: e.target.value })}
+            />
+            <Switch
+              aria-label={plan.enabled ? "Searching" : "Not searching"}
+              checked={plan.enabled}
+              onCheckedChange={(on) => setPlan(index, { enabled: on })}
+            />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Remove this way to search"
+              disabled={zone.plans.length <= 1}
+              onClick={() =>
+                onChange({
+                  ...zone,
+                  plans: zone.plans.filter((_, i) => i !== index),
+                })
+              }
+            >
+              <Icon name="x" size={16} />
+            </Button>
+          </div>
+        ))}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-fit"
+          disabled={zone.plans.length >= MAX_PLANS}
+          onClick={() =>
+            onChange({
+              ...zone,
+              plans: [
+                ...zone.plans,
+                { source: "google", query: "", enabled: true },
+              ],
+            })
+          }
+        >
+          <Icon name="plus" size={16} /> Add a way to search
+        </Button>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-where`}>Places (optional)</Label>
+        <PlacePicker
+          id={`${id}-where`}
+          value={zone.scope ?? []}
+          onChange={(next) =>
+            onChange({ ...zone, scope: next.length ? next : null })
+          }
+          empty="Uses the radar's places"
+        />
       </div>
     </div>
   );

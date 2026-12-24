@@ -1,10 +1,18 @@
-"""Where a zone finds its people (cold outreach spec 01 §4). Code only, no model.
+"""Where a zone finds its people (cold outreach spec 01 §4, spec 08 §4). Code only, no model.
 
-- `maps`: businesses with an address, from Google Maps (measured 2026-12-22: 33-54% of their sites print an address).
+A zone is a kind of customer with several ways to search (`Plan`: a source and a query). Each source reads one page at a
+time for one place, so the coverage book (`walk.py`) can remember where it stopped and go on there the next day.
+
+- `maps`: businesses with an address, Google Maps around a city's centre (20 a page, 10 pages).
 - `launches`: makers who just launched, from Show HN and four subreddits.
 - `hiring`: companies hiring in the zone's field, and the person there, checked on LinkedIn.
+- `google`: Google results that are a business's own site (lists and directories are skipped).
+- `instagram`: profiles whose name or bio matches; their link and any address on the profile.
+- `youtube`: channels; the link and address in their description.
+- `meta_ads`: businesses running Facebook or Instagram ads now in the country; their page's site and address.
+- `fb_events`: public events; the organiser's page, its site and address.
 
-Each source yields `Lead`s lazily, so a run stops calling a paid service the moment it has enough people.
+Measured 2026-12-24 on three made-up founders (spec 08 §14): every source above clears one address per ten credits.
 """
 
 from __future__ import annotations
@@ -12,15 +20,16 @@ from __future__ import annotations
 import html
 import re
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from opencmo.outreach.clients import Lurk, Post, ScrapeCreators, SourceError, hn_show
-from opencmo.outreach.site_email import Mode, registered_domain
+from opencmo.outreach.site_email import EMAIL, JUNK, NOT_FOR_US, Mode, registered_domain, unglue
 
 LAUNCH_SUBREDDITS = ("SideProject", "SaaS", "microsaas", "buildinpublic")
-MAPS_PAGES = 5
+#: Lurk serves ten pages of twenty places for one search around one point (docs, 2026-12-24).
+MAPS_PAGES = 10
 #: People checked on LinkedIn per company before the company is given up (2026-12-21: 4 missed real people, 12 found them).
 MAX_PROFILES = 12
 
@@ -34,7 +43,16 @@ SHARED = re.compile(
     r"microsoft\.com|mozilla\.org|kickstarter\.com|patreon\.com|ko-fi\.com|buymeacoffee\.com|shopify\.com|dev\.to|"
     r"hashnode\.dev|sourceforge\.net|figma\.com|canva\.com|cloudflare\.com|spotify\.com|gitbook\.io|readthedocs\.io|"
     r"polar\.sh|devpost\.com|tally\.so|typeform\.com|linktr\.ee|lever\.co|greenhouse\.io|ashbyhq\.com|workable\.com|"
-    r"yelp\.com|tripadvisor\.com|opentable\.com|theknot\.com|weddingwire\.com|wix\.com|squarespace\.com)$",
+    r"yelp\.com|tripadvisor\.com|opentable\.com|theknot\.com|weddingwire\.com|wix\.com|squarespace\.com|"
+    # Link-in-bio pages, donation and ticket platforms: their address is the platform's (found measuring, 2026-12-24).
+    r"instabio\.cc|flowcode\.com|pixieset\.com|mypixieset\.com|direct\.me|givebutter\.com|betterunite\.com|onecause\.com|"
+    r"beacons\.ai|stan\.store|hoo\.be|bio\.site|linkin\.bio|lnk\.bio|campsite\.bio|later\.com|milkshake\.app|"
+    r"eventbrite\.[a-z.]+|zeffy\.com|classy\.org|ticketleap\.com|tixr\.com|universe\.com|honeybook\.com|"
+    r"dubsado\.com|calendly\.com|square\.site|squareup\.com|godaddysites\.com|google\.[a-z.]+|goo\.gl|"
+    r"thumbtack\.com|bark\.com|angi\.com|houzz\.com|bbb\.org|yellowpages\.com|mapquest\.com|nextdoor\.com|"
+    r"indeed\.com|glassdoor\.com|ziprecruiter\.com|zocdoc\.com|healthgrades\.com|clutch\.co|upcity\.com|"
+    r"peerspace\.com|tagvenue\.com|cvent\.com|10times\.com|allevents\.in|meetup\.com|forbes\.com|bizjournals\.com|"
+    r"wikimedia\.org|issuu\.com|scribd\.com|groupon\.com|pinterest\.[a-z.]+|quora\.com|zillow\.com|realtor\.com)$",
     re.IGNORECASE,
 )
 #: Free hosting: the subdomain is the maker's, the registered domain is not.
@@ -77,15 +95,71 @@ class Lead:
     signal: str
     mode: Mode
     person_name: str | None = None
+    #: Addresses printed on the profile or page itself (Marcus 2026-12-24: a free mailbox such as gmail counts there).
+    emails: tuple[str, ...] = ()
+    #: Where the lead says it is, in its own words (an event's city, a page's address), for the place check.
+    where: str | None = None
+
+
+@dataclass(frozen=True)
+class Plan:
+    source: str
+    query: str
+
+    @property
+    def key(self) -> str:
+        return f"{self.source}:{self.query.strip().lower()}"[:240]
+
+
+@dataclass(frozen=True)
+class Area:
+    """One stop on the way down (spec 08 §3): a country, a region, a city, or free text from before places existed."""
+
+    key: str
+    name: str
+    level: str  # country | region | city | text
+    country: str | None = None  # ISO 3166 alpha-2
+    lat: float | None = None
+    lng: float | None = None
 
 
 @dataclass(frozen=True)
 class Zone:
     id: str
     who: str
-    source: str
-    query: str
-    location: str
+    plans: tuple[Plan, ...]
+    #: The zone's scope as chosen, top first; `cities`: the cities inside it, nearest the office (or biggest) first.
+    places: tuple[Area, ...] = ()
+    cities: tuple[Area, ...] = ()
+
+
+@dataclass(frozen=True)
+class Page:
+    leads: list[Lead]
+    cursor: object | None  # where the next page starts; None: this place is done for this way of searching
+
+
+@dataclass(frozen=True)
+class Source:
+    name: str
+    #: How it narrows by place: point (a city's centre), text (a place name in the query), country (a code), none.
+    geo: str
+    #: A finished place opens again after this many days: daily for sources with fresh signals, a month for static ones.
+    reopen_days: int
+    read: Callable[..., Page]
+
+
+class Services:
+    """What a source may call. `sc` is None on a server without ScrapeCreators."""
+
+    def __init__(self, lurk: Lurk, sc: ScrapeCreators | None, http, *, first_run: bool,
+                 now: Callable[[], float] = time.time) -> None:
+        self.lurk, self.sc, self.http, self.first_run, self.now = lurk, sc, http, first_run, now
+
+    def need_sc(self) -> ScrapeCreators:
+        if self.sc is None:
+            raise SourceError("Google search is not set up on this server.", retryable=False)
+        return self.sc
 
 
 def host_of(url: str) -> str | None:
@@ -110,19 +184,6 @@ def own_site(urls: list[str] | tuple[str, ...]) -> str | None:
     return None
 
 
-def _maps(zone: Zone, lurk: Lurk) -> Iterator[Lead]:
-    for page in range(1, MAPS_PAGES + 1):
-        places = lurk.maps(zone.query, zone.location, page=page)
-        if not places:
-            return
-        for place in places:
-            website = place.website if place.website and "://" in place.website else f"https://{place.website}"
-            site = own_site([website]) if place.website else None
-            if site and not place.closed:
-                yield Lead(site=site, name=place.name, source_url=website if place.website else None,
-                           signal=(place.category or zone.who)[:300], mode="business")
-
-
 def _words(query: str) -> list[str]:
     return [w for w in re.findall(r"[a-z0-9]+", query.lower()) if len(w) >= 3 and w not in {"and", "for", "the", "with", "tool", "tools", "app", "apps"}]
 
@@ -138,26 +199,6 @@ def _launch_lead(post: Post, words: list[str]) -> Lead | None:
         return None
     title = re.sub(r"^show hn:\s*", "", post.title, flags=re.IGNORECASE)
     return Lead(site=site, name=title[:200], source_url=post.url, signal=post.title[:300], mode="launch")
-
-
-def _launches(zone: Zone, lurk: Lurk, http, *, days: int, now: Callable[[], float]) -> Iterator[Lead]:
-    since = now() - days * 86_400
-    words = [] if zone.query.strip() in ("*", "") else _words(zone.query)
-    for post in hn_show(http, since=since):
-        lead = _launch_lead(post, words)
-        if lead:
-            yield lead
-    for sub in LAUNCH_SUBREDDITS:
-        after = None
-        for _ in range(5):
-            posts, after = lurk.subreddit(sub, after=after)
-            for post in posts:
-                if post.created_at >= since:
-                    lead = _launch_lead(post, words)
-                    if lead:
-                        yield lead
-            if not after or not posts or min(p.created_at for p in posts) < since:
-                break
 
 
 def _split_title(title: str) -> tuple[str, str]:
@@ -203,44 +244,221 @@ def _person(company: str, company_url: str, lurk: Lurk, sc: ScrapeCreators) -> s
     return None
 
 
-def _hiring(zone: Zone, lurk: Lurk, sc: ScrapeCreators, *, first_run: bool) -> Iterator[Lead]:
-    seen: set[str] = set()
-    cursor = None
-    for _ in range(3):
-        jobs, cursor = lurk.jobs(zone.query, zone.location, "past-week" if first_run else "past-24h", cursor=cursor)
-        for job in jobs:
-            # A school or a showcase page is not a company page Lurk reads (found running it, 2026-12-22).
-            if job.company_url in seen or STAFFING.search(job.company) or "/company/" not in job.company_url:
-                continue
-            seen.add(job.company_url)
-            try:
-                info = lurk.company(job.company_url)
-                website = str(info.get("website") or "")
-                site = own_site([website if "://" in website else f"https://{website}"]) if website else None
-                if site is None or STAFFING.search(str(info.get("industry") or "")):
-                    continue
-                person = _person(job.company, job.company_url, lurk, sc)
-            except SourceError as error:
-                if error.retryable:
-                    raise
-                continue  # one company the service refuses is not the zone's end
-            if person is None:
-                continue  # not sure who works there: a wrong person is proof of nothing, so the company is skipped
-            yield Lead(site=site, name=job.company, source_url=job.url or None, signal=f"Hiring: {job.title}"[:300],
-                       mode="business", person_name=person)
-        if not cursor:
-            return
+#: Google writes the United Kingdom as UK in ScrapeCreators' `region`.
+_SC_REGION = {"GB": "UK"}
+COUNTRY_NAMES = {"US": "United States", "GB": "United Kingdom"}
+MAPS_ZOOM = 12
+GOOGLE_PAGES = 5
+#: A Google result whose title says it is a list ("Top 10 …", "The 15 best …") is about others, not one business.
+_LISTICLE = re.compile(r"^(top|best|the \d+|\d+ (best|top))\b", re.IGNORECASE)
+_EVENTS_PER_PAGE = 10
 
 
-def find(zone: Zone, *, lurk: Lurk, sc: ScrapeCreators | None, http, first_run: bool,
-         now: Callable[[], float] = time.time) -> Iterator[Lead]:
-    if zone.source == "maps":
-        yield from _maps(zone, lurk)
-    elif zone.source == "launches":
-        yield from _launches(zone, lurk, http, days=7 if first_run else 2, now=now)
-    elif zone.source == "hiring":
-        if sc is None:
-            raise SourceError("Google search is not set up on this server.", retryable=False)
-        yield from _hiring(zone, lurk, sc, first_run=first_run)
+def _country(place: Area | None) -> str:
+    return (place.country if place and place.country else "US").upper()
+
+
+def _place_words(place: Area | None) -> str:
+    if place is None or place.level == "country":
+        return ""
+    return place.name
+
+
+def found_emails(text: str | None) -> tuple[str, ...]:
+    """Addresses printed in a bio, a description or a page's contact field."""
+    out: list[str] = []
+    for raw in EMAIL.findall(text or ""):
+        email = unglue(raw.lower().strip("."))
+        if "@www." in email or JUNK.search(email) or NOT_FOR_US.search(email) or email in out:
+            continue
+        out.append(email)
+    return tuple(out[:5])
+
+
+def links_in(text: str | None) -> list[str]:
+    return _URL.findall(text or "")
+
+
+def _maps(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
+    page = int(cursor or 1)
+    if place is not None and place.lat is not None and place.lng is not None:
+        places = svc.lurk.maps(plan.query, None, page=page, lat=place.lat, lng=place.lng, zoom=MAPS_ZOOM)
     else:
-        raise SourceError(f"Unknown zone source {zone.source!r}.", retryable=False)
+        places = svc.lurk.maps(plan.query, place.name if place else None, page=page)
+    leads = []
+    for p in places:
+        website = p.website if p.website and "://" in p.website else f"https://{p.website}"
+        site = own_site([website]) if p.website else None
+        if site and not p.closed:
+            leads.append(Lead(site=site, name=p.name, source_url=website if p.website else None,
+                              signal=(p.category or plan.query)[:300], mode="business"))
+    return Page(leads, page + 1 if places and page < MAPS_PAGES else None)
+
+
+def _launches(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
+    since = svc.now() - (7 if svc.first_run else 2) * 86_400
+    words = [] if plan.query.strip() in ("*", "") else _words(plan.query)
+    leads: list[Lead] = []
+    for post in hn_show(svc.http, since=since):
+        lead = _launch_lead(post, words)
+        if lead:
+            leads.append(lead)
+    for sub in LAUNCH_SUBREDDITS:
+        after = None
+        for _ in range(5):
+            posts, after = svc.lurk.subreddit(sub, after=after)
+            for post in posts:
+                if post.created_at >= since:
+                    lead = _launch_lead(post, words)
+                    if lead:
+                        leads.append(lead)
+            if not after or not posts or min(p.created_at for p in posts) < since:
+                break
+    return Page(leads, None)
+
+
+def _hiring(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
+    sc = svc.need_sc()
+    location = place.name if place and place.level != "country" else COUNTRY_NAMES.get(_country(place), "United States")
+    jobs, nxt = svc.lurk.jobs(plan.query, location, "past-week" if svc.first_run else "past-24h",
+                              cursor=cursor if isinstance(cursor, str) else None)
+    leads: list[Lead] = []
+    seen: set[str] = set()
+    for job in jobs:
+        # A school or a showcase page is not a company page Lurk reads (found running it, 2026-12-22).
+        if job.company_url in seen or STAFFING.search(job.company) or "/company/" not in job.company_url:
+            continue
+        seen.add(job.company_url)
+        try:
+            info = svc.lurk.company(job.company_url)
+            website = str(info.get("website") or "")
+            site = own_site([website if "://" in website else f"https://{website}"]) if website else None
+            if site is None or STAFFING.search(str(info.get("industry") or "")):
+                continue
+            person = _person(job.company, job.company_url, svc.lurk, sc)
+        except SourceError as error:
+            if error.retryable:
+                raise
+            continue  # one company the service refuses is not the zone's end
+        if person is None:
+            continue  # not sure who works there: a wrong person is proof of nothing, so the company is skipped
+        leads.append(Lead(site=site, name=job.company, source_url=job.url or None, signal=f"Hiring: {job.title}"[:300],
+                          mode="business", person_name=person, where=location))
+    return Page(leads, nxt)
+
+
+def _google(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
+    page = int(cursor or 1)
+    query = f"{plan.query} {_place_words(place)}".strip()
+    results = svc.need_sc().google(query, region=_SC_REGION.get(_country(place), _country(place)), page=page)
+    leads = []
+    for r in results:
+        if _LISTICLE.search(html.unescape(r.title)):
+            continue
+        site = own_site([r.url])
+        if site:
+            leads.append(Lead(site=site, name=html.unescape(r.title)[:200], source_url=r.url[:2048],
+                              signal=html.unescape(r.description or r.title)[:300], mode="business"))
+    return Page(leads, page + 1 if results and page < GOOGLE_PAGES else None)
+
+
+def _instagram(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
+    leads = []
+    for p in svc.need_sc().instagram_profiles(plan.query):
+        if p.get("is_private"):
+            continue
+        links = [str(p.get("external_url") or "")] + [str(b.get("url") or "") for b in p.get("bio_links") or [] if isinstance(b, dict)]
+        bio = str(p.get("biography") or "")
+        site = own_site([u for u in links + links_in(bio) if u])
+        if site is None:
+            continue  # spec 08 §4g: a profile with no site of its own waits until people without a site can be kept
+        username = str(p.get("username") or "")
+        leads.append(Lead(site=site, name=str(p.get("full_name") or username)[:200],
+                          source_url=f"https://www.instagram.com/{username}/" if username else None,
+                          signal=str(p.get("category_name") or plan.query)[:300], mode="business",
+                          emails=found_emails(bio), where=bio[:300]))
+    return Page(leads, None)
+
+
+def _youtube(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
+    channels, token = svc.lurk.youtube_channels(plan.query, _country(place), token=cursor if isinstance(cursor, str) else None)
+    leads = []
+    for c in channels[:12]:
+        info = svc.lurk.youtube_channel(str(c["url"]))
+        text = str(info.get("description") or "")
+        extra = [str(x.get("url") if isinstance(x, dict) else x) for x in info.get("links") or []]
+        site = own_site(links_in(text) + [u for u in extra if u])
+        if site:
+            leads.append(Lead(site=site, name=str(info.get("name") or c.get("title") or "")[:200], source_url=str(c["url"]),
+                              signal=str(c.get("title") or plan.query)[:300], mode="business", emails=found_emails(text),
+                              where=str(info.get("country") or "") or None))
+    return Page(leads, token)
+
+
+def _from_page(url: str, svc: Services, *, signal: str, fallback: list[str]) -> Lead | None:
+    """A Facebook page's own site and address; else the site its ad or event links to."""
+    info = svc.lurk.facebook_page(url)
+    sites = info.get("websites") or []
+    sites = [str(x) for x in (sites if isinstance(sites, list) else [sites]) if x]
+    email = info.get("email")
+    site = own_site([u if "://" in u else f"https://{u}" for u in sites]) or own_site(fallback)
+    if site is None:
+        return None
+    return Lead(site=site, name=str(info.get("name") or "")[:200], source_url=url[:2048], signal=signal[:300],
+                mode="business", emails=found_emails(email if isinstance(email, str) else " ".join(map(str, email or []))),
+                where=str(info.get("address") or "") or None)
+
+
+def _meta_ads(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
+    ads, nxt = svc.lurk.meta_ads(plan.query, _country(place), cursor=cursor if isinstance(cursor, str) else None)
+    leads, pages = [], set()
+    for ad in ads:
+        snap = ad.get("snapshot") if isinstance(ad.get("snapshot"), dict) else {}
+        page = str(snap.get("page_profile_uri") or "")
+        if not page or page in pages:
+            continue
+        pages.add(page)
+        link = str(snap.get("link_url") or "")
+        lead = _from_page(page, svc, signal=f"Advertising: {snap.get('title') or plan.query}",
+                          fallback=[f"https://{registered_domain(h)}" for h in [host_of(link)] if h])
+        if lead:
+            leads.append(lead)
+    return Page(leads, nxt)
+
+
+def _fb_events(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
+    sc = svc.need_sc()
+    query = f"{plan.query} {_place_words(place)}".strip()
+    events, nxt = sc.facebook_events(query, cursor=cursor if isinstance(cursor, str) else None)
+    leads = []
+    for event in events[:_EVENTS_PER_PAGE]:
+        if event.get("is_past"):
+            continue
+        info = sc.facebook_event(str(event["url"]))
+        hosts = [h for h in info.get("hosts") or [] if isinstance(h, dict) and h.get("url")]
+        if not hosts:
+            continue
+        lead = _from_page(str(hosts[0]["url"]), svc, signal=f"Event: {event.get('name') or plan.query}",
+                          fallback=links_in(str(info.get("description") or "")))
+        if lead:
+            leads.append(Lead(**{**lead.__dict__, "where": str(info.get("city") or info.get("address") or "") or lead.where}))
+    return Page(leads, nxt)
+
+
+SOURCES: dict[str, Source] = {s.name: s for s in (
+    Source("maps", "point", 30, _maps),
+    Source("launches", "none", 1, _launches),
+    Source("hiring", "text", 1, _hiring),
+    Source("google", "text", 30, _google),
+    Source("instagram", "none", 30, _instagram),
+    Source("youtube", "country", 30, _youtube),
+    Source("meta_ads", "country", 7, _meta_ads),
+    Source("fb_events", "text", 7, _fb_events),
+)}
+
+
+def read_page(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
+    source = SOURCES.get(plan.source)
+    if source is None:
+        raise SourceError(f"Unknown source {plan.source!r}.", retryable=False)
+    return source.read(plan, place, cursor, svc)

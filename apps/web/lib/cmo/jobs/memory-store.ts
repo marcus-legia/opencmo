@@ -7,7 +7,7 @@ import type { LibrarySaveItem, LibraryTopTheme } from "../library";
 import { personKey, reachLevel, type ReachCheck, type ReachLevel } from "../reach";
 import type { VideoSource } from "../writer/types";
 import { latestPerTopic } from "./context";
-import { isoDay, type CmoStore, type DraftRating, type CompetitorInsight, type ConnectedAccountRow, type ReplyOutcomeDue, type MetricRow, type ZernioPostRow, type NicheVideoInsight, type SalesSettings, type SubredditRule, type OutreachZone, type OutreachDraftTarget, type Documents, type Goal, type ItemRow, type Lesson, type MemoryEvent, type Opportunity, type PostSource, type QueuedRun, type Step, type VoiceNoteRow, type WeekResults } from "./types";
+import { isoDay, type CmoStore, type DraftRating, type CompetitorInsight, type ConnectedAccountRow, type ReplyOutcomeDue, type MetricRow, type ZernioPostRow, type NicheVideoInsight, type SalesSettings, type SubredditRule, type OutreachZone, type OutreachPlaceName, type OutreachDraftTarget, type Documents, type Goal, type ItemRow, type Lesson, type MemoryEvent, type Opportunity, type PostSource, type QueuedRun, type Step, type VoiceNoteRow, type WeekResults } from "./types";
 import type { AccountMetricRow } from "./metrics-source";
 import { chosenChannels, defaultPostingPlan, type PostingPlan } from "../posting-plan";
 import type { AgentChannel } from "../agent-flags";
@@ -47,6 +47,7 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
   /** Cold outreach: the founder's site, and the zones Ferreto wrote (`edited`: the founder's own list, never rewritten). */
   const outreach: {
     site: string | null; timezone: string | null; edited: boolean; zones: OutreachZone[]; location: string | null; started: number;
+    places?: { scope: OutreachPlaceName[]; office: OutreachPlaceName | null } | null;
     /** Spec 04: people waiting for a first email, the drafts saved (by person id), ids the founder edited, runs queued. */
     waiting: OutreachDraftTarget[]; drafts: Map<string, { subject: string; body: string }>; edited_drafts: Set<string>; queued: string[];
   } = {
@@ -216,10 +217,11 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
     },
     salesSettings: async () => salesSettings,
     outreachSource: async () => ({ site: outreach.site, timezone: outreach.timezone }),
-    async saveOutreachZones(_u, zones, location) {
+    async saveOutreachZones(_u, zones, location, places) {
       if (!outreach.edited) {
         outreach.zones = zones;
         outreach.location ??= location;
+        outreach.places = places ?? null;
       }
       outreach.started += 1;
       return { saved: !outreach.edited, started: true };

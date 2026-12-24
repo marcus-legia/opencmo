@@ -9,6 +9,7 @@ import {
   DEFAULT_SETTINGS,
   type NotFitReason,
   type RadarPerson,
+  type RadarPlace,
   type RadarSettings,
   type RadarView,
   type RadarZone,
@@ -41,7 +42,66 @@ type SettingsRow = {
   status_detail: RadarSettings["detail"] | null;
   zones_edited_at: string | null;
   signature: string | null;
+  scope: string[] | null;
 };
+type ZoneRow = Omit<RadarZone, "scope"> & { scope: string[] | null };
+type PlaceRow = {
+  id: string;
+  name: string;
+  level: RadarPlace["level"];
+  country: string;
+  parent: string | null;
+};
+
+/**
+ * Names for place ids, as the picker shows them: "Austin, Texas", "England, United Kingdom", "United States". Ids
+ * that are gone (none should be) are dropped.
+ */
+export async function placeLabels(
+  supabase: SupabaseClient,
+  ids: string[],
+): Promise<Map<string, RadarPlace>> {
+  const out = new Map<string, RadarPlace>();
+  const want = [...new Set(ids)].slice(0, 200);
+  if (want.length === 0) return out;
+  const rows = await supabase
+    .from("geo_places")
+    .select("id, name, level, country, parent")
+    .in("id", want);
+  if (rows.error)
+    throw new ApiError(
+      500,
+      "Could not read your places. Refresh to try again.",
+    );
+  const places = (rows.data ?? []) as PlaceRow[];
+  const parents = [
+    ...new Set(places.flatMap((p) => (p.parent ? [p.parent] : []))),
+  ];
+  const up = parents.length
+    ? await supabase
+        .from("geo_places")
+        .select("id, name, level, country, parent")
+        .in("id", parents)
+    : { data: [] as PlaceRow[], error: null };
+  if (up.error)
+    throw new ApiError(
+      500,
+      "Could not read your places. Refresh to try again.",
+    );
+  const name = new Map(
+    ((up.data ?? []) as PlaceRow[]).map((p) => [p.id, p.name]),
+  );
+  for (const p of places) {
+    const above = p.parent ? name.get(p.parent) : undefined;
+    out.set(p.id, {
+      id: p.id,
+      name: p.name,
+      level: p.level,
+      label: above ? `${p.name}, ${above}` : p.name,
+    });
+  }
+  return out;
+}
 type PersonRow = {
   id: string;
   name: string;
@@ -112,13 +172,13 @@ export async function loadRadar(
       supabase
         .from("outreach_settings")
         .select(
-          "enabled, per_day, location, status, status_detail, zones_edited_at, signature",
+          "enabled, per_day, location, scope, status, status_detail, zones_edited_at, signature",
         )
         .eq("user_id", userId)
         .maybeSingle<SettingsRow>(),
       supabase
         .from("outreach_zones")
-        .select("id, who, why, source, query, location, enabled")
+        .select("id, who, why, plans, scope, enabled")
         .eq("user_id", userId)
         .order("position"),
       supabase
@@ -202,7 +262,17 @@ export async function loadRadar(
     }
   }
   const s = settings.data;
-  const zoneRows = (zones.data ?? []) as RadarZone[];
+  const rawZones = (zones.data ?? []) as ZoneRow[];
+  const labels = await placeLabels(supabase, [
+    ...(s?.scope ?? []),
+    ...rawZones.flatMap((z) => z.scope ?? []),
+  ]);
+  const placesOf = (ids: string[]) => ids.flatMap((id) => labels.get(id) ?? []);
+  const zoneRows: RadarZone[] = rawZones.map((z) => ({
+    ...z,
+    plans: Array.isArray(z.plans) ? z.plans : [],
+    scope: z.scope ? placesOf(z.scope) : null,
+  }));
   const zoneName = new Map(zoneRows.map((z) => [z.id, z.who]));
   return {
     settings: s
@@ -210,6 +280,7 @@ export async function loadRadar(
           enabled: s.enabled,
           perDay: s.per_day,
           location: s.location,
+          scope: placesOf(s.scope ?? []),
           status: s.status,
           detail: s.status_detail ?? {},
           edited: s.zones_edited_at !== null,

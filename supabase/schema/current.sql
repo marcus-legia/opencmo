@@ -9951,6 +9951,59 @@ $$;
 
 
 --
+-- Name: geo_places_search(text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.geo_places_search(p_q text, p_limit integer DEFAULT 12) RETURNS TABLE(id text, level text, name text, country text, label text)
+    LANGUAGE sql STABLE
+    SET search_path TO 'public'
+    AS $$
+  with q as (select lower(btrim(coalesce(p_q, ''))) as t)
+  select g.id, g.level, g.name, g.country,
+    g.name || case g.level
+      when 'city' then ', ' || coalesce(r.name, '') || case when g.country = 'US' then '' else ', ' || c.name end
+      when 'region' then ', ' || c.name
+      else '' end
+  from public.geo_places g
+  join public.geo_places c on c.id = g.country and c.open
+  left join public.geo_places r on r.id = g.parent and g.level = 'city'
+  cross join q
+  where char_length(q.t) between 1 and 80
+    and (g.ascii like replace(replace(q.t, '%', ''), '_', '') || '%' or lower(g.name) like replace(replace(q.t, '%', ''), '_', '') || '%')
+  order by case g.level when 'country' then 0 when 'region' then 1 else 2 end, g.population desc, g.name
+  limit greatest(1, least(coalesce(p_limit, 12), 30))
+$$;
+
+
+--
+-- Name: geo_resolve(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.geo_resolve(p_items jsonb) RETURNS text[]
+    LANGUAGE sql STABLE
+    SET search_path TO 'public'
+    AS $$
+  select coalesce(array_agg(distinct hit) filter (where hit is not null), '{}')
+  from jsonb_array_elements(case when jsonb_typeof(p_items) = 'array' then p_items else '[]'::jsonb end) i
+  cross join lateral (
+    select g.id as hit from public.geo_places g
+    join public.geo_places c on c.id = g.country and c.open
+    where g.country = upper(coalesce(i->>'country', ''))
+      and case
+        when nullif(btrim(coalesce(i->>'city', '')), '') is not null then g.level = 'city'
+          and (g.ascii = lower(btrim(i->>'city')) or lower(g.name) = lower(btrim(i->>'city')))
+          and (nullif(btrim(coalesce(i->>'region', '')), '') is null or g.parent in (
+            select r.id from public.geo_places r where r.level = 'region' and r.country = g.country
+              and (r.ascii = lower(btrim(i->>'region')) or r.region = upper(btrim(i->>'region')))))
+        when nullif(btrim(coalesce(i->>'region', '')), '') is not null then g.level = 'region'
+          and (g.ascii = lower(btrim(i->>'region')) or g.region = upper(btrim(i->>'region')))
+        else g.level = 'country' end
+    order by g.population desc limit 1
+  ) m
+$$;
+
+
+--
 -- Name: get_or_create_editor_project(uuid, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11577,6 +11630,46 @@ $$;
 
 
 --
+-- Name: outreach_coverage_save(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_coverage_save(p_task uuid, p_rows jsonb) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_task public.tasks;
+  v_row jsonb;
+  v_saved int := 0;
+begin
+  select * into v_task from public.tasks where id = p_task and kind = 'outreach_radar' and status = 'running';
+  if not found then
+    raise exception 'That radar run is no longer running.' using errcode = 'P0002';
+  end if;
+  if jsonb_typeof(p_rows) is distinct from 'array' or jsonb_array_length(p_rows) > 2000 then
+    raise exception 'A run writes at most 2000 cells.' using errcode = '22023';
+  end if;
+  for v_row in select value from jsonb_array_elements(p_rows) loop
+    continue when not exists (select 1 from public.outreach_zones
+                              where id = nullif(v_row->>'zone_id', '')::uuid and user_id = v_task.user_id);
+    insert into public.outreach_coverage as c (user_id, zone_id, plan_key, place_key, cursor, done, last_at, pages,
+      leads, found, credits)
+    values (v_task.user_id, (v_row->>'zone_id')::uuid, left(v_row->>'plan_key', 240), left(v_row->>'place_key', 160),
+      nullif(v_row->'cursor', 'null'::jsonb), coalesce((v_row->>'done')::boolean, false),
+      case when v_row->>'last_at' is not null then to_timestamp((v_row->>'last_at')::double precision) end,
+      greatest(0, coalesce((v_row->>'pages')::int, 0)), greatest(0, coalesce((v_row->>'leads')::int, 0)),
+      greatest(0, coalesce((v_row->>'found')::int, 0)), greatest(0, coalesce((v_row->>'credits')::int, 0)))
+    on conflict (zone_id, plan_key, place_key) do update set cursor = excluded.cursor, done = excluded.done,
+      last_at = excluded.last_at, pages = excluded.pages, leads = excluded.leads, found = excluded.found,
+      credits = excluded.credits;
+    v_saved := v_saved + 1;
+  end loop;
+  return v_saved;
+end;
+$$;
+
+
+--
 -- Name: outreach_draft_edit(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12126,6 +12219,47 @@ $$;
 
 
 --
+-- Name: outreach_radar_context(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_radar_context(p_user uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  with s as (
+    select o.scope, h.lat as hlat, h.lng as hlng
+    from public.outreach_settings o left join public.geo_places h on h.id = o.home_place
+    where o.user_id = p_user
+  ), z as (
+    select oz.*, coalesce(oz.scope, (select scope from s), '{}') as eff from public.outreach_zones oz
+    where oz.user_id = p_user and oz.enabled
+  )
+  select jsonb_build_object(
+    'zones', coalesce((select jsonb_agg(jsonb_build_object(
+      'id', z.id, 'who', z.who, 'plans', z.plans, 'location', z.location,
+      'places', (select coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name, 'level', g.level,
+                   'country', g.country, 'lat', g.lat, 'lng', g.lng) order by array_position(z.eff, g.id)), '[]'::jsonb)
+                 from public.geo_places g where g.id = any (z.eff)),
+      'cities', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'level', 'city',
+                   'country', c.country, 'lat', c.lat, 'lng', c.lng) order by c.rank), '[]'::jsonb)
+                 from (
+                   select g.*, row_number() over (order by case when (select hlat from s) is null then -g.population
+                     else power(g.lat - (select hlat from s), 2)
+                       + power((g.lng - (select hlng from s)) * cos(radians((select hlat from s))), 2) end) as rank
+                   from public.geo_places g
+                   where g.level = 'city' and exists (
+                     select 1 from public.geo_places p where p.id = any (z.eff) and (
+                       p.id = g.id or (p.level = 'region' and g.parent = p.id) or (p.level = 'country' and g.country = p.id)))
+                 ) c where c.rank <= 60)
+    ) order by z.position) from z), '[]'::jsonb),
+    'book', coalesce((select jsonb_agg(jsonb_build_object('zone_id', b.zone_id, 'plan_key', b.plan_key,
+      'place_key', b.place_key, 'cursor', b.cursor, 'done', b.done, 'last_at', extract(epoch from b.last_at),
+      'pages', b.pages, 'leads', b.leads, 'found', b.found, 'credits', b.credits))
+      from public.outreach_coverage b where b.user_id = p_user), '[]'::jsonb))
+$$;
+
+
+--
 -- Name: outreach_radar_enqueue_due(integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12419,6 +12553,37 @@ $$;
 
 
 --
+-- Name: outreach_scope_clean(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_scope_clean(p_scope jsonb) RETURNS text[]
+    LANGUAGE plpgsql STABLE
+    SET search_path TO ''
+    AS $$
+declare
+  v_ids text[];
+  v_bad text;
+begin
+  if p_scope is null or p_scope = 'null'::jsonb then
+    return null;
+  end if;
+  if jsonb_typeof(p_scope) <> 'array' or jsonb_array_length(p_scope) > 20 then
+    raise exception 'Choose at most 20 places.' using errcode = '22023';
+  end if;
+  select array_agg(distinct value) into v_ids from jsonb_array_elements_text(p_scope);
+  select x into v_bad from unnest(coalesce(v_ids, '{}')) x
+  where not exists (select 1 from public.geo_places g join public.geo_places c on c.id = g.country and c.open
+                    where g.id = x)
+  limit 1;
+  if v_bad is not null then
+    raise exception 'The radar does not search that place yet.' using errcode = '22023';
+  end if;
+  return coalesce(v_ids, '{}');
+end;
+$$;
+
+
+--
 -- Name: outreach_send_begin(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12594,16 +12759,17 @@ $$;
 
 
 --
--- Name: outreach_settings_set(boolean, integer, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: outreach_settings_set(boolean, integer, text, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.outreach_settings_set(p_enabled boolean, p_per_day integer, p_location text) RETURNS void
+CREATE FUNCTION public.outreach_settings_set(p_enabled boolean, p_per_day integer, p_location text, p_scope jsonb DEFAULT NULL::jsonb) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 declare
   v_user uuid := public.require_user();
   v_location text := nullif(btrim(coalesce(p_location, '')), '');
+  v_scope text[] := public.outreach_scope_clean(p_scope);
 begin
   if p_enabled is null or p_per_day is null or p_per_day not between 1 and 500 then
     raise exception 'Emails a day must be between 1 and 500.' using errcode = '22023';
@@ -12611,10 +12777,10 @@ begin
   if char_length(v_location) > 120 then
     raise exception 'The location is too long.' using errcode = '22023';
   end if;
-  insert into public.outreach_settings as s (user_id, enabled, per_day, location, status)
-  values (v_user, p_enabled, p_per_day, v_location, case when p_enabled then 'idle' else 'off' end)
+  insert into public.outreach_settings as s (user_id, enabled, per_day, location, scope, status)
+  values (v_user, p_enabled, p_per_day, v_location, coalesce(v_scope, '{}'), case when p_enabled then 'idle' else 'off' end)
   on conflict (user_id) do update set enabled = excluded.enabled, per_day = excluded.per_day,
-    location = excluded.location, updated_at = now(),
+    location = excluded.location, scope = coalesce(v_scope, s.scope), updated_at = now(),
     status = case when not excluded.enabled then 'off' when s.status = 'off' then 'idle' else s.status end;
 end;
 $$;
@@ -12639,6 +12805,26 @@ begin
   on conflict (user_id) do update set signature = excluded.signature, updated_at = now();
 end;
 $$;
+
+
+--
+-- Name: outreach_source_ok(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_source_ok(p_source text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$ select p_source = any (public.outreach_sources()) $$;
+
+
+--
+-- Name: outreach_sources(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_sources() RETURNS text[]
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$ select array['maps', 'launches', 'hiring', 'google', 'instagram', 'youtube', 'meta_ads', 'fb_events'] $$;
 
 
 --
@@ -12719,32 +12905,51 @@ $$;
 --
 
 CREATE FUNCTION public.outreach_zone_clean(p_zone jsonb) RETURNS jsonb
-    LANGUAGE plpgsql IMMUTABLE
+    LANGUAGE plpgsql STABLE
     SET search_path TO ''
     AS $$
 declare
   v_who text := btrim(coalesce(p_zone->>'who', ''));
-  v_query text := btrim(coalesce(p_zone->>'query', ''));
-  v_source text := coalesce(p_zone->>'source', '');
   v_location text := nullif(btrim(coalesce(p_zone->>'location', '')), '');
+  v_plans jsonb := '[]'::jsonb;
+  v_plan jsonb;
+  v_source text;
+  v_query text;
+  v_seen text[] := '{}';
 begin
   if jsonb_typeof(p_zone) is distinct from 'object' then
-    raise exception 'Each zone needs who, source and a search.' using errcode = '22023';
+    raise exception 'Each zone needs who and a way to search.' using errcode = '22023';
   end if;
   if char_length(v_who) not between 1 and 120 then
     raise exception 'Say who the zone is for, in at most 120 characters.' using errcode = '22023';
   end if;
-  if char_length(v_query) not between 1 and 200 then
-    raise exception 'Each zone needs a search of at most 200 characters.' using errcode = '22023';
-  end if;
-  if v_source not in ('maps', 'launches', 'hiring') then
-    raise exception 'A zone searches Google Maps, launches or job posts.' using errcode = '22023';
-  end if;
   if char_length(v_location) > 120 or char_length(coalesce(p_zone->>'why', '')) > 300 then
     raise exception 'A zone''s place or reason is too long.' using errcode = '22023';
   end if;
-  return jsonb_build_object('who', v_who, 'why', btrim(coalesce(p_zone->>'why', '')), 'source', v_source,
-    'query', v_query, 'location', v_location,
+  for v_plan in
+    select value from jsonb_array_elements(case
+      when jsonb_typeof(p_zone->'plans') = 'array' then p_zone->'plans'
+      when p_zone ? 'source' then jsonb_build_array(jsonb_build_object('source', p_zone->'source', 'query', p_zone->'query'))
+      else '[]'::jsonb end)
+  loop
+    v_source := coalesce(v_plan->>'source', '');
+    v_query := btrim(coalesce(v_plan->>'query', ''));
+    if not public.outreach_source_ok(v_source) then
+      raise exception 'The radar does not know that way of searching.' using errcode = '22023';
+    end if;
+    if char_length(v_query) not between 1 and 200 then
+      raise exception 'Each way of searching needs a search of at most 200 characters.' using errcode = '22023';
+    end if;
+    continue when (v_source || ':' || lower(v_query)) = any (v_seen);
+    v_seen := v_seen || (v_source || ':' || lower(v_query));
+    v_plans := v_plans || jsonb_build_object('source', v_source, 'query', v_query,
+      'enabled', coalesce((v_plan->>'enabled')::boolean, true));
+  end loop;
+  if jsonb_array_length(v_plans) not between 1 and 6 then
+    raise exception 'Each zone searches in one to six ways.' using errcode = '22023';
+  end if;
+  return jsonb_build_object('who', v_who, 'why', btrim(coalesce(p_zone->>'why', '')), 'plans', v_plans,
+    'location', v_location, 'scope', to_jsonb(public.outreach_scope_clean(p_zone->'scope')),
     'enabled', coalesce((p_zone->>'enabled')::boolean, true));
 end;
 $$;
@@ -12823,15 +13028,17 @@ $$;
 
 
 --
--- Name: outreach_zones_from_ferreto(uuid, jsonb, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: outreach_zones_from_ferreto(uuid, jsonb, text, text[], text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.outreach_zones_from_ferreto(p_user uuid, p_zones jsonb, p_location text) RETURNS boolean
+CREATE FUNCTION public.outreach_zones_from_ferreto(p_user uuid, p_zones jsonb, p_location text, p_scope text[] DEFAULT NULL::text[], p_home text DEFAULT NULL::text) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 declare
   v_location text := nullif(btrim(coalesce(p_location, '')), '');
+  v_scope text[] := public.outreach_scope_clean(to_jsonb(coalesce(p_scope, '{}')));
+  v_home text := (select id from public.geo_places where id = p_home and level = 'city');
 begin
   insert into public.outreach_settings (user_id) values (p_user) on conflict (user_id) do nothing;
   if (select zones_edited_at from public.outreach_settings where user_id = p_user for update) is not null then
@@ -12841,6 +13048,8 @@ begin
     (select coalesce(jsonb_agg(z - 'id'), '[]'::jsonb) from jsonb_array_elements(p_zones) z), 'ferreto');
   update public.outreach_settings
   set location = coalesce(location, left(v_location, 120)), updated_at = now(),
+    scope = case when cardinality(scope) = 0 then v_scope else scope end,
+    home_place = coalesce(home_place, v_home),
     status = case when status = 'reading' then 'idle' else status end
   where user_id = p_user;
   return true;
@@ -12880,24 +13089,27 @@ declare
   v_pos int := 0;
   v_keep uuid[] := '{}';
   v_id uuid;
+  v_scope text[];
 begin
   if p_zones is null or jsonb_typeof(p_zones) <> 'array' or jsonb_array_length(p_zones) > 12 then
     raise exception 'A radar has at most 12 zones.' using errcode = '22023';
   end if;
   for v_zone in select value from jsonb_array_elements(p_zones) loop
     v_clean := public.outreach_zone_clean(v_zone);
+    v_scope := case when jsonb_typeof(v_clean->'scope') = 'array'
+      then array(select jsonb_array_elements_text(v_clean->'scope')) end;
     v_id := null;
     if v_zone ? 'id' and (v_zone->>'id') ~ '^[0-9a-f-]{36}$' then
-      update public.outreach_zones set who = v_clean->>'who', why = v_clean->>'why', source = v_clean->>'source',
-        query = v_clean->>'query', location = v_clean->>'location', enabled = (v_clean->>'enabled')::boolean,
-        position = v_pos
+      update public.outreach_zones set who = v_clean->>'who', why = v_clean->>'why', plans = v_clean->'plans',
+        source = v_clean->'plans'->0->>'source', query = v_clean->'plans'->0->>'query',
+        location = v_clean->>'location', scope = v_scope, enabled = (v_clean->>'enabled')::boolean, position = v_pos
       where id = (v_zone->>'id')::uuid and user_id = p_user
       returning id into v_id;
     end if;
     if v_id is null then
-      insert into public.outreach_zones (user_id, who, why, source, query, location, enabled, added_by, position)
-      values (p_user, v_clean->>'who', v_clean->>'why', v_clean->>'source', v_clean->>'query', v_clean->>'location',
-        (v_clean->>'enabled')::boolean, p_by, v_pos)
+      insert into public.outreach_zones (user_id, who, why, plans, source, query, location, scope, enabled, added_by, position)
+      values (p_user, v_clean->>'who', v_clean->>'why', v_clean->'plans', v_clean->'plans'->0->>'source',
+        v_clean->'plans'->0->>'query', v_clean->>'location', v_scope, (v_clean->>'enabled')::boolean, p_by, v_pos)
       returning id into v_id;
     end if;
     v_keep := v_keep || v_id;
@@ -22136,6 +22348,33 @@ CREATE TABLE public.generations (
 
 
 --
+-- Name: geo_places; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.geo_places (
+    id text NOT NULL,
+    level text NOT NULL,
+    country text NOT NULL,
+    region text,
+    name text NOT NULL,
+    ascii text NOT NULL,
+    lat double precision,
+    lng double precision,
+    population bigint DEFAULT 0 NOT NULL,
+    parent text,
+    open boolean DEFAULT false NOT NULL,
+    CONSTRAINT geo_places_ascii_check CHECK (((char_length(ascii) >= 1) AND (char_length(ascii) <= 200))),
+    CONSTRAINT geo_places_country_check CHECK ((country ~ '^[A-Z]{2}$'::text)),
+    CONSTRAINT geo_places_id_check CHECK ((id ~ '^[A-Z]{2}(-[A-Z0-9]{1,3}(-[0-9]{1,10})?)?$'::text)),
+    CONSTRAINT geo_places_lat_check CHECK (((lat IS NULL) OR ((lat >= ('-90'::integer)::double precision) AND (lat <= (90)::double precision)))),
+    CONSTRAINT geo_places_level_check CHECK ((level = ANY (ARRAY['country'::text, 'region'::text, 'city'::text]))),
+    CONSTRAINT geo_places_lng_check CHECK (((lng IS NULL) OR ((lng >= ('-180'::integer)::double precision) AND (lng <= (180)::double precision)))),
+    CONSTRAINT geo_places_name_check CHECK (((char_length(name) >= 1) AND (char_length(name) <= 200))),
+    CONSTRAINT geo_places_region_check CHECK (((region IS NULL) OR (region ~ '^[A-Z0-9]{1,3}$'::text)))
+);
+
+
+--
 -- Name: legacy_photo_posts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -22298,6 +22537,32 @@ CREATE TABLE public.outreach_blocks (
 
 
 --
+-- Name: outreach_coverage; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.outreach_coverage (
+    user_id uuid NOT NULL,
+    zone_id uuid NOT NULL,
+    plan_key text NOT NULL,
+    place_key text NOT NULL,
+    cursor jsonb,
+    done boolean DEFAULT false NOT NULL,
+    last_at timestamp with time zone,
+    pages integer DEFAULT 0 NOT NULL,
+    leads integer DEFAULT 0 NOT NULL,
+    found integer DEFAULT 0 NOT NULL,
+    credits integer DEFAULT 0 NOT NULL,
+    CONSTRAINT outreach_coverage_credits_check CHECK ((credits >= 0)),
+    CONSTRAINT outreach_coverage_cursor_check CHECK (((cursor IS NULL) OR (octet_length((cursor)::text) <= 2048))),
+    CONSTRAINT outreach_coverage_found_check CHECK ((found >= 0)),
+    CONSTRAINT outreach_coverage_leads_check CHECK ((leads >= 0)),
+    CONSTRAINT outreach_coverage_pages_check CHECK ((pages >= 0)),
+    CONSTRAINT outreach_coverage_place_key_check CHECK (((char_length(place_key) >= 1) AND (char_length(place_key) <= 160))),
+    CONSTRAINT outreach_coverage_plan_key_check CHECK (((char_length(plan_key) >= 3) AND (char_length(plan_key) <= 240)))
+);
+
+
+--
 -- Name: outreach_inbox; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -22435,7 +22700,7 @@ CREATE TABLE public.outreach_people (
     CONSTRAINT outreach_people_reason_is_not_fit CHECK (((not_fit_reason IS NULL) OR (state = 'not_fit'::text))),
     CONSTRAINT outreach_people_signal_check CHECK ((char_length(signal) <= 300)),
     CONSTRAINT outreach_people_site_check CHECK ((((char_length(site) >= 3) AND (char_length(site) <= 253)) AND (site ~ '^[a-z0-9.-]+$'::text))),
-    CONSTRAINT outreach_people_source_check CHECK ((source = ANY (ARRAY['maps'::text, 'launches'::text, 'hiring'::text]))),
+    CONSTRAINT outreach_people_source_check CHECK (public.outreach_source_ok(source)),
     CONSTRAINT outreach_people_source_url_check CHECK (((source_url IS NULL) OR ((char_length(source_url) <= 2048) AND (source_url ~ '^https?://'::text)))),
     CONSTRAINT outreach_people_state_check CHECK ((state = ANY (ARRAY['unchecked'::text, 'waiting'::text, 'dropped'::text, 'sent'::text, 'skipped'::text, 'not_fit'::text, 'replied'::text, 'declined'::text, 'bounced'::text, 'done'::text]))),
     CONSTRAINT outreach_people_verify_check CHECK (((verify IS NULL) OR ((jsonb_typeof(verify) = 'object'::text) AND (octet_length((verify)::text) <= 8192)))),
@@ -22458,8 +22723,11 @@ CREATE TABLE public.outreach_settings (
     status_detail jsonb DEFAULT '{}'::jsonb NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     signature text,
+    scope text[] DEFAULT '{}'::text[] NOT NULL,
+    home_place text,
     CONSTRAINT outreach_settings_location_check CHECK (((location IS NULL) OR ((char_length(location) >= 1) AND (char_length(location) <= 120)))),
     CONSTRAINT outreach_settings_per_day_check CHECK (((per_day >= 1) AND (per_day <= 500))),
+    CONSTRAINT outreach_settings_scope_check CHECK ((cardinality(scope) <= 20)),
     CONSTRAINT outreach_settings_signature_check CHECK (((signature IS NULL) OR ((char_length(signature) >= 1) AND (char_length(signature) <= 1000)))),
     CONSTRAINT outreach_settings_status_check CHECK ((status = ANY (ARRAY['idle'::text, 'reading'::text, 'running'::text, 'enough'::text, 'waiting_for_you'::text, 'no_credits'::text, 'short'::text, 'failed'::text, 'off'::text]))),
     CONSTRAINT outreach_settings_status_detail_check CHECK (((jsonb_typeof(status_detail) = 'object'::text) AND (octet_length((status_detail)::text) <= 4096)))
@@ -22475,18 +22743,22 @@ CREATE TABLE public.outreach_zones (
     user_id uuid NOT NULL,
     who text NOT NULL,
     why text DEFAULT ''::text NOT NULL,
-    source text NOT NULL,
-    query text NOT NULL,
+    source text,
+    query text,
     location text,
     enabled boolean DEFAULT true NOT NULL,
     added_by text DEFAULT 'ferreto'::text NOT NULL,
     "position" smallint DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    plans jsonb DEFAULT '[]'::jsonb NOT NULL,
+    scope text[],
     CONSTRAINT outreach_zones_added_by_check CHECK ((added_by = ANY (ARRAY['ferreto'::text, 'founder'::text]))),
     CONSTRAINT outreach_zones_location_check CHECK (((location IS NULL) OR ((char_length(location) >= 1) AND (char_length(location) <= 120)))),
+    CONSTRAINT outreach_zones_plans_check CHECK (((jsonb_typeof(plans) = 'array'::text) AND (jsonb_array_length(plans) <= 6) AND (octet_length((plans)::text) <= 4096))),
     CONSTRAINT outreach_zones_position_check CHECK ((("position" >= 0) AND ("position" <= 11))),
     CONSTRAINT outreach_zones_query_check CHECK (((char_length(query) >= 1) AND (char_length(query) <= 200))),
-    CONSTRAINT outreach_zones_source_check CHECK ((source = ANY (ARRAY['maps'::text, 'launches'::text, 'hiring'::text]))),
+    CONSTRAINT outreach_zones_scope_check CHECK (((scope IS NULL) OR (cardinality(scope) <= 20))),
+    CONSTRAINT outreach_zones_source_check CHECK (((source IS NULL) OR public.outreach_source_ok(source))),
     CONSTRAINT outreach_zones_who_check CHECK (((char_length(who) >= 1) AND (char_length(who) <= 120))),
     CONSTRAINT outreach_zones_why_check CHECK ((char_length(why) <= 300))
 );
@@ -23487,6 +23759,14 @@ ALTER TABLE ONLY public.generations
 
 
 --
+-- Name: geo_places geo_places_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.geo_places
+    ADD CONSTRAINT geo_places_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: jobs jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -23636,6 +23916,14 @@ ALTER TABLE ONLY public.orphan_scan_cursors
 
 ALTER TABLE ONLY public.outreach_blocks
     ADD CONSTRAINT outreach_blocks_pkey PRIMARY KEY (user_id, value);
+
+
+--
+-- Name: outreach_coverage outreach_coverage_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_coverage
+    ADD CONSTRAINT outreach_coverage_pkey PRIMARY KEY (zone_id, plan_key, place_key);
 
 
 --
@@ -24666,6 +24954,20 @@ CREATE INDEX generations_user_idx ON public.generations USING btree (user_id, cr
 
 
 --
+-- Name: geo_places_search_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX geo_places_search_idx ON public.geo_places USING btree (ascii text_pattern_ops);
+
+
+--
+-- Name: geo_places_under_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX geo_places_under_idx ON public.geo_places USING btree (country, region, level, population DESC);
+
+
+--
 -- Name: jobs_expiry_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -24838,6 +25140,13 @@ CREATE INDEX opportunities_user_person_key_idx ON public.opportunities USING btr
 --
 
 CREATE INDEX opportunities_user_status_idx ON public.opportunities USING btree (user_id, status, created_at DESC);
+
+
+--
+-- Name: outreach_coverage_user_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_coverage_user_idx ON public.outreach_coverage USING btree (user_id);
 
 
 --
@@ -26268,6 +26577,14 @@ ALTER TABLE ONLY public.generations
 
 
 --
+-- Name: geo_places geo_places_parent_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.geo_places
+    ADD CONSTRAINT geo_places_parent_fkey FOREIGN KEY (parent) REFERENCES public.geo_places(id);
+
+
+--
 -- Name: jobs jobs_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -26428,6 +26745,22 @@ ALTER TABLE ONLY public.outreach_blocks
 
 
 --
+-- Name: outreach_coverage outreach_coverage_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_coverage
+    ADD CONSTRAINT outreach_coverage_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: outreach_coverage outreach_coverage_zone_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_coverage
+    ADD CONSTRAINT outreach_coverage_zone_id_fkey FOREIGN KEY (zone_id) REFERENCES public.outreach_zones(id) ON DELETE CASCADE;
+
+
+--
 -- Name: outreach_inbox outreach_inbox_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -26489,6 +26822,14 @@ ALTER TABLE ONLY public.outreach_people
 
 ALTER TABLE ONLY public.outreach_people
     ADD CONSTRAINT outreach_people_zone_id_fkey FOREIGN KEY (zone_id) REFERENCES public.outreach_zones(id) ON DELETE SET NULL;
+
+
+--
+-- Name: outreach_settings outreach_settings_home_place_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_settings
+    ADD CONSTRAINT outreach_settings_home_place_fkey FOREIGN KEY (home_place) REFERENCES public.geo_places(id) ON DELETE SET NULL;
 
 
 --
@@ -27206,6 +27547,19 @@ ALTER TABLE public.email_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.generations ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: geo_places; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.geo_places ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: geo_places geo_places_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY geo_places_read ON public.geo_places FOR SELECT TO authenticated USING (true);
+
+
+--
 -- Name: jobs; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -27301,6 +27655,19 @@ ALTER TABLE public.orphan_scan_cursors ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.outreach_blocks ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: outreach_coverage; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.outreach_coverage ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: outreach_coverage outreach_coverage_own; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY outreach_coverage_own ON public.outreach_coverage FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
+
 
 --
 -- Name: outreach_inbox; Type: ROW SECURITY; Schema: public; Owner: -

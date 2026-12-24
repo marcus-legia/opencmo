@@ -22,9 +22,8 @@ const zone: RadarZone = {
   id: "z",
   who: "Wedding venues",
   why: "",
-  source: "maps",
-  query: "wedding venue",
-  location: null,
+  plans: [{ source: "maps", query: "wedding venue", enabled: true }],
+  scope: null,
   enabled: true,
 };
 const view = (
@@ -76,12 +75,12 @@ assert.equal(
   "Stopped: you are out of credits.",
 );
 assert.equal(
-  statusLine(view({ status: "short", detail: { found: 9 } })),
-  "Only 9 people today. Adding a zone finds more.",
+  statusLine(view({ status: "short", detail: { found: 9, more: true } })),
+  "Only 9 people today. Tomorrow the radar goes on from where it stopped.",
 );
 assert.equal(
   statusLine(view({ status: "short", detail: { found: 1 } })),
-  "Only 1 person today. Adding a zone finds more.",
+  "Only 1 person today. It has read every place it can: add a place or a way to search.",
 );
 assert.equal(
   statusLine(

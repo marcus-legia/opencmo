@@ -75,6 +75,8 @@ insert into expected values
     ('outreach_mailboxes', 'authenticated', 'SELECT'),
     ('outreach_messages', 'authenticated', 'SELECT'),
     ('outreach_inbox', 'authenticated', 'SELECT'),
+    ('outreach_coverage', 'authenticated', 'SELECT'),  -- 2026-12-24: the radar's coverage book, read-only (spec 08)
+    ('geo_places', 'authenticated', 'SELECT'),  -- 2026-12-24: GeoNames places for the Radar tab's picker
     ('page_captures', 'authenticated', 'SELECT'),
     ('post_metrics', 'authenticated', 'SELECT'),
     ('post_variants', 'authenticated', 'SELECT'),

@@ -6,15 +6,44 @@ import type { Conversation } from "./replies";
  * it found, and one status line that always tells the truth (spec 01 §1). Pure, so `view.check.ts` reads every line.
  */
 
-export const ZONE_SOURCES = ["maps", "launches", "hiring"] as const;
+/** Every way the radar searches (spec 08 §4; `outreach_sources()` in SQL, `SOURCES` in the worker). */
+export const ZONE_SOURCES = [
+  "maps",
+  "google",
+  "instagram",
+  "meta_ads",
+  "hiring",
+  "fb_events",
+  "youtube",
+  "launches",
+] as const;
 export type ZoneSource = (typeof ZONE_SOURCES)[number];
+/** The kind of place only, never what the radar found there (the secret rule, 2026-12-22). */
 export const SOURCE_LABEL: Record<ZoneSource, string> = {
   maps: "Google Maps",
-  launches: "New launches",
+  google: "Google",
+  instagram: "Instagram",
+  meta_ads: "Facebook & Instagram ads",
   hiring: "Job posts",
+  fb_events: "Facebook events",
+  youtube: "YouTube",
+  launches: "New launches",
+};
+/** What a search means for each source, for the zone editor. */
+export const SOURCE_HINT: Record<ZoneSource, string> = {
+  maps: "What you'd type in Google Maps: wedding venue",
+  google: "What you'd type in Google: association annual conference",
+  instagram: "A kind of account: wedding photographer",
+  meta_ads: "Words in their ads: dental implants",
+  hiring: "A job title: event manager",
+  fb_events: "A kind of event: conference",
+  youtube: "A kind of channel: photography business",
+  launches: "Words in a launch post, or * for any",
 };
 export const PER_DAY_MAX = 500;
 export const MAX_ZONES = 12;
+export const MAX_PLANS = 6;
+export const MAX_PLACES = 20;
 
 export type RadarStatus =
   | "idle"
@@ -27,22 +56,43 @@ export type RadarStatus =
   | "failed"
   | "off";
 
+/** A place the radar looks in (spec 08 §3): a country, a region or a city. */
+export type RadarPlace = {
+  id: string;
+  name: string;
+  level: "country" | "region" | "city";
+  /** "Austin, Texas", "England, United Kingdom". */
+  label: string;
+};
+
 export type RadarSettings = {
   enabled: boolean;
   perDay: number;
   location: string | null;
+  /** Where the radar looks, top first; empty: nowhere chosen yet (the founder's location is the fallback). */
+  scope: RadarPlace[];
   status: RadarStatus;
-  detail: { found?: number; need?: number; waiting?: number; error?: string };
+  /** `more`: the radar stopped with pages still unread; it goes on there tomorrow. */
+  detail: {
+    found?: number;
+    need?: number;
+    waiting?: number;
+    error?: string;
+    more?: boolean;
+  };
   edited: boolean;
 };
+
+export type RadarPlan = { source: ZoneSource; query: string; enabled: boolean };
 
 export type RadarZone = {
   id: string;
   who: string;
   why: string;
-  source: ZoneSource;
-  query: string;
-  location: string | null;
+  /** The ways this zone searches, one to six. */
+  plans: RadarPlan[];
+  /** Its own places; null: the radar's. */
+  scope: RadarPlace[] | null;
   enabled: boolean;
 };
 
@@ -97,6 +147,7 @@ export const DEFAULT_SETTINGS: RadarSettings = {
   enabled: true,
   perDay: 30,
   location: null,
+  scope: [],
   status: "idle",
   detail: {},
   edited: false,
@@ -130,10 +181,13 @@ export function statusLine(
       return `Resting: ${people(view.waiting || settings.detail.waiting || 0)} wait for you to look at them.`;
     case "no_credits":
       return "Stopped: you are out of credits.";
-    case "short":
-      return found > 0
-        ? `Only ${people(found)} today. Adding a zone finds more.`
-        : "Nobody new today. Adding a zone finds more.";
+    case "short": {
+      const head =
+        found > 0 ? `Only ${people(found)} today.` : "Nobody new today.";
+      return settings.detail.more
+        ? `${head} Tomorrow the radar goes on from where it stopped.`
+        : `${head} It has read every place it can: add a place or a way to search.`;
+    }
     case "failed":
       return "Today's search stopped before it finished. It tries again tomorrow.";
     default:

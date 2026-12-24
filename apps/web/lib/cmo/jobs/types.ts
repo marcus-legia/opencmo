@@ -36,7 +36,10 @@ export type CmoJobKind =
 export type OutreachDraftTarget = { id: string; name: string; site: string; signal: string; personName: string | null; email: string; zone: string | null };
 
 /** One kind of customer the outreach radar searches for (cold outreach spec 01 §2, `outreach_zones`). */
-export type OutreachZone = { who: string; why: string; source: "maps" | "launches" | "hiring"; query: string; location: string | null };
+/** Cold outreach spec 08: a kind of customer and the ways the radar searches for it (`source` is one of `ZONE_SOURCES`). */
+export type OutreachZone = { who: string; why: string; plans: { source: string; query: string }[]; location: string | null };
+/** A place as the model names it; `geo_resolve` turns it into an id. */
+export type OutreachPlaceName = { country: string; region: string; city: string };
 
 export const CMO_JOB_KINDS: CmoJobKind[] = ["plan_week", "post_draft", "competitor_research", "pull_metrics", "summarize_memory", "review_week", "write_caption", "publish_post", "distill_ratings", "repurpose_post", "compose_check", "reddit_draft", "reddit_scan", "outreach_zones", "outreach_draft"];
 
@@ -453,7 +456,12 @@ export interface CmoStore {
    * Cold outreach: writes the zones read from the site (`outreach_zones_from_ferreto`; false once the founder edited
    * theirs) and starts the first radar run now (`outreach_radar_start`, any hour).
    */
-  saveOutreachZones(userId: string, zones: OutreachZone[], location: string | null): Promise<{ saved: boolean; started: boolean }>;
+  saveOutreachZones(
+    userId: string,
+    zones: OutreachZone[],
+    location: string | null,
+    places?: { scope: OutreachPlaceName[]; office: OutreachPlaceName | null },
+  ): Promise<{ saved: boolean; started: boolean }>;
   /**
    * Cold outreach spec 04: people waiting without a first email, newest first (`person`: only that one, for "write it
    * again"); saving one draft (`outreach_draft_save`: false when the founder decided or edited first); and queueing the

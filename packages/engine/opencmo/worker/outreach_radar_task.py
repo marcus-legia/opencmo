@@ -1,7 +1,8 @@
-"""Task `outreach_radar`: one founder's daily run (cold outreach specs 01 and 02).
+"""Task `outreach_radar`: one founder's daily run (cold outreach specs 01, 02 and 08).
 
-The zones take turns, so a zone with many results does not crowd out the others: one to three leads a turn, more for a
-zone whose people write back and fewer for one nobody answers or the founder keeps calling Not a fit (spec 07). Each lead's website
+Each zone searches in several ways, over the places the founder chose. The coverage book (`walk.py`) picks the next
+page to read: never-read cells first, then the ones that bring the most addresses per credit, weighted by what the
+zone's people did (spec 07). Each lead's website
 is read and its address checked on a small pool of threads; each person is saved the moment they are done, so a run
 cut short starts again without reading or paying for anyone twice. The run stops at `need` people with an address,
 at three websites per wanted person, or near the task's time limit, whichever comes first.
@@ -12,7 +13,7 @@ from __future__ import annotations
 import logging
 import os
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import UTC, datetime
 from typing import Any
@@ -21,7 +22,7 @@ import httpx
 
 from opencmo.backends.retry import TransientError
 from opencmo.backends.supabase.models import Task
-from opencmo.outreach.clients import Lurk, ScrapeCreators, SourceError
+from opencmo.outreach.clients import Lurk, ScrapeCreators
 from opencmo.outreach.email_check import (
     MAX_CHECKS,
     Candidate,
@@ -32,7 +33,8 @@ from opencmo.outreach.email_check import (
 )
 from opencmo.outreach.reoon import Reoon
 from opencmo.outreach.site_email import read_site
-from opencmo.outreach.sources import Lead, Zone, find
+from opencmo.outreach.sources import SOURCES, Area, Lead, Plan, Services, Zone, read_page
+from opencmo.outreach.walk import Cell, build, in_scope, walk
 from opencmo.outreach.web import safe_get, web_client
 from opencmo.worker.task_run import TaskContext, TaskError, run_task
 
@@ -55,33 +57,41 @@ def process(store: Any, task: Task) -> None:
     run_task(store, task, name="outreach-radar", failed=FAILED, body=_run)
 
 
-DEFAULT_WEIGHT = 2  # a zone's leads per turn until its numbers say otherwise (`outreach_zone_weights`)
+#: Where an address printed on a profile or a page came from, in the founder's words (never which service).
+ON_PROFILE = "on their public profile"
 
 
-def _round_robin(streams: list[tuple[Zone, Iterator[Lead]]], failed: dict[str, str],
-                 weights: dict[str, int] | None = None) -> Iterator[tuple[Zone, Lead]]:
-    live = list(streams)
-    while live:
-        for item in list(live):
-            zone, stream = item
-            # Never zero: a zone that has gone quiet still gets one lead a turn.
-            for _ in range(max(1, min(3, (weights or {}).get(zone.id, DEFAULT_WEIGHT)))):
-                try:
-                    lead = next(stream)
-                except StopIteration:
-                    live.remove(item)
-                    break
-                except SourceError as error:
-                    log.warning("Outreach zone %s stopped: %s", zone.id, error)
-                    failed[zone.id] = str(error)[:200]
-                    live.remove(item)
-                    break
-                yield zone, lead
+def _place(raw: dict[str, Any]) -> Area:
+    def num(key: str) -> float | None:
+        value = raw.get(key)
+        return float(value) if isinstance(value, (int, float)) else None
+
+    return Area(key=str(raw.get("id") or raw.get("name") or ""), name=str(raw.get("name") or ""),
+                 level=str(raw.get("level") or "text"), country=(str(raw["country"]) if raw.get("country") else None),
+                 lat=num("lat"), lng=num("lng"))
 
 
-def _person(zone: Zone, lead: Lead, choice: Choice, now: datetime) -> dict[str, Any]:
+def zones_from(context: dict[str, Any]) -> list[Zone]:
+    """The founder's switched-on zones, each with its switched-on ways of searching and its places."""
+    settings = context.get("settings") or {}
+    zones = []
+    for z in context.get("zones") or []:
+        plans = tuple(Plan(str(p["source"]), str(p["query"])) for p in z.get("plans") or []
+                      if isinstance(p, dict) and p.get("enabled", True) and p.get("source") in SOURCES and p.get("query"))
+        if not plans:
+            continue
+        places = tuple(_place(p) for p in z.get("places") or [] if isinstance(p, dict))
+        if not places and (z.get("location") or settings.get("location")):
+            text = str(z.get("location") or settings.get("location"))
+            places = (Area(key=f"text:{text.lower()}", name=text, level="text"),)
+        cities = tuple(_place(c) for c in z.get("cities") or [] if isinstance(c, dict))
+        zones.append(Zone(id=str(z["id"]), who=str(z.get("who") or ""), plans=plans, places=places, cities=cities))
+    return zones
+
+
+def _person(zone_id: str, source: str, lead: Lead, choice: Choice, now: datetime) -> dict[str, Any]:
     return {
-        "zone_id": zone.id, "source": zone.source, "site": lead.site, "name": lead.name[:200],
+        "zone_id": zone_id, "source": source, "site": lead.site, "name": lead.name[:200],
         "source_url": lead.source_url[:2048] if lead.source_url else None, "signal": lead.signal[:300],
         "person_name": (lead.person_name or None) and lead.person_name[:120],
         "email": choice.email, "email_label": choice.label, "email_source": choice.source[:300],
@@ -99,8 +109,7 @@ def _run(ctx: TaskContext) -> None:
         raise TaskError(NOT_SET_UP)
     context = store.outreach_context(task.user_id)
     settings = context["settings"] or {}
-    zones = [Zone(id=str(z["id"]), who=str(z["who"]), source=str(z["source"]), query=str(z["query"]),
-                  location=str(z.get("location") or settings.get("location") or "")) for z in context["zones"]]
+    zones = zones_from(context)
     if need <= 0 or not settings.get("enabled") or not zones:
         ctx.complete(lambda: _finish(store, task, "short", {"off": True}))
         return
@@ -133,16 +142,22 @@ def _run(ctx: TaskContext) -> None:
                           blocked=blocked,
                           add_invalid=lambda e: store.email_invalid_add(e, "reoon_invalid"))
 
-        def work(zone: Zone, lead: Lead) -> tuple[Zone, Lead, Choice | None]:
+        def work(cell: Cell, lead: Lead) -> tuple[Cell, Lead, Choice | None]:
             emails = read_site(lead.site, fetch, mode=lead.mode)
-            if not emails.reachable:
-                return zone, lead, None  # not proof of anything: a later run may read it again
-            return zone, lead, check(candidates(emails, lead.site, person_name=lead.person_name))
+            if not emails.reachable and not lead.emails:
+                return cell, lead, None  # not proof of anything: a later run may read it again
+            options = candidates(emails, lead.site, person_name=lead.person_name) if emails.reachable else []
+            known = {o.email for o in options}
+            options += [Candidate(e, ON_PROFILE) for e in lead.emails if e not in known]
+            return cell, lead, check(options)
 
         rechecked = _recheck(ctx, reoon, need, check, deadline=started + RECHECK_BUDGET) if reoon.ready else 0
 
-        streams = [(z, find(z, lurk=lurk, sc=sc, http=api, first_run=first_run)) for z in zones]
-        leads = _round_robin(streams, failed, context.get("weights") or {})
+        services = Services(lurk, sc, api, first_run=first_run)
+        cells = build(zones, context.get("book") or [], time.time())
+        spent = (lambda: lurk.spend.lurk + (sc.spend.scrapecreators if sc else 0))
+        leads = walk(cells, lambda c: read_page(c.plan, c.place, c.cursor, services), spent, time.time, failed,
+                     context.get("weights") or {})
         pending: set[Future] = set()
         with ThreadPoolExecutor(max_workers=THREADS, thread_name_prefix="radar") as pool:
             exhausted = False
@@ -151,21 +166,24 @@ def _run(ctx: TaskContext) -> None:
                         or time.monotonic() - started > TIME_BUDGET)
                 while not stop and not exhausted and len(pending) < THREADS:
                     try:
-                        zone, lead = next(leads)
+                        cell, lead = next(leads)
                     except StopIteration:
                         exhausted = True
                         break
                     if lead.site in seen:
                         continue
                     seen.add(lead.site)
+                    if not in_scope(cell, lead):
+                        reasons["outside the places you chose"] = reasons.get("outside the places you chose", 0) + 1
+                        continue
                     read += 1
-                    pending.add(pool.submit(work, zone, lead))
+                    pending.add(pool.submit(work, cell, lead))
                 if not pending:
                     break
                 done, pending = wait(pending, return_when=FIRST_COMPLETED)
                 for future in done:
                     try:
-                        zone, lead, choice = future.result()
+                        cell, lead, choice = future.result()
                     except TransientError:
                         raise
                     except Exception:  # one stranger's site never ends the founder's run
@@ -177,18 +195,30 @@ def _run(ctx: TaskContext) -> None:
                         continue
                     if ctx.lost():
                         continue
-                    store.outreach_person_save(task.id, _person(zone, lead, choice, datetime.now(UTC)))
+                    store.outreach_person_save(task.id, _person(cell.zone.id, cell.plan.source, lead, choice,
+                                                                datetime.now(UTC)))
                     if choice.email:
                         found += 1
+                        cell.found += 1
                     elif choice.reason:
                         reasons[choice.reason] = reasons.get(choice.reason, 0) + 1
 
     if ctx.lost():
         return
-    if found == 0 and len(failed) == len(zones):
+    # The book is written even on a short run: tomorrow goes on where today stopped.
+    store.outreach_coverage_save(task.id, [c.row() for c in cells if c.read_now])
+    used = {c.plan.source for c in cells}
+    if found == 0 and used and used <= set(failed):
         raise TaskError(NO_SOURCES)
-    detail = {"read": read, "rechecked": rechecked, "zones": len(zones), "zones_failed": len(failed), "reoon_checks": reoon.calls,
-              "lurk_credits": lurk.spend.lurk}
+    by_source: dict[str, int] = {}
+    for c in cells:
+        if c.read_now:
+            by_source[c.plan.source] = by_source.get(c.plan.source, 0) + 1
+    detail = {"read": read, "rechecked": rechecked, "zones": len(zones), "sources_failed": sorted(failed),
+              "pages": by_source, "reoon_checks": reoon.calls, "lurk_credits": lurk.spend.lurk,
+              "sc_credits": sc.spend.scrapecreators if sc else 0,
+              # Spec 01 §12 #9: a short day with pages still unread is not a reason to add a zone.
+              "more": any(not c.done for c in cells)}
     if reasons:
         detail["dropped"] = dict(sorted(reasons.items(), key=lambda kv: -kv[1])[:5])
     status = "enough" if found >= need else "short"
@@ -210,8 +240,8 @@ def _recheck(ctx: TaskContext, reoon: Reoon, need: int, check: Callable[[list[Ca
             break
         lead = Lead(site=row["site"], name=row.get("name") or "", source_url=row.get("source_url"),
                     signal=row.get("signal") or "", mode="business", person_name=row.get("person_name"))
-        zone = Zone(id=row.get("zone_id") or "", who="", source=row["source"], query="", location="")
-        store.outreach_person_save(task.id, _person(zone, lead, choice, datetime.now(UTC)))
+        store.outreach_person_save(task.id, _person(row.get("zone_id") or "", row["source"], lead, choice,
+                                                    datetime.now(UTC)))
         checked += 1
     return checked
 

@@ -164,7 +164,9 @@ insert into allowed values
   ('save_autopilot(text[],smallint)'),
   ('composer_schedule(text,text,jsonb,timestamp with time zone,uuid)'),  -- 2026-12-20: schedule what the founder wrote in the Composer; 2026-12-21: and the draft it replaces
   ('set_agent_flags(text,boolean,boolean)'),
-  ('outreach_settings_set(boolean,integer,text)'),  -- 2026-12-22: the Radar tab's switch, emails a day and place
+  ('outreach_settings_set(boolean,integer,text,jsonb)'),  -- 2026-12-24: the Radar tab's switch, emails a day, place and places
+  ('outreach_sources()'),  -- 2026-12-24: the ways the radar can search (cold outreach spec 08)
+  ('geo_places_search(text,integer)'),  -- 2026-12-24: the place picker on the Radar tab
   ('outreach_zones_save(jsonb)'),
   ('outreach_person_decide(uuid,text,text)'),  -- 2026-12-22: skip, not a fit or back (cold outreach spec 03)
   ('outreach_person_use_email(uuid,text)'),  -- 2026-12-22: write to a backup address the radar found

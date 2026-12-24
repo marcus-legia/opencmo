@@ -326,8 +326,17 @@ export function supabaseStore(admin: BaseClient): CmoStore {
       const site = typeof run?.input?.site === "string" && run.input.site.trim() ? run.input.site.trim() : null;
       return { site, timezone: profile?.timezone ?? null };
     },
-    async saveOutreachZones(userId, zones, location) {
-      const saved = await rpc<boolean>("outreach_zones_from_ferreto", { p_user: userId, p_zones: zones, p_location: location });
+    async saveOutreachZones(userId, zones, location, places) {
+      // Spec 08 §3: the model names places; the biggest match in a country the radar searches becomes the id.
+      const scope = places?.scope.length ? await rpc<string[]>("geo_resolve", { p_items: places.scope }) : [];
+      const office = places?.office ? await rpc<string[]>("geo_resolve", { p_items: [places.office] }) : [];
+      const saved = await rpc<boolean>("outreach_zones_from_ferreto", {
+        p_user: userId,
+        p_zones: zones,
+        p_location: location,
+        p_scope: scope ?? [],
+        p_home: (office ?? []).find((id) => id.split("-").length === 3) ?? null,
+      });
       const task = await rpc<string | null>("outreach_radar_start", { p_user: userId, p_any_hour: true });
       return { saved: saved === true, started: Boolean(task) };
     },

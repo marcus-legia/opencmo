@@ -1,4 +1,4 @@
-"""The outreach radar's reads and writes (migration 20270222015000_outreach_radar)."""
+"""The outreach radar's reads and writes (migrations 20270222015000_outreach_radar, 20270222080000_outreach_radar_anywhere)."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ class OutreachMixin(_Http):
         and how many turns each zone gets."""
         settings = self._send("GET", "/rest/v1/outreach_settings", idempotent=True,
                               params={"user_id": f"eq.{user_id}", "select": "enabled,per_day,location"}).json()
-        zones = self._send("GET", "/rest/v1/outreach_zones", idempotent=True,
-                           params={"user_id": f"eq.{user_id}", "enabled": "is.true",
-                                   "select": "id,who,source,query,location", "order": "position.asc"}).json()
+        # Spec 08: each zone with its ways of searching, its places and the cities inside them, and the coverage book.
+        radar = self._rpc("outreach_radar_context", {"p_user": user_id}, idempotent=True).json() or {}
+        zones = radar.get("zones") or []
         sites: set[str] = set()
         offset = 0
         while True:
@@ -31,7 +31,7 @@ class OutreachMixin(_Http):
                             params={"user_id": f"eq.{user_id}", "select": "value", "limit": "5000"}).json()
         # Spec 07: each zone's turns per round, learned from its replies and Not a fit picks (1–3, default 2).
         weights = self._rpc("outreach_zone_weights", {"p_user": user_id}, idempotent=True).json() or []
-        return {"settings": settings[0] if settings else None, "zones": zones, "sites": sites,
+        return {"settings": settings[0] if settings else None, "zones": zones, "book": radar.get("book") or [], "sites": sites,
                 "blocks": {str(b["value"]).lower() for b in blocks},
                 "weights": {str(w["zone_id"]): int(w["weight"]) for w in weights}}
 
@@ -48,6 +48,12 @@ class OutreachMixin(_Http):
 
     def outreach_person_save(self, task_id: str, person: dict[str, Any]) -> str:
         return self._rpc("outreach_person_save", {"p_task": task_id, "p_person": person}, idempotent=True).json()
+
+    def outreach_coverage_save(self, task_id: str, rows: list[dict[str, Any]]) -> int:
+        """Spec 08 §5: the cells this run read, so the next run goes on where this one stopped."""
+        if not rows:
+            return 0
+        return int(self._rpc("outreach_coverage_save", {"p_task": task_id, "p_rows": rows}, idempotent=True).json() or 0)
 
     def outreach_radar_finish(self, task_id: str, status: str, detail: dict[str, Any]) -> None:
         self._rpc("outreach_radar_finish", {"p_task": task_id, "p_status": status, "p_detail": detail}, idempotent=True)
