@@ -1,7 +1,7 @@
 /**
  * The founder's own Gmail, through Zernio (cold outreach spec 05). Connect, check the mailbox is this founder's, send
- * one email, let go of the mailbox. Zernio API v1, the same as posting (`departments/publish/zernio.ts`); v1 runs until
- * 2027-03-07 and the move to v2 is an open task.
+ * one email, let go of the mailbox. Zernio API v2 since 2026-12-24, the same as posting
+ * (`departments/publish/zernio.ts`; `zernio.com/openapi-v2.json`, 2.20261224).
  *
  * Which one runs: `OPENCMO_MAIL_FAKE=1` picks the fake (local, checks): connect and send work and nothing leaves the
  * machine. Zernio runs only when both `ZERNIO_API_KEY` and `OPENCMO_MAIL_LIVE=1` are set: the key alone (it sits in
@@ -10,7 +10,11 @@
 
 import { createHash } from "node:crypto";
 
-import { ZERNIO_BASE_URL } from "@/lib/departments/publish/zernio";
+import {
+  ZERNIO_BASE_URL,
+  zernioErrorOf,
+  zernioPage,
+} from "@/lib/departments/publish/zernio";
 
 import { addressOf, headerMap } from "./replies";
 
@@ -70,6 +74,11 @@ export type MailAdapter = {
   profile(userId: string, known: string | null): Promise<string>;
   /** Where the founder goes to allow Gmail. */
   connectLink(profileId: string, returnUrl: string): Promise<string>;
+  /** The Gmail a v2 connection made: only a connected Google one on this founder's profile; else null. */
+  connectedMailbox(
+    profileId: string,
+    connectionId: string,
+  ): Promise<string | null>;
   /** The mailbox Zernio sent back, only when Zernio lists it as a Google mailbox under this founder's profile. */
   mailbox(
     profileId: string,
@@ -83,11 +92,17 @@ export type MailAdapter = {
     accountId: string,
     threadId: string,
   ): Promise<{ id: string; from: string | null }[] | null>;
-  /** Mail with the subject "unsubscribe" since a time (the List-Unsubscribe mailto opens a new one). */
+  /**
+   * Mail with the subject "unsubscribe" since a time (the List-Unsubscribe mailto opens a new one), a few pages at
+   * most. `complete` is false when Zernio had more than we read: the next search starts from the same time.
+   */
   findUnsubscribes(
     accountId: string,
     since: Date,
-  ): Promise<{ id: string; from: string | null; subject: string | null }[]>;
+  ): Promise<{
+    messages: { id: string; from: string | null; subject: string | null }[];
+    complete: boolean;
+  }>;
   /** Deletes the mailbox at Zernio (each one is billed); already gone counts as done. */
   disconnect(accountId: string): Promise<void>;
 };
@@ -119,9 +134,7 @@ const str = (v: unknown): string | null =>
 
 /** Zernio's answer as the founder reads it. */
 export function mailError(status: number, body: unknown): MailError {
-  const b = obj(body);
-  const code =
-    `${str(b.code) ?? ""} ${str(obj(b.error).code) ?? ""} ${str(b.error) ?? ""}`.toLowerCase();
+  const code = zernioErrorOf(body).code;
   if (
     status === 401 ||
     status === 412 ||
@@ -207,26 +220,21 @@ export function zernioMail({
       if (known) return known;
       // Found again by our user id, so a retried connect never makes a second profile (as in posting).
       const externalId = `opencmo:${userId}`;
-      const found = obj(
+      const found = zernioPage(
         await call(
           "GET",
           `/profiles?externalId=${encodeURIComponent(externalId)}`,
         ),
-      );
-      const existing = (Array.isArray(found.profiles) ? found.profiles : [])
-        .map(obj)
-        .find((p) => p.externalId === externalId);
-      if (existing && str(existing._id)) return str(existing._id)!;
+      ).rows.find((p) => p.externalId === externalId && str(p.id));
+      if (found) return str(found.id)!;
       const name = `opencmo-${createHash("sha256").update(userId).digest("hex").slice(0, 16)}`;
-      const made = obj(
-        await call("POST", "/profiles", {
-          body: { name, externalId },
-          idempotencyKey: `profile:${userId}`,
-          ok: [409],
-        }),
-      );
+      const made = await call("POST", "/profiles", {
+        body: { name, externalId },
+        idempotencyKey: `profile:${userId}`,
+        ok: [409],
+      });
       const id =
-        str(obj(made.profile)._id) ?? str(obj(made.details).existingProfileId);
+        str(obj(made).id) ?? str(zernioErrorOf(made).details.existingProfileId);
       if (!id)
         throw new MailError(
           "unavailable",
@@ -235,12 +243,19 @@ export function zernioMail({
       return id;
     },
     async connectLink(profileId, returnUrl) {
-      const q = new URLSearchParams({
-        profileId,
-        scopes: "email",
-        redirect_url: returnUrl,
-      });
-      const url = str(obj(await call("GET", `/connect/google?${q}`)).authUrl);
+      // v2: a connection; Google needs its areas named, and only the mailbox is asked for.
+      const url = str(
+        obj(
+          await call("POST", "/connections", {
+            body: {
+              platform: "google",
+              profileId,
+              scopes: ["email"],
+              redirectUrl: returnUrl,
+            },
+          }),
+        ).authUrl,
+      );
       if (!url || !url.startsWith("https://"))
         throw new MailError(
           "unavailable",
@@ -248,18 +263,35 @@ export function zernioMail({
         );
       return url;
     },
-    async mailbox(profileId, accountId) {
-      const body = obj(
-        await call(
-          "GET",
-          `/accounts?profileId=${encodeURIComponent(profileId)}`,
-        ),
+    async connectedMailbox(profileId, connectionId) {
+      if (!ZERNIO_ID.test(connectionId)) return null;
+      const c = obj(
+        await call("GET", `/connections/${encodeURIComponent(connectionId)}`),
       );
-      const rows = (Array.isArray(body.accounts) ? body.accounts : []).map(obj);
-      const row = rows.find((a) => str(a._id) === accountId);
-      if (!row || str(row.platform) !== "google" || row.isActive === false)
+      const ids = Array.isArray(c.accountIds) ? c.accountIds : [];
+      if (
+        str(c.status) !== "connected" ||
+        str(c.platform) !== "google" ||
+        str(c.profileId) !== profileId
+      )
         return null;
-      const profile = str(row.profileId) ?? str(obj(row.profileId)._id);
+      return str(ids[0]);
+    },
+    async mailbox(profileId, accountId) {
+      if (!ZERNIO_ID.test(accountId)) return null;
+      // The account itself, not a list: a founder may have many posting accounts on the same profile.
+      const row = obj(
+        await call("GET", `/accounts/${encodeURIComponent(accountId)}`, {
+          ok: [404],
+        }),
+      );
+      if (
+        str(row.id) !== accountId ||
+        str(row.platform) !== "google" ||
+        row.isActive === false
+      )
+        return null;
+      const profile = str(row.profileId);
       const address = str(row.username)?.toLowerCase() ?? null;
       if (profile !== profileId || !address || !address.includes("@"))
         return null;
@@ -286,7 +318,7 @@ export function zernioMail({
       const body = obj(
         await call(
           "POST",
-          `/email/messages/${encodeURIComponent(email.messageId)}/reply`,
+          `/email/messages/${encodeURIComponent(email.messageId)}/replies`,
           {
             idempotencyKey: email.idempotencyKey,
             body: {
@@ -315,7 +347,7 @@ export function zernioMail({
           `/email/messages/${encodeURIComponent(messageId)}?${q}`,
         ),
       );
-      const m = unwrap(body);
+      const m = body;
       return {
         id: str(m.id) ?? messageId,
         threadId: str(m.threadId),
@@ -334,12 +366,7 @@ export function zernioMail({
           `/email/threads/${encodeURIComponent(threadId)}?${q}`,
         ),
       );
-      const t = unwrap(body);
-      const list = Array.isArray(t.messages)
-        ? t.messages
-        : Array.isArray(obj(t.thread).messages)
-          ? (obj(t.thread).messages as unknown[])
-          : null;
+      const list = Array.isArray(body.messages) ? body.messages : null;
       if (!list) return null;
       return list
         .map(obj)
@@ -347,50 +374,62 @@ export function zernioMail({
         .filter((m) => m.id);
     },
     async findUnsubscribes(accountId, since) {
-      const q = new URLSearchParams({
-        accountId,
-        subject: "unsubscribe",
-        after: since.toISOString(),
-        limit: String(UNSUBSCRIBE_PAGE),
-      });
-      const body = obj(await call("GET", `/email/messages?${q}`));
-      const rows = Array.isArray(body.data)
-        ? body.data
-        : Array.isArray(body.messages)
-          ? body.messages
-          : [];
-      return rows
-        .map(obj)
-        .map((m) => ({
-          id: str(m.id) ?? "",
-          from: addressOf(m.from),
-          subject: str(m.subject),
-        }))
-        .filter((m) => m.id);
+      const messages: {
+        id: string;
+        from: string | null;
+        subject: string | null;
+      }[] = [];
+      let cursor: string | null = null;
+      // Pages by cursor (v2). Gmail may filter a page after fetching it, so a short page is not the end: only
+      // `hasMore: false` is.
+      for (let page = 0; page < UNSUBSCRIBE_PAGES; page++) {
+        const q = new URLSearchParams({
+          accountId,
+          subject: "unsubscribe",
+          after: since.toISOString(),
+          limit: String(UNSUBSCRIBE_PAGE),
+          ...(cursor ? { cursor } : {}),
+        });
+        const { rows, next } = zernioPage(
+          await call("GET", `/email/messages?${q}`),
+        );
+        for (const m of rows) {
+          const id = str(m.id);
+          if (id)
+            messages.push({
+              id,
+              from: addressOf(m.from),
+              subject: str(m.subject),
+            });
+        }
+        if (!next) return { messages, complete: true };
+        cursor = next;
+      }
+      return { messages, complete: false };
     },
     async disconnect(accountId) {
+      // v2 answers 202 with a job and needs a key; already gone counts as done.
       await call("DELETE", `/accounts/${encodeURIComponent(accountId)}`, {
+        idempotencyKey: `disconnect:${accountId}`,
         ok: [404],
       });
     },
   };
 }
 
-/** One search for "unsubscribe" mail returns at most this many: a full page means there may be more. */
-export const UNSUBSCRIBE_PAGE = 50;
+/** One page of "unsubscribe" mail (v2's largest is 100), and the pages one search reads before it stops. */
+export const UNSUBSCRIBE_PAGE = 100;
+export const UNSUBSCRIBE_PAGES = 5;
 
-/** v1 wraps an object in `data`; v2 does not. */
-function unwrap(body: Record<string, unknown>): Record<string, unknown> {
-  const data = obj(body.data);
-  return Object.keys(data).length > 0 ? data : body;
-}
+/** Zernio's ids are short tokens; anything else is never put in a path. */
+const ZERNIO_ID = /^[A-Za-z0-9_:-]{1,200}$/;
 
 function sentMessage(body: Record<string, unknown>): {
   id: string;
   threadId: string | null;
 } {
-  const message = unwrap(body);
-  const id = str(message.id) ?? str(message._id);
+  const message = body;
+  const id = str(message.id);
   if (!id)
     throw new MailError(
       "unavailable",
@@ -428,6 +467,8 @@ export function fakeMail(): MailAdapter {
       back.searchParams.set("username", "you@gmail.test");
       return back.toString();
     },
+    // The fake's return names the account itself, so it has no connection to read.
+    connectedMailbox: async () => null,
     mailbox: async (profileId, accountId) =>
       accountId === `fake-gmail-${profileId}`
         ? { accountId, address: "you@gmail.test" }
@@ -477,7 +518,7 @@ export function fakeMail(): MailAdapter {
       };
     },
     threadSenders: async () => [],
-    findUnsubscribes: async () => [],
+    findUnsubscribes: async () => ({ messages: [], complete: true }),
     disconnect: async () => undefined,
   };
 }

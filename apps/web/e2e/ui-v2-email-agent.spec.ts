@@ -82,6 +82,30 @@ async function webhook(request: APIRequestContext, body: Record<string, unknown>
   expect(response.status(), await response.text()).toBe(200);
 }
 
+/** The same, as a Zernio API v2 webhook sends it: Standard Webhooks headers, the event in `data.object`. */
+async function webhookV2(request: APIRequestContext, type: string, data: Record<string, unknown>): Promise<void> {
+  const id = `evt_${randomUUID()}`;
+  const raw = JSON.stringify({ id, type, apiVersion: 2, createdAt: new Date().toISOString(), data });
+  const secret = process.env.ZERNIO_WEBHOOK_SECRET ?? "";
+  expect(secret, "run through npm run test:e2e:v2").not.toBe("");
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const key = /^whsec_[A-Za-z0-9+/]+={0,2}$/.test(secret) && (secret.length - 6) % 4 === 0 ? Buffer.from(secret.slice(6), "base64") : Buffer.from(secret);
+  const signature = `v1,${createHmac("sha256", key).update(`${id}.${timestamp}.${raw}`).digest("base64")}`;
+  const response = await request.post("/api/webhooks/zernio", {
+    headers: { "content-type": "application/json", "webhook-id": id, "webhook-timestamp": timestamp, "webhook-signature": signature },
+    data: raw,
+  });
+  expect(response.status(), await response.text()).toBe(200);
+}
+
+function repliedV2(sent: { account: string; thread: string; id: string }, from: string, text: string, subject = "Re: Quick idea") {
+  const reply = { from, subject, text };
+  return {
+    reply: { messageId: `fake-in:${Buffer.from(JSON.stringify(reply)).toString("base64url")}`, from: { email: from }, receivedAt: new Date().toISOString() },
+    object: { id: `trk_${randomUUID()}`, accountId: sent.account, messageId: sent.id, threadId: sent.thread, trackReplies: true },
+  };
+}
+
 function replied(sent: { account: string; thread: string; id: string }, from: string, text: string, subject = "Re: Quick idea") {
   const reply = { from, subject, text };
   return {
@@ -159,8 +183,9 @@ test("a no blocks for good, a hard bounce closes, a silent person gets a follow-
   await page.goto("/app/agents/email");
   for (const p of PEOPLE.slice(1)) await sendFirst(page, ids[p.site], p.name);
 
-  // A short "no" from Two: both the address we wrote to and the one that answered are blocked.
-  await webhook(page.request, replied(await firstEmail(db, ids["two.test"]), "boss@two.test", "No thanks."));
+  // A short "no" from Two, through a Zernio API v2 webhook: both the address we wrote to and the one that answered
+  // are blocked.
+  await webhookV2(page.request, "email.thread_replied", repliedV2(await firstEmail(db, ids["two.test"]), "boss@two.test", "No thanks."));
   await expect.poll(() => stateOf(db, ids["two.test"])).toBe("declined");
   const blocks = await db.from("outreach_blocks").select("value").eq("user_id", user.id);
   expect(blocks.data?.map((b) => b.value).sort()).toEqual(["boss@two.test", "hello@two.test"]);

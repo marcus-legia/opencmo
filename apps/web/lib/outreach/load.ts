@@ -63,6 +63,22 @@ type PersonRow = {
   draft_edited_at: string | null;
 };
 
+/**
+ * Fifteen reads go out at once for one page. A gateway hiccup (an error with no Postgres code, such as "An invalid
+ * response was received from the upstream server", seen in e2e on 24/12) is read once more before the page says it
+ * failed; a Postgres error is not, as it would only fail again.
+ */
+async function readTwice<T extends readonly unknown[]>(
+  read: () => Promise<T>,
+): Promise<T> {
+  const first = await read();
+  const hiccup = first.some((r) => {
+    const error = (r as { error?: { code?: string } | null } | null)?.error;
+    return Boolean(error) && !error!.code;
+  });
+  return hiccup ? read() : first;
+}
+
 /** The Radar tab, read as the founder (RLS keeps every row theirs). */
 export async function loadRadar(
   supabase: SupabaseClient,
@@ -91,70 +107,72 @@ export async function loadRadar(
     today,
     numbers30,
     numbersAll,
-  ] = await Promise.all([
-    supabase
-      .from("outreach_settings")
-      .select(
-        "enabled, per_day, location, status, status_detail, zones_edited_at, signature",
-      )
-      .eq("user_id", userId)
-      .maybeSingle<SettingsRow>(),
-    supabase
-      .from("outreach_zones")
-      .select("id, who, why, source, query, location, enabled")
-      .eq("user_id", userId)
-      .order("position"),
-    supabase
-      .from("outreach_people")
-      .select(
-        "id, name, site, source_url, signal, person_name, email, email_label, email_source, state, drop_reason, not_fit_reason, backups, zone_id, created_at, draft_subject, draft_body, draft_edited_at",
-      )
-      .eq("user_id", userId)
-      .in("state", DRAFT_STATES)
-      .order("created_at", { ascending: false })
-      .limit(PEOPLE_SHOWN),
-    loadConversations(supabase, userId),
-    count(["waiting", "unchecked"]),
-    count(["skipped"]),
-    count(["not_fit"]),
-    count(["dropped"]),
-    supabase
-      .from("cmo_runs")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("kind", "outreach_zones")
-      .in("status", ["queued", "running"])
-      .limit(1),
-    supabase
-      .from("cmo_runs")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("kind", "outreach_draft")
-      .in("status", ["queued", "running"])
-      .limit(1),
-    supabase
-      .from("cmo_runs")
-      .select("input")
-      .eq("user_id", userId)
-      .eq("kind", "onboard")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle<{ input: { site?: unknown } | null }>(),
-    supabase
-      .from("outreach_mailboxes")
-      .select("address, disconnected_at")
-      .eq("user_id", userId)
-      .maybeSingle<{ address: string; disconnected_at: string | null }>(),
-    supabase
-      .from("outreach_blocks")
-      .select("value")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(500),
-    supabase.rpc("outreach_send_today"),
-    supabase.rpc("outreach_numbers", { p_days: 30 }),
-    supabase.rpc("outreach_numbers", { p_days: 0 }),
-  ]);
+  ] = await readTwice(() =>
+    Promise.all([
+      supabase
+        .from("outreach_settings")
+        .select(
+          "enabled, per_day, location, status, status_detail, zones_edited_at, signature",
+        )
+        .eq("user_id", userId)
+        .maybeSingle<SettingsRow>(),
+      supabase
+        .from("outreach_zones")
+        .select("id, who, why, source, query, location, enabled")
+        .eq("user_id", userId)
+        .order("position"),
+      supabase
+        .from("outreach_people")
+        .select(
+          "id, name, site, source_url, signal, person_name, email, email_label, email_source, state, drop_reason, not_fit_reason, backups, zone_id, created_at, draft_subject, draft_body, draft_edited_at",
+        )
+        .eq("user_id", userId)
+        .in("state", DRAFT_STATES)
+        .order("created_at", { ascending: false })
+        .limit(PEOPLE_SHOWN),
+      loadConversations(supabase, userId),
+      count(["waiting", "unchecked"]),
+      count(["skipped"]),
+      count(["not_fit"]),
+      count(["dropped"]),
+      supabase
+        .from("cmo_runs")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("kind", "outreach_zones")
+        .in("status", ["queued", "running"])
+        .limit(1),
+      supabase
+        .from("cmo_runs")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("kind", "outreach_draft")
+        .in("status", ["queued", "running"])
+        .limit(1),
+      supabase
+        .from("cmo_runs")
+        .select("input")
+        .eq("user_id", userId)
+        .eq("kind", "onboard")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle<{ input: { site?: unknown } | null }>(),
+      supabase
+        .from("outreach_mailboxes")
+        .select("address, disconnected_at")
+        .eq("user_id", userId)
+        .maybeSingle<{ address: string; disconnected_at: string | null }>(),
+      supabase
+        .from("outreach_blocks")
+        .select("value")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(500),
+      supabase.rpc("outreach_send_today"),
+      supabase.rpc("outreach_numbers", { p_days: 30 }),
+      supabase.rpc("outreach_numbers", { p_days: 0 }),
+    ]),
+  );
   for (const r of [
     settings,
     zones,
@@ -309,28 +327,30 @@ async function loadConversations(
   const people = (rows ?? []) as ConversationRow[];
   if (people.length === 0) return [];
   const ids = people.map((p) => p.id);
-  const [messages, replies] = await Promise.all([
-    supabase
-      .from("outreach_messages")
-      .select(
-        "person_id, kind, subject, body, status, thread_id, sent_at, created_at",
-      )
-      .eq("user_id", userId)
-      .in("person_id", ids)
-      .in("status", ["sending", "sent", "unknown"])
-      .order("created_at", { ascending: true })
-      .limit(2000),
-    supabase
-      .from("outreach_inbox")
-      .select("id, person_id, from_email, body, received_at")
-      .eq("user_id", userId)
-      .in("person_id", ids)
-      .eq("event", "reply")
-      .eq("status", "done")
-      .eq("kind", "reply")
-      .order("received_at", { ascending: false })
-      .limit(1000),
-  ]);
+  const [messages, replies] = await readTwice(() =>
+    Promise.all([
+      supabase
+        .from("outreach_messages")
+        .select(
+          "person_id, kind, subject, body, status, thread_id, sent_at, created_at",
+        )
+        .eq("user_id", userId)
+        .in("person_id", ids)
+        .in("status", ["sending", "sent", "unknown"])
+        .order("created_at", { ascending: true })
+        .limit(2000),
+      supabase
+        .from("outreach_inbox")
+        .select("id, person_id, from_email, body, received_at")
+        .eq("user_id", userId)
+        .in("person_id", ids)
+        .eq("event", "reply")
+        .eq("status", "done")
+        .eq("kind", "reply")
+        .order("received_at", { ascending: false })
+        .limit(1000),
+    ]),
+  );
   if (messages.error || replies.error) fail(messages.error ?? replies.error);
   const byPerson = new Map<string, MessageRow[]>();
   for (const m of (messages.data ?? []) as MessageRow[]) {

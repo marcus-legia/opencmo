@@ -8,7 +8,7 @@
  */
 
 import { MAILER, classifyReply, isUnsubscribeSubject } from "./replies";
-import { UNSUBSCRIBE_PAGE, type MailAdapter } from "./mail";
+import type { MailAdapter } from "./mail";
 
 /** The few calls this file makes, as supabase-js answers them (the service-role client, or a fake in checks). */
 export type InboxDb = {
@@ -110,9 +110,10 @@ export async function findUnsubscribes(
         box.zernio_account_id,
         new Date(box.since),
       );
-      // A full page may hide more, and a sender we cannot read may be one: the next search starts from the same place.
-      let complete = found.length < UNSUBSCRIBE_PAGE;
-      for (const m of found) {
+      // Zernio having more than one search reads, or a sender we cannot read, means the next search starts from the
+      // same place.
+      let complete = found.complete;
+      for (const m of found.messages) {
         let from = m.from;
         let subject = m.subject;
         if (!from || subject === null) {

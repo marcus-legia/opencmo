@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 
-import { parseZernioEvent, signZernio, verifyZernioSignature, WebhookPayloadError } from "./webhook";
+import { parseZernioEvent, signStandard, signZernio, standardKey, verifyStandardSignature, verifyZernioSignature, WebhookPayloadError } from "./webhook";
 import { handleZernioWebhook, type WebhookDb } from "./webhook-handle";
 
 const SECRET = "whsec_test";
@@ -214,7 +214,124 @@ async function handlerChecks() {
   assert.equal(down.receipts.has("evt_1"), false);
 }
 
-handlerChecks().then(
+// API v2 webhooks: Standard Webhooks signatures and `{ id, type, apiVersion: 2, data: { object } }` payloads.
+const NOW = Date.parse("2026-12-24T10:00:00Z");
+const TS = String(NOW / 1000);
+const v2 = (type: string, data: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+  JSON.stringify({ id: `evt_${type}`, type, apiVersion: 2, createdAt: "2026-12-24T10:00:00Z", data, ...extra });
+const v2Post = (status: string, leg: Record<string, unknown> = {}) => ({
+  id: "post_2",
+  status,
+  metadata: { opencmoSlotId: SLOT },
+  platforms: [
+    { id: "leg_other", platform: "linkedin", accountId: "acc_li", status: "published", platformPostId: "li-1", platformPostUrl: "https://linkedin.com/p/1" },
+    { id: "leg_1", platform: "tiktok", accountId: "acc_tt", status, platformPostId: "7301", platformPostUrl: "https://www.tiktok.com/@f/video/7301", ...leg },
+  ],
+});
+
+function v2Checks() {
+  const body = v2("post.platform.published", { object: v2Post("published"), legId: "leg_1" });
+  const sig = signStandard("evt_post.platform.published", TS, body, SECRET);
+  const h = (over: Partial<{ id: string; timestamp: string; signature: string }> = {}) => ({ id: "evt_post.platform.published", timestamp: TS, signature: sig, ...over });
+  assert.ok(sig.startsWith("v1,"));
+  assert.ok(verifyStandardSignature(body, h(), SECRET, NOW));
+  assert.ok(verifyStandardSignature(body, h({ signature: `v1,AAAA ${sig}` }), SECRET, NOW), "any one of several signatures");
+  assert.ok(!verifyStandardSignature(body, h(), SECRET, NOW + 301_000), "an old timestamp is refused");
+  assert.ok(!verifyStandardSignature(body, h({ id: "evt_other" }), SECRET, NOW), "the id is signed");
+  assert.ok(!verifyStandardSignature(`${body} `, h(), SECRET, NOW), "a changed body fails");
+  assert.ok(!verifyStandardSignature(body, h({ signature: sig.slice(3) }), SECRET, NOW), "the version prefix is needed");
+  assert.ok(!verifyStandardSignature(body, h(), "", NOW));
+  assert.ok(!verifyStandardSignature(body, h({ timestamp: "soon" }), SECRET, NOW));
+  // A `whsec_` secret is its base64 bytes; any other text signs as itself (Zernio's migration guide).
+  assert.deepEqual(standardKey("whsec_aGVsbG8="), Buffer.from("hello"));
+  assert.deepEqual(standardKey("plain-secret"), Buffer.from("plain-secret"));
+  assert.deepEqual(standardKey("whsec_not*base64"), Buffer.from("whsec_not*base64"), "not base64 after the prefix: the text itself");
+
+  // The entry the event names (`legId`), not another platform's.
+  assert.deepEqual(parseZernioEvent(body), {
+    kind: "slot", eventId: "evt_post.platform.published", slotId: SLOT, zernioAccountId: "acc_tt", platform: "tiktok",
+    status: "published", externalId: "7301", url: "https://www.tiktok.com/@f/video/7301", error: null,
+  });
+  const failed = parseZernioEvent(v2("post.platform.failed", { object: v2Post("failed", { error: { message: "Video\ntoo long" } }), legId: "leg_1" }));
+  assert.ok(failed.kind === "slot" && failed.status === "failed" && failed.error === "The platform refused the post: Video too long" && failed.zernioAccountId === "acc_tt");
+  const cancelled = parseZernioEvent(v2("post.cancelled", { object: { ...v2Post("cancelled"), platforms: [v2Post("cancelled").platforms[1]] } }));
+  assert.ok(cancelled.kind === "slot" && cancelled.error === "The post was cancelled at the posting service.");
+  // No account on the entry: "published" is refused, as in v1.
+  assert.throws(() => parseZernioEvent(v2("post.platform.published", { object: v2Post("published", { accountId: null }), legId: "leg_1" })), WebhookPayloadError);
+  assert.equal(parseZernioEvent(v2("post.platform.published", { object: { ...v2Post("published"), metadata: {} }, legId: "leg_1" })).kind, "ignored");
+  // Cut over 10,000 characters: read back from Zernio.
+  assert.deepEqual(parseZernioEvent(v2("post.platform.failed", { object: { id: "post_2", type: "post" }, legId: "leg_1" }, { dataTruncated: true })), {
+    kind: "refetch", eventId: "evt_post.platform.failed", event: "post.platform.failed", what: "post", id: "post_2", accountId: null,
+  });
+
+  const reply = v2("email.thread_replied", {
+    reply: { messageId: "in-2", from: { email: "ana@one.test" }, receivedAt: "2026-12-24T09:59:00Z", clean: { text: "No", status: "stripped" } },
+    object: { id: "trk_1", accountId: "acc_g", messageId: "zm-2", threadId: "th-2", trackReplies: true },
+  });
+  assert.deepEqual(parseZernioEvent(reply), {
+    kind: "outreach", eventId: "evt_email.thread_replied", event: "reply", zernioAccountId: "acc_g", messageId: "in-2", threadId: "th-2",
+    sentMessageId: "zm-2", recipient: null, bounceType: null, bounceAction: null,
+  });
+  assert.equal(
+    parseZernioEvent(v2("email.thread_replied", { reply: { messageId: "in-2" }, object: { id: "trk_1", type: "email_tracking", accountId: "acc_g" } }, { dataTruncated: true })).kind,
+    "refetch",
+  );
+  const bounce = parseZernioEvent(v2("email.bounced", {
+    email: { messageId: "zm-3", threadId: "th-3", subject: "Hi" },
+    bounce: { recipient: "hi@one.test", type: "hard", recommendedAction: "remove", bounceMessageId: "b-1" },
+    object: { id: "b-1", type: "email_message", accountId: "acc_g" },
+  }, { dataTruncated: true }));
+  assert.deepEqual(bounce, {
+    kind: "outreach", eventId: "evt_email.bounced", event: "bounce", zernioAccountId: "acc_g", messageId: "b-1", threadId: "th-3",
+    sentMessageId: "zm-3", recipient: "hi@one.test", bounceType: "hard", bounceAction: "remove",
+  }, "a cut bounce keeps what we need beside its object");
+  assert.deepEqual(parseZernioEvent(v2("account.disconnected", { object: { id: "acc_x", type: "account" }, reason: { type: "unintentional", message: "Token expired" } })), {
+    kind: "account", eventId: "evt_account.disconnected", zernioAccountId: "acc_x", status: "disconnected",
+  });
+  assert.equal(parseZernioEvent(v2("webhook.test", {}, { test: true })).kind, "ignored");
+  assert.throws(() => parseZernioEvent(JSON.stringify({ type: "post.published", apiVersion: 2, data: {} })), WebhookPayloadError);
+}
+
+async function v2HandlerChecks() {
+  const headersOf = (id: string, body: string, ts = TS) => new Headers({ "webhook-id": id, "webhook-timestamp": ts, "webhook-signature": signStandard(id, ts, body, SECRET) });
+  const body = v2("post.platform.published", { object: v2Post("published"), legId: "leg_1" });
+  const ok = fakeDb();
+  assert.deepEqual(await handleZernioWebhook(body, headersOf("evt_post.platform.published", body), SECRET, ok.db, NOW), { status: 200, body: { ok: true } });
+  assert.equal(ok.calls.find((c) => c.name === "publish_status")!.args.p_external_id, "7301");
+  // A v1 signature still works on the same route, read from the same headers.
+  const v1 = fakeDb();
+  assert.equal((await handleZernioWebhook(published, new Headers({ "x-zernio-signature": signZernio(published, SECRET) }), SECRET, v1.db, NOW)).status, 200);
+  // The receipt is the signed `webhook-id`: the same delivery again is a replay, whatever id the body names.
+  assert.equal(ok.calls.find((c) => c.name === "zernio_receipt_claim")!.args.p_event_id, "evt_post.platform.published");
+  const other = body.replace('"evt_post.platform.published"', '"evt_new"');
+  assert.deepEqual(await handleZernioWebhook(other, headersOf("evt_post.platform.published", other), SECRET, ok.db, NOW), { status: 200, body: { ok: true, replay: true } });
+  // Signed under one id, sent under another: the signature fails.
+  assert.equal((await handleZernioWebhook(body, { get: (n: string) => (n === "webhook-id" ? "evt_new" : headersOf("evt_post.platform.published", body).get(n)) }, SECRET, fakeDb().db, NOW)).status, 401);
+  // An old delivery replayed: 401.
+  assert.equal((await handleZernioWebhook(body, headersOf("evt_post.platform.published", body, String(NOW / 1000 - 600)), SECRET, fakeDb().db, NOW)).status, 401);
+
+  // A cut event: the post is read back, then applied as usual; no way to read it → 500, so Zernio sends it again.
+  const cut = v2("post.platform.failed", { object: { id: "post_2", type: "post" }, legId: "leg_1" }, { dataTruncated: true });
+  const id = "evt_post.platform.failed";
+  const reads: string[] = [];
+  const refetching = fakeDb();
+  refetching.db.refetch = async (what, objId) => (reads.push(`${what} ${objId}`), v2Post("failed", { error: { message: "Duplicate" } }));
+  assert.equal((await handleZernioWebhook(cut, headersOf(id, cut), SECRET, refetching.db, NOW)).status, 200);
+  assert.deepEqual(reads, ["post post_2"]);
+  assert.equal(refetching.calls.find((c) => c.name === "publish_status")!.args.p_status, "failed");
+  const blind = fakeDb();
+  assert.equal((await handleZernioWebhook(cut, headersOf(id, cut), SECRET, blind.db, NOW)).status, 500);
+  assert.equal(blind.calls.length, 0, "nothing claimed, so the retry is applied");
+  const down = fakeDb();
+  down.db.refetch = async () => {
+    throw new Error("Zernio answered 503");
+  };
+  assert.equal((await handleZernioWebhook(cut, headersOf(id, cut), SECRET, down.db, NOW)).status, 500);
+}
+
+v2Checks();
+
+Promise.all([handlerChecks(), v2HandlerChecks()]).then(
   () => console.log("zernio webhook checks passed"),
   (error: unknown) => {
     console.error(error);

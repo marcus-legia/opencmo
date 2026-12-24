@@ -12,13 +12,7 @@ import {
   readReply,
   type InboxDb,
 } from "./inbox";
-import {
-  fakeMail,
-  fakeReplyId,
-  MailError,
-  UNSUBSCRIBE_PAGE,
-  type MailAdapter,
-} from "./mail";
+import { fakeMail, fakeReplyId, MailError, type MailAdapter } from "./mail";
 
 function fakeDb(answers: Record<string, unknown> = {}) {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
@@ -128,12 +122,15 @@ async function main() {
       text: null,
       headers: {},
     }),
-    findUnsubscribes: async () => [
-      { id: "u1", from: "bo@two.test", subject: "unsubscribe" },
-      { id: "u2", from: "bo@two.test", subject: "Re: unsubscribe me later" },
-      { id: "u3", from: "mailer-daemon@google.com", subject: "unsubscribe" },
-      { id: "u4", from: null, subject: null },
-    ],
+    findUnsubscribes: async () => ({
+      messages: [
+        { id: "u1", from: "bo@two.test", subject: "unsubscribe" },
+        { id: "u2", from: "bo@two.test", subject: "Re: unsubscribe me later" },
+        { id: "u3", from: "mailer-daemon@google.com", subject: "unsubscribe" },
+        { id: "u4", from: null, subject: null },
+      ],
+      complete: true,
+    }),
   };
   const unsub = fakeDb({
     outreach_unsubscribe_boxes: [
@@ -157,15 +154,13 @@ async function main() {
     1,
   );
 
-  // A full page may hide more: the start of the next search stays where it was.
+  // Zernio had more than one search reads: the start of the next search stays where it was.
   const fullMail: Pick<MailAdapter, "readMessage" | "findUnsubscribes"> = {
     readMessage: boxMail.readMessage,
-    findUnsubscribes: async () =>
-      Array.from({ length: UNSUBSCRIBE_PAGE }, (_, i) => ({
-        id: `f${i}`,
-        from: "bo@two.test",
-        subject: "unsubscribe",
-      })),
+    findUnsubscribes: async () => ({
+      messages: [{ id: "f0", from: "bo@two.test", subject: "unsubscribe" }],
+      complete: false,
+    }),
   };
   const full = fakeDb({
     outreach_unsubscribe_boxes: [

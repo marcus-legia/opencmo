@@ -2,6 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 
 import { handleZernioWebhook } from "@/lib/departments/publish/webhook-handle";
 import { MAX_WEBHOOK_BYTES } from "@/lib/departments/publish/webhook";
+import { ZERNIO_BASE_URL } from "@/lib/departments/publish/zernio";
 import { readReply } from "@/lib/outreach/inbox";
 import { mailAdapter } from "@/lib/outreach/mail";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -30,12 +31,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Webhook payload is too large." }, { status: 413 });
   }
   const admin = createAdminClient();
-  const answer = await handleZernioWebhook(body, request.headers.get("x-zernio-signature"), secret, {
+  const answer = await handleZernioWebhook(body, request.headers, secret, {
     rpc: (name, args) => admin.rpc(name, args),
     releaseReceipt: async (eventId) => {
       const { error } = await admin.from("zernio_receipts").delete().eq("event_id", eventId);
       if (error) console.error("[zernio] could not release a receipt", error.message);
     },
+    refetch: (what, id, accountId) => zernioRead(what === "post" ? `/posts/${encodeURIComponent(id)}` : `/email/tracking/${encodeURIComponent(id)}?accountId=${encodeURIComponent(accountId ?? "")}`),
     readReplyLater: (row) =>
       after(async () => {
         let mail;
@@ -49,4 +51,17 @@ export async function POST(request: NextRequest) {
   });
   if (answer.status >= 400) console.warn("[zernio] webhook answered", answer.status, answer.body.error);
   return NextResponse.json(answer.body, { status: answer.status });
+}
+
+/** A v2 event's object read back from Zernio (only for events cut over 10,000 characters). */
+async function zernioRead(path: string): Promise<unknown> {
+  const key = process.env.ZERNIO_API_KEY?.trim();
+  if (!key) throw new Error("Zernio is not configured.");
+  const res = await fetch(`${ZERNIO_BASE_URL}${path}`, {
+    headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+    redirect: "error",
+    signal: AbortSignal.timeout(4_000),
+  });
+  if (!res.ok) throw new Error(`Zernio answered ${res.status}`);
+  return res.json();
 }

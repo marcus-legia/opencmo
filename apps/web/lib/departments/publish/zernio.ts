@@ -1,7 +1,11 @@
 /**
- * The Zernio client behind the publish adapter (P4 B1). Shapes follow Zernio's OpenAPI (`zernio.com/openapi.json`,
- * v1.420): profiles, the connect link, accounts, TikTok creator info and posts. We post with `publishNow` at the
- * time the founder approved; Zernio's own scheduler and queue are never used.
+ * The Zernio client behind the publish adapter (P4 B1). Zernio API v2 since 2026-12-24 (`zernio.com/openapi-v2.json`,
+ * 2.20261224, and the v1-to-v2 migration guide): profiles, connections, accounts, TikTok publishing limits, media
+ * uploads and posts. We post with `publishNow` at the time the founder approved; Zernio's own scheduler and queue are
+ * never used. v2 answers a post that publishes now with 202 and the post: the webhook confirms it, as before.
+ *
+ * Ids are the same values as in v1 (`_id` became `id`), so the ids stored before the move still work. An
+ * `Idempotency-Key` belongs to one API version: a v1 request retried on v2 runs again (the migration guide).
  *
  * The key is `ZERNIO_API_KEY` and goes to Zernio only. Founder tokens stay with Zernio; we keep its ids.
  * Every call has a timeout. A call that is safe to repeat (a read, a delete, or a write with an
@@ -28,9 +32,9 @@ import {
   type TikTokPrivacy,
 } from "./types";
 
-export const ZERNIO_BASE_URL = "https://zernio.com/api/v1";
+export const ZERNIO_BASE_URL = "https://api.zernio.com/v2";
 const TIMEOUT_MS = 20_000;
-/** `publishNow` uploads the video to the platform before answering: give it longer. */
+/** v1's `publishNow` uploaded the video before answering; v2 answers 202 at once. The margin stays. */
 const PUBLISH_TIMEOUT_MS = 120_000;
 /** The worker refuses anything larger (`publish_media_task.MAX_BYTES`); Zernio's own cap is 5 GB. */
 const MAX_UPLOAD_BYTES = 2 * 1024 ** 3;
@@ -55,10 +59,22 @@ export function platformReason(raw: unknown): string | null {
   return text.length > 200 ? `${text.slice(0, 199)}…` : text;
 }
 
+/** v2's one error body: `{ error: { code, type, message, param, details, retryable, … } }`. */
+export function zernioErrorOf(body: unknown): { code: string; message: string | null; details: Json } {
+  const e = obj(obj(body).error);
+  return { code: (str(e.code) ?? "").toLowerCase(), message: str(e.message), details: obj(e.details) };
+}
+
+/** A v2 list: `{ data: [...], pagination: { nextCursor, hasMore } }`. */
+export function zernioPage(body: unknown): { rows: Json[]; next: string | null } {
+  const b = obj(body);
+  const p = obj(b.pagination);
+  return { rows: Array.isArray(b.data) ? b.data.map(obj) : [], next: p.hasMore === true ? str(p.nextCursor) : null };
+}
+
 /** Zernio's answer → a typed error with an English message the founder's card can show. */
 export function zernioError(status: number, body: unknown, what: string): PublishError {
-  const b = obj(body);
-  const code = str(b.code) ?? "";
+  const { code, message } = zernioErrorOf(body);
   if (status === 401) {
     return code === "reconnect_required"
       ? new PublishError("auth", `The account needs reconnecting before ${what}. Reconnect it in Settings.`, false)
@@ -66,17 +82,21 @@ export function zernioError(status: number, body: unknown, what: string): Publis
   }
   if (status === 402) return new PublishError("not_configured", "Posting is paused on our side. Nothing was sent.", false);
   if (status === 403) {
-    if (code === "ACCOUNT_DISCONNECTED" || code === "ACCOUNT_NOT_ENABLED_FOR_POSTING") {
+    if (code === "account_not_enabled_for_posting") {
       return new PublishError("not_found", "This account is no longer connected. Connect it again in Settings.", false);
     }
     return new PublishError("auth", `This account cannot be used for ${what}. Reconnect it in Settings.`, false);
   }
   if (status === 404) return new PublishError("not_found", "This account is no longer connected. Connect it again in Settings.", false);
   if (status === 409 && code === "idempotency_conflict") return new PublishError("unavailable", "The same post is still being sent. Check again in a minute.", true);
+  if (status === 409 && code === "account_reconnect_required") {
+    return new PublishError("auth", `The account needs reconnecting before ${what}. Reconnect it in Settings.`, false);
+  }
+  if (status === 409 && code === "account_parked") return new PublishError("not_found", "This account is no longer connected. Connect it again in Settings.", false);
   if (status === 409) return new PublishError("invalid", "The same post went out in the last 24 hours, so it was not sent again.", false);
   if (status === 429) return new PublishError("rate_limited", "The platform's posting limit was reached. Try a later time.", true);
   if (status === 400 || status === 422) {
-    const reason = platformReason(b.error ?? b.message);
+    const reason = platformReason(message);
     return new PublishError("invalid", reason ? `The post was refused: ${reason}` : "The post was refused. Edit it and approve it again.", false);
   }
   return new PublishError("unavailable", "The posting service did not answer. Try again in a few minutes.", true);
@@ -115,7 +135,11 @@ export function platformData(deliverable: PublishDeliverable, slot: PublishSlot)
   return undefined;
 }
 
-/** The body of `POST /v1/posts` for one slot. `metadata.opencmoSlotId` comes back on every webhook. */
+/**
+ * The body of `POST /v2/posts` for one slot. `metadata.opencmoSlotId` comes back on every webhook. v2 refuses a field
+ * it does not know (400 `unknown_field`): v1's `platformSpecificData` and top-level `tiktokSettings` are now
+ * `platformOptions` on the platform's entry.
+ */
 export function postBody(deliverable: PublishDeliverable, slot: PublishSlot): Json {
   const media = deliverable.media.map((m) => ({ url: m.url, type: m.contentType.startsWith("video/") ? "video" : "image" }));
   // An X thread (P6 W4): Zernio chains `threadItems` as replies, item 0 the root; the top-level content is then only
@@ -128,7 +152,7 @@ export function postBody(deliverable: PublishDeliverable, slot: PublishSlot): Js
       platforms: [{
         platform: SLUG[slot.platform],
         accountId: slot.zernioAccountId,
-        platformSpecificData: { threadItems: items.map((content, i) => ({ content, ...(i === 0 && media.length ? { mediaItems: media } : {}) })) },
+        platformOptions: { threadItems: items.map((content, i) => ({ content, ...(i === 0 && media.length ? { mediaItems: media } : {}) })) },
       }],
       publishNow: true,
       metadata: { opencmoSlotId: slot.id, opencmoDeliverableId: deliverable.id },
@@ -143,24 +167,23 @@ export function postBody(deliverable: PublishDeliverable, slot: PublishSlot): Js
       platforms: [{
         platform: SLUG[slot.platform],
         accountId: slot.zernioAccountId,
-        platformSpecificData: { threadItems: chain.map((content, i) => ({ content, ...(i === 0 && media.length ? { mediaItems: media } : {}) })) },
+        platformOptions: { threadItems: chain.map((content, i) => ({ content, ...(i === 0 && media.length ? { mediaItems: media } : {}) })) },
       }],
       publishNow: true,
       metadata: { opencmoSlotId: slot.id, opencmoDeliverableId: deliverable.id },
     };
   }
   const data = platformData(deliverable, slot);
-  // A photo post on TikTok (D7) is Photo Mode: Zernio reads the photo settings from a top-level `tiktokSettings`
-  // (docs.zernio.com/platforms/tiktok/posts, read 2026-11-12); the caption is its description, as TikTok's title
-  // takes only 90 characters. Instagram and Threads make a carousel from the images alone.
+  // A photo post on TikTok (D7) is Photo Mode: images only make it one (v2 has no `mediaType`), with the photo
+  // settings in the entry's `platformOptions`; the caption is its description, as TikTok's title takes only 90
+  // characters. Instagram and Threads make a carousel from the images alone.
   if (deliverable.kind === "photo_post" && slot.platform === "tiktok" && data) {
-    // The same page: "allow_duet and allow_stitch do not apply" to photos (read 2026-11-13).
+    // docs.zernio.com/platforms/tiktok/posts: "allow_duet and allow_stitch do not apply" to photos (read 2026-11-13).
     const { allowDuet: _duet, allowStitch: _stitch, ...photo } = data;
     return {
       ...(deliverable.text.trim() ? { content: deliverable.text } : {}),
       mediaItems: media,
-      platforms: [{ platform: SLUG[slot.platform], accountId: slot.zernioAccountId }],
-      tiktokSettings: { ...photo, mediaType: "photo", photoCoverIndex: 0, description: deliverable.text },
+      platforms: [{ platform: SLUG[slot.platform], accountId: slot.zernioAccountId, platformOptions: { ...photo, photoCoverIndex: 0, description: deliverable.text } }],
       publishNow: true,
       metadata: { opencmoSlotId: slot.id, opencmoDeliverableId: deliverable.id },
     };
@@ -168,25 +191,28 @@ export function postBody(deliverable: PublishDeliverable, slot: PublishSlot): Js
   return {
     ...(deliverable.text.trim() ? { content: deliverable.text } : {}),
     mediaItems: media,
-    platforms: [{ platform: SLUG[slot.platform], accountId: slot.zernioAccountId, ...(data ? { platformSpecificData: data } : {}) }],
+    platforms: [{ platform: SLUG[slot.platform], accountId: slot.zernioAccountId, ...(data ? { platformOptions: data } : {}) }],
     publishNow: true,
     metadata: { opencmoSlotId: slot.id, opencmoDeliverableId: deliverable.id },
   };
 }
 
-/** `post.platforms[]` for our account → the adapter's result. Pending states wait for the webhook. */
+/**
+ * The post's `platforms[]` entry for our account → the adapter's result. v2 answers with the post itself (201, or
+ * 202 when it publishes now); pending states wait for the webhook.
+ */
 export function postResult(body: unknown, slot: PublishSlot): PublishResult {
-  const post = obj(obj(body).post);
-  const postId = str(post._id) ?? str(post.id);
+  const post = str(obj(obj(body).post).id) ? obj(obj(body).post) : obj(body);
+  const postId = str(post.id);
   const platforms = Array.isArray(post.platforms) ? post.platforms.map(obj) : [];
-  const target = platforms.find((p) => str(p.accountId) === slot.zernioAccountId || str(obj(p.accountId)._id) === slot.zernioAccountId) ?? platforms[0] ?? {};
+  const target = platforms.find((p) => str(p.accountId) === slot.zernioAccountId) ?? platforms[0] ?? {};
   const status = str(target.status) ?? str(post.status) ?? "";
   if (status === "published" && postId) {
     const url = str(target.platformPostUrl) ?? str(target.publishedUrl);
     return { status: "published", externalId: str(target.platformPostId) ?? postId, url: url && url.startsWith("https://") ? url : null, error: null };
   }
   if ((status === "failed" || status === "cancelled") || !postId) {
-    const reason = platformReason(target.errorMessage ?? target.error);
+    const reason = platformReason(obj(target.error).message ?? obj(target.platformError).message);
     return {
       status: "failed",
       externalId: null,
@@ -254,54 +280,66 @@ export function createZernioAdapter(options: ZernioOptions): PublishAdapter {
       const externalId = `opencmo:${userId}`;
       const found = await call("GET", `/profiles?externalId=${encodeURIComponent(externalId)}`, "connecting");
       // Matched again here, not trusted to the query filter: a profile of another founder is never taken.
-      const existing = (Array.isArray(obj(found.body).profiles) ? (obj(found.body).profiles as unknown[]) : [])
-        .map(obj)
-        .find((p) => str(p._id) && str(p.externalId) === externalId);
-      if (existing) return { zernioProfileId: str(existing._id)! };
+      const existing = zernioPage(found.body).rows.find((p) => str(p.id) && str(p.externalId) === externalId);
+      if (existing) return { zernioProfileId: str(existing.id)! };
       const name = `opencmo-${createHash("sha256").update(userId).digest("hex").slice(0, 16)}`;
       const made = await call("POST", "/profiles", "connecting", { body: { name, externalId }, idempotencyKey: `profile:${userId}`, okStatuses: [409] });
-      const b = obj(made.body);
-      const id = made.status === 409 ? str(obj(b.details).existingProfileId) : str(obj(b.profile)._id);
+      const id = made.status === 409 ? str(zernioErrorOf(made.body).details.existingProfileId) : str(obj(made.body).id);
       if (!id) throw new PublishError("unavailable", "Your posting profile could not be made. Try connecting again.", true);
       return { zernioProfileId: id };
     },
 
     async connectLink(zernioProfileId, platform, returnUrl) {
-      const q = new URLSearchParams({ profileId: zernioProfileId, redirect_url: returnUrl });
-      const { body } = await call("GET", `/connect/${SLUG[platform]}?${q}`, "connecting");
+      // v2: a connection, with the link to send the founder to. They come back with `connectionId`.
+      const { body } = await call("POST", "/connections", "connecting", {
+        body: { platform: SLUG[platform], profileId: zernioProfileId, redirectUrl: returnUrl },
+      });
       const url = str(obj(body).authUrl);
       if (!url || !url.startsWith("https://")) throw new PublishError("unavailable", "The connect page could not be opened. Try again.", true);
       return { url };
     },
 
+    async connection(connectionId) {
+      const { body } = await call("GET", `/connections/${encodeURIComponent(connectionId)}`, "connecting");
+      return connectionState(body);
+    },
+
     async accounts(zernioProfileId) {
-      const { body } = await call("GET", `/accounts?profileId=${encodeURIComponent(zernioProfileId)}`, "connecting");
-      const rows = Array.isArray(obj(body).accounts) ? (obj(body).accounts as unknown[]).map(obj) : [];
       const accounts: ConnectedAccount[] = [];
-      for (const a of rows) {
-        const platform = fromZernioSlug(str(a.platform) ?? "");
-        const id = str(a._id);
-        // GET /accounts returns the profile populated ({ _id, name, externalId }), not its bare id (seen 2026-11-13).
-        const profile = str(a.profileId) ?? str(obj(a.profileId)._id);
-        if (!platform || !id || a.isActive !== true || profile !== zernioProfileId) continue;
-        const avatar = str(a.profilePicture);
-        accounts.push({
-          zernioAccountId: id,
-          platform,
-          handle: (str(a.username) ?? str(a.displayName) ?? PLATFORM_LABEL[platform]).slice(0, 100),
-          avatarUrl: avatar && avatar.startsWith("https://") ? avatar : null,
-        });
+      let cursor: string | null = null;
+      // A founder has one account per platform: one page of 100 holds them; a few more pages at most, never a loop.
+      for (let page = 0; page < 5; page++) {
+        const q = new URLSearchParams({ profileId: zernioProfileId, limit: "100", ...(cursor ? { cursor } : {}) });
+        const { body } = await call("GET", `/accounts?${q}`, "connecting");
+        const { rows, next } = zernioPage(body);
+        for (const a of rows) {
+          const platform = fromZernioSlug(str(a.platform) ?? "");
+          const id = str(a.id);
+          if (!platform || !id || a.isActive !== true || str(a.profileId) !== zernioProfileId) continue;
+          const avatar = str(a.profilePicture);
+          accounts.push({
+            zernioAccountId: id,
+            platform,
+            handle: (str(a.username) ?? str(a.displayName) ?? PLATFORM_LABEL[platform]).slice(0, 100),
+            avatarUrl: avatar && avatar.startsWith("https://") ? avatar : null,
+          });
+        }
+        if (!next) break;
+        cursor = next;
       }
       return accounts;
     },
 
     async disconnect(zernioAccountId) {
-      // Already gone at Zernio counts as disconnected.
-      await call("DELETE", `/accounts/${encodeURIComponent(zernioAccountId)}`, "disconnecting", { okStatuses: [404] });
+      // v2 answers 202 with a job and keeps the account an hour in case it comes back. Already gone counts as done.
+      await call("DELETE", `/accounts/${encodeURIComponent(zernioAccountId)}`, "disconnecting", {
+        idempotencyKey: `disconnect:${zernioAccountId}`,
+        okStatuses: [404],
+      });
     },
 
     async creatorInfo(zernioAccountId): Promise<CreatorInfo> {
-      const { body } = await call("GET", `/accounts/${encodeURIComponent(zernioAccountId)}/tiktok/creator-info?mediaType=video`, "reading TikTok's options");
+      const { body } = await call("GET", `/accounts/${encodeURIComponent(zernioAccountId)}/publishing-limits?mediaType=video`, "reading TikTok's options");
       const b = obj(body);
       const creator = obj(b.creator);
       const settings = obj(obj(b.postingLimits).interactionSettings);
@@ -317,7 +355,8 @@ export function createZernioAdapter(options: ZernioOptions): PublishAdapter {
       return {
         nickname: (str(creator.nickname) ?? "TikTok").slice(0, 100),
         avatarUrl: avatar && avatar.startsWith("https://") ? avatar : null,
-        canPostMore: creator.canPostMore !== false,
+        // v2 moved it from `creator` to the top; either is read.
+        canPostMore: b.canPostMore !== false && creator.canPostMore !== false,
         privacyLevels,
         maxVideoSeconds: typeof max === "number" && max > 0 ? max : null,
         commentEnabled: enabled("allow_comment") !== false,
@@ -329,7 +368,7 @@ export function createZernioAdapter(options: ZernioOptions): PublishAdapter {
     async presignMedia(file) {
       if (!(file.bytes > 0 && file.bytes <= MAX_UPLOAD_BYTES)) throw new PublishError("invalid", "The video is too large to post.", false);
       const filename = file.filename.replace(/[^A-Za-z0-9._-]+/g, "_").slice(-100) || "media";
-      const { body } = await call("POST", "/media/presign", "uploading the video", {
+      const { body } = await call("POST", "/media/uploads", "uploading the video", {
         body: { filename, contentType: file.contentType, size: file.bytes },
         // Fresh per call: Zernio replays a key for 24 h, but the upload URL dies after one. The key only lets
         // this call's own retry repeat safely.
@@ -337,12 +376,26 @@ export function createZernioAdapter(options: ZernioOptions): PublishAdapter {
       });
       const b = obj(body);
       const uploadUrl = str(b.uploadUrl);
-      const publicUrl = str(b.publicUrl);
-      if (!uploadUrl?.startsWith("https://") || !publicUrl?.startsWith("https://")) {
+      const publicUrl = str(b.url);
+      const uploadId = str(b.id);
+      if (!uploadUrl?.startsWith("https://") || !publicUrl?.startsWith("https://") || !uploadId || !UPLOAD_ID.test(uploadId)) {
         throw new PublishError("unavailable", "The video upload could not start. Try again in a few minutes.", true);
       }
       const expires = typeof b.expiresIn === "number" && b.expiresIn > 0 ? b.expiresIn : 3600;
-      return { uploadUrl, publicUrl, expiresInSeconds: expires };
+      return { uploadUrl, publicUrl, expiresInSeconds: expires, uploadId };
+    },
+
+    async completeMedia(uploadId) {
+      if (!UPLOAD_ID.test(uploadId)) throw new PublishError("invalid", "The upload is not valid. Retry posts it again.", true);
+      try {
+        await call("POST", `/media/uploads/${encodeURIComponent(uploadId)}/complete`, "uploading the video", { idempotencyKey: `complete:${uploadId}` });
+      } catch (error) {
+        // 404: the file is not in Zernio's storage. The upload is done again on retry.
+        if (error instanceof PublishError && error.code === "not_found") {
+          throw new PublishError("unavailable", "The upload did not reach the posting service. Please retry.", true);
+        }
+        throw error;
+      }
     },
 
     async publish(deliverable, slot) {
@@ -354,14 +407,28 @@ export function createZernioAdapter(options: ZernioOptions): PublishAdapter {
       }
       const [d, s] = [parsed.d.data, parsed.s.data];
       try {
-        // 207 = saved but not fully published: `post.status` says which.
-        const { body } = await call("POST", "/posts", "posting", { body: postBody(d, s), idempotencyKey: s.idempotencyKey, timeoutMs: PUBLISH_TIMEOUT_MS, okStatuses: [207] });
+        // v2: 202 with the post while its publish job runs; the platform events say how it ended.
+        const { body } = await call("POST", "/posts", "posting", { body: postBody(d, s), idempotencyKey: s.idempotencyKey, timeoutMs: PUBLISH_TIMEOUT_MS });
         return postResult(body, s);
       } catch (error) {
         if (error instanceof PublishError) return { status: "failed", externalId: null, url: null, error: error.info() };
         throw error;
       }
     },
+  };
+}
+
+/** Zernio's upload ids are short tokens; anything else is never put in a path. */
+const UPLOAD_ID = /^[A-Za-z0-9_-]{1,200}$/;
+
+/** `GET /v2/connections/{id}` → where the connect ended. Exported for the checks. */
+export function connectionState(body: unknown): { profileId: string | null; platform: string | null; status: string | null; accountIds: string[] } {
+  const b = obj(body);
+  return {
+    profileId: str(b.profileId),
+    platform: str(b.platform),
+    status: str(b.status),
+    accountIds: (Array.isArray(b.accountIds) ? b.accountIds : []).map(str).filter((x): x is string => Boolean(x)),
   };
 }
 

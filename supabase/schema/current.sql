@@ -14665,10 +14665,10 @@ $_$;
 
 
 --
--- Name: publish_media_queue(uuid, uuid, uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: publish_media_queue(uuid, uuid, uuid, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.publish_media_queue(p_slot uuid, p_user uuid, p_order uuid, p_object text, p_upload_url text, p_public_url text) RETURNS uuid
+CREATE FUNCTION public.publish_media_queue(p_slot uuid, p_user uuid, p_order uuid, p_object text, p_upload_url text, p_public_url text, p_upload_id text DEFAULT NULL::text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $_$
@@ -14683,14 +14683,16 @@ begin
     raise exception 'That export is not this founder''s.' using errcode = '22023';
   end if;
   if p_upload_url !~ '^https://' or char_length(p_upload_url) > 2048
-     or p_public_url !~ '^https://' or char_length(p_public_url) > 2048 then
+     or p_public_url !~ '^https://' or char_length(p_public_url) > 2048
+     or (p_upload_id is not null and p_upload_id !~ '^[A-Za-z0-9_-]{1,200}$') then
     raise exception 'The upload address is not valid.' using errcode = '22023';
   end if;
   insert into public.tasks (user_id, kind, clip_id, payload, request_id, status)
   values (p_user, 'publish_media', coalesce(public.approval_snapshot('schedule_slot', p_slot)->>'clip_id',
       public.approval_snapshot('schedule_slot', p_slot)->'image'->>'clip_id')::uuid,
     jsonb_build_object('bucket', 'exports', 'object', p_object, 'upload_url', p_upload_url, 'public_url', p_public_url,
-      'content_type', case when p_object like '%.png' then 'image/png' else 'video/mp4' end, 'slot_id', p_slot),
+      'content_type', case when p_object like '%.png' then 'image/png' else 'video/mp4' end, 'slot_id', p_slot)
+      || case when p_upload_id is null then '{}'::jsonb else jsonb_build_object('upload_id', p_upload_id) end,
     gen_random_uuid(), 'queued')
   returning id into v_task;
   update public.schedule_slots set media_task_id = v_task, updated_at = now() where id = p_slot;
@@ -14791,7 +14793,7 @@ begin
   select * into v_task from public.tasks where id = v_slot.media_task_id;
   if v_task.id is not null then
     v_media := case v_task.status
-      when 'done' then jsonb_build_object('state', 'done', 'publicUrl', v_task.payload->>'public_url',
+      when 'done' then jsonb_build_object('state', 'done', 'publicUrl', v_task.payload->>'public_url', 'uploadId', v_task.payload->>'upload_id',
         'contentType', coalesce(v_task.payload->>'content_type', 'video/mp4'))
       when 'failed' then jsonb_build_object('state', 'failed', 'error', coalesce(v_task.error, 'The video could not be uploaded.'))
       when 'cancelled' then jsonb_build_object('state', 'failed', 'error', 'The video upload was cancelled.')

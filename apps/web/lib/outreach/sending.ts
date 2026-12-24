@@ -83,10 +83,17 @@ export async function finishGmail(
     return "Gmail was not connected. Start again from Connect Gmail.";
   await requirePaid(supabase, userId);
   const mail = adapter();
-  const accountId = query.get("accountId");
   const known = await accountsStore(supabase).profileId(userId);
   const profile = await mail.profile(userId, known).catch(toApi);
-  if (!accountId || query.get("connected") !== "google")
+  // Zernio API v2 names its connection: the account is read from it at Zernio, never taken from the browser.
+  // The fake (local, checks) names the account itself.
+  const connectionId = query.get("connectionId");
+  const accountId = connectionId
+    ? await mail.connectedMailbox(profile, connectionId).catch(toApi)
+    : query.get("connected") === "google"
+      ? query.get("accountId")
+      : null;
+  if (!accountId)
     return "Gmail was not connected. Start again from Connect Gmail.";
   const box = await mail.mailbox(profile, accountId).catch(toApi);
   if (!box) return "Gmail was not connected. Start again from Connect Gmail.";

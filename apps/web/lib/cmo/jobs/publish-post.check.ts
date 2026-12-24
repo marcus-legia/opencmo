@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 
 import { createFakePublishAdapter, fakeAccountId, fakePublishCount, resetFakePublish } from "@/lib/departments/publish/fake";
 import { publishDeps } from "@/lib/departments/publish/job";
-import type { PublishAdapter, PublishDeliverable } from "@/lib/departments/publish/types";
+import { PublishError, type PublishAdapter, type PublishDeliverable } from "@/lib/departments/publish/types";
 import type { ScheduleSnapshot } from "@/lib/screens/approval-card";
 
 import { platformFields, runPublishPost, type FiredSlot, type MediaUpload, type PublishPostDeps, type PublishStatusUpdate } from "./publish-post";
@@ -259,6 +259,32 @@ async function main() {
     const { d: d4, updates: u4 } = deps([tiktok({ idempotencyKey: "slot-key-tt4" })], { media: async () => ({ state: "failed", error: "Uploading the video for posting failed. Please retry." }) });
     await runPublishPost(d4, SLOT);
     assert.ok(u4[0]!.status === "failed" && u4[0]!.error.retryable);
+
+    // Zernio API v2: a finished upload is confirmed with its id before the post names it; a confirm Zernio refuses
+    // fails the slot (retryable) and nothing is posted. An upload from before the move (no id) posts as it is.
+    const confirmed: string[] = [];
+    const posts: unknown[] = [];
+    const confirming: PublishAdapter = {
+      ...adapter,
+      completeMedia: async (id) => {
+        confirmed.push(id);
+        if (id === "up_missing") throw new PublishError("unavailable", "The upload did not reach the posting service. Please retry.", true);
+      },
+      publish: async (dl, sl) => (posts.push(dl), adapter.publish(dl, sl)),
+    };
+    const { d: d5, updates: u5 } = deps([tiktok({ idempotencyKey: "slot-key-tt5" })], {
+      adapter: confirming,
+      media: async () => ({ state: "done", publicUrl: "https://media.example.com/m5", contentType: "video/mp4", uploadId: "up_5" }),
+    });
+    assert.deepEqual(await runPublishPost(d5, SLOT), { kind: "done", status: "published" });
+    assert.deepEqual([confirmed, posts.length, u5.at(-1)!.status], [["up_5"], 1, "published"]);
+    const { d: d6, updates: u6 } = deps([tiktok({ idempotencyKey: "slot-key-tt6" })], {
+      adapter: confirming,
+      media: async () => ({ state: "done", publicUrl: "https://media.example.com/m6", contentType: "video/mp4", uploadId: "up_missing" }),
+    });
+    await runPublishPost(d6, SLOT);
+    assert.ok(u6[0]!.status === "failed" && u6[0]!.error.retryable);
+    assert.equal(posts.length, 1, "nothing posted after a refused confirm");
   }
 
   // A TikTok card without its privacy level settles failed instead of posting with a default.
@@ -328,7 +354,7 @@ async function main() {
     assert.ok(calls.every((c) => c.args.p_user === "user-1" && c.args.p_order === "order-1"));
     assert.deepEqual(await deps.exportFor("clip", "hash"), { object: "u/c/t.mp4", bytes: 9 });
     assert.equal(await deps.startMedia(SLOT, { object: "u/c/t.mp4", bytes: 9, contentType: "video/mp4" }, { uploadUrl: "https://up", publicUrl: "https://pub", expiresInSeconds: 3600 }), "task-1");
-    assert.deepEqual(calls.at(-1)!.args, { p_slot: SLOT, p_object: "u/c/t.mp4", p_upload_url: "https://up", p_public_url: "https://pub", p_user: "user-1", p_order: "order-1" });
+    assert.deepEqual(calls.at(-1)!.args, { p_slot: SLOT, p_object: "u/c/t.mp4", p_upload_url: "https://up", p_public_url: "https://pub", p_upload_id: null, p_user: "user-1", p_order: "order-1" });
     await deps.status(SLOT, { status: "published", externalId: "ext", url: "https://x.com/p/1" });
     assert.deepEqual(calls.at(-1), { name: "publish_status", args: { p_slot: SLOT, p_status: "published", p_external_id: "ext", p_url: "https://x.com/p/1", p_error: null } });
     await deps.status(SLOT, { status: "intent" });
