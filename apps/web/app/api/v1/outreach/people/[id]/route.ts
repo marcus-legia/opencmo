@@ -41,8 +41,14 @@ const Body = z.discriminatedUnion("action", [
   }),
   // Spec 06: in the first email's thread; Done (or Stop following up) closes it.
   z.object({
-    action: z.enum(["follow_up", "answer"]),
+    action: z.literal("follow_up"),
     body: z.string().trim().min(1).max(5000),
+  }),
+  // The reply the founder read: a newer one arriving meanwhile is read first.
+  z.object({
+    action: z.literal("answer"),
+    body: z.string().trim().min(1).max(5000),
+    replyId: z.string().uuid(),
   }),
   z.object({ action: z.literal("close") }),
 ]);
@@ -66,8 +72,17 @@ export const PATCH = withApi(
         body.subject,
         body.body,
       );
-    } else if (body.action === "follow_up" || body.action === "answer") {
-      await sendInThread(supabase, user.id, params.id, body.action, body.body);
+    } else if (body.action === "follow_up") {
+      await sendInThread(supabase, user.id, params.id, "follow_up", body.body);
+    } else if (body.action === "answer") {
+      await sendInThread(
+        supabase,
+        user.id,
+        params.id,
+        "answer",
+        body.body,
+        body.replyId,
+      );
     } else if (body.action === "close") {
       await rpcOrThrow(supabase, "outreach_person_close", {
         p_person: params.id,

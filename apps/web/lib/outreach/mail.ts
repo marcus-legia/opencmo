@@ -351,7 +351,7 @@ export function zernioMail({
         accountId,
         subject: "unsubscribe",
         after: since.toISOString(),
-        limit: "50",
+        limit: String(UNSUBSCRIBE_PAGE),
       });
       const body = obj(await call("GET", `/email/messages?${q}`));
       const rows = Array.isArray(body.data)
@@ -375,6 +375,9 @@ export function zernioMail({
     },
   };
 }
+
+/** One search for "unsubscribe" mail returns at most this many: a full page means there may be more. */
+export const UNSUBSCRIBE_PAGE = 50;
 
 /** v1 wraps an object in `data`; v2 does not. */
 function unwrap(body: Record<string, unknown>): Record<string, unknown> {

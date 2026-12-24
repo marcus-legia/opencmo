@@ -235,6 +235,7 @@ export async function sendInThread(
   personId: string,
   kind: "follow_up" | "answer",
   body: string,
+  seenReply: string | null = null,
 ): Promise<void> {
   await requirePaid(supabase, userId);
   const mail = adapter();
@@ -242,6 +243,7 @@ export async function sendInThread(
     p_person: personId,
     p_kind: kind,
     p_body: body,
+    p_seen_reply: seenReply,
   });
   const admin = createAdminClient();
   const thread =
@@ -305,8 +307,9 @@ async function theyWroteBack(
   const senders = await mail
     .threadSenders(begun.account, begun.thread)
     .catch(() => null);
+  // A message whose sender could not be read counts as theirs: it is read and sorted before anything goes.
   const theirs = (senders ?? []).filter(
-    (m) => m.from && m.from !== begun.from && !MAILER.test(m.from),
+    (m) => m.from !== begun.from && !(m.from && MAILER.test(m.from)),
   );
   for (const m of theirs) {
     const { data: id, error } = await admin.rpc("outreach_inbox_note", {

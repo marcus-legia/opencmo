@@ -5,7 +5,7 @@ create extension if not exists pgtap with schema extensions;
 begin;
 set search_path to public, extensions;
 
-select plan(59);
+select plan(60);
 
 insert into auth.users (id, email) values
   ('e3930000-0000-4000-8000-00000000000a', 'after-a@test.local'),
@@ -100,7 +100,11 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3930000-0000-4000-8000-00000000000a"}';
 select throws_ok($$ select public.outreach_reply_begin('e3931000-0000-4000-8000-000000000001', 'follow_up', 'Bump') $$,
   '22023', 'They are no longer waiting for a follow-up.', 'no follow-up after a reply');
-select is((public.outreach_reply_begin('e3931000-0000-4000-8000-000000000001', 'answer', 'Sure, here it is'))->>'body',
+select throws_ok($$ select public.outreach_reply_begin('e3931000-0000-4000-8000-000000000001', 'answer', 'Sure',
+  (select id from public.outreach_inbox where provider_message_id = 'in-2')) $$,
+  'P0001', 'They wrote again. Refresh to read it before you answer.', 'an answer is to the reply the founder read');
+select is((public.outreach_reply_begin('e3931000-0000-4000-8000-000000000001', 'answer', 'Sure, here it is',
+  (select id from public.outreach_inbox where provider_message_id = 'in-3')))->>'body',
   E'Sure, here it is\n\nMarcus', 'an answer has no stop line');
 reset role;
 select is((select reply_to from public.outreach_messages where person_id = 'e3931000-0000-4000-8000-000000000001'

@@ -302,10 +302,12 @@ function ConversationCard({
                 size="sm"
                 disabled={busy || blocked || sending || !text.trim()}
                 onClick={() =>
-                  act(c.id, {
-                    action: tab === "replies" ? "answer" : "follow_up",
-                    body: text,
-                  })
+                  act(
+                    c.id,
+                    tab === "replies"
+                      ? { action: "answer", body: text, replyId: c.reply?.id }
+                      : { action: "follow_up", body: text },
+                  )
                 }
                 data-testid="reply-send"
               >

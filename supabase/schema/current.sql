@@ -12273,10 +12273,10 @@ $$;
 
 
 --
--- Name: outreach_reply_begin(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: outreach_reply_begin(uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.outreach_reply_begin(p_person uuid, p_kind text, p_body text) RETURNS jsonb
+CREATE FUNCTION public.outreach_reply_begin(p_person uuid, p_kind text, p_body text, p_seen_reply uuid DEFAULT NULL::uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -12288,6 +12288,7 @@ declare
   v_msg public.outreach_messages;
   v_reply_to text;
   v_to text;
+  v_seen uuid;
   v_step smallint;
   v_sig text;
 begin
@@ -12356,11 +12357,15 @@ begin
     order by sent_at desc limit 1;
   else
     -- The answer goes to whoever wrote the reply (a colleague, another address), checked like the first address.
-    select provider_message_id, from_email into v_reply_to, v_to from public.outreach_inbox
+    select id, provider_message_id, from_email into v_seen, v_reply_to, v_to from public.outreach_inbox
     where person_id = p_person and event = 'reply' and status = 'done' and kind = 'reply'
     order by received_at desc limit 1;
     if v_reply_to is null or v_to is null then
       raise exception 'They have not written back.' using errcode = '22023';
+    end if;
+    -- The answer goes to the reply the founder read: a newer one (maybe from someone else) means read it first.
+    if p_seen_reply is distinct from v_seen then
+      raise exception 'They wrote again. Refresh to read it before you answer.' using errcode = 'P0001';
     end if;
     if exists (select 1 from public.outreach_blocks where user_id = v_user
       and value in (v_to, split_part(v_to, '@', 2))) then

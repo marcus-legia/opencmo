@@ -8,7 +8,7 @@
  */
 
 import { MAILER, classifyReply, isUnsubscribeSubject } from "./replies";
-import type { MailAdapter } from "./mail";
+import { UNSUBSCRIBE_PAGE, type MailAdapter } from "./mail";
 
 /** The few calls this file makes, as supabase-js answers them (the service-role client, or a fake in checks). */
 export type InboxDb = {
@@ -31,6 +31,8 @@ export async function readReply(
 ): Promise<"reply" | "no" | "auto" | "ignored" | "retry"> {
   try {
     const email = await mail.readMessage(row.accountId, row.messageId);
+    // A sender we cannot read is not "nobody": it is read again, and after five tries it holds the follow-ups.
+    if (!email.from) throw new Error("the sender could not be read");
     const kind = classifyReply(email);
     const { data, error } = await db.rpc("outreach_inbox_apply", {
       p_id: row.id,
@@ -104,10 +106,13 @@ export async function findUnsubscribes(
   }[]) {
     const started = new Date();
     try {
-      for (const m of await mail.findUnsubscribes(
+      const found = await mail.findUnsubscribes(
         box.zernio_account_id,
         new Date(box.since),
-      )) {
+      );
+      // A full page may hide more, and a sender we cannot read may be one: the next search starts from the same place.
+      let complete = found.length < UNSUBSCRIBE_PAGE;
+      for (const m of found) {
         let from = m.from;
         let subject = m.subject;
         if (!from || subject === null) {
@@ -115,6 +120,7 @@ export async function findUnsubscribes(
           from = read.from;
           subject = read.subject;
         }
+        if (!from && isUnsubscribeSubject(subject)) complete = false;
         // Zernio's search matches words in the subject: only the bare word is the button's mail.
         if (!from || MAILER.test(from) || !isUnsubscribeSubject(subject))
           continue;
@@ -132,7 +138,13 @@ export async function findUnsubscribes(
           );
         if (done === true) blocked++;
       }
-      // Only a search that went through moves the start of the next one.
+      // Only a search that went through, all of it, moves the start of the next one.
+      if (!complete) {
+        console.error(
+          "[outreach] unsubscribe search not finished for a mailbox: searching again from the same start",
+        );
+        continue;
+      }
       const { error: checkedError } = await db.rpc(
         "outreach_unsubscribe_checked",
         { p_account: box.zernio_account_id, p_at: started.toISOString() },

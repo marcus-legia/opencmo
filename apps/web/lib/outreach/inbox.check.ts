@@ -12,7 +12,13 @@ import {
   readReply,
   type InboxDb,
 } from "./inbox";
-import { fakeMail, fakeReplyId, MailError, type MailAdapter } from "./mail";
+import {
+  fakeMail,
+  fakeReplyId,
+  MailError,
+  UNSUBSCRIBE_PAGE,
+  type MailAdapter,
+} from "./mail";
 
 function fakeDb(answers: Record<string, unknown> = {}) {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
@@ -81,6 +87,25 @@ async function main() {
     ["outreach_inbox_retry"],
   );
 
+  // A sender that cannot be read is not a reply from nobody: read again later, never applied.
+  const unknown = fakeDb();
+  assert.equal(
+    await readReply(unknown.db, mail, {
+      id: "i4",
+      accountId: "acc",
+      messageId: fakeReplyId({
+        from: '"<a@x.test>" <b@x.test>, c@y.test',
+        subject: "Re: Hi",
+        text: "No",
+      }),
+    }),
+    "retry",
+  );
+  assert.deepEqual(
+    unknown.calls.map((c) => c.name),
+    ["outreach_inbox_retry"],
+  );
+
   const pending = fakeDb({
     outreach_inbox_pending: [
       { id: "p1", zernio_account_id: "acc", provider_message_id: id },
@@ -130,6 +155,28 @@ async function main() {
   assert.equal(
     unsub.calls.filter((c) => c.name === "outreach_unsubscribe_checked").length,
     1,
+  );
+
+  // A full page may hide more: the start of the next search stays where it was.
+  const fullMail: Pick<MailAdapter, "readMessage" | "findUnsubscribes"> = {
+    readMessage: boxMail.readMessage,
+    findUnsubscribes: async () =>
+      Array.from({ length: UNSUBSCRIBE_PAGE }, (_, i) => ({
+        id: `f${i}`,
+        from: "bo@two.test",
+        subject: "unsubscribe",
+      })),
+  };
+  const full = fakeDb({
+    outreach_unsubscribe_boxes: [
+      { zernio_account_id: "acc", since: "2026-12-22T00:00:00Z" },
+    ],
+    outreach_unsubscribe_note: false,
+  });
+  await findUnsubscribes(full.db, fullMail);
+  assert.equal(
+    full.calls.filter((c) => c.name === "outreach_unsubscribe_checked").length,
+    0,
   );
 
   // One mailbox that fails does not stop the hourly work, and it never throws.

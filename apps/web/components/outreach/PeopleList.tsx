@@ -47,7 +47,8 @@ export type PersonAction =
   | { action: "edit"; subject: string; body: string }
   | { action: "redo" }
   | { action: "send"; subject: string; body: string }
-  | { action: "follow_up" | "answer"; body: string }
+  | { action: "follow_up"; body: string }
+  | { action: "answer"; body: string; replyId?: string }
   | { action: "close" };
 
 /**

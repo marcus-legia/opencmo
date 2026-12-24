@@ -172,11 +172,16 @@ export async function loadRadar(
     numbers30,
     numbersAll,
   ]) {
-    if (r.error)
+    if (r.error) {
+      console.error(
+        "[outreach] radar not read",
+        r.error.code ?? r.error.message,
+      );
       throw new ApiError(
         500,
         "Could not read your radar. Refresh to try again.",
       );
+    }
   }
   const s = settings.data;
   const zoneRows = (zones.data ?? []) as RadarZone[];
@@ -275,6 +280,7 @@ type MessageRow = {
   created_at: string;
 };
 type ReplyRow = {
+  id: string;
   person_id: string;
   from_email: string | null;
   body: string | null;
@@ -286,7 +292,8 @@ async function loadConversations(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<Conversation[]> {
-  const fail = (): never => {
+  const fail = (e?: { code?: string; message?: string } | null): never => {
+    console.error("[outreach] conversations not read", e?.code ?? e?.message);
     throw new ApiError(500, "Could not read your radar. Refresh to try again.");
   };
   const { data: rows, error } = await supabase
@@ -298,7 +305,7 @@ async function loadConversations(
     .in("state", CONVERSATION_STATES)
     .order("updated_at", { ascending: false })
     .limit(CONVERSATIONS_SHOWN);
-  if (error) fail();
+  if (error) fail(error);
   const people = (rows ?? []) as ConversationRow[];
   if (people.length === 0) return [];
   const ids = people.map((p) => p.id);
@@ -315,7 +322,7 @@ async function loadConversations(
       .limit(2000),
     supabase
       .from("outreach_inbox")
-      .select("person_id, from_email, body, received_at")
+      .select("id, person_id, from_email, body, received_at")
       .eq("user_id", userId)
       .in("person_id", ids)
       .eq("event", "reply")
@@ -324,7 +331,7 @@ async function loadConversations(
       .order("received_at", { ascending: false })
       .limit(1000),
   ]);
-  if (messages.error || replies.error) fail();
+  if (messages.error || replies.error) fail(messages.error ?? replies.error);
   const byPerson = new Map<string, MessageRow[]>();
   for (const m of (messages.data ?? []) as MessageRow[]) {
     byPerson.set(m.person_id, [...(byPerson.get(m.person_id) ?? []), m]);
@@ -356,6 +363,7 @@ async function loadConversations(
       })),
       reply: reply
         ? {
+            id: reply.id,
             from: reply.from_email,
             body: reply.body ?? "",
             receivedAt: reply.received_at,

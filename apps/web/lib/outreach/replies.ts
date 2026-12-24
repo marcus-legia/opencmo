@@ -202,6 +202,8 @@ export type Conversation = {
   messages: ConversationMessage[];
   /** Their latest real reply (auto-replies left out). */
   reply: {
+    /** The inbox row: an answer names the reply the founder read, so a newer one is never answered unseen. */
+    id: string;
     from: string | null;
     body: string;
     receivedAt: string | null;
