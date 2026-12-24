@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent } from "react";
 
 import { AllowanceBanner, FreeLockedCard, useUsageState } from "@/components/billing/UsageNotice";
 import { ApprovalCard } from "@/components/cards/ApprovalCard";
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
+import { Skeleton } from "@/components/clipping/Skeleton";
 import { useShellState } from "@/components/shell-v2/ShellState";
 import { useScreen } from "@/components/screens/useScreen";
 import { postsOn } from "@/lib/cmo/posting-plan";
@@ -15,8 +17,10 @@ import { PLATFORM_LABEL, type SlotStatus } from "@/lib/screens/common";
 import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
 import type { ScheduleScreen } from "@/lib/screens/schedule";
 
+import { useLiveWork } from "./live";
+import { Pill, useListMotion } from "./motion";
 import { PageHeader } from "./PageHeader";
-import { planSummary } from "./PlanView";
+import { planSummary } from "./plan-summary";
 import { SamplePosts } from "./SamplePosts";
 import { useDecide } from "./useDecide";
 import { PlatformMark, hasLogo } from "./platform-logos";
@@ -86,7 +90,8 @@ function RangeSwitch({ current, from }: { current: "week" | "month"; from?: stri
   const week = from ? `${here}?from=${from}` : here;
   const month = `${here}?${new URLSearchParams({ ...(from ? { from } : {}), range: "month" })}`;
   return (
-    <nav aria-label="Calendar span" className={segment} data-testid="post-view-switch">
+    <nav aria-label="Calendar span" className={cn(segment, "group/pill relative [&>a]:relative [&[data-pill]>a]:!bg-transparent [&[data-pill]>a]:!shadow-none")} data-testid="post-view-switch">
+      <Pill current={current} />
       <Link href={week} aria-current={current === "week" ? "page" : undefined} scroll={false}>
         Week
       </Link>
@@ -151,11 +156,11 @@ function sameTimeOn(at: string, fromKey: string, toKey: string, minutesOf: (t: n
  * The grid by its own width. A week is seven columns from 760 px, a list of days below. A month is a grid from 480 px,
  * whose posts show only their logo and time until 760 px, and a list on a phone.
  */
-const LIST_DAY = "grid grid-cols-[4.25rem_minmax(0,1fr)] gap-x-2 border-b px-3 py-2.5 last:border-b-0";
+const LIST_DAY = "grid scroll-mt-4 grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3 border-b px-3 py-3 last:border-b-0";
 const GRID = {
   week: {
     box: "@min-[760px]/cal:grid @min-[760px]/cal:grid-cols-7",
-    day: cn(LIST_DAY, "data-[empty]:py-2 @min-[760px]/cal:flex @min-[760px]/cal:min-h-60 @min-[760px]/cal:flex-col @min-[760px]/cal:gap-1.5 @min-[760px]/cal:border-r @min-[760px]/cal:border-b-0 @min-[760px]/cal:px-1.5 @min-[760px]/cal:py-2 @min-[760px]/cal:last:border-r-0"),
+    day: cn(LIST_DAY, "data-[empty]:py-1.5 @max-[760px]/cal:data-[past]:data-[empty]:hidden @min-[760px]/cal:flex @min-[760px]/cal:min-h-60 @min-[760px]/cal:flex-col @min-[760px]/cal:gap-1.5 @min-[760px]/cal:border-r @min-[760px]/cal:border-b-0 @min-[760px]/cal:px-1.5 @min-[760px]/cal:py-2 @min-[760px]/cal:last:border-r-0"),
     head: "leading-6 @min-[760px]/cal:justify-between @min-[760px]/cal:border-b @min-[760px]/cal:px-1 @min-[760px]/cal:pb-1",
     title: "",
   },
@@ -193,12 +198,6 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
   const { toast } = useShellState();
   const [chan, setChan] = useState<ChanId>("all");
   const [picked, setPicked] = useState<string | null>(null);
-  useEffect(() => {
-    if (!picked) return;
-    const close = (e: KeyboardEvent) => e.key === "Escape" && setPicked(null);
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [picked]);
   const [moving, setMoving] = useState<string | null>(null);
   /** The day a dragged post is over. */
   const [over, setOver] = useState<string | null>(null);
@@ -224,9 +223,21 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
     reload();
     reloadCards();
   });
+  // A post written, approved or sent while the week is open moves on it by itself.
+  useLiveWork(() => {
+    reload();
+    reloadCards();
+  }, live);
+  const gridRef = useListMotion<HTMLDivElement>({ scope: `${data?.from}/${range}/${chan}`, glow: true });
   // Nothing is open until the founder picks an item: the detail opens over the chat column (one working screen), and
   // Close now closes it. Before, the first waiting item was always shown and Close fell back to it.
-  const sel = picked ? (slots.find((s) => s.id === picked) ?? null) : null;
+  const open = picked ? (slots.find((s) => s.id === picked) ?? null) : null;
+  // The panel's code comes right after the page, so the first tap opens it without a wait.
+  useEffect(() => void loadSlotSheet(), []);
+  // What the panel showed last stays in it while it slides away.
+  const shown = useRef<Slot | null>(null);
+  if (open) shown.current = open;
+  const sel = open ?? shown.current;
   const selCard = sel?.approvalId ? queue.find((c) => c.id === sel.approvalId) : undefined;
 
   async function move(slot: Slot, publishAt: string) {
@@ -314,8 +325,9 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
   const Frame = channel || embedded ? "div" : "main";
   return (
     <div className="flex min-h-full max-[1000px]:flex-wrap text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2" data-testid="v2-schedule" data-range={range}>
-      <Frame className="flex min-w-0 flex-auto flex-col gap-4 px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8">
-        <PageHeader title="Calendar" level={channel ? "h2" : "h1"} status={status}>
+      <Frame className={cn("flex min-w-0 flex-auto flex-col gap-4", !channel && !embedded && "px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8")}>
+        {/* On a channel's page the lit tab says Calendar and the head how many wait: the week itself is the title. */}
+        <PageHeader title={channel ? (span ?? "Calendar") : "Calendar"} level={channel || embedded ? "h2" : "h1"} status={channel ? (data && data.timezone !== localZone() ? `Times in ${data.timezone}` : null) : status} className="mb-0 max-sm:mb-0">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1 [&>nav]:flex-none">
               <RangeSwitch current={range} from={from} />
@@ -332,7 +344,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                   <path d="m9 18 6-6-6-6" />
                 </svg>
               </button>
-              {span ? <span className="ml-2 text-[15.5px] font-semibold tabular-nums max-sm:order-first max-sm:mb-1 max-sm:ml-0 max-sm:w-full">{span}</span> : null}
+              {span && !channel ? <span className="ml-2 text-[15.5px] font-semibold tabular-nums max-sm:order-first max-sm:mb-1 max-sm:ml-0 max-sm:w-full">{span}</span> : null}
             </div>
             {channel ? null : (
             <div role="group" aria-label="Platform" className="flex min-w-0 flex-wrap items-center gap-2">
@@ -373,14 +385,15 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                 tooltip. The calendar's own width decides its shape, not the window's: beside the agent's panel and the
                 chat, seven columns broke words in two (owner, 2026-12-23), so a narrow week reads as a list of days. */}
             <div className="@container/cal">
-              <div className={cn("overflow-hidden rounded-lg border bg-card", GRID[range].box)} data-range={range} data-testid="calendar-grid">
+              {range === "week" ? <WeekStrip days={days} today={today} slots={slots} dayOf={dayOf} /> : null}
+              <div ref={gridRef} key={`${data.from}/${range}`} className={cn("relative animate-rise overflow-hidden rounded-lg border bg-card", GRID[range].box)} data-range={range} data-testid="calendar-grid">
                 {days.map((key) => {
                   const items = slots.filter((s) => dayOf(s) === key).sort((a, b) => Number(!!a.day && !a.about) - Number(!!b.day && !b.about) || zone.time(a.at).localeCompare(zone.time(b.at)));
                   const off = !items.length && key >= today && !postsOn(data.postingPlan, keyDate(key).getUTCDay());
                   return (
                     <div
                       key={key}
-                      className={cn("group/day min-w-0 transition-colors data-[over]:bg-primary/5", GRID[range].day)}
+                      className={cn("group/day min-w-0 transition-colors duration-200 data-[over]:bg-primary-wash", GRID[range].day)}
                       data-today={key === today || undefined}
                       data-past={key < today || undefined}
                       data-empty={items.length ? undefined : ""}
@@ -397,7 +410,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                       onDrop={(e) => drop(e, key)}
                     >
                       <div className={cn("flex items-baseline gap-1.5 text-xs text-muted-foreground", GRID[range].head)}>
-                        <span className="w-7">{label(key, { weekday: "short" })}</span>
+                        <span className="w-6 max-sm:text-[11px]">{label(key, { weekday: "short" })}</span>
                         <b className="min-w-6 rounded-sm px-1 text-center text-sm font-semibold text-foreground tabular-nums group-data-[past]/day:text-muted-foreground group-data-[today]/day:bg-primary group-data-[today]/day:text-primary-foreground">{label(key, { day: "numeric" })}</b>
                       </div>
                       <div className="flex min-w-0 flex-col gap-1.5">
@@ -408,11 +421,13 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                             <button
                               key={e.id}
                               type="button"
-                              className="flex w-full min-w-0 cursor-pointer flex-col gap-1 rounded-md border border-l-[3px] border-l-input bg-background p-2 text-left text-inherit outline-none transition-colors hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:shadow-[0_0_0_1px_var(--accent)] data-[tone=ok]:border-l-success data-[tone=accent]:border-l-primary data-[tone=warn]:border-l-warning data-[tone=danger]:border-l-destructive data-[ghost]:border-dashed data-[ghost]:bg-transparent data-[ghost=planned]:border-y-input data-[ghost=planned]:border-r-input data-[ghost=draft]:border-[color-mix(in_srgb,var(--accent)_55%,var(--line-2))] [&[draggable=true]]:cursor-grab"
+                              // A fill says who it is with: the accent waits on the founder, plain is settled, dashed is not written yet.
+                              className="flex w-full min-w-0 cursor-pointer flex-col gap-1 rounded-md border bg-background px-2.5 py-2 text-left text-inherit outline-none transition-[background-color,border-color,opacity] hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70 aria-pressed:border-primary aria-pressed:shadow-[0_0_0_1px_var(--accent)] data-[ghost=planned]:border-dashed data-[ghost=planned]:border-input data-[ghost=planned]:bg-transparent data-[tone=accent]:border-transparent data-[tone=accent]:bg-primary-wash data-[tone=danger]:border-transparent data-[tone=danger]:bg-destructive-wash data-[tone=warn]:border-transparent data-[tone=warn]:bg-warning-wash [&[draggable=true]]:cursor-grab"
+                              data-motion={e.id.replace(/^draft-/, "")}
                               data-slot-id={e.ghost ? undefined : e.id}
                               data-ghost={e.day ? "planned" : e.ghost ? "draft" : undefined}
                               data-testid={e.day ? "calendar-planned" : e.ghost ? "calendar-waiting-draft" : undefined}
-                              aria-pressed={sel?.id === e.id}
+                              aria-pressed={open?.id === e.id}
                               data-tone={tone}
                               title={`${e.title}. ${stLabel}${movable(e) ? ", drag to another day to move it" : ""}.`}
                               draggable={movable(e)}
@@ -421,7 +436,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                               onClick={() => (setPicked(e.id), setMoving(null))}
                             >
                               <span className="inline-flex min-w-0 flex-wrap items-center gap-x-[5px] gap-y-0.5 text-xs text-muted-foreground tabular-nums">
-                                {platformsOf(e).map((p) => (hasLogo(p) ? <PlatformMark key={p} platform={p} size={12} /> : null))}
+                                {platformsOf(e).map((p) => (hasLogo(p) ? <PlatformMark key={p} platform={p} size={13} /> : null))}
                                 {e.day && !e.about ? null : (
                                   <span>
                                     {e.day ? <span className="sr-only">about </span> : null}
@@ -431,7 +446,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                                 )}
                                 <span className={hasLogo(e.where.platform) ? "sr-only" : undefined}> · {chanName(e)}</span>
                               </span>
-                              <span className={cn("line-clamp-2 text-[13px] leading-[1.35] break-words hyphens-auto data-[bare]:text-muted-foreground", GRID[range].title)} lang="en" data-bare={e.bare || undefined}>
+                              <span className={cn("line-clamp-2 text-[13px] leading-[1.35] break-words @max-[760px]/cal:text-sm hyphens-auto data-[bare]:text-muted-foreground", GRID[range].title)} lang="en" data-bare={e.bare || undefined}>
                                 {e.title}
                               </span>
                               {/* Scheduled, Posted and Planned are the calm states: a coloured edge says them; the rest ask for the founder. */}
@@ -459,10 +474,16 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
           </>
         ) : null}
 
-        {!sel && !slots.length ? (
+        {state.status === "loading" ? (
+          <div className="flex flex-col gap-2" role="status" aria-label="Loading the calendar" aria-busy="true">
+            <Skeleton height={64} radius={12} />
+            <Skeleton height={280} radius={12} />
+          </div>
+        ) : null}
+        {!slots.length && state.status !== "loading" ? (
           <p className="text-sm leading-normal text-muted-foreground px-0.5" data-testid="calendar-empty">
             {/* Until the week is read, "nothing on the calendar" would be a guess. */}
-            {data ? `Nothing on the calendar this ${range}.` : state.status === "error" ? null : "Loading…"}
+            {data ? `Nothing on the calendar this ${range}.` : null}
           </p>
         ) : null}
 
@@ -474,63 +495,29 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
         ) : null}
       </Frame>
 
-      {sel ? <button type="button" className="fixed inset-0 z-30 cursor-default bg-foreground/10" aria-label="Close" tabIndex={-1} onClick={() => setPicked(null)} /> : null}
       {/* Over the page, not beside the grid: beside it, seven columns were squeezed to a letter each (2026-12-21). */}
-      <aside className="fixed inset-y-0 right-0 z-40 flex w-[min(400px,100vw)] flex-col border-l bg-card shadow-lg" aria-label="Selected item" hidden={!sel} data-testid="calendar-drawer">
-        {sel ? (
-          <>
-            <div className="flex min-h-[52px] items-center justify-between gap-2 border-b pr-3 pl-4">
-              <span className="text-sm leading-normal inline-flex items-center gap-2">
-                {platformsOf(sel).map((p) => (hasLogo(p) ? <PlatformMark key={p} platform={p} size={16} /> : null))}
-                <b className={hasLogo(sel.where.platform) ? "sr-only" : undefined}>{chanName(sel)}</b>
-                {sel.where.handle ? <span className="font-semibold">{sel.where.handle}</span> : null}
-                <span className="text-muted-foreground tabular-nums">
-                  {label(dayOf(sel), { weekday: "short", day: "numeric", month: "short" })}{sel.day ? (sel.about ? `, about ${zone.time(sel.at)}` : "") : ` ${zone.time(sel.at)}`}
-                </span>
+      {sel ? (
+        <SlotSheet
+          open={Boolean(open)}
+          onClose={() => setPicked(null)}
+          title={sel.title}
+          tag={
+            <span className={chip} data-tone={stOf(sel)[1]}>
+              {stOf(sel)[0]}
+            </span>
+          }
+          head={
+            <>
+              {platformsOf(sel).map((p) => (hasLogo(p) ? <PlatformMark key={p} platform={p} size={16} /> : null))}
+              <b className={hasLogo(sel.where.platform) ? "sr-only" : undefined}>{chanName(sel)}</b>
+              {sel.where.handle ? <span className="font-semibold">{sel.where.handle}</span> : null}
+              <span className="text-muted-foreground tabular-nums">
+                {label(dayOf(sel), { weekday: "short", day: "numeric", month: "short" })}{sel.day ? (sel.about ? `, about ${zone.time(sel.at)}` : "") : ` ${zone.time(sel.at)}`}
               </span>
-              <button type="button" className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label="Close" onClick={() => setPicked(null)}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M18 6 6 18" />
-                  <path d="m6 6 12 12" />
-                </svg>
-              </button>
-            </div>
-            <div className="flex flex-auto flex-col gap-3 p-4">
-              <div>
-                <span className={chip} data-tone={stOf(sel)[1]}>
-                  {stOf(sel)[0]}
-                </span>
-              </div>
-              <h2 className="m-0 text-lg leading-[1.35] font-semibold [overflow-wrap:anywhere]">{sel.title}</h2>
-              {sel.note && !sel.ghost && !(unposted(sel) && sel.note === "post it yourself") ? <p className="text-xs leading-snug text-muted-foreground">{sel.note}</p> : null}
-              {sel.day ? (
-                <PlannedPost
-                  key={sel.id}
-                  slot={sel}
-                  today={today}
-                  hasTopics={data?.hasTopics ?? true}
-                  days={daysAhead}
-                  moving={moving === sel.id}
-                  onMoving={(on) => setMoving(on ? sel.id : null)}
-                  onMove={(day) => void movePlanned(sel, day)}
-                  onIdea={(idea) => writeIdea(sel, idea)}
-                />
-              ) : null}
-              {unposted(sel) ? (
-                <p className="text-sm leading-normal text-muted-foreground" data-testid="slot-not-connected">
-                  No {chanName(sel)} account connected: post it yourself at this time, or connect {chanName(sel)}.
-                </p>
-              ) : null}
-              {selCard ? (
-                <div>
-                  <ApprovalCard card={selCard} sample={sampleCards} onDecide={onDecide} open />
-                </div>
-              ) : null}
-              {moving === sel.id && !sel.day ? (
-                <MoveForm slot={sel} timezone={data?.timezone ?? "UTC"} onCancel={() => setMoving(null)} onMove={(at) => (setMoving(null), void move(sel, at))} />
-              ) : null}
-            </div>
-            <div className="flex flex-wrap justify-end gap-2 border-t px-4 py-3 empty:hidden">
+            </>
+          }
+          footer={
+            <>
               {movable(sel) && !sel.day ? (
                 <button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => setMoving(sel.id)}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -564,10 +551,79 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                   Fix the account
                 </Link>
               ) : null}
-            </div>
-          </>
-        ) : null}
-      </aside>
+            </>
+          }
+        >
+              {sel.note && !sel.ghost && !(unposted(sel) && sel.note === "post it yourself") ? <p className="text-xs leading-snug text-muted-foreground">{sel.note}</p> : null}
+              {sel.day ? (
+                <PlannedPost
+                  key={sel.id}
+                  slot={sel}
+                  today={today}
+                  hasTopics={data?.hasTopics ?? true}
+                  days={daysAhead}
+                  moving={moving === sel.id}
+                  onMoving={(on) => setMoving(on ? sel.id : null)}
+                  onMove={(day) => void movePlanned(sel, day)}
+                  onIdea={(idea) => writeIdea(sel, idea)}
+                />
+              ) : null}
+              {unposted(sel) ? (
+                <p className="text-sm leading-normal text-muted-foreground" data-testid="slot-not-connected">
+                  No {chanName(sel)} account connected: post it yourself at this time, or connect {chanName(sel)}.
+                </p>
+              ) : null}
+              {selCard ? (
+                <div>
+                  <ApprovalCard card={selCard} sample={sampleCards} onDecide={onDecide} open />
+                </div>
+              ) : null}
+              {moving === sel.id && !sel.day ? (
+                <MoveForm slot={sel} timezone={data?.timezone ?? "UTC"} onCancel={() => setMoving(null)} onMove={(at) => (setMoving(null), void move(sel, at))} />
+              ) : null}
+        </SlotSheet>
+      ) : null}
+    </div>
+  );
+}
+
+const loadSlotSheet = () => import("./SlotSheet");
+const SlotSheet = dynamic(loadSlotSheet, { ssr: false });
+
+/**
+ * The week at a glance above its list of days: a dot for every post, in its state's colour, and a tap that goes to the
+ * day. Beside a chat the seven columns do not fit, and a list alone never showed the shape of the week.
+ */
+function WeekStrip({ days, today, slots, dayOf }: { days: string[]; today: string; slots: Slot[]; dayOf: (s: Slot) => string }) {
+  return (
+    <div className="mb-3 grid grid-cols-7 gap-1 @min-[760px]/cal:hidden" role="group" aria-label="Days of this week" data-testid="calendar-strip">
+      {days.map((key) => {
+        const posts = slots.filter((s) => dayOf(s) === key);
+        return (
+          <button
+            key={key}
+            type="button"
+            disabled={!posts.length}
+            aria-label={`${label(key, { weekday: "long", day: "numeric", month: "long" })}, ${posts.length} ${posts.length === 1 ? "post" : "posts"}`}
+            data-today={key === today || undefined}
+            className="group/strip flex min-w-0 cursor-pointer flex-col items-center gap-0.5 rounded-lg border border-transparent py-2 text-muted-foreground outline-none transition-colors enabled:hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default data-[today]:border-border data-[today]:bg-card data-[today]:text-foreground data-[today]:shadow-xs"
+            onClick={(e) => {
+              const day = e.currentTarget.closest('[data-testid="v2-schedule"]')?.querySelector<HTMLElement>(`[data-day="${key}"]`);
+              const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+              day?.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+              if (!calm) day?.animate([{ backgroundColor: "var(--accent-wash)" }, { backgroundColor: "transparent" }], { duration: 1100, easing: "ease-out" });
+            }}
+          >
+            <span className="text-xs">{label(key, { weekday: "short" })}</span>
+            <b className="text-base leading-6 font-semibold text-foreground tabular-nums group-disabled/strip:font-medium group-disabled/strip:text-subtle group-data-[today]/strip:text-primary-text">{label(key, { day: "numeric" })}</b>
+            <span className="flex h-1.5 items-center gap-1" aria-hidden="true">
+              {posts.slice(0, 4).map((s) => (
+                <span key={s.id} className="size-1.5 animate-rise rounded-full bg-input data-[planned]:border data-[planned]:border-subtle data-[planned]:bg-transparent data-[tone=accent]:bg-primary data-[tone=danger]:bg-destructive data-[tone=none]:bg-muted-foreground data-[tone=ok]:bg-success data-[tone=warn]:bg-warning" data-planned={s.day && !s.writing ? "" : undefined} data-tone={stOf(s)[1] ?? "none"} />
+              ))}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { ApprovalCard } from "@/components/cards/ApprovalCard";
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { fillChat } from "@/components/dashboard/TodayBlock";
 import { useShellState } from "@/components/shell-v2/ShellState";
+import { Skeleton } from "@/components/clipping/Skeleton";
 import { useScreen } from "@/components/screens/useScreen";
 import { PLATFORM_LABEL as SOURCE_LABEL } from "@/lib/cmo/social/conversations";
 import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
@@ -20,6 +21,8 @@ import { formatWhen, fromLocalInput, localMonday, toLocalInput } from "@/lib/tim
 
 import { KIND_ICON, PLATFORM_ICON } from "./cards";
 import { PageHeader } from "./PageHeader";
+import { useHeldFirst, useLiveWork } from "./live";
+import { Count, useListMotion } from "./motion";
 import { PlatformBadge, PlatformMark, hasLogo } from "./platform-logos";
 import { whereSaid } from "./LibraryView";
 import { useDecide } from "./useDecide";
@@ -162,6 +165,12 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
     reloadCards();
   });
 
+  // A draft that lands, or a decision made elsewhere, shows here by itself, and the rows move to where they now belong.
+  useLiveWork(() => {
+    reload();
+    reloadCards();
+  }, !sample);
+
   const timezone = data?.timezone ?? "UTC";
   const liveDrafts = state.status === "ready" && state.live.drafts;
   const drafts = data?.drafts ?? [];
@@ -186,7 +195,9 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
   const sections = postSections(byPlatform(drafts));
   // Last week's drafts nobody decided sit in New drafts, marked, so the founder approves or skips them.
   const lastWeek = new Set(draftsLeftOver(drafts).map((d) => d.id));
-  const firstOpen = open ?? waiting.find((d) => d.approvalId)?.id ?? waiting[0]?.id ?? null;
+  const firstWaiting = useHeldFirst([...waiting.filter((d) => d.approvalId), ...waiting.filter((d) => !d.approvalId)].map((d) => d.id));
+  const firstOpen = open ?? firstWaiting;
+  const rowsRef = useListMotion<HTMLDivElement>({ scope: active ?? "", glow: true });
   // The side card: this week's first seven, in the order they go out.
   const week = thisWeek.slice(0, 7);
   const askPrompt = ASK_KINDS.find((k) => k.id === askKind)!;
@@ -262,10 +273,11 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
     const shown = channel ? { ...d, platform: channel } : d;
     const compose = composeHref(shown, card);
     return (
-      <div key={d.id} className={cn(surface, "overflow-hidden p-0")} data-active={isOpen || timingOpen || undefined} data-open={isOpen || timingOpen} data-testid="writer-row" data-platform={d.platform} id={`post-${d.id}`}>
+      <div key={d.id} className={cn(surface, "overflow-hidden p-0 transition-shadow")} data-motion={d.id} data-active={isOpen || timingOpen || undefined} data-open={isOpen || timingOpen} data-testid="writer-row" data-platform={d.platform} id={`post-${d.id}`}>
         <div className="flex min-w-0 items-center max-sm:flex-wrap">
-          <button type="button" className="group/main flex min-h-[52px] min-w-0 flex-auto cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent py-2 pr-2 pl-3 text-left text-inherit outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] data-[static]:cursor-default max-sm:basis-full max-sm:pb-0" onClick={opens ? () => setOpen(isOpen ? "" : d.id) : undefined} aria-expanded={opens ? isOpen : undefined} data-static={opens ? undefined : ""}>
-            <span className="inline-flex size-7 flex-none items-center justify-center rounded-md bg-muted text-foreground [&_svg]:size-[15px]">{iconOf(shown)}</span>
+          <button type="button" className="group/main flex min-h-[52px] min-w-0 flex-auto cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent py-3 pr-2 pl-4 text-left text-inherit outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] data-[static]:cursor-default max-sm:basis-full max-sm:pb-0" onClick={opens ? () => setOpen(isOpen ? "" : d.id) : undefined} aria-expanded={opens ? isOpen : undefined} data-static={opens ? undefined : ""}>
+            {/* On a channel's page every row is that channel's: its logo on each said nothing (2026-12-24). */}
+            {channel ? null : <span className="inline-flex size-7 flex-none items-center justify-center rounded-md bg-muted text-foreground [&_svg]:size-[15px]">{iconOf(shown)}</span>}
             <span className="flex min-w-0 flex-auto flex-col gap-px">
               <span className="min-w-0 truncate text-sm font-medium group-[:not([data-static])]/main:group-hover/main:text-primary-text max-sm:line-clamp-2 max-sm:whitespace-normal">
                 {d.no ? (
@@ -300,7 +312,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
               ) : null}
             </span>
           </button>
-          <div className="flex flex-none items-center gap-3 pr-3 max-sm:flex-[1_1_100%] max-sm:flex-wrap max-sm:gap-2 max-sm:pt-1 max-sm:pr-3 max-sm:pb-3 max-sm:pl-[calc(12px+28px+12px)]">
+          <div className="flex flex-none items-center gap-3 pr-3 max-sm:flex-[1_1_100%] max-sm:flex-wrap max-sm:gap-2 max-sm:pt-1.5 max-sm:pr-3 max-sm:pb-3 max-sm:pl-4">
             {schedules ? (
               <button type="button" className={chip} data-tone={tone} aria-expanded={timingOpen} onClick={() => setTiming(timingOpen ? null : d.id)} data-testid="writer-schedule">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -329,18 +341,18 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
           <SchedulePanel draft={d} timezone={timezone} saving={saving === d.id} onMove={(at) => void move(d, at)} onClose={() => setTiming(null)} channel={channel} />
         ) : null}
         {isOpen && card ? (
-          <div className="flex flex-col gap-3 border-t p-4 sm:pl-[calc(12px+28px+12px)]">
+          <div className={cn("flex animate-rise flex-col gap-3 border-t p-4", !channel && "sm:pl-[calc(12px+28px+12px)]")}>
             <ApprovalCard card={card} sample={sample} onDecide={onDecide} open />
             {d.sources?.length ? <SourceList sources={d.sources} /> : null}
             {compose ? (
-              <Link className={cn(buttonVariants({ variant: "outline", size: "sm" }), "self-start")} href={compose} data-testid="writer-open-composer">
+              <Link className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "self-end text-muted-foreground")} href={compose} data-testid="writer-open-composer">
                 Open in Composer
               </Link>
             ) : null}
           </div>
         ) : null}
         {isOpen && !card && d.column === "waiting" ? (
-          <div className="flex flex-col gap-3 border-t p-4 sm:pl-[calc(12px+28px+12px)]" data-testid="writer-show-now">
+          <div className={cn("flex animate-rise flex-col gap-3 border-t p-4", !channel && "sm:pl-[calc(12px+28px+12px)]")} data-testid="writer-show-now">
             {d.text ? <p className="rounded-md border bg-background p-3 text-[15.5px] leading-[1.55] whitespace-pre-line [overflow-wrap:anywhere]">{d.text}</p> : null}
             {d.sources?.length ? <SourceList sources={d.sources} /> : null}
             <p className="text-sm leading-normal text-muted-foreground">
@@ -373,38 +385,41 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
   // Inside a channel agent's page the layout is already the <main> landmark and already carries the page head.
   const Frame = channel ? "div" : "main";
   return (
-    <div className="mx-auto flex max-w-[1320px] flex-wrap gap-6 px-6 pt-6 pb-10 max-sm:gap-4 max-sm:px-4 max-sm:pt-4 max-sm:pb-8 text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2" data-testid="v2-writer">
+    <div className={cn("mx-auto flex max-w-[1320px] flex-wrap gap-6 max-sm:gap-4", !channel && "px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8", "text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2")} data-testid="v2-writer">
       <Frame className="min-w-0 flex-[999_1_600px]">
+        {channel ? (
+          <>
+            {/* The lit tab already says Drafts and the head how many wait: only what those two leave out is written. */}
+            <h2 className="sr-only">Drafts</h2>
+            {held || lost ? <p className="mb-3 text-[13px] text-muted-foreground">{statusLine}</p> : null}
+          </>
+        ) : (
         <PageHeader
           title="Drafts"
-          level={channel ? "h2" : "h1"}
           status={statusLine}
-          platforms={
-            channel
-              ? undefined
-              : [
-                  { id: "x", label: "X" },
-                  { id: "linkedin", label: "LinkedIn" },
-                  { id: "threads", label: "Threads" },
-                ]
-          }
+          platforms={[
+            { id: "x", label: "X" },
+            { id: "linkedin", label: "LinkedIn" },
+            { id: "threads", label: "Threads" },
+          ]}
         />
+        )}
 
         <AllowanceBanner state={usageState} />
         <FreeLockedCard state={usageState} where="post" />
 
         <form
-          className={cn(surface, "mb-6 flex flex-col gap-2 [&_label]:m-0")}
+          className="mb-6"
           onSubmit={(e) => {
             e.preventDefault();
             write();
           }}
         >
-          <label htmlFor="ask-writer" className={fieldLabel}>
+          <label htmlFor="ask-writer" className="sr-only">
             Ask for a post
           </label>
-          <div className="flex flex-wrap items-center gap-2 [&>input]:min-w-0 [&>input]:flex-[1_1_220px]">
-            <input id="ask-writer" className={inputClassName} type="text" placeholder="What should it be about?" value={ask} onChange={(e) => setAsk(e.target.value)} />
+          <div className={cn("flex items-center gap-2 [&>input]:min-w-0 [&>input]:flex-[1_1_0]", !channel && "flex-wrap [&>input]:flex-[1_1_220px]")}>
+            <input id="ask-writer" className={cn(inputClassName, "bg-card")} type="text" placeholder="Ask for a post about…" value={ask} onChange={(e) => setAsk(e.target.value)} />
             {/* Which platform, as the platforms' own icons: a toggle each instead of a select (owner, 2026-11-23). */}
             {channel ? null : (
             <span role="group" aria-label="Write for" className={cn(segment, "[&>button]:min-w-9 [&>button]:justify-center [&>button]:gap-1.5 [&>button]:px-2 [&_.pl-badge]:!rounded-[4px]")}>
@@ -455,8 +470,16 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
 
         {state.status === "error" ? <p className="text-sm leading-normal text-muted-foreground mt-4">{state.message}</p> : null}
 
+        {state.status === "loading" ? (
+          <div className="flex flex-col gap-2" role="status" aria-label="Loading your drafts" aria-busy="true">
+            <Skeleton height={56} radius={12} />
+            <Skeleton height={56} radius={12} />
+            <Skeleton height={56} radius={12} />
+          </div>
+        ) : null}
+
         {data ? (
-          <div className="flex min-w-0 flex-col gap-3 gap-6 mt-4">
+          <div ref={rowsRef} className="relative flex min-w-0 flex-col gap-6">
             {linkGone ? (
               <p className="text-sm leading-normal text-muted-foreground" role="status" data-testid="writer-link-gone">
                 That post is older than two weeks, so it is not listed here.
@@ -465,6 +488,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
             {(channel ? scoped : drafts).length === 0 ? (
               <div className={cn(surface, empty)}>
                 <p className={emptyTitle}>{channel ? `No ${PLATFORM_LABEL[channel]} drafts yet` : "No posts yet"}</p>
+                {channel ? <p>Ask for one above, or see what is planned in the Calendar.</p> : null}
               </div>
             ) : null}
             {/* Four stacked sections made this page 2.6 screens (owner, 2026-12-13). An empty one is its heading and
@@ -476,7 +500,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
                   const head = (
                     <>
                       <span>{label}</span>
-                      <span className="text-muted-foreground tabular-nums">{rows.length}</span>
+                      <Count value={rows.length} className="text-muted-foreground" />
                     </>
                   );
                   // An empty section is noise on a channel's page; the index keeps its headings elsewhere.
@@ -512,7 +536,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
 
       </Frame>
 
-      <aside className="flex max-w-[360px] flex-[1_1_300px] flex-col gap-4 max-sm:max-w-none">
+      <aside className={cn("flex flex-[1_1_300px] flex-col gap-4 max-sm:max-w-none empty:hidden", !channel && "max-w-[360px]")}>
         {/* On a channel's page the week is its Calendar tab, one click away; only the voice stays here. */}
         {channel ? null : (
         <section className={surface} aria-labelledby="writer-week-title">
@@ -549,6 +573,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
           ) : null}
         </section>
         )}
+        {channel && !data?.voice.wordsCut.length && !data?.voice.lines.length ? null : (
         <section className={surface} aria-labelledby="writer-voice-title">
           <div className={surfaceHead}>
             <h2 id="writer-voice-title">Your voice</h2>
@@ -576,6 +601,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
             </div>
           ) : null}
         </section>
+        )}
       </aside>
     </div>
   );
@@ -591,7 +617,7 @@ function SchedulePanel({ draft, timezone, saving, onMove, onClose, channel }: { 
   const at = fromLocalInput(value, timezone);
   const platform = PLATFORM_LABEL[draft.platform];
   return (
-    <div className="flex flex-col gap-3 border-t p-4 sm:pl-[calc(12px+28px+12px)]" data-testid="writer-schedule-panel">
+    <div className={cn("flex animate-rise flex-col gap-3 border-t p-4", !channel && "sm:pl-[calc(12px+28px+12px)]")} data-testid="writer-schedule-panel">
       <p className="text-sm leading-normal">
         Goes out <b className="tabular-nums">{formatWhen(draft.at!, timezone)}</b> <span className="text-muted-foreground">· {platform} · {timezone}</span>
       </p>

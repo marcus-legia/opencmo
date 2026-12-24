@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
+import { Skeleton } from "@/components/clipping/Skeleton";
 import { useShellState } from "@/components/shell-v2/ShellState";
 import { useScreen } from "@/components/screens/useScreen";
-import { TEXT_PLATFORMS, connectedOnly, dayTargets, daysText, type PostingPlan } from "@/lib/cmo/posting-plan";
 import type { CmoState, DocumentRow } from "@/lib/cmo/state";
-import type { ScheduleScreen } from "@/lib/screens/schedule";
 
 import { PageHeader } from "./PageHeader";
 import { PostingPlanPanel } from "./PostingPlanPanel";
+import { planSummary } from "./plan-summary";
 
 import { buttonVariants } from "@/components/shadcn/button";
 import { fieldLabel, surface } from "@/components/shadcn/classes";
@@ -19,8 +19,6 @@ import { inputClassName } from "@/components/shadcn/input";
 import { textareaClassName } from "@/components/shadcn/textarea";
 import { cn } from "@/lib/utils";
 
-const TEXT_LABEL: Record<(typeof TEXT_PLATFORMS)[number], string> = { x: "X", threads: "Threads", linkedin: "LinkedIn", facebook: "Facebook Page" };
-const listOf = (names: string[]) => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
@@ -37,16 +35,6 @@ function readPillars(value: unknown): Pillar[] {
     const lines = (value: unknown) => (Array.isArray(value) ? value : []).map(text).filter(Boolean);
     return [{ name, promise: text(pillar.promise), evidence: lines(pillar.evidence), quotes: lines(pillar.quotes), sources: lines(pillar.sources).filter((url) => url.startsWith("https://")) }];
   });
-}
-
-/** The plan in one line, from what really runs: only platforms with an account get posts (`connectedOnly`). */
-export function planSummary(plan: PostingPlan, accounts: ScheduleScreen["accounts"]): string {
-  const on = TEXT_PLATFORMS.filter((id) => accounts.some((a) => a.platform === id && a.status === "connected"));
-  const running = connectedOnly(plan, on);
-  const n = dayTargets(running).length;
-  if (!n) return "nothing is written until a platform is connected";
-  const where = listOf(TEXT_PLATFORMS.filter((id) => running.text[id] > 0).map((id) => TEXT_LABEL[id]));
-  return `${n} ${n === 1 ? "post" : "posts"} a day on ${where}${plan.days ? `, ${daysText(plan)}` : ""}`;
 }
 
 /**
@@ -145,9 +133,10 @@ export function PlanView({ embedded = false, cadence = true, version = 0 }: { em
 
   const Frame = cadence ? "main" : "div";
   return (
-    <div className="flex min-h-full max-[1000px]:flex-wrap text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2 flex min-h-full max-[1000px]:flex-wrap text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2" data-testid="v2-plan">
-      <Frame className="flex min-w-0 flex-auto flex-col gap-4 px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8 max-w-[760px]">
+    <div className="flex min-h-full max-[1000px]:flex-wrap text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2" data-testid="v2-plan">
+      <Frame className={cn("flex min-w-0 flex-auto flex-col gap-4", cadence && "max-w-[760px] px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8")}>
         <PageHeader
+          className="mb-0 max-sm:mb-0"
           title={cadence ? "Plan" : "What to write"}
           level={cadence ? "h1" : "h2"}
           status={data ? <span data-testid="plan-summary">{cap(planSummary(data.postingPlan, data.accounts))}</span> : state.status === "loading" ? "Loading your plan…" : null}
@@ -159,49 +148,34 @@ export function PlanView({ embedded = false, cadence = true, version = 0 }: { em
           <p role="alert">Your posting plan could not be read. Reload the page to try again.</p>
         ) : null}
 
-        <section aria-labelledby="plan-write" className={cn(surface, "m-0 flex flex-col gap-4")} data-testid="plan-write">
-          <div className="flex flex-wrap items-start justify-between gap-3 [&_h2]:m-0 [&_h2]:text-[15.5px] [&_h2]:font-semibold [&_p]:mt-0.5 [&_p]:text-sm [&_p]:text-muted-foreground">
-            <div>
-              <h2 id="plan-write">What to write</h2>
-            </div>
-          </div>
-
+        {/* What the founder edits comes first; what it was written from comes last (2026-12-24: it was a box in a box in a
+            box, with the reading above the topics). */}
+        <div className="flex min-w-0 flex-col gap-4" data-testid="plan-write">
           {docFailed ? (
             <p role="alert">Your plan could not be read. Reload the page to try again.</p>
           ) : !loaded ? (
-            <p className="text-sm leading-normal text-muted-foreground">Loading…</p>
+            <div className="flex flex-col gap-3" role="status" aria-label="Loading your plan" aria-busy="true">
+              <Skeleton height={220} radius={12} />
+              <Skeleton height={140} radius={12} />
+            </div>
           ) : (
             <>
-              <section aria-labelledby="plan-yours" className="flex flex-col gap-3 rounded-md border bg-muted p-4 [&>h3]:m-0 [&>h3]:text-foreground [&>p]:m-0" data-testid="plan-yours">
-                <h3 id="plan-yours" className={fieldLabel}>
-                  What Ferreto read from your site
+              <section aria-labelledby="plan-topics" className={cn(surface, "m-0 flex flex-col gap-0")}>
+                <h3 id="plan-topics" className="m-0 text-base font-semibold">
+                  Your topics
                 </h3>
-                {read.oneLiner || read.audience || read.icp ? (
-                  <ul className="m-0 flex flex-col gap-0.5 pl-[18px] text-foreground">
-                    {read.oneLiner ? <li>{read.oneLiner}</li> : null}
-                    {read.audience ? <li>Who buys it: {read.audience}</li> : null}
-                    {read.icp ? <li>Who to write for: {read.icp}</li> : null}
-                  </ul>
-                ) : (
-                  <p className="text-sm leading-normal text-muted-foreground">Nothing read from your site yet.</p>
-                )}
-                <p className="text-sm leading-normal text-muted-foreground">
-                  Change any of this on your <Link href="/app/business">Business</Link> page.
-                </p>
-
-                <h3 className={fieldLabel}>What it would write about</h3>
-                <p className="text-sm leading-normal text-muted-foreground">
-                  Your posts stay on these. The ideas for each one are in your{" "}
-                  <Link className="font-medium text-primary underline-offset-4 hover:underline" href="/app/library">
+                <p className="text-muted-foreground">
+                  Every post stays on one of these. The ideas for each are in your{" "}
+                  <Link className="font-medium text-primary-text underline underline-offset-4" href="/app/library">
                     Library
                   </Link>
                   .
                 </p>
                 {pillars.length ? (
                   pillars.map((pillar, i) => (
-                    <div key={i} className="flex flex-col gap-2 rounded-sm border bg-card p-3" data-testid="plan-pillar">
-                      <label className="flex flex-col gap-1.5 [&>span]:m-0 [&>span]:text-foreground [&_textarea]:mt-1 [&_textarea]:resize-y">
-                        <span className={fieldLabel}>Subject</span>
+                    <div key={i} className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-2" data-testid="plan-pillar">
+                      <label className="flex min-w-0 flex-col gap-1.5">
+                        <span className={fieldLabel}>Topic {i + 1}</span>
                         <input
                           className={inputClassName}
                           type="text"
@@ -210,42 +184,45 @@ export function PlanView({ embedded = false, cadence = true, version = 0 }: { em
                           onChange={(e) => setPillars((was) => was.map((p, at) => (at === i ? { ...p, name: e.target.value } : p)))}
                         />
                       </label>
-                      <label className="flex flex-col gap-1.5 [&>span]:m-0 [&>span]:text-foreground [&_textarea]:mt-1 [&_textarea]:resize-y">
+                      <label className="flex min-w-0 flex-col gap-1.5">
                         <span className={fieldLabel}>What the reader gets</span>
-                        <input
-                          className={inputClassName}
-                          type="text"
+                        {/* Two lines: on a phone one line cut the sentence. */}
+                        <textarea
+                          className={cn(textareaClassName, "min-h-0 resize-none py-[7px] [field-sizing:content]")}
+                          rows={1}
                           maxLength={200}
                           value={pillar.promise}
-                          onChange={(e) => setPillars((was) => was.map((p, at) => (at === i ? { ...p, promise: e.target.value } : p)))}
+                          onChange={(e) => setPillars((was) => was.map((p, at) => (at === i ? { ...p, promise: e.target.value.replace(/\n/g, " ") } : p)))}
                         />
                       </label>
                     </div>
                   ))
                 ) : (
-                  <p className="text-sm leading-normal text-muted-foreground">Nothing to teach yet. Read your website again on the Business page, or write the content plan below.</p>
+                  <p className="mt-3 text-muted-foreground">Nothing to teach yet. Read your website again on the Business page, or write the content plan below.</p>
                 )}
               </section>
 
-              <label className="flex flex-col gap-1.5 [&>span]:m-0 [&>span]:text-foreground [&_textarea]:mt-1 [&_textarea]:resize-y">
-                <span className={fieldLabel}>Content plan</span>
-                <textarea
-                  className={textareaClassName}
-                  rows={6}
-                  maxLength={4000}
-                  value={contentPlan}
-                  onChange={(e) => setContentPlan(e.target.value)}
-                  placeholder="Week 1: why invoices get paid late. Week 2: our new reminder flow. Every Friday: one lesson from a customer call."
-                  data-testid="plan-content"
-                />
-              </label>
+              <section className={cn(surface, "m-0")}>
+                <label className="flex flex-col gap-3">
+                  <span className="text-base font-semibold">Content plan</span>
+                  <textarea
+                    className={textareaClassName}
+                    rows={5}
+                    maxLength={4000}
+                    value={contentPlan}
+                    onChange={(e) => setContentPlan(e.target.value)}
+                    placeholder="Week 1: why invoices get paid late. Week 2: our new reminder flow. Every Friday: one lesson from a customer call."
+                    data-testid="plan-content"
+                  />
+                </label>
+              </section>
 
               {error ? (
                 <p role="alert" className="text-[13px] text-destructive">
                   {error}
                 </p>
               ) : null}
-              <div className="flex min-w-0 flex-wrap items-center gap-2 items-center gap-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-3">
                 <button
                   type="button"
                   className={buttonVariants({ variant: "default" })}
@@ -255,12 +232,45 @@ export function PlanView({ embedded = false, cadence = true, version = 0 }: { em
                 >
                   {saving ? "Saving…" : unreviewed && !changed ? "Looks right" : "Save"}
                 </button>
-                {changed ? <span className="text-sm leading-normal text-muted-foreground">Not saved yet</span> : null}
-                {unreviewed && !changed ? <span className="text-sm leading-normal text-muted-foreground">Ferreto wrote this from your site. Nobody has checked it yet.</span> : null}
+                {changed ? <span className="animate-rise text-muted-foreground">Not saved yet</span> : null}
+                {unreviewed && !changed ? <span className="min-w-0 flex-1 text-muted-foreground">Ferreto wrote this from your site. Nobody has checked it yet.</span> : null}
               </div>
+
+              <section aria-labelledby="plan-yours" className="mt-2 flex flex-col gap-2 border-t pt-4" data-testid="plan-yours">
+                <h3 id="plan-yours" className={cn(fieldLabel, "m-0")}>
+                  What Ferreto read from your site
+                </h3>
+                {read.oneLiner || read.audience || read.icp ? (
+                  <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 [&>dd]:m-0 [&>dt]:text-muted-foreground">
+                    {read.oneLiner ? (
+                      <>
+                        <dt>You sell</dt>
+                        <dd>{read.oneLiner}</dd>
+                      </>
+                    ) : null}
+                    {read.audience ? (
+                      <>
+                        <dt>Buyers</dt>
+                        <dd>{read.audience}</dd>
+                      </>
+                    ) : null}
+                    {read.icp ? (
+                      <>
+                        <dt>Write for</dt>
+                        <dd>{read.icp}</dd>
+                      </>
+                    ) : null}
+                  </dl>
+                ) : (
+                  <p className="text-muted-foreground">Nothing read from your site yet.</p>
+                )}
+                <p className="text-muted-foreground">
+                  Change any of this on your <Link href="/app/business">Business</Link> page.
+                </p>
+              </section>
             </>
           )}
-        </section>
+        </div>
       </Frame>
     </div>
   );

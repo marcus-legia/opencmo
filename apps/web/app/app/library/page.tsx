@@ -52,7 +52,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
   const hooks = view === "hooks";
   const shelves = hooks ? null : isSample ? { pillars: SAMPLE_PILLARS, rows: SAMPLE_INGREDIENTS } : await readShelves();
   return (
-    <main className="relative mx-auto grid min-h-0 w-full max-w-[920px] flex-auto content-start gap-4 overflow-auto px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8" data-testid="library">
+    <main className="@container/uip relative mx-auto grid min-h-0 w-full max-w-[920px] flex-auto content-start gap-4 overflow-auto px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8" data-testid="library">
       <PageHeader title="Library" className="mb-0 max-sm:mb-0">
         <nav className={lineTabs} aria-label="Library">
           <Link href={`/app/library${isSample ? "?sample=1" : ""}`} aria-current={hooks ? undefined : "page"}>
