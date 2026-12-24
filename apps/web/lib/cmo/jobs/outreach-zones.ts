@@ -42,9 +42,9 @@ export const ZonesSchema = z.object({
           .array(
             z.object({
               source: z.enum(ZONE_SOURCES).describe(
-                "maps: businesses with a place on Google Maps; google: any business with a website, found by a Google search; instagram: creators, studios and shops on Instagram; meta_ads: businesses running Facebook or Instagram ads now; hiring: companies hiring for a role; fb_events: organisers of public events; youtube: channels; launches: makers who just launched an app or SaaS",
+                "maps: businesses with a place on Google Maps; google: any business with a website, found by a Google search; instagram: creators, studios and shops on Instagram; tiktok: creators and shops posting videos on TikTok; meta_ads: businesses running Facebook or Instagram ads now; hiring: companies hiring for a role; fb_events: organisers of public events; youtube: channels; news: businesses in the news for doing something new (opening, launching, raising money); reddit: people posting about their own business on Reddit; launches: makers who just launched an app or SaaS",
               ),
-              query: z.string().describe("maps: what a person types in Google Maps (\"wedding venue\"); google: a search a buyer of this kind would match (\"association annual conference\"); instagram: a kind of account (\"wedding photographer\"); meta_ads: words in their ads (\"dental implants\"); hiring: a job title (\"event manager\"); fb_events: a kind of event (\"conference\"); youtube: a kind of channel; launches: a few words or *"),
+              query: z.string().describe("maps: what a person types in Google Maps (\"wedding venue\"); google: a search a buyer of this kind would match (\"association annual conference\"); instagram: a kind of account (\"wedding photographer\"); tiktok: what their videos are about (\"custom cakes\"); meta_ads: words in their ads (\"dental implants\"); hiring: a job title (\"event manager\"); fb_events: a kind of event (\"conference\"); youtube: a kind of channel; news: the news and the kind of business (\"opens new dental clinic\"); reddit: words in a post about their own business (\"my bakery\"); launches: a few words or *"),
             }),
           )
           .describe("Every way of searching that fits this kind of customer, two to six, the best first"),
@@ -55,7 +55,7 @@ export const ZonesSchema = z.object({
 
 const ZONES_SYSTEM = `You read a founder's website and list who buys from them, so a radar can find those customers' public email addresses, in any field.
 - One zone per kind of customer. A customer is a business or a professional, never a private person: an event consultant sells to companies, associations and venues, not to couples.
-- For each zone, list every way of searching that fits (two to six), not just one. Where does this kind of customer show itself in public? Businesses with a place: maps and google. Creators, studios, shops: instagram, youtube, google. Businesses spending on marketing now: meta_ads. Companies growing a team: hiring. Organisers of events: fb_events. People who just launched software: launches.
+- For each zone, list every way of searching that fits (two to six), not just one. Where does this kind of customer show itself in public? Businesses with a place: maps and google. Creators, studios, shops: instagram, tiktok, youtube, google. Businesses spending on marketing now: meta_ads. Companies growing a team: hiring. Businesses opening, launching or raising money: news. Owners who talk about their business online: reddit. Organisers of events: fb_events. People who just launched software: launches.
 - Do not force a customer into a source that does not fit it. If only one way fits, give one.
 - Queries are short, two to four words, as a person would type them. Never put a place in a query: places go in scope.
 - scope: where to look, widest first. Only the United States (US) and the United Kingdom (GB). A service sold in person: its state or nation, and the office city. Software or digital products sold online: the country of the site, or US.

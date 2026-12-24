@@ -205,3 +205,13 @@ def test_a_zone_with_no_known_way_of_searching_is_skipped(world):
     store = FakeStore([{"id": "z9", "who": "x", "plans": [{"source": "carrier_pigeon", "query": "x"}]}])
     radar.process(store, _task(need=1))
     assert store.finished == [("short", {"off": True})]
+
+
+def test_a_customer_who_replied_seeds_similar_accounts_and_the_model_cannot_pick_it():
+    from opencmo.worker.outreach_radar_task import zones_from
+
+    zones = zones_from({"zones": [{"id": "z", "who": "Florists", "plans": [
+        {"source": "maps", "query": "florist"}, {"source": "similar", "query": "picked_by_hand"}],
+        "seeds": ["bloomandstem", "bad name!", "petals.co"]}]})
+    assert [(p.source, p.query) for p in zones[0].plans] == [
+        ("maps", "florist"), ("similar", "bloomandstem"), ("similar", "petals.co")]

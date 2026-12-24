@@ -29,7 +29,7 @@ select is((select location from public.outreach_settings where user_id = 'e38800
   'Austin, Texas', 'the location comes with them');
 
 select throws_ok($$ select public.outreach_zones_from_ferreto('e3880000-0000-4000-8000-00000000000a',
-  '[{"who":"X","source":"tiktok","query":"y"}]'::jsonb, null) $$, '22023', null, 'an unknown source is refused');
+  '[{"who":"X","source":"carrier_pigeon","query":"y"}]'::jsonb, null) $$, '22023', null, 'an unknown source is refused');
 select throws_ok($$ select public.outreach_zones_from_ferreto('e3880000-0000-4000-8000-00000000000a',
   (select jsonb_agg(jsonb_build_object('who','w','source','maps','query','q')) from generate_series(1,13)), null) $$,
   '22023', null, 'thirteen zones are too many');

@@ -112,3 +112,43 @@ def test_stop_is_asked_before_every_page_even_when_pages_are_empty():
     gen = walk(cells, read, lambda: len(reads), lambda: 0.0, {}, stop=lambda: len(reads) >= 3)
     assert list(gen) == []
     assert len(reads) == 3
+
+
+def test_a_lead_read_later_is_paid_only_when_the_run_asks_for_it():
+    zone = Zone("z", "Clinics", (Plan("meta_ads", "implants"),), (), ())
+    cells = build([zone], [], 0.0)
+    paid: list[str] = []
+
+    def later(site):
+        def make():
+            paid.append(site)
+            return None if site == "gone.com" else _lead(site)
+        return make
+
+    def read(cell):
+        return Page([Lead(site="", name="", source_url=f"https://facebook.com/{s}", signal="", mode="business",
+                          later=later(s)) for s in ("a.com", "gone.com", "b.com", "c.com")], cursor=None)
+
+    gen = walk(cells, read, lambda: 5 * len(paid), lambda: 0.0, {}, stop=lambda: len(paid) >= 3)
+    first = next(gen)
+    assert first[1].site == "a.com" and paid == ["a.com"], "nothing else is read before it is wanted"
+    assert [l.site for _, l in gen] == ["b.com"], "a page that gives nothing is skipped; the budget stops the rest"
+    assert paid == ["a.com", "gone.com", "b.com"]
+    assert cells[0].credits == 15, "what a lead read later costs is counted in its cell"
+
+
+def test_a_lead_read_later_that_fails_stops_its_source():
+    zone = Zone("z", "Clinics", (Plan("meta_ads", "implants"), Plan("maps", "clinic")), (), ())
+    cells = build([zone], [], 0.0)
+
+    def broken():
+        raise SourceError("Lurk down")
+
+    def read(cell):
+        if cell.plan.source == "meta_ads":
+            return Page([Lead(site="", name="", source_url=None, signal="", mode="business", later=broken)], cursor=None)
+        return Page([_lead("clinic.com")], cursor=None)
+
+    failed: dict[str, str] = {}
+    assert [l.site for _, l in walk(cells, read, lambda: 0, lambda: 0.0, failed)] == ["clinic.com"]
+    assert "meta_ads" in failed

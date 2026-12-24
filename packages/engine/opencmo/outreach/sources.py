@@ -4,13 +4,22 @@ A zone is a kind of customer with several ways to search (`Plan`: a source and a
 time for one place, so the coverage book (`walk.py`) can remember where it stopped and go on there the next day.
 
 - `maps`: businesses with an address, Google Maps around a city's centre (20 a page, 10 pages).
-- `launches`: makers who just launched, from Show HN and four subreddits.
+- `launches`: makers who just launched, from Show HN, four subreddits and DevHunt.
 - `hiring`: companies hiring in the zone's field, and the person there, checked on LinkedIn.
 - `google`: Google results that are a business's own site (lists and directories are skipped).
 - `instagram`: profiles whose name or bio matches; their link and any address on the profile.
 - `youtube`: channels; the link and address in their description.
 - `meta_ads`: businesses running Facebook or Instagram ads now in the country; their page's site and address.
 - `fb_events`: public events; the organiser's page, its site and address.
+- `news`: Google News headlines that name a business doing something new (opening, launching, raising); the business
+  is then looked up on Google Maps in the same place.
+- `reddit`: posts anywhere on Reddit that link the poster's own site.
+- `tiktok`: the accounts behind videos for a keyword; their bio link and address.
+- `similar` (spec 08 §6): accounts Instagram suggests next to a customer who replied; not a way of searching the model
+  picks, the radar adds it once someone replies.
+
+Ads, events, news, Reddit posts, TikTok accounts, similar accounts and DevHunt tools are read in two steps: a cheap page
+that lists them, then one call per lead made only when the run asks for one more person (`Lead.later`).
 
 Measured 2026-12-24 on three made-up founders (spec 08 §14): every source above clears one address per ten credits.
 """
@@ -21,10 +30,18 @@ import html
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from urllib.parse import urlsplit
 
-from opencmo.outreach.clients import Lurk, Post, ScrapeCreators, SourceError, hn_show
+from opencmo.outreach.clients import (
+    Lurk,
+    Post,
+    ScrapeCreators,
+    SourceError,
+    devhunt_new,
+    devhunt_tool,
+    hn_show,
+)
 from opencmo.outreach.site_email import (
     EMAIL,
     JUNK,
@@ -55,6 +72,8 @@ SHARED = re.compile(
     # Link-in-bio pages, donation and ticket platforms: their address is the platform's (found measuring, 2026-12-24).
     r"instabio\.cc|flowcode\.com|pixieset\.com|mypixieset\.com|direct\.me|givebutter\.com|betterunite\.com|onecause\.com|"
     r"beacons\.ai|stan\.store|hoo\.be|bio\.site|linkin\.bio|lnk\.bio|campsite\.bio|later\.com|milkshake\.app|"
+    # Link-in-bio shops and cards, found running TikTok and similar accounts (2026-12-25).
+    r"blinq\.me|like2b\.uy|likeshop\.me|liketoknow\.it|shopltk\.com|msha\.ke|snipfeed\.co|taplink\.cc|solo\.to|"
     r"eventbrite\.[a-z.]+|zeffy\.com|classy\.org|ticketleap\.com|tixr\.com|universe\.com|honeybook\.com|"
     r"dubsado\.com|calendly\.com|square\.site|squareup\.com|godaddysites\.com|google\.[a-z.]+|goo\.gl|"
     r"thumbtack\.com|bark\.com|angi\.com|houzz\.com|bbb\.org|yellowpages\.com|mapquest\.com|nextdoor\.com|"
@@ -107,6 +126,9 @@ class Lead:
     emails: tuple[str, ...] = ()
     #: Where the lead says it is, in its own words (an event's city, a page's address), for the place check.
     where: str | None = None
+    #: A lead not read yet: the paid call that makes it, made only when the run asks for one more person
+    #: (`walk.py`). `site` is empty until then. None: the lead is ready.
+    later: Callable[[], Lead | None] | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -260,6 +282,8 @@ GOOGLE_PAGES = 5
 #: A Google result whose title says it is a list ("Top 10 …", "The 15 best …") is about others, not one business.
 _LISTICLE = re.compile(r"^(top|best|the \d+|\d+ (best|top))\b", re.IGNORECASE)
 _EVENTS_PER_PAGE = 10
+#: DevHunt tools read in one run at most (50–120 are submitted a day, 2026-12-25).
+DEVHUNT_MAX = 150
 
 
 def _country(place: Area | None) -> str:
@@ -323,7 +347,23 @@ def _launches(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
                         leads.append(lead)
             if not after or not posts or min(p.created_at for p in posts) < since:
                 break
+    try:
+        tools = devhunt_new(svc.http, since=since)[:DEVHUNT_MAX]
+    except SourceError:
+        tools = []  # DevHunt down is not the end of Show HN and Reddit
+    for url in tools:
+        leads.append(_later(url, "", lambda url=url: _devhunt_lead(url, words, svc)))
     return Page(leads, None)
+
+
+def _devhunt_lead(url: str, words: list[str], svc: Services) -> Lead | None:
+    try:
+        post = devhunt_tool(svc.http, url)
+    except SourceError as error:
+        if error.retryable:
+            raise
+        return None
+    return _launch_lead(post, words) if post else None
 
 
 def _hiring(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
@@ -405,8 +445,14 @@ def _youtube(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
 
 
 def _from_page(url: str, svc: Services, *, signal: str, fallback: list[str]) -> Lead | None:
-    """A Facebook page's own site and address; else the site its ad or event links to."""
-    info = svc.lurk.facebook_page(url)
+    """A Facebook page's own site and address; else the site its ad or event links to. A page the service refuses
+    (gone, private) is one lead lost, not the source's end."""
+    try:
+        info = svc.lurk.facebook_page(url)
+    except SourceError as error:
+        if error.retryable:
+            raise
+        info = {}
     sites = info.get("websites") or []
     sites = [str(x) for x in (sites if isinstance(sites, list) else [sites]) if x]
     email = info.get("email")
@@ -418,7 +464,13 @@ def _from_page(url: str, svc: Services, *, signal: str, fallback: list[str]) -> 
                 where=str(info.get("address") or "") or None)
 
 
+def _later(source_url: str, signal: str, make: Callable[[], Lead | None]) -> Lead:
+    return Lead(site="", name="", source_url=source_url[:2048], signal=signal[:300], mode="business", later=make)
+
+
 def _meta_ads(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
+    """One page of ads is one call (about one credit); each advertiser's Facebook page costs more, so it is read only
+    when the run needs one more person (spec 08 §15: the first page cost 25 credits before anyone was read)."""
     ads, nxt = svc.lurk.meta_ads(plan.query, _country(place), cursor=cursor if isinstance(cursor, str) else None)
     leads, pages = [], set()
     for ad in ads:
@@ -428,30 +480,196 @@ def _meta_ads(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
             continue
         pages.add(page)
         link = str(snap.get("link_url") or "")
-        lead = _from_page(page, svc, signal=f"Advertising: {snap.get('title') or plan.query}",
-                          fallback=[f"https://{registered_domain(h)}" for h in [host_of(link)] if h])
-        if lead:
-            leads.append(lead)
+        signal = f"Advertising: {snap.get('title') or plan.query}"
+        fallback = [f"https://{registered_domain(h)}" for h in [host_of(link)] if h]
+        leads.append(_later(page, signal, lambda page=page, signal=signal, fallback=fallback:
+                            _from_page(page, svc, signal=signal, fallback=fallback)))
     return Page(leads, nxt)
 
 
+def _event_lead(event: dict, plan: Plan, sc: ScrapeCreators, svc: Services) -> Lead | None:
+    try:
+        info = sc.facebook_event(str(event["url"]))
+    except SourceError as error:
+        if error.retryable:
+            raise
+        return None
+    hosts = [h for h in info.get("hosts") or [] if isinstance(h, dict) and h.get("url")]
+    if not hosts:
+        return None
+    lead = _from_page(str(hosts[0]["url"]), svc, signal=f"Event: {event.get('name') or plan.query}",
+                      fallback=links_in(str(info.get("description") or "")))
+    if lead is None:
+        return None
+    return replace(lead, where=str(info.get("city") or info.get("address") or "") or lead.where)
+
+
 def _fb_events(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
+    """Like ads: the event and its organiser's page are read only when the run needs one more person."""
     sc = svc.need_sc()
     query = f"{plan.query} {_place_words(place)}".strip()
     events, nxt = sc.facebook_events(query, cursor=cursor if isinstance(cursor, str) else None)
     leads = []
     for event in events[:_EVENTS_PER_PAGE]:
-        if event.get("is_past"):
+        if event.get("is_past") or not event.get("url"):
             continue
-        info = sc.facebook_event(str(event["url"]))
-        hosts = [h for h in info.get("hosts") or [] if isinstance(h, dict) and h.get("url")]
-        if not hosts:
-            continue
-        lead = _from_page(str(hosts[0]["url"]), svc, signal=f"Event: {event.get('name') or plan.query}",
-                          fallback=links_in(str(info.get("description") or "")))
-        if lead:
-            leads.append(Lead(**{**lead.__dict__, "where": str(info.get("city") or info.get("address") or "") or lead.where}))
+        leads.append(_later(str(event["url"]), f"Event: {event.get('name') or plan.query}",
+                            lambda event=event: _event_lead(event, plan, sc, svc)))
     return Page(leads, nxt)
+
+
+#: A headline whose subject is a business doing something new: "Personal Warehouse Opens in Georgetown".
+_NEWS_VERB = re.compile(
+    r"^(?P<who>.{2,80}?)\s+(opens|to open|opening|launches|unveils|debuts|raises|secures|lands|expands|celebrates|"
+    r"announces|acquires|hires|names|appoints|relocates|moves|breaks ground|cuts ribbon|marks|wins)\b", re.IGNORECASE)
+#: A subject that is not a name: "New dental clinic opens …", "How one bakery …".
+_NEWS_NOT_A_NAME = re.compile(r"^(new|a|an|the|local|this|these|how|why|what|when|where|who|area|city|county|state|"
+                              r"here'?s|report|watch|video|photos?|exclusive|breaking)\b", re.IGNORECASE)
+_LETTERS = re.compile(r"[^a-z0-9]+")
+
+
+def news_subject(title: str) -> str | None:
+    """The business a headline is about, from its words alone; None when the headline names no one."""
+    title = re.sub(r"[®™©]", "", html.unescape(title or "")).strip()
+    title = re.sub(r"^(exclusive|breaking|update)\s*[|:–-]\s*", "", title, flags=re.IGNORECASE)
+    match = _NEWS_VERB.match(title)
+    if not match:
+        return None
+    who = re.sub(r"\s*,.*$", "", match.group("who")).strip(" '\"‘’“”")
+    words = who.split()
+    if not 1 <= len(words) <= 6 or _NEWS_NOT_A_NAME.match(who) or not any(w[:1].isupper() for w in words):
+        return None
+    return who[:80]
+
+
+def _same_name(a: str, b: str) -> bool:
+    x, y = _LETTERS.sub("", a.lower()), _LETTERS.sub("", b.lower())
+    return len(x) >= 4 and len(y) >= 4 and (x in y or y in x)
+
+
+def _news_lead(who: str, title: str, url: str, place: Area | None, svc: Services) -> Lead | None:
+    """The business on Google Maps by its name in the same place: its site, if one place there has that name."""
+    where = place.name if place and place.level != "country" else COUNTRY_NAMES.get(_country(place), "United States")
+    for p in svc.lurk.maps(who, where, page=1)[:5]:
+        if not _same_name(who, p.name) or p.closed or not p.website:
+            continue
+        site = own_site([p.website if "://" in p.website else f"https://{p.website}"])
+        if site:
+            return Lead(site=site, name=p.name, source_url=url[:2048], signal=f"In the news: {title}"[:300],
+                        mode="business", where=where)
+    return None
+
+
+def _news(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
+    query = f"{plan.query} {_place_words(place)}".strip()
+    articles = svc.lurk.news(query, _country(place), "last-month" if svc.first_run else "last-week")
+    leads, names = [], set()
+    for a in articles:
+        title = str(a.get("title") or "")
+        who = news_subject(title)
+        if who is None or who.lower() in names:
+            continue
+        names.add(who.lower())
+        url = str(a.get("google_news_url") or "")
+        leads.append(_later(url, f"In the news: {title}",
+                            lambda who=who, title=title, url=url: _news_lead(who, title, url, place, svc)))
+    return Page(leads, None)
+
+
+#: Reddit pages read for one search before it waits for the next day.
+REDDIT_PAGES = 5
+
+
+def _reddit_lead(permalink: str, words: list[str], svc: Services) -> Lead | None:
+    try:
+        post = svc.lurk.reddit_post(permalink)
+    except SourceError as error:
+        if error.retryable:
+            raise
+        return None
+    if post is None:
+        return None
+    lead = _launch_lead(post, words)
+    return replace(lead, mode="business") if lead and not HOSTED.search(lead.site) else lead
+
+
+def _reddit(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
+    """Posts anywhere on Reddit for the zone's words; only posts that link the poster's own site become leads."""
+    state = cursor if isinstance(cursor, dict) else {}
+    page = int(state.get("page") or 1)
+    posts, after = svc.lurk.reddit_search(plan.query, "month" if svc.first_run else "week", after=state.get("after"))
+    words = _words(plan.query)
+    leads = []
+    for raw in posts:
+        if raw.get("over_18") or raw.get("quarantine"):
+            continue
+        permalink = str(raw["permalink"])
+        leads.append(_later(f"https://www.reddit.com{permalink}", str(raw.get("title") or "")[:300],
+                            lambda permalink=permalink: _reddit_lead(permalink, words, svc)))
+    return Page(leads, {"after": after, "page": page + 1} if after and page < REDDIT_PAGES else None)
+
+
+def _profile_lead(*, links: list[str], bio: str, name: str, url: str, signal: str) -> Lead | None:
+    site = own_site([u for u in links + links_in(bio) if u])
+    if site is None:
+        return None  # spec 08 §4g: a profile with no site of its own waits until people without a site can be kept
+    return Lead(site=site, name=name[:200], source_url=url, signal=signal[:300], mode="business",
+                emails=found_emails(bio), where=bio[:300] or None)
+
+
+def _tiktok_lead(handle: str, signal: str, svc: Services) -> Lead | None:
+    try:
+        info = svc.lurk.tiktok_profile(handle)
+    except SourceError as error:
+        if error.retryable:
+            raise
+        return None
+    user = info.get("user") if isinstance(info.get("user"), dict) else {}
+    if not user or user.get("privateAccount"):
+        return None
+    return _profile_lead(links=[str(user.get("bioLink") or "")], bio=str(user.get("signature") or ""),
+                         name=str(user.get("nickname") or handle), url=f"https://www.tiktok.com/@{handle}",
+                         signal=str(user.get("category") or signal))
+
+
+def _tiktok(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
+    videos, nxt = svc.lurk.tiktok_videos(plan.query, cursor=cursor if isinstance(cursor, str) else None)
+    leads, seen = [], set()
+    for v in videos:
+        author = v["author"]
+        handle = str(author.get("uniqueId") or "")
+        if not handle or handle in seen or author.get("privateAccount"):
+            continue
+        seen.add(handle)
+        leads.append(_later(f"https://www.tiktok.com/@{handle}", plan.query,
+                            lambda handle=handle: _tiktok_lead(handle, plan.query, svc)))
+    return Page(leads, nxt)
+
+
+def _similar_lead(username: str, svc: Services) -> Lead | None:
+    try:
+        p = svc.lurk.instagram_profile(username)
+    except SourceError as error:
+        if error.retryable:
+            raise
+        return None
+    if not p or p.get("is_private"):
+        return None
+    links = [str(p.get("external_url") or "")] + [str(b.get("url") or "") for b in p.get("bio_links") or [] if isinstance(b, dict)]
+    return _profile_lead(links=links, bio=str(p.get("biography") or ""), name=str(p.get("full_name") or username),
+                         url=f"https://www.instagram.com/{username}/", signal=str(p.get("category") or "Instagram"))
+
+
+def _similar(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
+    """Spec 08 §6: the query is the Instagram name of a customer who replied; the leads are the accounts next to it."""
+    leads = []
+    for p in svc.lurk.instagram_similar(plan.query.strip().lstrip("@")):
+        if p.get("is_private"):
+            continue
+        username = str(p["username"])
+        leads.append(_later(f"https://www.instagram.com/{username}/", "",
+                            lambda username=username: _similar_lead(username, svc)))
+    return Page(leads, None)
 
 
 SOURCES: dict[str, Source] = {s.name: s for s in (
@@ -463,7 +681,13 @@ SOURCES: dict[str, Source] = {s.name: s for s in (
     Source("youtube", "country", 30, _youtube),
     Source("meta_ads", "country", 7, _meta_ads),
     Source("fb_events", "text", 7, _fb_events),
+    Source("news", "text", 1, _news),
+    Source("reddit", "none", 1, _reddit),
+    Source("tiktok", "none", 30, _tiktok),
+    Source("similar", "none", 30, _similar),
 )}
+#: Ways of searching the model may pick. `similar` comes from people who replied, never from the model.
+PICKED = tuple(name for name in SOURCES if name != "similar")
 
 
 def read_page(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:

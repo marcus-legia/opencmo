@@ -6,15 +6,21 @@ import type { Conversation } from "./replies";
  * it found, and one status line that always tells the truth (spec 01 §1). Pure, so `view.check.ts` reads every line.
  */
 
-/** Every way the radar searches (spec 08 §4; `outreach_sources()` in SQL, `SOURCES` in the worker). */
+/**
+ * Every way of searching a founder or the model picks (spec 08 §4; `outreach_sources()` in SQL, `PICKED` in the
+ * worker). The radar's own `similar` (accounts next to a customer who replied) is never picked, so it is not here.
+ */
 export const ZONE_SOURCES = [
   "maps",
   "google",
   "instagram",
+  "tiktok",
   "meta_ads",
   "hiring",
+  "news",
   "fb_events",
   "youtube",
+  "reddit",
   "launches",
 ] as const;
 export type ZoneSource = (typeof ZONE_SOURCES)[number];
@@ -23,10 +29,13 @@ export const SOURCE_LABEL: Record<ZoneSource, string> = {
   maps: "Google Maps",
   google: "Google",
   instagram: "Instagram",
+  tiktok: "TikTok",
   meta_ads: "Facebook & Instagram ads",
   hiring: "Job posts",
+  news: "News",
   fb_events: "Facebook events",
   youtube: "YouTube",
+  reddit: "Reddit",
   launches: "New launches",
 };
 /** What a search means for each source, for the zone editor. */
@@ -34,10 +43,13 @@ export const SOURCE_HINT: Record<ZoneSource, string> = {
   maps: "What you'd type in Google Maps: wedding venue",
   google: "What you'd type in Google: association annual conference",
   instagram: "A kind of account: wedding photographer",
+  tiktok: "What their videos are about: custom cakes",
   meta_ads: "Words in their ads: dental implants",
   hiring: "A job title: event manager",
+  news: "What a business does that makes news: opens new clinic",
   fb_events: "A kind of event: conference",
   youtube: "A kind of channel: photography business",
+  reddit: "Words in a post: my bakery",
   launches: "Words in a launch post, or * for any",
 };
 export const PER_DAY_MAX = 500;

@@ -12250,7 +12250,18 @@ CREATE FUNCTION public.outreach_radar_context(p_user uuid) RETURNS jsonb
                    where g.level = 'city' and exists (
                      select 1 from public.geo_places p where p.id = any (z.eff) and (
                        p.id = g.id or (p.level = 'region' and g.parent = p.id) or (p.level = 'country' and g.country = p.id)))
-                 ) c where c.rank <= 60)
+                 ) c where c.rank <= 60),
+      -- Spec 08 §6: the Instagram names of this zone's customers who replied, newest first.
+      'seeds', (select coalesce(jsonb_agg(d.name order by d.at desc), '[]'::jsonb) from (
+                 select x.name, max(x.at) as at from (
+                   select lower(substring(op.source_url from '^https?://(?:www\.)?instagram\.com/([A-Za-z0-9._]{1,30})/?')) as name,
+                          op.replied_at as at
+                   from public.outreach_people op
+                   where op.user_id = p_user and op.zone_id = z.id and op.replied_at is not null
+                     and op.state not in ('declined', 'bounced') and op.source in ('instagram', 'similar')
+                 ) x where x.name is not null and x.name not in ('p', 'reel', 'reels', 'explore', 'stories')
+                 group by x.name order by max(x.at) desc limit 5
+               ) d)
     ) order by z.position) from z), '[]'::jsonb),
     'book', coalesce((select jsonb_agg(jsonb_build_object('zone_id', b.zone_id, 'plan_key', b.plan_key,
       'place_key', b.place_key, 'cursor', b.cursor, 'done', b.done, 'last_at', extract(epoch from b.last_at),
@@ -12824,7 +12835,8 @@ CREATE FUNCTION public.outreach_source_ok(p_source text) RETURNS boolean
 CREATE FUNCTION public.outreach_sources() RETURNS text[]
     LANGUAGE sql IMMUTABLE
     SET search_path TO ''
-    AS $$ select array['maps', 'launches', 'hiring', 'google', 'instagram', 'youtube', 'meta_ads', 'fb_events'] $$;
+    AS $$ select array['maps', 'launches', 'hiring', 'google', 'instagram', 'youtube', 'meta_ads', 'fb_events',
+                   'news', 'reddit', 'tiktok', 'similar'] $$;
 
 
 --
@@ -12934,7 +12946,8 @@ begin
   loop
     v_source := coalesce(v_plan->>'source', '');
     v_query := btrim(coalesce(v_plan->>'query', ''));
-    if not public.outreach_source_ok(v_source) then
+    -- `similar` is added by the radar from customers who replied (spec 08 §6), never chosen.
+    if not public.outreach_source_ok(v_source) or v_source = 'similar' then
       raise exception 'The radar does not know that way of searching.' using errcode = '22023';
     end if;
     if char_length(v_query) not between 1 and 200 then

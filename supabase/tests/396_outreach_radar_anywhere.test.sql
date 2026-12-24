@@ -15,7 +15,7 @@ insert into public.profiles (id, email, timezone, plan) values
 on conflict (id) do update set timezone = excluded.timezone, plan = excluded.plan;
 
 -- Sources and places.
-select is(cardinality(public.outreach_sources()), 8, 'eight ways to search');
+select ok('maps' = any (public.outreach_sources()), 'maps is a way to search (397 counts them all)');
 select throws_ok($$ insert into public.outreach_people (user_id, source, site, state)
   values ('e3960000-0000-4000-8000-00000000000a', 'carrier_pigeon', 'x.test', 'dropped') $$, '23514', null,
   'a person from an unknown source is refused');
@@ -45,7 +45,7 @@ select is((select scope from public.outreach_settings where user_id = 'e3960000-
 select is((select home_place from public.outreach_settings where user_id = 'e3960000-0000-4000-8000-00000000000a'),
   'US-TX-4671654', 'the office is in Austin');
 select throws_ok($$ select public.outreach_zones_from_ferreto('e3960000-0000-4000-8000-00000000000b',
-  '[{"who":"X","plans":[{"source":"tiktok","query":"y"}]}]'::jsonb, null) $$, '22023', null, 'an unknown way is refused');
+  '[{"who":"X","plans":[{"source":"carrier_pigeon","query":"y"}]}]'::jsonb, null) $$, '22023', null, 'an unknown way is refused');
 select throws_ok($$ select public.outreach_zones_from_ferreto('e3960000-0000-4000-8000-00000000000b',
   (select jsonb_build_array(jsonb_build_object('who','w','plans',jsonb_agg(jsonb_build_object('source','google','query','q' || i))))
    from generate_series(1, 7) i), null) $$, '22023', null, 'at most six ways a zone');

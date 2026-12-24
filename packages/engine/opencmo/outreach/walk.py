@@ -113,7 +113,8 @@ def walk(cells: list[Cell], read: Callable[[Cell], Page], spent: Callable[[], in
          stop: Callable[[], bool] | None = None) -> Iterator[tuple[Cell, Lead]]:
     """Leads one page at a time, from the cell that should be read next. A source that fails is left alone for the
     rest of the run (`failed[source] = reason`); its cells keep their place in the book. `stop` is asked before every
-    paid page, so pages with no new lead (empty, all seen, all out of scope) never read past the run's limits."""
+    paid page, so pages with no new lead (empty, all seen, all out of scope) never read past the run's limits, and
+    before every lead that is read only when wanted (`Lead.later`)."""
     groups: dict[tuple[str, str], list[Cell]] = {}
     for c in cells:
         groups.setdefault((c.zone.id, c.plan.key), []).append(c)
@@ -158,6 +159,22 @@ def walk(cells: list[Cell], read: Callable[[Cell], Page], spent: Callable[[], in
         cell.done = page.cursor is None
         cell.leads += len(page.leads)
         for lead in page.leads:
+            if lead.later is not None:
+                # A lead not read yet (ads, events): read only now that the run asks for one more person.
+                if stop is not None and stop():
+                    return
+                before = spent()
+                try:
+                    made = lead.later()
+                except SourceError as error:
+                    log.warning("Outreach source %s stopped: %s", cell.plan.source, error)
+                    failed[cell.plan.source] = str(error)[:200]
+                    break
+                finally:
+                    cell.credits += max(0, spent() - before)
+                if made is None:
+                    continue
+                lead = made
             yield cell, lead
 
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import time
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
@@ -33,7 +34,7 @@ from opencmo.outreach.email_check import (
 )
 from opencmo.outreach.reoon import Reoon
 from opencmo.outreach.site_email import read_site
-from opencmo.outreach.sources import SOURCES, Area, Lead, Plan, Services, Zone, read_page
+from opencmo.outreach.sources import PICKED, Area, Lead, Plan, Services, Zone, read_page
 from opencmo.outreach.walk import Cell, build, in_scope, walk
 from opencmo.outreach.web import safe_get, web_client
 from opencmo.worker.task_run import TaskContext, TaskError, run_task
@@ -53,6 +54,9 @@ TIME_BUDGET = 25 * 60
 CREDITS_PER_PERSON = 15
 CREDITS_FLOOR = 40
 THREADS = 6
+#: Customers who replied used as seeds per zone (spec 08 §6), newest first; an Instagram name each.
+MAX_SEEDS = 5
+SEED_NAME = re.compile(r"[A-Za-z0-9._]{1,30}")
 #: The recheck of people kept unchecked takes at most this long, so it never eats the day's search.
 RECHECK_BUDGET = 5 * 60
 
@@ -81,7 +85,10 @@ def zones_from(context: dict[str, Any]) -> list[Zone]:
     zones = []
     for z in context.get("zones") or []:
         plans = tuple(Plan(str(p["source"]), str(p["query"])) for p in z.get("plans") or []
-                      if isinstance(p, dict) and p.get("enabled", True) and p.get("source") in SOURCES and p.get("query"))
+                      if isinstance(p, dict) and p.get("enabled", True) and p.get("source") in PICKED and p.get("query"))
+        # Spec 08 §6: a customer who replied is a seed; the accounts next to theirs come first among the new ones.
+        plans += tuple(Plan("similar", str(name)) for name in (z.get("seeds") or [])[:MAX_SEEDS]
+                       if isinstance(name, str) and SEED_NAME.fullmatch(name))
         if not plans:
             continue
         places = tuple(_place(p) for p in z.get("places") or [] if isinstance(p, dict))
