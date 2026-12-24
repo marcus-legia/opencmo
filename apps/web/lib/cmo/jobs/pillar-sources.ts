@@ -41,7 +41,7 @@ export const EVIDENCE_PER_POST = 2;
 
 /** The line a draft says when it has no Library conversation, no story and no pillar either. */
 export const NO_PILLARS =
-  "No post written: your Library has no conversations yet and your Post plan has no content pillars. Open Post > Plan to set them up, or ask in the chat for a post on a topic you choose.";
+  "No post written: you have not picked what your posts are about yet. Open What to write to choose your topics, or ask in the chat for a post on a topic you choose.";
 
 /** A pillar's lines as a job reads them: a full shelf of the store. */
 const MAX_LINES = 24;

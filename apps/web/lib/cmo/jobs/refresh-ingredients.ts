@@ -37,7 +37,7 @@ const HALF_SHELF = 3;
 /** Ideas saved from one week, over all shelves. */
 const MAX_NEW = 24;
 
-export const NO_PILLARS_TO_FILL = "No content pillars yet: nothing to look for.";
+export const NO_PILLARS_TO_FILL = "You have no topics yet: nothing to look for.";
 export const NOT_POSTING = "No posts are planned on any channel: nothing to look for.";
 export const NOTHING_NEW = "Nothing new this week. Your posts use the ideas you have.";
 
@@ -219,7 +219,7 @@ export async function refreshIngredients(ctx: JobContext, readers: FieldReaders 
   }, (n) => `${n.length} quotes`);
   if (!notes.length) return nothing(NOTHING_NEW);
 
-  const ideas = await ctx.step("file_ideas", "Sorting them into your pillars", async () => {
+  const ideas = await ctx.step("file_ideas", "Sorting them into your topics", async () => {
     const answer = await ctx.think({
       title: "File this week's quotes on the founder's pillars",
       fake: () => ({ ideas: notes.map((n, i) => ({ note: n.id, shelf: shelves[i % shelves.length]!.ref, line: n.quote })) }),

@@ -4864,7 +4864,9 @@ begin
   end if;
   for v_item in
     select c.id from public.content_items c
-    where c.status = 'planned' and c.department in ('post', 'sales') and c.day < current_date - p_days
+    where c.status = 'planned' and c.department in ('post', 'sales') and c.day < current_date - case
+        -- The founder's own idea waits while its agent is paused or their drafts pile up.
+        when c.body->>'source' = 'founder' then greatest(p_days, 30) else p_days end
       -- A run already named this item: it drafts it, or finds it gone and gives the credit back.
       and not exists (
         select 1 from public.cmo_runs r
@@ -8050,6 +8052,7 @@ declare
   v_item uuid;
   v_deliverable uuid;
   v_slot public.schedule_slots;
+  v_kept jsonb := '{}'::jsonb;
 begin
   if v_platform not in ('x', 'threads', 'linkedin', 'facebook') then
     raise exception 'The Composer posts to X, Threads, LinkedIn or a Facebook Page.' using errcode = '22023';
@@ -8082,6 +8085,10 @@ begin
   -- free again for auto-schedule.
   if p_replaces is not null then
     perform public.composer_replace_draft(v_user, p_replaces);
+    -- What it is about stays: the review and the next plan read the topic, the idea and the format off the post.
+    select coalesce(jsonb_object_agg(k.key, k.value), '{}'::jsonb) into v_kept
+    from public.content_items c, jsonb_each(c.body) k
+    where c.id = p_replaces and c.user_id = v_user and k.key in ('pillar', 'from', 'format', 'again');
   end if;
 
   if p_at is not null then
@@ -8105,7 +8112,7 @@ begin
   values (v_user, 'post', left(coalesce(public.platform_profile(v_platform)->>'label', v_label), 20),
     (v_at at time zone public.schedule_timezone(v_user))::date,
     left(coalesce(nullif(split_part(v_text, E'\n', 1), ''), v_text), 300), 'Written by you in the Composer.', 'approved',
-    jsonb_build_object('text', v_text, 'targets', jsonb_build_array(v_platform), 'source', 'composer',
+    v_kept || jsonb_build_object('text', v_text, 'targets', jsonb_build_array(v_platform), 'source', 'composer',
       'proposed', jsonb_build_object('platform', v_platform, 'at', to_char(v_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'account_id', v_account.id,
         'handle', left(v_account.handle, 100), 'mode', 'publish', 'picked', case when p_at is null then 'ferreto' else 'founder' end))
       || case when v_chain is not null then jsonb_build_object('chain', v_chain) else '{}'::jsonb end,

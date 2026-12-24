@@ -138,6 +138,7 @@ assert.equal(tooAlike("Deload week", "Deload week"), true, "short lines with no 
 assert.ok(PostPlanSchema.safeParse({ topics: ["a"], channels: ["x"], rhythm: "daily" }).success);
 assert.ok(PostPlanSchema.safeParse({ topics: [], channels: [], rhythm: "", pillars: [cold] }).success);
 
-assert.match(NO_PILLARS, /Post > Plan/, "the line must say where the founder fixes it");
+assert.match(NO_PILLARS, /What to write/, "the line must name the link on screen that fixes it");
+assert.doesNotMatch(NO_PILLARS, /pillar/i, "a founder reads topics, not pillars");
 
 console.log("pillar-sources.check: ok");

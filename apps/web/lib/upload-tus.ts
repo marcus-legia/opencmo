@@ -17,7 +17,7 @@
  *   - metadata cần `bucketName` và `objectName`; `objectName` KHÔNG gồm bucket.
  */
 
-import * as tus from "tus-js-client";
+import type { Upload } from "tus-js-client";
 
 import { createClient } from "./supabase/client";
 
@@ -49,7 +49,7 @@ export function uploadResumable({
   contentType?: string;
 }): UploadHandle {
   const supabase = createClient();
-  let upload: tus.Upload | null = null;
+  let upload: Upload | null = null;
   let aborted = false;
 
   const promise = new Promise<void>((resolve, reject) => {
@@ -59,6 +59,12 @@ export function uploadResumable({
       } = await supabase.auth.getSession();
       if (!session) {
         reject(new Error("Please sign in again."));
+        return;
+      }
+      // Loaded with the first upload: every page with a post card carried these 14 kB for a photo few of them add.
+      const tus = await import("tus-js-client").catch(() => null);
+      if (!tus) {
+        reject(new Error("Upload failed. Check your connection and try again."));
         return;
       }
       if (aborted) {

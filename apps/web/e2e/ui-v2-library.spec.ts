@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
 
@@ -25,9 +27,16 @@ test("Post ideas: the plan's lines are on their shelves; pin, add and remove are
   });
   expect(saved.error).toBeNull();
 
+  // A post on the calendar the Library had no idea for.
+  const waiting = randomUUID();
   try {
     await signIn(page, user);
     await page.setViewportSize({ width: 1440, height: 1000 });
+    const planned = await db.from("content_items").insert({
+      id: waiting, user_id: user.id, department: "post", platform: "X", day: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10), idea: "Today's post, from your content plan", status: "planned",
+      body: { slot: 0, targets: ["x"], planned_from: "day_fill" },
+    });
+    expect(planned.error).toBeNull();
     await page.goto("/app/library");
     await expect(page.getByTestId("ingredient-shelf")).toHaveCount(3);
     const shelf = page.getByRole("region", { name: "Late invoices" });
@@ -37,6 +46,8 @@ test("Post ideas: the plan's lines are on their shelves; pin, add and remove are
     await shelf.getByLabel("Add your own idea to Late invoices").fill("Ask for half up front");
     await shelf.getByRole("button", { name: "Add" }).click();
     await expect(shelf).toContainText("3 ideas");
+    // Adding one gives the waiting post an idea at once, not on the morning it is written.
+    await expect.poll(async () => (await db.from("content_items").select("body").eq("id", waiting).single<{ body: { plan?: { pillar?: string } } }>()).data?.body.plan?.pillar).toBeTruthy();
     await shelf.getByRole("button", { name: "Use next: Late invoices: second idea" }).click();
     await expect(shelf.getByTestId("ingredient").first()).toContainText("second idea");
     await shelf.getByRole("button", { name: "Remove: Late invoices: first idea" }).click();
@@ -61,6 +72,7 @@ test("Post ideas: the plan's lines are on their shelves; pin, add and remove are
     expect(overflow.width, `sideways scroll from: ${overflow.culprits.join("; ")}`).toBeLessThanOrEqual(390);
     await page.screenshot({ path: "test-results/library-ingredients-390.png", fullPage: true });
   } finally {
+    await db.from("content_items").delete().eq("id", waiting);
     await db.from("marketing_documents").delete().eq("user_id", user.id).eq("kind", "post_plan").eq("version", (last?.version ?? 0) + 1);
     await db.from("ingredients").delete().eq("user_id", user.id).in("pillar", shelves);
   }

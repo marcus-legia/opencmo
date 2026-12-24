@@ -224,6 +224,26 @@ test("each agent's Drafts tab shows only its own channel, and Composer is one of
   await expect(page.getByTestId("agent-tabs").getByRole("link", { name: "Composer" })).toHaveAttribute("aria-current", "page");
 });
 
+test("an agent's tab opens at once, while the server is still answering", async ({ page }) => {
+  await signIn(page, state().users.a);
+  await page.goto("/app/agents/x?sample=1");
+  await expect(page.getByTestId("writer-row").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  // Hold the tab's own content back; what Next loaded ahead of the click still comes through.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(/\/app\/agents\/x\/composer\?.*_rsc=/, async (route) => {
+    if (!route.request().headers()["next-router-prefetch"]) await held;
+    await route.continue();
+  });
+  await page.getByTestId("agent-tabs").getByRole("link", { name: "Composer" }).click();
+  await expect(page).toHaveURL(/\/app\/agents\/x\/composer$/, { timeout: 5_000 });
+  await expect(page.getByTestId("agent-tabs").getByRole("link", { name: "Composer" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("status", { name: "Loading" })).toBeVisible();
+  answer();
+  await expect(page.getByTestId("v2-composer")).toBeVisible();
+});
+
 // ------------------------------------------------------------------ C3: posts and captions on live rows
 
 /** The founder's session as the brain's Studio order runner sees it (`lib/mcp/auth.ts` `brainClientFor`). */

@@ -323,13 +323,13 @@ export async function draftPost(ctx: JobContext): Promise<JobOutput> {
   } else if (!sources.length && !aboutUs && (!fromFounder || askedPillar)) {
     pillar = await ctx.step(
       "pillar",
-      "Taking today's post from your content pillars",
+      "Taking today's post from your topics",
       async () => {
         // The name they typed is matched instead of the brief: `pickPillar` reads the pillar out of the words it is
         // given, and a brief about the pillar's subject rarely spells its name.
         return pickPillar(askedPillar || idea, pillars, [...waiting, ...recent, ...reserved.flatMap(asPicked)]);
       },
-      (p) => (p ? `Pillar: ${p.pillar.name}` : pillars.length ? "No pillar fits this post" : "Your Post plan has no content pillars yet"),
+      (p) => (p ? `Topic: ${p.pillar.name}` : pillars.length ? "No topic fits this post" : "You have no topics yet"),
     );
   }
   // Pillars that are all spoken for still leave the day a post: the closest theme, the same last resort as above.
