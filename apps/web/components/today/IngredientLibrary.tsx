@@ -8,7 +8,10 @@ import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/shadcn/card";
 import { Input } from "@/components/shadcn/input";
+import { cn } from "@/lib/utils";
 import { readyOn, type Ingredient } from "@/lib/cmo/ingredients";
+
+import { Count, useListMotion } from "./motion";
 
 /** Ideas a topic shows before "Show all": a phone fits three. */
 const SHOWN = 3;
@@ -85,6 +88,7 @@ function Shelf({ number, pillar, ready, sample, onSaved }: { number: number; pil
     if (saved) setLine("");
   };
 
+  const listRef = useListMotion<HTMLUListElement>();
   const shown = all ? ready : ready.slice(0, SHOWN);
   return (
     <Card role="region" aria-label={pillar} className="min-w-0 gap-4 py-5" data-testid="ingredient-shelf">
@@ -95,34 +99,42 @@ function Shelf({ number, pillar, ready, sample, onSaved }: { number: number; pil
         </CardTitle>
         <CardAction>
           <Badge variant="secondary" className="tabular-nums">
-            {ready.length} {ready.length === 1 ? "idea" : "ideas"}
+            <Count value={ready.length} /> {ready.length === 1 ? "idea" : "ideas"}
           </Badge>
         </CardAction>
       </CardHeader>
-      <CardContent className="grid gap-4 px-5">
+      <CardContent className="grid gap-2 px-5">
         {ready.length ? (
-          <ul className="m-0 grid list-none gap-4 p-0">
+          <ul ref={listRef} className="relative m-0 grid list-none p-0">
             {shown.map((row) => (
-              <li key={row.id} className="grid min-w-0 gap-2 border-t pt-4" data-testid="ingredient">
+              <li key={row.id} className={cn("grid min-w-0 gap-1.5 border-t py-3.5", row.pinned && "-mx-5 bg-primary-wash px-5")} data-motion={row.id} data-testid="ingredient">
                 <p className="m-0 text-sm leading-normal font-medium [overflow-wrap:anywhere]">{row.line}</p>
                 {row.quote ? (
                   <p className="m-0 text-sm leading-normal text-muted-foreground [overflow-wrap:anywhere]">
-                    {saidBy(row)}: “{row.quote}”{" "}
-                    {row.url ? (
-                      <a className="whitespace-nowrap text-primary underline underline-offset-4" href={row.url} target="_blank" rel="noopener noreferrer nofollow">
-                        {row.url.includes("youtube.com") ? "See the video" : "See the post"}
-                      </a>
-                    ) : null}
+                    {saidBy(row)}: “{row.quote}”
                   </p>
-                ) : (
-                  <p className="m-0 text-sm text-muted-foreground">{row.origin === "founder" ? "Added by you" : "From your content plan"}</p>
-                )}
-                <div className="flex gap-2">
-                  <Button type="button" variant={row.pinned ? "secondary" : "outline"} size="sm" aria-pressed={row.pinned} aria-label={`Use next: ${row.line}`} disabled={busy !== null} onClick={() => act(row, row.pinned ? "unpin" : "pin")}>
+                ) : null}
+                <div className="flex min-w-0 items-center gap-1">
+                  <span className="min-w-0 flex-auto truncate text-[13px] text-muted-foreground">
+                    {row.quote ? (
+                      row.url ? (
+                        <a className="text-primary-text underline underline-offset-4" href={row.url} target="_blank" rel="noopener noreferrer nofollow">
+                          {row.url.includes("youtube.com") ? "See the video" : "See the post"}
+                        </a>
+                      ) : null
+                    ) : row.origin === "founder" ? (
+                      "Added by you"
+                    ) : (
+                      "From your content plan"
+                    )}
+                  </span>
+                  <Button type="button" variant={row.pinned ? "default" : "outline"} size="sm" aria-pressed={row.pinned} aria-label={`Use next: ${row.line}`} disabled={busy !== null} onClick={() => act(row, row.pinned ? "unpin" : "pin")}>
                     {row.pinned ? "Up next ✓" : "Use next"}
                   </Button>
-                  <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" aria-label={`Remove: ${row.line}`} disabled={busy !== null} onClick={() => act(row, "remove")}>
-                    Remove
+                  <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground" title="Remove" aria-label={`Remove: ${row.line}`} disabled={busy !== null} onClick={() => act(row, "remove")}>
+                    <svg viewBox="0 0 24 24" className="size-4 fill-none stroke-current [stroke-linecap:round] [stroke-width:2]" aria-hidden="true">
+                      <path d="M18 6 6 18M6 6l12 12" />
+                    </svg>
                   </Button>
                 </div>
               </li>

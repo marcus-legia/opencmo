@@ -115,9 +115,9 @@ export function PostBody({
           sit behind "Why this post". */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {photos}
-        <div className="flex flex-auto flex-wrap items-center justify-end gap-x-3 gap-y-1.5 text-xs text-muted-foreground empty:hidden">
+        <div className="flex max-w-full min-w-0 flex-auto flex-wrap items-center justify-end gap-x-3 gap-y-1.5 text-xs text-muted-foreground empty:hidden max-sm:justify-start">
           {body.from ? (
-            <span className="min-w-0 max-w-full truncate [&_a]:text-inherit [&_a]:underline [&_a]:underline-offset-2" data-testid="post-from">
+            <span className="min-w-0 max-w-full [overflow-wrap:anywhere] [&_a]:whitespace-nowrap [&_a]:text-inherit [&_a]:underline [&_a]:underline-offset-2" data-testid="post-from">
               {body.from.topic ? `From: ${body.from.topic}` : "About your business"}
               {body.from.kind ? ` · ${IDEA_KIND[body.from.kind]}` : ""}
               {body.from.url ? (

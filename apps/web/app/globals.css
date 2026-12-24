@@ -87,6 +87,46 @@
   }
 }
 
+/* What answers a person or a live event (components/today/motion.tsx has the moves that need measuring). Reduced motion
+   turns every one of them off in styles/design-system.css. */
+@theme {
+  --animate-rise: rise 0.24s cubic-bezier(0.22, 0.8, 0.24, 1);
+  --animate-tick: tick 0.28s cubic-bezier(0.22, 0.8, 0.24, 1);
+  --animate-fade-in: fade 0.2s ease-out;
+  --animate-fade-out: fade 0.18s ease-in reverse forwards;
+  --animate-sheet-right-in: sheet-right 0.32s cubic-bezier(0.22, 0.8, 0.24, 1);
+  --animate-sheet-right-out: sheet-right 0.2s ease-out reverse forwards;
+  --animate-sheet-bottom-in: sheet-bottom 0.36s cubic-bezier(0.22, 0.8, 0.24, 1);
+  --animate-sheet-bottom-out: sheet-bottom 0.22s ease-out reverse forwards;
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @keyframes tick {
+    from {
+      opacity: 0;
+      transform: translateY(0.5em);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes sheet-right {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes sheet-bottom {
+    from {
+      transform: translateY(100%);
+    }
+  }
+}
+
 html {
   color-scheme: light;
 }
@@ -2382,6 +2422,18 @@ html[data-theme] .rail-avatar {
   color: var(--ds-ink-1);
   font-size: 13px;
   box-shadow: 0 8px 30px rgb(0 0 0 / 0.4);
+}
+/* Edge to edge on a phone: centred on half the screen, a sentence and its button broke into one word a line. */
+@media (max-width: 760px) {
+  .toast-region {
+    right: 12px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    left: 12px;
+    transform: none;
+  }
+  .toast {
+    justify-content: space-between;
+  }
 }
 @media (max-width: 760px) {
   .workspace-header {
