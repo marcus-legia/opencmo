@@ -5,7 +5,9 @@
  */
 import assert from "node:assert/strict";
 
-import { PostingPlanSchema, REDDIT_PER_WEEK_MAX, TEXT_PLATFORMS, VIDEO_PLATFORMS, activeOnly, chosenChannels, connectedOnly, dayTargets, defaultPostingPlan, monthlyCredits, planOrDefault, redditPerWeekPerSub, redditSubs, redditWeek, subredditName, type PostingPlan } from "./posting-plan";
+import defaults from "../../../../packages/contracts/schedule-defaults.json";
+
+import { PostingPlanSchema, REDDIT_PER_WEEK_MAX, TEXT_MAX, TEXT_PLATFORMS, VIDEO_PLATFORMS, activeOnly, chosenChannels, connectedOnly, dayTargets, daysText, defaultPostingPlan, monthlyCredits, planOrDefault, postsOn, redditPerWeekPerSub, redditSubs, redditWeek, savedPlan, subredditName, type PostingPlan } from "./posting-plan";
 
 const failures: string[] = [];
 function check(label: string, run: () => void): void {
@@ -75,13 +77,22 @@ check("monthlyCredits: the most posts a day, 30 days, plus four week plans", () 
 check("the schema rejects out-of-range counts", () => {
   const base = defaultPostingPlan([]);
   assert.equal(PostingPlanSchema.safeParse(base).success, true);
-  // X takes 10 a day (owner, 2026-11-30), the others 3.
+  // As many as the calendar has times for (owner, 2026-12-23).
+  assert.deepEqual(TEXT_MAX, Object.fromEntries(TEXT_PLATFORMS.map((p) => [p, defaults.platforms[p].dailyCap])));
   assert.equal(PostingPlanSchema.safeParse({ ...base, text: { ...base.text, x: 10 } }).success, true);
   assert.equal(PostingPlanSchema.safeParse({ ...base, text: { ...base.text, x: 11 } }).success, false);
-  assert.equal(PostingPlanSchema.safeParse({ ...base, text: { ...base.text, threads: 4 } }).success, false);
-  assert.equal(PostingPlanSchema.safeParse({ ...base, text: { ...base.text, linkedin: 3 } }).success, true);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, text: { ...base.text, threads: 3 } }).success, false);
+  assert.equal(PostingPlanSchema.safeParse({ ...base, text: { ...base.text, linkedin: 2 } }).success, false);
   assert.equal(PostingPlanSchema.safeParse({ ...base, video: { ...base.video, tiktok: 8 } }).success, false);
   assert.equal(PostingPlanSchema.safeParse({ ...base, text: { ...base.text, x: 1.5 } }).success, false);
+});
+
+check("a count saved before the most was lowered reads as the most, not as an unset plan", () => {
+  const old = { text: { x: 10, threads: 3, linkedin: 3, facebook: 0 }, video: zeroVideo };
+  assert.deepEqual(savedPlan(old)?.text, { x: 10, threads: 2, linkedin: 1, facebook: 0 });
+  assert.equal(planOrDefault(old, []).text.x, 10);
+  assert.equal(savedPlan(null), null);
+  assert.equal(savedPlan({ text: { x: "3" }, video: {} }), null);
 });
 
 check("connectedOnly: a platform with no account writes nothing, and the saved counts are kept", () => {
@@ -174,6 +185,22 @@ check("a channel that writes its own posts takes slots of its own (2026-12-19)",
   assert.deepEqual(dayTargets({ ...plan, text: { ...plan.text, facebook: 2 } }).slice(-2), [["facebook"], ["facebook"]]);
   // And the estimate counts the extra drafts.
   assert.ok(monthlyCredits(plan, 0, ["threads"]) > monthlyCredits(plan), "its own slots cost their own drafts");
+});
+
+check("posting days: absent is every day, and the text says them", () => {
+  const plan: PostingPlan = { text: { x: 2, threads: 0, linkedin: 0, facebook: 0 }, video: zeroVideo };
+  assert.equal(daysText(plan), "every day");
+  assert.ok(postsOn(plan, 0));
+  const work = { ...plan, days: [1, 2, 3, 4, 5] };
+  assert.deepEqual([postsOn(work, 5), postsOn(work, 0)], [true, false]);
+  assert.equal(daysText(work), "Monday to Friday");
+  assert.equal(daysText({ ...plan, days: [5, 1, 3] }), "Mon, Wed and Fri");
+  assert.equal(daysText({ ...plan, days: [6, 0] }), "Sat and Sun");
+  assert.equal(daysText({ ...plan, days: [2] }), "Tuesday");
+  assert.equal(monthlyCredits({ ...plan, days: [1] }), 4 + Math.round((2 * 30) / 7), "one day a week costs a seventh");
+  assert.deepEqual(connectedOnly(work, ["x"]).days, work.days, "the running plan keeps them");
+  assert.deepEqual(savedPlan(work)?.days, work.days);
+  for (const days of [[], [7], [1, 1]]) assert.equal(savedPlan({ ...plan, days }), null, JSON.stringify(days));
 });
 
 if (failures.length) {

@@ -10,6 +10,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { emailLayout, escapeHtml, item, link, paragraph, sectionTitle, stats, button, EMAIL } from "@/lib/notify/layout";
+import { reviewLines, WeeklyReviewSchema, type ReviewLine } from "./weekly-review";
 import { PLATFORM_LABEL, SALES_PLATFORMS, type SalesPlatform } from "./social/conversations";
 
 export const WEEK_DAYS = 7;
@@ -27,6 +28,8 @@ export type WeeklyInput = {
   bySource: SourceCounts[];
   /** The Library theme with the most conversations saved this week. */
   topTheme: { name: string; count: number } | null;
+  /** The Sunday review as lines (`reviewLines`); missing when none ran. */
+  review?: ReviewLine[];
   /** Posts published this week, newest first. */
   posts: { title: string; where: string }[];
   /** "every weekday at 08:00" (`digestScheduleLabel`). */
@@ -101,7 +104,11 @@ export function buildWeekly(input: WeeklyInput): Weekly {
   ).slice(0, 150);
   const worked = whatWorked(input.bySource);
   const theme = input.topTheme ? `People talked most about ${input.topTheme.name.toLowerCase()} (${plural(input.topTheme.count, "conversation", "conversations")}).` : null;
-  const preview = (worked ?? theme ?? subject).slice(0, 160);
+  const review = input.review ?? [];
+  const reviewed = review.map((l) => `${l.label}: ${l.text}`);
+  const preview = (worked ?? theme ?? reviewed[0] ?? subject).slice(0, 160);
+  // Conversations come from the Email agent now, and many founders have none: no row of zeros for them.
+  const people = total.found + total.replied + total.answeredBack + total.signedUp > 0;
   const posts = input.posts.slice(0, WEEKLY_POSTS);
   const more = input.posts.length - posts.length;
 
@@ -124,8 +131,8 @@ export function buildWeekly(input: WeeklyInput): Weekly {
   const text = [
     preview,
     "",
-    "THIS WEEK",
-    ...rows.map(([label, n]) => `- ${label}: ${n}`),
+    ...(reviewed.length ? ["YOUR POSTS", ...reviewed.map((l) => `- ${l}`)] : []),
+    ...(people ? [...(reviewed.length ? [""] : []), "THIS WEEK", ...rows.map(([label, n]) => `- ${label}: ${n}`)] : []),
     ...(worked ? ["", "WHAT WORKED", worked] : []),
     ...(theme ? ["", "WHAT PEOPLE SAID MOST", theme, `${base}/app/library`] : []),
     ...(posts.length ? ["", "POSTS THAT WENT OUT", ...posts.map((p) => `- ${p.where}: ${p.title}`), ...(more > 0 ? [`and ${more} more`] : [])] : []),
@@ -143,8 +150,8 @@ export function buildWeekly(input: WeeklyInput): Weekly {
     title: subject,
     subtitle: input.dateLabel,
     body: [
-      sectionTitle("This week"),
-      stats(rows),
+      reviewed.length ? sectionTitle("Your posts") + review.map((l) => paragraph(`<b>${escapeHtml(l.label)}</b> ${escapeHtml(l.text)}`, { margin: "0 0 6px" })).join("") : "",
+      people ? sectionTitle("This week") + stats(rows) : "",
       worked ? sectionTitle("What worked") + paragraph(escapeHtml(worked), { margin: "0" }) : "",
       theme ? sectionTitle("What people said most") + paragraph(link(`${base}/app/library`, theme, EMAIL.ink), { margin: "0" }) : "",
       posts.length
@@ -184,13 +191,17 @@ export async function loadWeeklyInput(
   const now = opts.now ?? new Date();
   const since = new Date(now.getTime() - WEEK_DAYS * 86_400_000);
   const iso = since.toISOString();
-  const [people, entries, posts] = await Promise.all([
+  // A day more than the week: Monday evening in the Americas is already Tuesday in UTC, a day past the review's Monday.
+  const reviewedSince = new Date(since.getTime() - 86_400_000).toISOString().slice(0, 10);
+  const [people, entries, posts, reviews] = await Promise.all([
     db.from("opportunities").select("platform, created_at, replied_at, status_at, person_status").eq("user_id", userId)
       .or(`created_at.gt.${iso},replied_at.gt.${iso},status_at.gt.${iso}`).limit(2000),
     db.from("library_entries").select("theme_id").eq("user_id", userId).gt("created_at", iso).limit(2000),
     db.from("content_items").select("idea, platform, final_text, published_at").eq("user_id", userId).eq("department", "post")
       .eq("status", "published").gt("published_at", iso).order("published_at", { ascending: false }).limit(20),
+    db.from("weekly_reviews").select("body").eq("user_id", userId).gte("week", reviewedSince).order("week", { ascending: false }).limit(1),
   ]);
+  const review = WeeklyReviewSchema.safeParse((check(reviews, "review") as { body: unknown }[])[0]?.body);
   const { total, bySource } = countFunnel(check(people, "opportunities") as PersonRow[], since);
   const counts = new Map<string, number>();
   for (const e of check(entries, "library") as { theme_id: string | null }[]) if (e.theme_id) counts.set(e.theme_id, (counts.get(e.theme_id) ?? 0) + 1);
@@ -207,6 +218,7 @@ export async function loadWeeklyInput(
     total,
     bySource,
     topTheme,
+    ...(review.success ? { review: reviewLines(review.data) } : {}),
     posts: (check(posts, "posts") as { idea: string; platform: string; final_text: string | null }[]).map((p) => ({
       title: (p.final_text ?? p.idea).replace(/\s+/g, " ").trim().slice(0, 120),
       where: p.platform.toUpperCase() === "X" ? "X" : p.platform,

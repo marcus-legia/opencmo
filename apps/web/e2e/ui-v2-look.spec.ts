@@ -30,10 +30,11 @@ const SCREENS: { name: string; path: string; ready: string }[] = [
     path: `/app/${name}?sample=1`,
     ready: `v2-${name}`,
   })),
-  // Writer and its calendar moved into the agent pages on 2026-12-19; the Library holds the hooks since 2026-12-20.
+  // Writer and its calendar moved into the agent pages on 2026-12-19; the Library holds the hooks since 2026-12-20, and the ideas since 2026-12-23.
   { name: "writer", path: "/app/agents/x?sample=1", ready: "v2-writer" },
   { name: "schedule", path: "/app/agents/x/calendar?sample=1", ready: "v2-schedule" },
-  { name: "library", path: "/app/library", ready: "hook-library" },
+  { name: "library", path: "/app/library?sample=1", ready: "library" },
+  { name: "library-hooks", path: "/app/library?view=hooks", ready: "hook-library" },
   // Brain and Library are panes of the Context drawer over the feed (plan 2026-11-10-today-in-place).
   ...["plan", "learned", "voice", "skills"].map((pane) => ({ name: `drawer-${pane}`, path: `/app?doc=${pane}&sample=1`, ready: "v2-dashboard" })),
 ];

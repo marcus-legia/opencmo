@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { useShellState } from "@/components/shell-v2/ShellState";
 import { useScreen } from "@/components/screens/useScreen";
-import { TEXT_PLATFORMS, connectedOnly, dayTargets, type PostingPlan } from "@/lib/cmo/posting-plan";
+import { TEXT_PLATFORMS, connectedOnly, dayTargets, daysText, type PostingPlan } from "@/lib/cmo/posting-plan";
 import type { CmoState, DocumentRow } from "@/lib/cmo/state";
 import type { ScheduleScreen } from "@/lib/screens/schedule";
 
@@ -46,7 +46,7 @@ export function planSummary(plan: PostingPlan, accounts: ScheduleScreen["account
   const n = dayTargets(running).length;
   if (!n) return "nothing is written until a platform is connected";
   const where = listOf(TEXT_PLATFORMS.filter((id) => running.text[id] > 0).map((id) => TEXT_LABEL[id]));
-  return `${n} ${n === 1 ? "post" : "posts"} a day on ${where}`;
+  return `${n} ${n === 1 ? "post" : "posts"} a day on ${where}${plan.days ? `, ${daysText(plan)}` : ""}`;
 }
 
 /**
@@ -191,7 +191,11 @@ export function PlanView({ embedded = false, cadence = true, version = 0 }: { em
 
                 <h3 className={fieldLabel}>What it would write about</h3>
                 <p className="text-sm leading-normal text-muted-foreground">
-                  Each post teaches one line. Fix what is wrong and add what you know: posts state these as fact.
+                  Your posts stay on these. The ideas for each one are in your{" "}
+                  <Link className="font-medium text-primary underline-offset-4 hover:underline" href="/app/library">
+                    Library
+                  </Link>
+                  .
                 </p>
                 {pillars.length ? (
                   pillars.map((pillar, i) => (
@@ -216,34 +220,6 @@ export function PlanView({ embedded = false, cadence = true, version = 0 }: { em
                           onChange={(e) => setPillars((was) => was.map((p, at) => (at === i ? { ...p, promise: e.target.value } : p)))}
                         />
                       </label>
-                      <label className="flex flex-col gap-1.5 [&>span]:m-0 [&>span]:text-foreground [&_textarea]:mt-1 [&_textarea]:resize-y">
-                        <span className={fieldLabel}>What a post may say, one per line</span>
-                        <textarea
-                          className={textareaClassName}
-                          rows={Math.min(6, Math.max(2, pillar.evidence.length + 1))}
-                          value={pillar.evidence.join("\n")}
-                          onChange={(e) =>
-                            setPillars((was) => was.map((p, at) => (at === i ? { ...p, evidence: e.target.value.split("\n") } : p)))
-                          }
-                        />
-                      </label>
-                      {pillar.quotes.length || pillar.sources.length ? (
-                        <details className="text-sm text-muted-foreground" data-testid="plan-pillar-sources">
-                          <summary className="cursor-pointer">Where this comes from</summary>
-                          <ul className="m-0 mt-1.5 flex flex-col gap-1 pl-[18px] [overflow-wrap:anywhere]">
-                            {pillar.quotes.map((quote) => (
-                              <li key={quote}>{quote}</li>
-                            ))}
-                            {pillar.sources.map((url) => (
-                              <li key={url}>
-                                <a href={url} target="_blank" rel="noopener noreferrer nofollow">
-                                  {url.split("/")[2]?.replace(/^www\./, "")}
-                                </a>
-                              </li>
-                            ))}
-                          </ul>
-                        </details>
-                      ) : null}
                     </div>
                   ))
                 ) : (

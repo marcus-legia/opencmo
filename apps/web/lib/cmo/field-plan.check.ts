@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 
 import { PillarSchema } from "./documents";
-import { pillarsFrom } from "./field-plan";
+import { pillarsFrom, type PlannedPillar } from "./field-plan";
 import type { Note } from "./field-research";
 
 const business = { name: "BrightNest", offer: "House cleaning", field: "House cleaning", customers: "Busy families", area: "Austin, TX" };
@@ -19,7 +19,8 @@ const notes = [
 ];
 const order = { name: "The order you clean in", promise: "Stop doing a room twice", lines: [{ note: "N1", line: "Clean the shower before the mirror. Steam fogs it." }, { note: "N2", line: "Dust before you vacuum the floor, or you vacuum twice." }] };
 
-const [pillar, ...rest] = pillarsFrom([order], notes, business);
+const [{ ingredients, ...pillar }, ...rest] = pillarsFrom([order], notes, business) as [PlannedPillar];
+assert.deepEqual(ingredients![0], { pillar: order.name, line: order.lines[0]!.line, kind: "tip", quote: notes[0]!.quote, url: "https://www.reddit.com/N1", place: "r/CleaningTips", score: null }, "the words and link behind each line, for the store");
 assert.equal(rest.length, 0);
 assert.deepEqual(pillar, {
   name: "The order you clean in",

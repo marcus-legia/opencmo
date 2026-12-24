@@ -16,6 +16,7 @@
  */
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
@@ -24,6 +25,8 @@ import { Button } from "@/components/shadcn/button";
 import { Card, CardContent } from "@/components/shadcn/card";
 import { Separator } from "@/components/shadcn/separator";
 import { Switch } from "@/components/shadcn/switch";
+import { useOptionalShellState } from "@/components/shell-v2/ShellState";
+import { PostingDays } from "./PostingDays";
 import { RedditSubs } from "./RedditSubs";
 import { ALWAYS_OWN, REDDIT_PER_WEEK_MAX, TEXT_MAX, type PostingPlan, type TextPlatform } from "@/lib/cmo/posting-plan";
 import type { AgentChannel } from "@/lib/cmo/agent-flags";
@@ -77,13 +80,21 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Said once, right after a change: the Library has too few ideas for the posts asked for. */
+  const [note, setNote] = useState<string | null>(null);
+  // The calendar says it itself, for as long as it is so.
+  const onCalendar = usePathname()?.endsWith("/calendar") ?? false;
+  // The calendar beside this panel reads the week again.
+  const workChanged = useOptionalShellState()?.workChanged;
 
   const send = useCallback(
     async (run: () => Promise<unknown>) => {
       setBusy(true);
       setError(null);
       try {
-        await run();
+        const res = (await run()) as { note?: string | null } | undefined;
+        setNote(res?.note ?? null);
+        workChanged?.();
         await reload();
       } catch (err) {
         setError(err instanceof ApiError ? err.message : "That did not save. Try again in a moment.");
@@ -91,7 +102,7 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
         setBusy(false);
       }
     },
-    [reload],
+    [reload, workChanged],
   );
 
   const setFlag = useCallback(
@@ -109,9 +120,19 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
           channel === "reddit"
             ? { ...plan, reddit: { ...plan.reddit, perWeekPerSub: next } }
             : { ...plan, text: { ...plan.text, [channel as TextPlatform]: next } };
-        await api("/cmo/posting-plan", jsonBody(changed, "PUT"));
+        return api("/cmo/posting-plan", jsonBody(changed, "PUT"));
       }),
     [channel, send],
+  );
+
+  /** The days are one setting for every channel, saved the same way. */
+  const setDays = useCallback(
+    (days: PostingPlan["days"]) =>
+      void send(async () => {
+        const { plan } = await api<{ plan: PostingPlan }>("/cmo/posting-plan");
+        return api("/cmo/posting-plan", jsonBody({ ...plan, days }, "PUT"));
+      }),
+    [send],
   );
 
   const label = PLATFORM_LABEL[channel];
@@ -125,6 +146,11 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
       {error ? (
         <p className="text-sm text-destructive" role="alert" data-testid="agent-error">
           {error}
+        </p>
+      ) : null}
+      {note && !onCalendar ? (
+        <p className="mb-3 text-[13px] leading-snug text-muted-foreground" role="status" data-testid="agent-note">
+          {note}
         </p>
       ) : null}
 
@@ -182,6 +208,15 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
           </Row>
           <Separator />
 
+          {channel === "reddit" ? null : (
+            <>
+              <Row title="Posting days" line="The same for every channel. Reddit keeps its own.">
+                <PostingDays days={agent?.days} disabled={busy || !agent} onChange={setDays} />
+              </Row>
+              <Separator />
+            </>
+          )}
+
           <Row
             title="Writes its own posts"
             hideLine={compact}
@@ -214,11 +249,11 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
           <Separator />
 
           <Row
-            title="Post plan and content plan"
+            title="What to write about"
             line={
               compact
                 ? "Shared by every agent."
-                : "Which days to post and the pillars to write from belong to the business, so every agent reads the same ones."
+                : "Your topics and content plan belong to the business, so every agent reads the same ones."
             }
           >
             <Button asChild variant="ghost" size="sm">

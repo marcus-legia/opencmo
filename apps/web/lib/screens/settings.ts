@@ -47,6 +47,8 @@ export const SettingsScreenSchema = z.object({
   weeklyCreditBudget: z.number().int().min(BUDGET_MIN).max(BUDGET_MAX),
   /** IANA name, for example `Asia/Ho_Chi_Minh`. */
   timezone: z.string().max(64),
+  /** True while the time zone follows the founder's device; false once they chose one. */
+  timezoneAuto: z.boolean(),
   /** Local hour of the morning digest, 0–23; null = off. */
   digestHour: z.number().int().min(0).max(23).nullable(),
   /** Which days the morning email comes (`profiles.digest_days`). */

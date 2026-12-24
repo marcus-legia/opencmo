@@ -62,6 +62,29 @@ export function localDay(t: Date | number, timezone: string): string {
   return wall(typeof t === "number" ? t : t.getTime(), timezone).date;
 }
 
+const zoneOf = (timezone: string | null | undefined): string => {
+  try {
+    new Intl.DateTimeFormat("en-CA", { timeZone: timezone || "UTC" });
+    return timezone || "UTC";
+  } catch {
+    return "UTC";
+  }
+};
+
+/**
+ * What day and hour it is for a founder: the date every loop, job and calendar item goes by (SQL `user_today`), its
+ * weekday (0 Sunday) and the hour. An unknown or missing zone counts as UTC.
+ */
+export function founderClock(now: Date, timezone: string | null | undefined): { today: string; weekday: number; hour: number } {
+  const { date, time } = wall(now.getTime(), zoneOf(timezone));
+  return { today: date, weekday: new Date(`${date}T00:00:00Z`).getUTCDay(), hour: Number(time.slice(0, 2)) };
+}
+
+/** The moment local day `day` starts in `timezone`: `localMidnight` as a Date, UTC when the zone or the day is unknown. */
+export function dayStart(day: string, timezone: string | null | undefined): Date {
+  return new Date(localMidnight(day, zoneOf(timezone)) ?? `${day}T00:00:00Z`);
+}
+
 /** Midnight at the start of local day `day` (`YYYY-MM-DD`) in `timezone`, in UTC. */
 export function localMidnight(day: string, timezone: string): string | null {
   return fromLocalInput(`${day}T00:00`, timezone);

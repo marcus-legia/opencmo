@@ -44,12 +44,15 @@ select results_eq($$ select chosen_version::int, similarity from public.cmo_draf
 select throws_ok($$ update public.cmo_draft_outcomes set chosen_version = 5 where item_id = 'e3881000-0000-4000-8000-000000000001' $$, '23514', null, 'there is no sixth version');
 
 -- LinkedIn and Facebook own their slots without any switch.
+insert into public.social_accounts (user_id, platform, handle, zernio_account_id) values
+  ('e3880000-0000-4000-8000-00000000000a', 'x', '@f', 'z-x-388'), ('e3880000-0000-4000-8000-00000000000a', 'threads', '@f', 'z-t-388'),
+  ('e3880000-0000-4000-8000-00000000000a', 'linkedin', 'F', 'z-l-388');
 set local role authenticated;
 select lives_ok($$ select public.save_posting_plan('{"text":{"x":1,"threads":1,"linkedin":1,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$, 'the plan saves');
 reset role;
 select is((select body->'targets' from public.content_items where id = 'e3881000-0000-4000-8000-000000000011'), '["x", "threads"]'::jsonb, 'X and Threads share the short post');
-select is((select body->'targets' from public.content_items where id = 'e3881000-0000-4000-8000-000000000012'), '["linkedin"]'::jsonb, 'LinkedIn takes its own');
-select is((select platform from public.content_items where id = 'e3881000-0000-4000-8000-000000000012'), 'LinkedIn', 'under its own name');
+select is((select body->'targets' from public.content_items where user_id = 'e3880000-0000-4000-8000-00000000000a' and day = current_date + 1 and (body->>'slot')::int = 1), '["linkedin"]'::jsonb, 'LinkedIn takes its own');
+select is((select platform from public.content_items where user_id = 'e3880000-0000-4000-8000-00000000000a' and day = current_date + 1 and (body->>'slot')::int = 1), 'LinkedIn', 'under its own name');
 
 -- Opus 5.6 has its own price; 5 and 5.5 keep theirs.
 select is(public.agent_micro_usd('claude-opus-5-6', 1000, 100, 0, 0), 6000::bigint, 'Opus 5.6: 1000x4 + 100x20');

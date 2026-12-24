@@ -4,33 +4,27 @@ import { useEffect } from "react";
 
 import { createClient } from "@/lib/supabase/client";
 
-const KEY = "opencmo.tz-sent";
-
 /**
- * Sends the browser's time zone once per browser (cmo-review B1.7). Slots, the digest hour and best time run in
- * `profiles.timezone`, which starts as 'UTC'; `profile_timezone_detect` writes the zone only while the founder never
- * chose one, so this can never overwrite Settings. Nothing is shown: a failure just tries again on the next load.
+ * Keeps `profiles.timezone` on this device's time zone while the founder leaves it on automatic (owner, 2026-12-23):
+ * every loop, slot and email runs on that clock. `saved` is what the server has; nothing is sent when they agree, or
+ * when the founder chose a zone in Settings, which `profile_timezone_detect` also refuses to overwrite. Nothing is
+ * shown: a failure tries again on the next load.
  */
-export function TimezoneSync() {
+export function TimezoneSync({ saved, chosen }: { saved: string; chosen: boolean }) {
   useEffect(() => {
+    if (chosen) return;
     let zone: string | undefined;
     try {
       zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      if (!zone || localStorage.getItem(KEY) === zone) return;
     } catch {
       return;
     }
+    if (!zone || zone === saved) return;
     void createClient()
       .rpc("profile_timezone_detect", { p_timezone: zone })
       .then(({ error }) => {
-        if (!error) {
-          try {
-            localStorage.setItem(KEY, zone!);
-          } catch {
-            // Private mode: it is sent again next time, and the RPC is a no-op then.
-          }
-        }
+        if (error) console.warn("[timezone] not saved", error.message);
       });
-  }, []);
+  }, [saved, chosen]);
   return null;
 }

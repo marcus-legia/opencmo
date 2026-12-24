@@ -39,6 +39,9 @@ export type LoopRun = { loop: string; kind: CmoJobKind; input: Record<string, un
 
 type Loop = { name: string; cadence: string; when: (s: LoopState) => boolean; run: (s: LoopState) => LoopRun };
 
+/** Saturday, where the founder is: the numbers are read the day before the Sunday review. */
+export const METRICS_DAY = 6;
+
 export const LOOPS: Loop[] = [
   {
     name: "weekly-plan",
@@ -69,16 +72,26 @@ export const LOOPS: Loop[] = [
     run: () => ({ loop: "memory-summary", kind: "summarize_memory", input: { source: "schedule" } }),
   },
   {
-    // Measures the approved goal, writes the general lesson, proposes next week's goal.
+    // The day after `post-metrics` read the week's numbers: compares the posts, records the approved goal's result,
+    // writes the general lesson and proposes next week's goal. No model.
     name: "weekly-review",
     cadence: "Sunday (free)",
     when: (s) => s.weekday === 0,
     run: () => ({ loop: "weekly-review", kind: "review_week", input: { source: "schedule" } }),
   },
   {
+    // After the review, before the Monday plan: more ideas for the pillars, with the review saying where posts do well.
+    name: "ingredients",
+    cadence: "Sunday (free)",
+    when: (s) => s.socialReader && s.weekday === 0,
+    run: () => ({ loop: "ingredients", kind: "refresh_ingredients", input: { source: "schedule" } }),
+  },
+  {
+    // Connected accounts are read every day. X posts are read publicly on Saturday only, the day before the review
+    // (owner, 2026-12-23): each one is a paid lookup, and the review needs one settled reading a week.
     name: "post-metrics",
-    cadence: "daily, when something was published in the last 14 days, an account is connected, a reply is due a check or a nudge is due (free)",
-    when: (s) => (s.socialReader && s.publishedRecently > 0) || (s.connectedAccounts ?? 0) > 0 || (s.repliesDue ?? 0) > 0 || (s.nudgesDue ?? 0) > 0,
+    cadence: "daily when an account is connected; Saturday when something was published in the last 14 days (free)",
+    when: (s) => (s.socialReader && s.weekday === METRICS_DAY && s.publishedRecently > 0) || (s.connectedAccounts ?? 0) > 0 || (s.repliesDue ?? 0) > 0 || (s.nudgesDue ?? 0) > 0,
     run: () => ({ loop: "post-metrics", kind: "pull_metrics", input: { source: "schedule" } }),
   },
 ];

@@ -31,10 +31,10 @@ export function GoalCards({ goals, actions }: { goals: GoalView[]; actions: Acti
   );
 }
 
-/** Monday of the current UTC week, same rule as the server. */
+/** Monday of the current week on this device's calendar, as the server counts it in the founder's time zone. */
 function isThisWeek(week: string): boolean {
   const now = new Date();
-  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7)));
+  const monday = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)));
   return monday.toISOString().slice(0, 10) === week;
 }
 

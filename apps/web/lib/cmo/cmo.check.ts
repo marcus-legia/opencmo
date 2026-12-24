@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 
 import { clampDocument, DOCUMENT_KINDS, OnboardingSchema, wasCut } from "./documents";
-import { draftDocuments, firstContentPlan, firstContentPlan20261222, firstContentPlan20261130, firstContentPlan20261201, firstContentPlan20261212, legacyFirstContentPlan, siteForPrompt, withPillars } from "./generate";
+import { draftDocuments, firstContentPlan, firstContentPlan20261222, firstContentPlan20261223, firstContentPlan20261130, firstContentPlan20261201, firstContentPlan20261212, legacyFirstContentPlan, siteForPrompt, withPillars } from "./generate";
 import { keepFounderContentPlan, keepPillars } from "./onboard";
 import { BusinessSchema } from "./business";
 import { planPillars } from "./field-plan";
@@ -77,27 +77,26 @@ async function main(): Promise<void> {
   // A4 (full template 2026-11-30): the onboarding writes a first content plan from the topics, with the mix, voice, hook
   // and what never to write, and no daily count.
   const firstPlan = drafts.post_plan.content_plan ?? "";
-  for (const part of ["Language: English.", "Weekly mix", "Conversation posts", "Product posts", "Voice:", "Hook:", "Never:"]) {
+  for (const part of ["Language: English.", "Weekly mix", "Four posts in five", "One post in five", "Voice:", "Hook:", "Never:"]) {
     assert.ok(firstPlan.includes(part), `the first plan has "${part}"`);
   }
+  assert.ok(!/sales scan|threads/i.test(firstPlan), "no post waits for a Sales scan (2026-12-23)");
   assert.ok(!/news|story/i.test(firstPlan), "no post rides the news (owner, 2026-12-22)");
   assert.ok(!/founder|building the product/i.test(firstPlan), "not every customer is a founder, and not every business builds a product (owner, 2026-12-22)");
   // Content pillars (2026-12-09): the onboarding writes pillars, and the plan's week is built from them.
   assert.ok((drafts.post_plan.pillars ?? []).length > 0, "the fake onboarding writes pillars too");
   assert.ok(firstPlan.includes(`- ${drafts.post_plan.pillars![0]!.name}`), firstPlan);
-  assert.ok(firstPlan.includes("Pillar posts, most of the week"), "pillars are most of the week");
-  assert.ok(firstPlan.includes("at most one in ten"), "the product is capped at one post in ten");
+  assert.ok(firstPlan.includes("shared evenly over my pillars"), "the mix is the one the week's schedule follows");
   assert.ok(!firstPlan.includes("Write about:"), "the pillars are the list; there is not a second one");
   // A founder with no pillars keeps the plan they already read, word for word.
   const noPillars = firstContentPlan({ topics: ["Chasing invoices"], rhythm: "One post a day." });
   assert.ok(noPillars.includes("Write about:\n- Chasing invoices"), noPillars);
-  assert.ok(!noPillars.includes("Pillar posts"), "no pillars, no pillar slot");
-  assert.ok(noPillars.includes("at most one a week"), "the old product cap is unchanged for them");
+  assert.ok(!noPillars.includes("my pillars"), "no pillars, none named");
   // The product pillar is named as such, so the founder can see which one may pitch.
   const marked = firstContentPlan({ pillars: [{ name: "Why invoices go unpaid", promise: "Know which reminder gets paid", proof: "observed" }, { name: "Paylane itself", proof: "reasoned", product: "product" }] });
   assert.ok(marked.includes("- Why invoices go unpaid — Know which reminder gets paid (observed)"), marked);
   assert.ok(marked.includes("- Paylane itself (reasoned, the product pillar)"), marked);
-  // Code decides these, never the model: one product pillar at most, six pillars at most, and a pillar with no
+  // Code decides these, never the model: one product pillar at most, three pillars at most (2026-12-23), and a pillar with no
   // evidence is not material (the writer could state nothing from it).
   {
     // Each pillar's evidence has to differ: since 2026-12-12 a line another pillar already said is dropped.
@@ -109,7 +108,7 @@ async function main(): Promise<void> {
       ...["Three", "Four", "Five", "Six", "Seven"].map((n) => pillar(n)),
     ]);
     const kept = finished.post_plan.pillars ?? [];
-    assert.deepEqual(kept.map((x) => x.name), ["First", "Second", "Three", "Four", "Five", "Six"], "six at most, and the one with no evidence is dropped");
+    assert.deepEqual(kept.map((x) => x.name), ["First", "Second", "Three"], "three at most, and the one with no evidence is dropped");
     assert.deepEqual(kept.filter((x) => x.product === "product").map((x) => x.name), ["First"], "only the first product pillar keeps the mark");
     // One thought written into two pillars: the first keeps it, and a pillar left with nothing is dropped.
     const twice = withPillars(drafts, [
@@ -160,6 +159,9 @@ async function main(): Promise<void> {
   const forFounders = { ...untouched, content_plan: firstContentPlan20261222({ topics: ["Old topic"], rhythm: "" }) };
   assert.match(forFounders.content_plan, /by a founder for founders/);
   assert.equal(keepFounderContentPlan(drafts, forFounders).post_plan.content_plan, firstPlan, "an untouched plan written for founders gets the new one");
+  const withSales = { ...untouched, content_plan: firstContentPlan20261223({ topics: ["Old topic"], rhythm: "" }) };
+  assert.match(withSales.content_plan, /my Sales scans/);
+  assert.equal(keepFounderContentPlan(drafts, withSales).post_plan.content_plan, firstPlan, "an untouched plan that still waited for Sales gets the new one");
   // A scan that could read nothing keeps the pillars, as long as they are about the same field.
   assert.deepEqual(keepPillars(written, drafts.post_plan, true).post_plan.pillars, drafts.post_plan.pillars);
   assert.equal(keepPillars(written, drafts.post_plan, true).post_plan.content_plan, firstPlan);

@@ -38,7 +38,8 @@ assert.equal(readPillars(docs([{ ...cold, proof: "vibes" }]))[0]!.proof, "reason
 assert.equal(readPillars(docs([{ ...cold, product: "yes" }]))[0]!.product, false, "a stray value does not mark the product pillar");
 assert.equal(readPillars(docs([{ ...cold, product: "product" }]))[0]!.product, true);
 assert.equal(readPillars(docs([{ ...cold, product: true }]))[0]!.product, false, "the old boolean shape is not read: the form never stored it");
-assert.equal(readPillars(docs([{ ...cold, evidence: ["a", "b", "c", "d", "e", "f", "g"] }]))[0]!.evidence.length, 6);
+assert.equal(readPillars(docs([{ ...cold, evidence: Array.from({ length: 30 }, (_, i) => `line ${i}`) }]))[0]!.evidence.length, 24, "a full shelf of the store");
+assert.equal(readPillars(docs([{ name: "Empty shelf", evidence: [] }]), { empty: true }).length, 1, "the Sunday refresh fills it");
 
 // The id is a slug of the name, so editing the evidence does not orphan the posts written from it.
 assert.equal(pillarId("Cold email that does not land in spam"), "cold-email-that-does-not-land-in-spam");
@@ -137,6 +138,7 @@ assert.equal(tooAlike("Deload week", "Deload week"), true, "short lines with no 
 assert.ok(PostPlanSchema.safeParse({ topics: ["a"], channels: ["x"], rhythm: "daily" }).success);
 assert.ok(PostPlanSchema.safeParse({ topics: [], channels: [], rhythm: "", pillars: [cold] }).success);
 
-assert.match(NO_PILLARS, /Post > Plan/, "the line must say where the founder fixes it");
+assert.match(NO_PILLARS, /What to write/, "the line must name the link on screen that fixes it");
+assert.doesNotMatch(NO_PILLARS, /pillar/i, "a founder reads topics, not pillars");
 
 console.log("pillar-sources.check: ok");

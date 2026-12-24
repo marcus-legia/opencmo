@@ -25,9 +25,11 @@ export type AccountDayIn = {
   video_views: number | null;
   measured_at: string;
 };
-/** The newest reading of one published post. */
+/** The newest reading of one published post on one channel. */
 export type PostIn = {
   id: string;
+  /** The calendar item, when one item has a row per channel; `id` is the item otherwise. */
+  itemId?: string;
   title: string;
   platform: string;
   publishedAt: string;
@@ -197,8 +199,10 @@ export function buildAnalytics({ range, now, accounts, days, posts, publishedInR
   const followerValues = live.map((a) => followerChange(days, a.id, from, last)).filter((f): f is number => f !== null);
   const followers = followerValues.length ? followerValues.reduce((a, b) => a + b, 0) : null;
   // Every post that went out in the range, measured or not: the card says "Posts published", so it counts these.
-  const publishedCount = Math.max(curPosts.length, published ? published.filter((t) => inRange(t, from, last)).length : publishedInRange);
-  const withoutData = publishedCount - curPosts.length;
+  // A post shared on two channels has two rows and is one post.
+  const measuredCount = new Set(curPosts.map((p) => p.itemId ?? p.id)).size;
+  const publishedCount = Math.max(measuredCount, published ? published.filter((t) => inRange(t, from, last)).length : publishedInRange);
+  const withoutData = publishedCount - measuredCount;
 
   const kpis: AnalyticsScreen["kpis"] = [
     { key: "impressions", value: impressions, change: percentChange(impressions, prevImpressions), changeUnit: "percent", note: null },
@@ -212,7 +216,7 @@ export function buildAnalytics({ range, now, accounts, days, posts, publishedInR
     },
     { key: "followers", value: followers, change: null, changeUnit: "percent", note: followerValues.length ? `across ${followerValues.length} account${followerValues.length === 1 ? "" : "s"}` : null },
     { key: "video_views", value: videoViews, change: percentChange(videoViews, sumOrNull(prev.map((d) => d.video_views))), changeUnit: "percent", note: null },
-    { key: "posts_measured", value: curPosts.length, change: null, changeUnit: "percent", note: withoutData ? `${withoutData} without data` : null },
+    { key: "posts_measured", value: measuredCount, change: null, changeUnit: "percent", note: withoutData ? `${withoutData} without data` : null },
   ];
 
   const daily: AnalyticsScreen["daily"] = current.map((day) => {

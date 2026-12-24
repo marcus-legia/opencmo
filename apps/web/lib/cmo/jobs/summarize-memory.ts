@@ -29,8 +29,9 @@ export const LessonSchema = z.object({
     .max(5),
 });
 
-/** Monday (UTC) of the week `day` falls in, as YYYY-MM-DD. */
-export function mondayOf(day = new Date()): string {
+/** Monday of the week `day` falls in, as YYYY-MM-DD: a founder's date, or a moment read in UTC. */
+export function mondayOf(at: Date | string): string {
+  const day = typeof at === "string" ? new Date(`${at}T00:00:00Z`) : at;
   const offset = (day.getUTCDay() + 6) % 7;
   return isoDay(-offset, day);
 }
@@ -81,7 +82,7 @@ export async function summarizeMemory(ctx: JobContext): Promise<JobOutput> {
   const saved = await ctx.step(
     "write_lessons",
     "Saving the lessons",
-    () => store.saveLessons(run.user_id, run.id, mondayOf(ctx.now), out.lessons),
+    () => store.saveLessons(run.user_id, run.id, mondayOf(ctx.today), out.lessons),
     (n) => `${n} lessons saved`,
   );
   return { lessons: saved };

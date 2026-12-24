@@ -114,7 +114,7 @@ export const PostPlanSchema = z.object({
    * The content pillars. Optional, so documents written before them still parse; `topics` stays for the same reason
    * and for a founder who only wants a list of subjects.
    */
-  pillars: z.array(PillarSchema).optional().describe("Four to six content pillars, each with the evidence a post is written from"),
+  pillars: z.array(PillarSchema).optional().describe("Three content pillars, each with the evidence a post is written from"),
   channels: z.array(z.enum(POST_CHANNELS)).describe("Where the founder posts: x, linkedin and/or threads"),
   rhythm: z.string().describe("A realistic weekly rhythm for a solo founder"),
 });

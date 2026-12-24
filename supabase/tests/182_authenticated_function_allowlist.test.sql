@@ -121,6 +121,8 @@ insert into allowed values
   ('mcp_confirm_use(uuid)'),
   ('mcp_grant_record(text)'),
   ('mcp_grant_revoke(text)'),
+  ('ingredient_add(text,text)'),  -- the Library (2026-12-23): the founder's own idea
+  ('ingredient_set(uuid,text)'),  -- the Library: Pin and Remove
   ('my_library(text)'),  -- wave 3 A2
   ('competitor_add(text,text,text,text,text,text)'),  -- wave 3 A6
   ('competitor_remove(uuid)'),  -- wave 3 A6
@@ -172,6 +174,10 @@ insert into allowed values
   ('save_editor_skill(text,text,text)'),
   ('save_marketing_document(text,jsonb,uuid)'),
   ('save_posting_plan(jsonb)'),
+  -- A planned post on the Calendar (20270223050000): move it, write its idea, see its likely time. Their own only.
+  ('edit_planned_post(uuid,text)'),
+  ('move_planned_post(uuid,date)'),
+  ('planned_post_times()'),
   -- The Composer (20270206010000): the founder's own Reddit account.
   ('save_reddit_account(text,integer,date)'),
   ('save_scene_code(text)'),
