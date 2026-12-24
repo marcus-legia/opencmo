@@ -63,7 +63,9 @@ grant select, insert, update, delete on public.outreach_inbox to service_role;
 
 -- The hourly search for "unsubscribe" mail starts where the last one that worked left off, so a day without the
 -- schedule loses nothing.
-alter table public.outreach_mailboxes add column unsubscribes_checked_at timestamptz;
+alter table public.outreach_mailboxes add column unsubscribes_checked_at timestamptz,
+  -- The last try, worked or not: the mailbox tried longest ago goes first, so one that keeps failing starves no other.
+  add column unsubscribes_tried_at timestamptz;
 
 -- Follow-ups due now, for the radar's need and the Replies tab.
 create or replace function public.outreach_followups_due(p_user uuid) returns integer
@@ -349,21 +351,24 @@ as $$
   from public.outreach_mailboxes b
   where b.disconnected_at is null and exists (select 1 from public.outreach_messages m
     where m.zernio_account_id = b.zernio_account_id and m.status = 'sent' and m.sent_at > now() - interval '60 days')
-  order by b.unsubscribes_checked_at nulls first, b.connected_at limit greatest(1, least(coalesce(p_limit, 200), 1000))
+  order by b.unsubscribes_tried_at nulls first, b.connected_at limit greatest(1, least(coalesce(p_limit, 200), 1000))
 $$;
 revoke all on function public.outreach_unsubscribe_boxes(integer) from public, anon, authenticated;
 grant execute on function public.outreach_unsubscribe_boxes(integer) to service_role;
 
--- A mailbox's search worked: the next one starts from when this one began.
-create or replace function public.outreach_unsubscribe_checked(p_account text, p_at timestamptz)
+-- A mailbox was searched. `p_done`: all of it was read, so the next search starts from when this one began; otherwise
+-- only the try is recorded and the next search starts from the same place.
+create or replace function public.outreach_unsubscribe_checked(p_account text, p_at timestamptz, p_done boolean default true)
 returns void language sql volatile security definer set search_path to 'public'
 as $$
-  update public.outreach_mailboxes set unsubscribes_checked_at = least(p_at, now())
+  update public.outreach_mailboxes set unsubscribes_tried_at = now(),
+    unsubscribes_checked_at = case
+      when p_done and (unsubscribes_checked_at is null or unsubscribes_checked_at < least(p_at, now()))
+        then least(p_at, now()) else unsubscribes_checked_at end
   where zernio_account_id = p_account
-    and (unsubscribes_checked_at is null or unsubscribes_checked_at < least(p_at, now()))
 $$;
-revoke all on function public.outreach_unsubscribe_checked(text, timestamptz) from public, anon, authenticated;
-grant execute on function public.outreach_unsubscribe_checked(text, timestamptz) to service_role;
+revoke all on function public.outreach_unsubscribe_checked(text, timestamptz, boolean) from public, anon, authenticated;
+grant execute on function public.outreach_unsubscribe_checked(text, timestamptz, boolean) to service_role;
 
 -- Seven days after the second follow-up, a silent thread closes.
 create or replace function public.outreach_close_silent()
@@ -484,9 +489,17 @@ begin
     if v_reply_to is null or v_to is null then
       raise exception 'They have not written back.' using errcode = '22023';
     end if;
-    -- The answer goes to the reply the founder read: a newer one (maybe from someone else) means read it first.
+    -- The answer goes to the reply the founder read: a newer one (maybe from someone else) means read it first, and so
+    -- does one still being read or that could not be read.
     if p_seen_reply is distinct from v_seen then
       raise exception 'They wrote again. Refresh to read it before you answer.' using errcode = 'P0001';
+    end if;
+    if exists (select 1 from public.outreach_inbox where person_id = p_person and event = 'reply' and status = 'pending') then
+      raise exception 'Ferreto is still reading a reply from them. Try again in a few minutes.' using errcode = 'P0001';
+    end if;
+    if exists (select 1 from public.outreach_inbox i where i.person_id = p_person and i.event = 'reply' and i.status = 'failed'
+      and i.created_at > (select created_at from public.outreach_inbox where id = v_seen)) then
+      raise exception 'They wrote again, but Ferreto could not read it. Open the thread in Gmail.' using errcode = 'P0001';
     end if;
     if exists (select 1 from public.outreach_blocks where user_id = v_user
       and value in (v_to, split_part(v_to, '@', 2))) then

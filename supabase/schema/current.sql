@@ -12363,9 +12363,17 @@ begin
     if v_reply_to is null or v_to is null then
       raise exception 'They have not written back.' using errcode = '22023';
     end if;
-    -- The answer goes to the reply the founder read: a newer one (maybe from someone else) means read it first.
+    -- The answer goes to the reply the founder read: a newer one (maybe from someone else) means read it first, and so
+    -- does one still being read or that could not be read.
     if p_seen_reply is distinct from v_seen then
       raise exception 'They wrote again. Refresh to read it before you answer.' using errcode = 'P0001';
+    end if;
+    if exists (select 1 from public.outreach_inbox where person_id = p_person and event = 'reply' and status = 'pending') then
+      raise exception 'Ferreto is still reading a reply from them. Try again in a few minutes.' using errcode = 'P0001';
+    end if;
+    if exists (select 1 from public.outreach_inbox i where i.person_id = p_person and i.event = 'reply' and i.status = 'failed'
+      and i.created_at > (select created_at from public.outreach_inbox where id = v_seen)) then
+      raise exception 'They wrote again, but Ferreto could not read it. Open the thread in Gmail.' using errcode = 'P0001';
     end if;
     if exists (select 1 from public.outreach_blocks where user_id = v_user
       and value in (v_to, split_part(v_to, '@', 2))) then
@@ -12646,21 +12654,23 @@ CREATE FUNCTION public.outreach_unsubscribe_boxes(p_limit integer DEFAULT 200) R
   from public.outreach_mailboxes b
   where b.disconnected_at is null and exists (select 1 from public.outreach_messages m
     where m.zernio_account_id = b.zernio_account_id and m.status = 'sent' and m.sent_at > now() - interval '60 days')
-  order by b.unsubscribes_checked_at nulls first, b.connected_at limit greatest(1, least(coalesce(p_limit, 200), 1000))
+  order by b.unsubscribes_tried_at nulls first, b.connected_at limit greatest(1, least(coalesce(p_limit, 200), 1000))
 $$;
 
 
 --
--- Name: outreach_unsubscribe_checked(text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+-- Name: outreach_unsubscribe_checked(text, timestamp with time zone, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.outreach_unsubscribe_checked(p_account text, p_at timestamp with time zone) RETURNS void
+CREATE FUNCTION public.outreach_unsubscribe_checked(p_account text, p_at timestamp with time zone, p_done boolean DEFAULT true) RETURNS void
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  update public.outreach_mailboxes set unsubscribes_checked_at = least(p_at, now())
+  update public.outreach_mailboxes set unsubscribes_tried_at = now(),
+    unsubscribes_checked_at = case
+      when p_done and (unsubscribes_checked_at is null or unsubscribes_checked_at < least(p_at, now()))
+        then least(p_at, now()) else unsubscribes_checked_at end
   where zernio_account_id = p_account
-    and (unsubscribes_checked_at is null or unsubscribes_checked_at < least(p_at, now()))
 $$;
 
 
@@ -22331,6 +22341,7 @@ CREATE TABLE public.outreach_mailboxes (
     connected_at timestamp with time zone DEFAULT now() NOT NULL,
     disconnected_at timestamp with time zone,
     unsubscribes_checked_at timestamp with time zone,
+    unsubscribes_tried_at timestamp with time zone,
     CONSTRAINT outreach_mailboxes_address_check CHECK ((((char_length(address) >= 3) AND (char_length(address) <= 254)) AND (address = lower(address)))),
     CONSTRAINT outreach_mailboxes_zernio_account_id_check CHECK (((char_length(zernio_account_id) >= 1) AND (char_length(zernio_account_id) <= 100)))
 );

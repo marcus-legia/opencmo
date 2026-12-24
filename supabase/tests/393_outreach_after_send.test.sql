@@ -5,7 +5,7 @@ create extension if not exists pgtap with schema extensions;
 begin;
 set search_path to public, extensions;
 
-select plan(60);
+select plan(63);
 
 insert into auth.users (id, email) values
   ('e3930000-0000-4000-8000-00000000000a', 'after-a@test.local'),
@@ -103,6 +103,24 @@ select throws_ok($$ select public.outreach_reply_begin('e3931000-0000-4000-8000-
 select throws_ok($$ select public.outreach_reply_begin('e3931000-0000-4000-8000-000000000001', 'answer', 'Sure',
   (select id from public.outreach_inbox where provider_message_id = 'in-2')) $$,
   'P0001', 'They wrote again. Refresh to read it before you answer.', 'an answer is to the reply the founder read');
+reset role;
+select public.outreach_inbox_note('reply', 'acc-a', 'in-3b', 'th-1', null, null, null, null);
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"e3930000-0000-4000-8000-00000000000a"}';
+select throws_ok($$ select public.outreach_reply_begin('e3931000-0000-4000-8000-000000000001', 'answer', 'Sure',
+  (select id from public.outreach_inbox where provider_message_id = 'in-3')) $$,
+  'P0001', 'Ferreto is still reading a reply from them. Try again in a few minutes.', 'nor while a newer one is read');
+reset role;
+update public.outreach_inbox set status = 'failed', created_at = now() + interval '1 second' where provider_message_id = 'in-3b';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"e3930000-0000-4000-8000-00000000000a"}';
+select throws_ok($$ select public.outreach_reply_begin('e3931000-0000-4000-8000-000000000001', 'answer', 'Sure',
+  (select id from public.outreach_inbox where provider_message_id = 'in-3')) $$,
+  'P0001', 'They wrote again, but Ferreto could not read it. Open the thread in Gmail.', 'nor after it could not be read');
+reset role;
+update public.outreach_inbox set status = 'ignored' where provider_message_id = 'in-3b';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"e3930000-0000-4000-8000-00000000000a"}';
 select is((public.outreach_reply_begin('e3931000-0000-4000-8000-000000000001', 'answer', 'Sure, here it is',
   (select id from public.outreach_inbox where provider_message_id = 'in-3')))->>'body',
   E'Sure, here it is\n\nMarcus', 'an answer has no stop line');
@@ -191,6 +209,9 @@ select is((select status from public.outreach_inbox where provider_message_id = 
 
 select public.outreach_unsubscribe_checked('acc-a', now() - interval '3 hours');
 select public.outreach_unsubscribe_checked('acc-a', now() - interval '9 hours');
+select public.outreach_unsubscribe_checked('acc-a', now() - interval '1 hour', false);
+select ok((select unsubscribes_tried_at is not null from public.outreach_mailboxes where zernio_account_id = 'acc-a'),
+  'an unfinished search records the try');
 select is((select since from public.outreach_unsubscribe_boxes(10) where zernio_account_id = 'acc-a'),
   now() - interval '4 hours', 'the next search starts an hour before the last one that worked, never earlier');
 update public.outreach_mailboxes set unsubscribes_checked_at = now() - interval '90 days' where zernio_account_id = 'acc-a';

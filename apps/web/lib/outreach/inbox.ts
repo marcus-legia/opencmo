@@ -138,16 +138,19 @@ export async function findUnsubscribes(
           );
         if (done === true) blocked++;
       }
-      // Only a search that went through, all of it, moves the start of the next one.
-      if (!complete) {
+      // Only a search that read everything moves the start of the next one; any search records its try, so a mailbox
+      // that keeps coming back unfinished waits its turn behind the others.
+      if (!complete)
         console.error(
           "[outreach] unsubscribe search not finished for a mailbox: searching again from the same start",
         );
-        continue;
-      }
       const { error: checkedError } = await db.rpc(
         "outreach_unsubscribe_checked",
-        { p_account: box.zernio_account_id, p_at: started.toISOString() },
+        {
+          p_account: box.zernio_account_id,
+          p_at: started.toISOString(),
+          p_done: complete,
+        },
       );
       if (checkedError)
         throw new Error(

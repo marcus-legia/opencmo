@@ -174,9 +174,12 @@ async function main() {
     outreach_unsubscribe_note: false,
   });
   await findUnsubscribes(full.db, fullMail);
-  assert.equal(
-    full.calls.filter((c) => c.name === "outreach_unsubscribe_checked").length,
-    0,
+  assert.deepEqual(
+    full.calls
+      .filter((c) => c.name === "outreach_unsubscribe_checked")
+      .map((c) => c.args.p_done),
+    [false],
+    "the try is recorded, the start stays",
   );
 
   // One mailbox that fails does not stop the hourly work, and it never throws.
