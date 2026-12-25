@@ -339,6 +339,50 @@ export function supabaseStore(admin: BaseClient): CmoStore {
     saveNudge: (userId, runId, id, text) => rpc<boolean>("cmo_save_nudge", { p_user: userId, p_run: runId, p_id: id, p_text: text }),
     markAnsweredBack: (userId, id) => rpc<boolean>("cmo_mark_answered_back", { p_user: userId, p_id: id }),
     nudgesDue: (userId, limit = 10) => rpc<NudgeDue[]>("cmo_nudges_due", { p_user: userId, p_limit: limit }).then((rows) => rows ?? []),
+    async outreachSource(userId) {
+      const [{ data: run, error: runError }, { data: profile, error: profileError }] = await Promise.all([
+        admin.from("cmo_runs").select("input").eq("user_id", userId).eq("kind", "onboard").order("created_at", { ascending: false }).limit(1).maybeSingle<{ input: { site?: unknown } | null }>(),
+        admin.from("profiles").select("timezone").eq("id", userId).maybeSingle<{ timezone: string | null }>(),
+      ]);
+      if (runError || profileError) throw new Error(`outreach source: ${(runError ?? profileError)!.message}`);
+      const site = typeof run?.input?.site === "string" && run.input.site.trim() ? run.input.site.trim() : null;
+      return { site, timezone: profile?.timezone ?? null };
+    },
+    async saveOutreachZones(userId, zones, location, places) {
+      // Spec 08 §3: the model names places; the biggest match in a country the radar searches becomes the id.
+      const scope = places?.scope.length ? await rpc<string[]>("geo_resolve", { p_items: places.scope }) : [];
+      const office = places?.office ? await rpc<string[]>("geo_resolve", { p_items: [places.office] }) : [];
+      const saved = await rpc<boolean>("outreach_zones_from_ferreto", {
+        p_user: userId,
+        p_zones: zones,
+        p_location: location,
+        p_scope: scope ?? [],
+        p_home: (office ?? []).find((id) => id.split("-").length === 3) ?? null,
+      });
+      const task = await rpc<string | null>("outreach_radar_start", { p_user: userId, p_any_hour: true });
+      return { saved: saved === true, started: Boolean(task) };
+    },
+    async outreachDraftTargets(userId, limit, person) {
+      let query = admin
+        .from("outreach_people")
+        .select("id, name, site, signal, person_name, email, outreach_zones(who)")
+        .eq("user_id", userId)
+        .is("draft_at", null)
+        .in("state", ["waiting", "unchecked"])
+        .order("created_at", { ascending: false })
+        .limit(limit);
+      if (person) query = query.eq("id", person);
+      const { data, error } = await query;
+      if (error) throw new Error(`outreach_people: ${error.message}`);
+      type Row = { id: string; name: string; site: string; signal: string; person_name: string | null; email: string; outreach_zones: { who: string } | null };
+      return ((data ?? []) as unknown as Row[]).map((r) => ({
+        id: r.id, name: r.name, site: r.site, signal: r.signal, personName: r.person_name, email: r.email, zone: r.outreach_zones?.who ?? null,
+      }));
+    },
+    saveOutreachDraft: (userId, personId, subject, body) =>
+      rpc<boolean>("outreach_draft_save", { p_user: userId, p_person: personId, p_subject: subject, p_body: body }).then((ok) => ok === true),
+    queueOutreachDrafts: (userId, after) =>
+      rpc<boolean>("outreach_drafts_start", { p_user: userId, p_input: { after } }).then((ok) => ok === true),
     async subredditRule(subreddit) {
       const { data, error } = await admin
         .from("subreddit_rules")

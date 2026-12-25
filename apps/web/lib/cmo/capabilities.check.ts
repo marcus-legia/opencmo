@@ -216,6 +216,8 @@ export const CALLER_PATHS: Record<string, CallerPath> = {
   // B5: the founder's Mark finished and Cut shorts buttons.
   "apps/web/app/api/v1/studio/[clipId]/finished/route.ts": { callers: ["ui"], reaches: studioEntries },
   "apps/web/app/api/v1/studio/[clipId]/shorts/route.ts": { callers: ["ui"], reaches: studioEntries },
+  // The Email agent's page reads the founder's website into radar zones on its own (cold outreach spec 01).
+  "apps/web/app/api/v1/outreach/route.ts": { callers: ["ui"], reaches: (t) => literals(t, /startCmoRun\(supabase, "([a-z_]+)"/g) },
   // MCP's studio group: every Studio tool through the adapter.
   "packages/mcp-server/src/groups/studio.ts": { callers: ["mcp"], reaches: studioEntries },
 };

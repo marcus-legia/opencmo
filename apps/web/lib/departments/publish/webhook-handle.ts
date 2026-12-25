@@ -8,18 +8,45 @@
  */
 
 import { X_TOO_LONG, saysTooLong } from "./split";
-import { WebhookPayloadError, parseZernioEvent, verifyZernioSignature, type ZernioUpdate } from "./webhook";
+import { WebhookPayloadError, parseZernioBody, readBody, verifyStandardSignature, verifyZernioSignature, withObject, type ZernioUpdate } from "./webhook";
 
 /** The few calls the webhook makes, as supabase-js answers them. */
 export type WebhookDb = {
   rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
   releaseReceipt(eventId: string): Promise<void>;
+  /** Spec 06: a noted reply is read from Zernio after the webhook has answered (the route runs it in `after()`). */
+  readReplyLater?(row: { id: string; accountId: string; messageId: string }): void;
+  /** A v2 event whose object was cut (over 10,000 characters): reads the post or the email tracking from Zernio. */
+  refetch?(what: "post" | "tracking", id: string, accountId: string | null): Promise<unknown>;
 };
+
+/** The request's headers (`Headers` in the route), or a v1 signature alone (older checks). */
+export type WebhookSignature = string | null | { get(name: string): string | null };
 
 export type WebhookAnswer = { status: number; body: Record<string, unknown> };
 
-async function apply(db: WebhookDb, update: Exclude<ZernioUpdate, { kind: "ignored" }>): Promise<{ error: { message: string; code?: string } | null }> {
+async function apply(db: WebhookDb, update: Exclude<ZernioUpdate, { kind: "ignored" | "refetch" }>): Promise<{ error: { message: string; code?: string } | null }> {
+  if (update.kind === "outreach") {
+    const noted = await db.rpc("outreach_inbox_note", {
+      p_event: update.event,
+      p_account: update.zernioAccountId,
+      p_message: update.messageId,
+      p_thread: update.threadId,
+      p_sent_message: update.sentMessageId,
+      p_recipient: update.recipient,
+      p_bounce_type: update.bounceType,
+      p_bounce_action: update.bounceAction,
+    });
+    if (!noted.error && typeof noted.data === "string") {
+      db.readReplyLater?.({ id: noted.data, accountId: update.zernioAccountId, messageId: update.messageId });
+    }
+    return noted;
+  }
   if (update.kind === "account") {
+    // A founder's outreach Gmail is a Zernio account too (spec 05): the card asks them to connect it again.
+    const lost = await db.rpc("outreach_mailbox_lost", { p_account: update.zernioAccountId });
+    if (lost.error) return lost;
+    if (lost.data === true) return { error: null };
     return db.rpc("social_account_mark", { p_zernio_account_id: update.zernioAccountId, p_status: update.status });
   }
   // X refused it later, for its length: the same sentence and thread button as a refusal at posting time.
@@ -37,11 +64,40 @@ async function apply(db: WebhookDb, update: Exclude<ZernioUpdate, { kind: "ignor
   });
 }
 
-export async function handleZernioWebhook(rawBody: string, signature: string | null, secret: string, db: WebhookDb): Promise<WebhookAnswer> {
-  if (!verifyZernioSignature(rawBody, signature, secret)) return { status: 401, body: { error: "Invalid signature." } };
+export async function handleZernioWebhook(
+  rawBody: string,
+  signature: WebhookSignature,
+  secret: string,
+  db: WebhookDb,
+  nowMs = Date.now(),
+): Promise<WebhookAnswer> {
+  const headers = signature && typeof signature === "object" ? signature : null;
+  // A v2 webhook signs with `webhook-signature`; a v1 webhook with `X-Zernio-Signature`. Never both at once.
+  const standard = headers?.get("webhook-signature") ?? null;
+  const signedId = standard ? headers!.get("webhook-id") : null;
+  const verified = standard
+    ? verifyStandardSignature(rawBody, { id: signedId, timestamp: headers!.get("webhook-timestamp"), signature: standard }, secret, nowMs)
+    : verifyZernioSignature(rawBody, headers ? headers.get("x-zernio-signature") : (signature as string | null), secret);
+  if (!verified) return { status: 401, body: { error: "Invalid signature." } };
   let update: ZernioUpdate;
   try {
-    update = parseZernioEvent(rawBody);
+    const body = readBody(rawBody);
+    update = parseZernioBody(body);
+    // Replays are refused by the event id. Under v2 that is the signed `webhook-id` (Zernio: "the event id, the same on
+    // every retry"), so a captured body resent under a new id fails the signature.
+    if (standard) update = { ...update, eventId: signedId! };
+    if (update.kind === "refetch") {
+      if (!db.refetch) return { status: 500, body: { error: "Could not read the event." } };
+      let object: unknown;
+      try {
+        object = await db.refetch(update.what, update.id, update.accountId);
+      } catch {
+        return { status: 500, body: { error: "Could not read the event." } };
+      }
+      update = parseZernioBody(withObject(body, object));
+      if (update.kind === "refetch") return { status: 400, body: { error: "Invalid webhook payload." } };
+      if (standard) update = { ...update, eventId: signedId! };
+    }
   } catch (error) {
     if (error instanceof WebhookPayloadError) return { status: 400, body: { error: error.message } };
     throw error;

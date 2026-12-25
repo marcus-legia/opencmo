@@ -178,7 +178,7 @@ export type ConnectedAccount = {
   avatarUrl: string | null;
 };
 
-/** TikTok's creator info (`GET /v1/accounts/{id}/tiktok/creator-info`): what the schedule card may offer. */
+/** TikTok's creator info (`GET /v2/accounts/{id}/publishing-limits`): what the schedule card may offer. */
 export type CreatorInfo = {
   nickname: string;
   avatarUrl: string | null;
@@ -192,7 +192,16 @@ export type CreatorInfo = {
   stitchEnabled: boolean | null;
 };
 
-export type PresignedMedia = { uploadUrl: string; publicUrl: string; expiresInSeconds: number };
+/** `uploadId` is Zernio's: the upload is confirmed with it once the worker has PUT the bytes (API v2). */
+export type PresignedMedia = { uploadUrl: string; publicUrl: string; expiresInSeconds: number; uploadId?: string };
+
+/** Where a connect started with `connectLink` ended, as Zernio reports it (`GET /v2/connections/{id}`). */
+export type ConnectionState = {
+  profileId: string | null;
+  platform: string | null;
+  status: string | null;
+  accountIds: string[];
+};
 
 export interface PublishAdapter {
   /** `"zernio"` or `"fake"`: logged with each attempt, never shown as a feature. */
@@ -201,6 +210,8 @@ export interface PublishAdapter {
   createProfile(userId: string): Promise<{ zernioProfileId: string }>;
   /** Zernio's OAuth link for one platform; the founder returns to `returnUrl` with the new account. */
   connectLink(zernioProfileId: string, platform: PublishPlatform, returnUrl: string): Promise<{ url: string }>;
+  /** Zernio's v2 return carries a `connectionId`, never the account: this reads which account it connected. */
+  connection(connectionId: string): Promise<ConnectionState>;
   /** The accounts connected under a profile (the callback picks the one for its platform). */
   accounts(zernioProfileId: string): Promise<ConnectedAccount[]>;
   /** Disconnects at Zernio; an account already gone counts as disconnected. */
@@ -212,6 +223,8 @@ export interface PublishAdapter {
    * post then names. Uploads older than 7 days cannot be posted, so this runs at fire time.
    */
   presignMedia(file: { filename: string; contentType: PublishMedia["contentType"]; bytes: number }): Promise<PresignedMedia>;
+  /** Tells Zernio the worker's upload reached its storage, before the post names the file. */
+  completeMedia(uploadId: string): Promise<void>;
   /**
    * Posts now (we fire at the approved time; Zernio's own scheduler is never used). Never throws for a
    * refusal: a failed post comes back as `failed` with the reason; only a bug in our input throws.

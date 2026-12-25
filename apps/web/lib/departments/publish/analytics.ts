@@ -3,13 +3,12 @@
  * reading numbers never posts. Analytics is included in Zernio's usage-based billing (no add-on, docs read 2026-11-23);
  * a 402 means the whole Zernio team is paused for payment (`PAYMENT_REQUIRED`), which is the owner's to fix.
  *
- * Endpoints, from Zernio's OpenAPI (`zernio.com/openapi.json`, v1.429.1, read 2026-10-31):
- * - `GET /v1/analytics?profileId&source=late&fromDate&toDate&page&limit`: posts published through Zernio with their
- *   lifetime numbers, one `platformAnalytics` entry per account the post went to.
- * - `GET /v1/accounts/follower-stats?profileId&fromDate&toDate&granularity=daily`: follower history per account
- *   (refreshed once a day), `stats[accountId] = [{date, followers}]`.
- * - `GET /v1/analytics/daily-metrics?accountId&fromDate&toDate&attribution=received`: per-day sums for one account,
- *   with engagement counted on the day it arrived.
+ * Endpoints, Zernio API v2 (`zernio.com/openapi-v2.json`, 2.20261224, and the migration guide's route map, read
+ * 2026-12-24):
+ * - `GET /v2/metrics/posts?profileId&origin=zernio&syncStatus=synced&fromDate&toDate&limit&cursor`: posts published
+ *   through Zernio with stored numbers (v1's `GET /v1/analytics?source=late`), one row per post and account.
+ * - `GET /v2/metrics/accounts?accountId&granularity=day&attribution=received&fromDate&toDate`: followers and per-day
+ *   sums of up to 25 accounts, engagement counted on the day it arrived (v1's follower-stats and daily-metrics).
  *
  * Selection mirrors `adapter.ts`: the fake with `OPENCMO_PUBLISH_FAKE=1`, Zernio only with `ZERNIO_API_KEY` and
  * `OPENCMO_PUBLISH_LIVE=1`, otherwise none (the public reading still measures what it can).
@@ -18,7 +17,7 @@
 import { createHash } from "node:crypto";
 
 import { PublishError, type PublishPlatform } from "./types";
-import { ZERNIO_BASE_URL, fromZernioSlug, zernioError } from "./zernio";
+import { ZERNIO_BASE_URL, fromZernioSlug, zernioError, zernioPage } from "./zernio";
 
 /** One post's lifetime numbers on one account. A null number is "not reported", never zero. */
 export type ZernioPostMetric = {
@@ -86,60 +85,47 @@ function metricOf(a: Json): Pick<ZernioPostMetric, "views" | "impressions" | "li
   };
 }
 
-/** `GET /v1/analytics` list page → one row per post and account. Exported for `analytics.check.ts`. */
+/** `GET /v2/metrics/posts` page → one row per post and account. Exported for `analytics.check.ts`. */
 export function parsePosts(body: unknown): ZernioPostMetric[] {
   const out: ZernioPostMetric[] = [];
-  for (const raw of arr(obj(body).posts)) {
-    const post = obj(raw);
-    const postIds = [str(post._id), str(post.latePostId), str(post.postId)].filter((x): x is string => Boolean(x));
-    for (const rawTarget of arr(post.platformAnalytics)) {
-      const t = obj(rawTarget);
-      const platform = fromZernioSlug(str(t.platform) ?? "");
-      const account = str(t.accountId);
-      if (!platform || !account) continue;
-      const url = str(t.platformPostUrl);
-      out.push({
-        ids: [...new Set([...postIds, ...(str(t.platformPostId) ? [str(t.platformPostId)!] : [])])],
-        platform,
-        zernioAccountId: account,
-        url: url && url.startsWith("https://") && url.length <= 500 ? url : null,
-        ...metricOf(obj(t.analytics)),
-      });
-    }
+  for (const raw of arr(obj(body).data)) {
+    const t = obj(raw);
+    const platform = fromZernioSlug(str(t.platform) ?? "");
+    const account = str(t.accountId);
+    if (!platform || !account) continue;
+    const url = str(t.platformPostUrl);
+    const ids = [str(t.postId), str(t.externalPostId), str(t.platformPostId)].filter((x): x is string => Boolean(x));
+    out.push({
+      ids: [...new Set(ids)],
+      platform,
+      zernioAccountId: account,
+      url: url && url.startsWith("https://") && url.length <= 500 ? url : null,
+      ...metricOf(obj(t.metrics)),
+    });
   }
   return out;
 }
 
-/** `GET /v1/accounts/follower-stats` → followers per account per day. */
-export function parseFollowers(body: unknown): Map<string, Map<string, number>> {
-  const out = new Map<string, Map<string, number>>();
-  for (const [account, points] of Object.entries(obj(obj(body).stats))) {
-    const days = new Map<string, number>();
-    for (const raw of arr(points)) {
-      const p = obj(raw);
-      const day = str(p.date)?.slice(0, 10);
-      const followers = count(p.followers);
-      if (day && DAY.test(day) && followers !== null) days.set(day, followers);
-    }
-    out.set(account, days);
-  }
-  return out;
-}
+type DayNumbers = Omit<ZernioAccountDay, "zernioAccountId" | "day">;
 
-/** `GET /v1/analytics/daily-metrics` → per-day sums of one account. */
-export function parseDaily(body: unknown): Map<string, Omit<ZernioAccountDay, "zernioAccountId" | "day" | "followers">> {
-  const out = new Map<string, Omit<ZernioAccountDay, "zernioAccountId" | "day" | "followers">>();
-  for (const raw of arr(obj(body).dailyData)) {
+/** `GET /v2/metrics/accounts?granularity=day` page → per account, per day: followers and the day's sums. */
+export function parseAccountDays(body: unknown): Map<string, Map<string, DayNumbers>> {
+  const out = new Map<string, Map<string, DayNumbers>>();
+  for (const raw of arr(obj(body).data)) {
     const d = obj(raw);
+    const account = str(d.accountId);
     const day = str(d.date)?.slice(0, 10);
-    if (!day || !DAY.test(day)) continue;
+    if (!account || !day || !DAY.test(day)) continue;
     const m = obj(d.metrics);
-    out.set(day, {
+    const days = out.get(account) ?? new Map<string, DayNumbers>();
+    days.set(day, {
+      followers: count(m.followers),
       impressions: count(m.impressions),
       engagements: sum(count(m.likes), count(m.comments), count(m.shares), count(m.saves), count(m.clicks)),
       videoViews: count(m.views),
-      posts: count(d.postCount),
+      posts: count(m.postCount),
     });
+    out.set(account, days);
   }
   return out;
 }
@@ -152,22 +138,17 @@ function daysBetween(from: string, to: string): string[] {
   return out;
 }
 
-function joinDays(account: AccountRef, from: string, to: string, followers: Map<string, number> | undefined, daily: ReturnType<typeof parseDaily>): ZernioAccountDay[] {
+function joinDays(account: AccountRef, from: string, to: string, days: Map<string, DayNumbers> | undefined): ZernioAccountDay[] {
   return daysBetween(from, to)
-    .filter((day) => followers?.has(day) || daily.has(day))
-    .map((day) => ({
-      zernioAccountId: account.zernioAccountId,
-      day,
-      followers: followers?.get(day) ?? null,
-      impressions: daily.get(day)?.impressions ?? null,
-      engagements: daily.get(day)?.engagements ?? null,
-      videoViews: daily.get(day)?.videoViews ?? null,
-      posts: daily.get(day)?.posts ?? null,
-    }));
+    .filter((day) => days?.has(day))
+    .map((day) => ({ zernioAccountId: account.zernioAccountId, day, ...days!.get(day)! }));
 }
 
-/** At most this many pages of 100 posts a run: a founder's two weeks fit in one. */
+/** At most this many pages of 100 rows a run: a founder's two weeks fit in one. */
 const MAX_PAGES = 5;
+/** `GET /v2/metrics/accounts` takes up to 25 account ids at once. */
+const ACCOUNTS_PER_CALL = 25;
+const ACCOUNT_METRICS = "followers,impressions,likes,comments,shares,saves,clicks,views,postCount";
 const TIMEOUT_MS = 20_000;
 
 export function createZernioAnalytics(options: { apiKey: string; baseUrl?: string; fetch?: typeof fetch }): PublishAnalytics {
@@ -205,27 +186,49 @@ export function createZernioAnalytics(options: { apiKey: string; baseUrl?: strin
     name: "zernio",
     async posts({ zernioProfileId, from, to }) {
       const out: ZernioPostMetric[] = [];
+      let cursor: string | null = null;
       for (let page = 1; page <= MAX_PAGES; page++) {
-        const body = await get("/analytics", { profileId: zernioProfileId, source: "late", fromDate: from, toDate: to, limit: "100", page: String(page) });
-        const rows = parsePosts(body);
-        out.push(...rows);
-        if (arr(obj(body).posts).length < 100) break;
+        const body = await get("/metrics/posts", {
+          profileId: zernioProfileId,
+          origin: "zernio",
+          syncStatus: "synced",
+          fromDate: from,
+          toDate: to,
+          limit: "100",
+          ...(cursor ? { cursor } : {}),
+        });
+        out.push(...parsePosts(body));
+        cursor = zernioPage(body).next;
+        if (!cursor) break;
       }
       return out;
     },
-    async accountDays({ zernioProfileId, from, to, accounts }) {
-      const followers = parseFollowers(await get("/accounts/follower-stats", { profileId: zernioProfileId, fromDate: from, toDate: to, granularity: "daily" }));
+    async accountDays({ from, to, accounts }) {
       const out: ZernioAccountDay[] = [];
-      for (const account of accounts) {
-        const daily = parseDaily(
-          await get("/analytics/daily-metrics", {
-            accountId: account.zernioAccountId,
-            fromDate: `${from}T00:00:00.000Z`,
-            toDate: `${to}T23:59:59.999Z`,
+      for (let i = 0; i < accounts.length; i += ACCOUNTS_PER_CALL) {
+        const group = accounts.slice(i, i + ACCOUNTS_PER_CALL);
+        const days = new Map<string, Map<string, DayNumbers>>();
+        let cursor: string | null = null;
+        for (let page = 1; page <= MAX_PAGES; page++) {
+          const body = await get("/metrics/accounts", {
+            accountId: group.map((a) => a.zernioAccountId).join(","),
+            fromDate: from,
+            toDate: to,
+            granularity: "day",
             attribution: "received",
-          }),
-        );
-        out.push(...joinDays(account, from, to, followers.get(account.zernioAccountId), daily));
+            metrics: ACCOUNT_METRICS,
+            limit: "100",
+            ...(cursor ? { cursor } : {}),
+          });
+          for (const [account, byDay] of parseAccountDays(body)) {
+            const known = days.get(account) ?? new Map<string, DayNumbers>();
+            for (const [day, n] of byDay) known.set(day, n);
+            days.set(account, known);
+          }
+          cursor = zernioPage(body).next;
+          if (!cursor) break;
+        }
+        for (const account of group) out.push(...joinDays(account, from, to, days.get(account.zernioAccountId)));
       }
       return out;
     },

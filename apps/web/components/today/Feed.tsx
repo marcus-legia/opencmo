@@ -43,6 +43,7 @@ import { Count, Pill, useListMotion } from "./motion";
 import { PageHeader } from "./PageHeader";
 import { dayLabel, draftsLeftOver, draftsThisWeek } from "./week";
 
+import { Icon } from "@/components/icons";
 import { buttonVariants } from "@/components/shadcn/button";
 import { chip, icon, iconSm, segment, surface } from "@/components/shadcn/classes";
 import { cn } from "@/lib/utils";
@@ -615,7 +616,7 @@ export function Feed({ email }: { email?: string | null }) {
               </div>
               {/* One frame, never cards that wrap 4 + 1: a line each on a phone, five even columns where they fit. */}
               <div className="@container/agents mb-6">
-                <div className="grid overflow-hidden rounded-lg border bg-card @min-[700px]/agents:grid-cols-5" data-testid="feed-agents">
+                <div className="grid overflow-hidden rounded-lg border bg-card @min-[700px]/agents:grid-cols-6" data-testid="feed-agents">
                   {agents.map((a) => (
                     <Link
                       key={a.channel}
@@ -642,6 +643,20 @@ export function Feed({ email }: { email?: string | null }) {
                       </span>
                     </Link>
                   ))}
+                  {/* The Email agent (cold outreach, 2026-12-22): not a social channel, so not in `agents`; its own page. */}
+                  <Link
+                    className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-3.5 py-3 text-foreground no-underline outline-none transition-colors hover:bg-accent focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] @min-[700px]/agents:grid-cols-[auto_minmax(0,1fr)] @min-[700px]/agents:content-start @min-[700px]/agents:gap-y-3 @min-[700px]/agents:py-4"
+                    href="/app/agents/email"
+                    data-testid="feed-agent-email"
+                  >
+                    <span className="flex size-8 items-center justify-center rounded-md bg-muted" aria-hidden="true">
+                      <Icon name="mail" size={16} />
+                    </span>
+                    <span className="flex min-w-0 flex-col @min-[700px]/agents:order-3 @min-[700px]/agents:col-span-2">
+                      <span className="truncate text-sm font-medium">Email</span>
+                      <span className="text-xs text-muted-foreground @max-[700px]/agents:truncate">Finds people to email every morning</span>
+                    </span>
+                  </Link>
                 </div>
               </div>
             </>

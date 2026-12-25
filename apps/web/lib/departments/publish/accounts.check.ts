@@ -77,11 +77,31 @@ async function main() {
   assert.equal((await finishConnect(me, new URLSearchParams({ platform: "reddit", accountId: "a" }))).kind, "refused");
   assert.equal(rows.size, 2, "nothing forged was stored");
 
+  // Zernio API v2 comes back with a `connectionId`: the connection is read at Zernio, and only a connected one on
+  // this founder's own profile names the account. A connection id that is not Zernio's shape is never sent.
+  {
+    const conns: Record<string, Awaited<ReturnType<PublishAdapter["connection"]>>> = {
+      mine: { profileId: p1, platform: "threads", status: "connected", accountIds: [fakeAccountId(p1, "threads")] },
+      theirs: { profileId: otherProfile, platform: "x", status: "connected", accountIds: [fakeAccountId(otherProfile, "x")] },
+      waiting: { profileId: p1, platform: "threads", status: "awaiting_authorization", accountIds: [] },
+    };
+    const asked: string[] = [];
+    const v2 = { ...me, adapter: { ...adapter, connection: async (id: string) => (asked.push(id), conns[id]!) } };
+    await adapter.connectLink(p1, "threads", "http://127.0.0.1:3000/cb");
+    assert.equal((await finishConnect(v2, new URLSearchParams({ platform: "x", connectionId: "theirs" }))).kind, "refused");
+    assert.equal((await finishConnect(v2, new URLSearchParams({ platform: "threads", connectionId: "waiting" }))).kind, "refused");
+    assert.equal((await finishConnect(v2, new URLSearchParams({ platform: "threads", connectionId: "../x" }))).kind, "refused");
+    assert.deepEqual(asked, ["theirs", "waiting"]);
+    assert.equal(rows.size, 2);
+    assert.deepEqual(await finishConnect(v2, new URLSearchParams({ platform: "threads", connectionId: "mine" })), { kind: "connected", platform: "threads", handle: "fake_threads" });
+    assert.equal(rows.size, 3);
+  }
+
   // A connect whose callback never came back (2026-11-13): the account is at Zernio under this founder's profile.
   // Sync saves it once; platforms with a row, and another founder's accounts, stay as they are.
   await adapter.connectLink(p1, "linkedin", "http://127.0.0.1:3000/cb");
   assert.deepEqual((await syncAccounts(me)).map((a) => a.platform), ["linkedin"]);
-  assert.equal(rows.size, 3);
+  assert.equal(rows.size, 4);
   assert.deepEqual(await syncAccounts(me), [], "nothing new the second time");
   assert.ok(![...rows.values()].some((r) => r.zernioAccountId === fakeAccountId(otherProfile, "x")), "another founder's account is never synced");
 

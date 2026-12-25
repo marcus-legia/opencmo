@@ -18,25 +18,21 @@ import { ResultRowSchema } from "@/lib/screens/dashboard";
 import { nextPostText } from "@/lib/screens/rail";
 import { bestTimeWhy, hourLabel } from "@/lib/screens/schedule-enrich";
 
-import { createFakeAnalytics, createZernioAnalytics, parseDaily, parseFollowers, parsePosts, publishAnalytics } from "./analytics";
+import { createFakeAnalytics, createZernioAnalytics, parseAccountDays, parsePosts, publishAnalytics } from "./analytics";
 import { PublishError } from "./types";
 
 const DOCS = { product: "Invoicer", audience: "", competitors: "", content: "", voice: "" } as never;
 
 async function main() {
   // Parsing: one row per post and account; unknown platforms and missing numbers are left out or null.
+  // API v2 (`GET /v2/metrics/posts`): one row per publication, numbers under `metrics`.
   const posts = parsePosts({
-    posts: [
-      {
-        _id: "z1",
-        latePostId: "late-1",
-        platformAnalytics: [
-          { platform: "twitter", accountId: "acc-x", platformPostId: "1850", platformPostUrl: "https://x.com/me/status/1850", analytics: { views: 1200, impressions: 1500, likes: 30, comments: 4, shares: 2 } },
-          { platform: "myspace", accountId: "acc-m", analytics: { views: 1 } },
-          { platform: "linkedin", accountId: "acc-l", platformPostUrl: "javascript:alert(1)", analytics: { impressions: 300 } },
-        ],
-      },
+    data: [
+      { postId: "z1", externalPostId: "late-1", platform: "twitter", accountId: "acc-x", platformPostId: "1850", platformPostUrl: "https://x.com/me/status/1850", metrics: { views: 1200, impressions: 1500, likes: 30, comments: 4, shares: 2 } },
+      { postId: "z1", platform: "myspace", accountId: "acc-m", metrics: { views: 1 } },
+      { postId: "z1", platform: "linkedin", accountId: "acc-l", platformPostUrl: "javascript:alert(1)", metrics: { impressions: 300 } },
     ],
+    pagination: { nextCursor: null, hasMore: false },
   });
   assert.equal(posts.length, 2, "an unknown platform is skipped");
   assert.deepEqual(posts[0]!.ids.sort(), ["1850", "late-1", "z1"]);
@@ -46,10 +42,17 @@ async function main() {
   assert.equal(posts[1]!.views, null, "a number Zernio did not send is null");
   assert.equal(posts[1]!.url, null, "only https links are kept");
 
-  const followers = parseFollowers({ stats: { "acc-x": [{ date: "2026-10-29T00:00:00Z", followers: 300 }, { date: "nope", followers: 1 }, { date: "2026-10-30", followers: -4 }] } });
-  assert.deepEqual([...followers.get("acc-x")!.entries()], [["2026-10-29", 300]]);
-  const daily = parseDaily({ dailyData: [{ date: "2026-10-30", postCount: 2, metrics: { impressions: 900, likes: 10, comments: 1 } }] });
-  assert.deepEqual(daily.get("2026-10-30"), { impressions: 900, engagements: 11, videoViews: null, posts: 2 });
+  // `GET /v2/metrics/accounts?granularity=day`: followers and the day's sums in one row per account and day.
+  const days = parseAccountDays({
+    data: [
+      { date: "2026-10-29T00:00:00Z", accountId: "acc-x", metrics: { followers: 300 } },
+      { date: "nope", accountId: "acc-x", metrics: { followers: 1 } },
+      { date: "2026-10-30", accountId: "acc-x", metrics: { followers: -4, postCount: 2, impressions: 900, likes: 10, comments: 1 } },
+    ],
+  });
+  assert.deepEqual([...days.get("acc-x")!.keys()], ["2026-10-29", "2026-10-30"]);
+  assert.equal(days.get("acc-x")!.get("2026-10-29")!.followers, 300);
+  assert.deepEqual(days.get("acc-x")!.get("2026-10-30"), { followers: null, impressions: 900, engagements: 11, videoViews: null, posts: 2 });
 
   // Selection mirrors the publish adapter: fake with the fake flag, Zernio only with a key and the live flag.
   assert.equal(publishAnalytics({ OPENCMO_PUBLISH_FAKE: "1" })?.name, "fake");
@@ -59,10 +62,14 @@ async function main() {
   // The client: bearer key, query, one retry on a 5xx, 402 = the add-on is missing (not retryable).
   {
     const seen: string[] = [];
-    const replies = [{ status: 503 }, { status: 200, body: { posts: [] } }, { status: 402, body: { error: "Analytics add-on required" } }];
+    const replies = [
+      { status: 503 },
+      { status: 200, body: { data: [], pagination: { nextCursor: null, hasMore: false } } },
+      { status: 402, body: { error: { code: "payment_required", message: "Analytics add-on required" } } },
+    ];
     const zernio = createZernioAnalytics({
       apiKey: "secret",
-      baseUrl: "https://zernio.test/api/v1",
+      baseUrl: "https://zernio.test/v2",
       fetch: (async (url: string | URL | Request, init?: RequestInit) => {
         seen.push(`${String(url)} ${(init?.headers as Record<string, string>).Authorization}`);
         const r = replies.shift()!;
@@ -71,11 +78,38 @@ async function main() {
     });
     assert.deepEqual(await zernio.posts({ zernioProfileId: "prof", from: "2026-10-17", to: "2026-10-31", ids: [] }), []);
     assert.equal(seen.length, 2, "one retry on a 5xx");
-    assert.match(seen[1]!, /^https:\/\/zernio\.test\/api\/v1\/analytics\?profileId=prof&source=late&fromDate=2026-10-17&toDate=2026-10-31&limit=100&page=1 Bearer secret$/);
+    assert.match(seen[1]!, /^https:\/\/zernio\.test\/v2\/metrics\/posts\?profileId=prof&origin=zernio&syncStatus=synced&fromDate=2026-10-17&toDate=2026-10-31&limit=100 Bearer secret$/);
     await assert.rejects(
-      zernio.accountDays({ zernioProfileId: "prof", from: "2026-10-01", to: "2026-10-31", accounts: [] }),
+      zernio.accountDays({ zernioProfileId: "prof", from: "2026-10-01", to: "2026-10-31", accounts: [{ zernioAccountId: "acc-x", platform: "x", handle: "me" }] }),
       (e: unknown) => e instanceof PublishError && e.code === "not_configured" && !e.retryable && !/zernio/i.test(e.message),
     );
+  }
+
+  // Account days: the accounts in one call, the next page by its cursor, followers and sums joined per day.
+  {
+    const seen: string[] = [];
+    const pages = [
+      { data: [{ date: "2026-10-30", accountId: "acc-x", metrics: { followers: 10, likes: 1 } }], pagination: { nextCursor: "c2", hasMore: true } },
+      { data: [{ date: "2026-10-30", accountId: "acc-l", metrics: { followers: 20 } }], pagination: { nextCursor: null, hasMore: false } },
+    ];
+    const zernio = createZernioAnalytics({
+      apiKey: "secret",
+      baseUrl: "https://zernio.test/v2",
+      fetch: (async (url: string | URL | Request) => {
+        seen.push(String(url));
+        return new Response(JSON.stringify(pages.shift()), { status: 200 });
+      }) as typeof fetch,
+    });
+    const rows = await zernio.accountDays({
+      zernioProfileId: "prof",
+      from: "2026-10-30",
+      to: "2026-10-30",
+      accounts: [{ zernioAccountId: "acc-x", platform: "x", handle: "me" }, { zernioAccountId: "acc-l", platform: "linkedin", handle: "me" }],
+    });
+    assert.equal(seen.length, 2);
+    assert.match(seen[0]!, /\/metrics\/accounts\?accountId=acc-x%2Cacc-l&fromDate=2026-10-30&toDate=2026-10-30&granularity=day&attribution=received&metrics=/);
+    assert.match(seen[1]!, /&cursor=c2$/);
+    assert.deepEqual(rows.map((r) => [r.zernioAccountId, r.followers, r.engagements]), [["acc-x", 10, 1], ["acc-l", 20, null]]);
   }
 
   // pull_metrics: Zernio measures what went out through it, the public reading is not asked about those posts.

@@ -60,7 +60,7 @@ export function publishDeps(rpc: Rpc, adapter: PublishAdapter, userId: string, o
     exportFor: async () => last?.export ?? null,
     media: async (slotId) => (last?.id === slotId ? last.media : (await read(slotId)).media),
     startMedia: async (slotId, file, presigned) =>
-      call<string>("publish_media_queue", { p_slot: slotId, p_object: file.object, p_upload_url: presigned.uploadUrl, p_public_url: presigned.publicUrl }),
+      call<string>("publish_media_queue", { p_slot: slotId, p_object: file.object, p_upload_url: presigned.uploadUrl, p_public_url: presigned.publicUrl, p_upload_id: presigned.uploadId ?? null }),
     // Only the run's own founder's photos: each object is under their folder (SQL checked it when it was saved).
     photoUrls: async (objects) => {
       if (!sign || objects.some((o) => !o.startsWith(`${userId}/`))) return [];

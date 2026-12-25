@@ -165,7 +165,24 @@ insert into allowed values
   ('revoke_api_key(uuid)'),
   ('save_autopilot(text[],smallint)'),
   ('composer_schedule(text,text,jsonb,timestamp with time zone,uuid)'),  -- 2026-12-20: schedule what the founder wrote in the Composer; 2026-12-21: and the draft it replaces
-  ('set_agent_flags(text,boolean,boolean)'),  -- 2026-12-17: pause one channel's agent, or let it write its own posts
+  ('set_agent_flags(text,boolean,boolean)'),
+  ('outreach_settings_set(boolean,integer,text,jsonb)'),  -- 2026-12-24: the Radar tab's switch, emails a day, place and places
+  ('outreach_sources()'),  -- 2026-12-24: the ways the radar can search (cold outreach spec 08)
+  ('geo_places_search(text,integer)'),  -- 2026-12-24: the place picker on the Radar tab
+  ('outreach_zones_save(jsonb)'),
+  ('outreach_person_decide(uuid,text,text)'),  -- 2026-12-22: skip, not a fit or back (cold outreach spec 03)
+  ('outreach_person_use_email(uuid,text)'),  -- 2026-12-22: write to a backup address the radar found
+  ('outreach_drafts_request()'),  -- 2026-12-22: the Drafts tab asks for first emails (cold outreach spec 04)
+  ('outreach_draft_edit(uuid,text,text)'),  -- 2026-12-22: the founder edits a first email
+  ('outreach_draft_redo(uuid)'),  -- 2026-12-22: write a first email again
+  ('outreach_mailbox_remove(text)'),  -- 2026-12-22: the founder disconnects their Gmail (cold outreach spec 05)
+  ('outreach_signature_set(text)'),  -- 2026-12-22: the signature under every email
+  ('outreach_block_set(text,boolean)'),  -- 2026-12-22: the founder's own block list
+  ('outreach_send_begin(uuid,text,text)'),  -- 2026-12-22: Send: every rule checked before Zernio is called
+  ('outreach_send_today()'),  -- 2026-12-22: the founder's sent-today and cap  -- 2026-12-22: the founder edits their outreach zones  -- 2026-12-17: pause one channel's agent, or let it write its own posts
+  ('outreach_reply_begin(uuid,text,text,uuid)'),  -- 2026-12-24: send a follow-up or an answer in the thread (cold outreach spec 06)
+  ('outreach_person_close(uuid)'),  -- 2026-12-24: Done, or Stop following up
+  ('outreach_numbers(integer)'),  -- 2026-12-24: the Email agent's Numbers tab (cold outreach spec 07)
   ('set_autopilot_paused(boolean)'),
   ('save_brand_kit(uuid,text,jsonb)'),
   ('save_cmo_settings(integer,text,smallint,text)'),

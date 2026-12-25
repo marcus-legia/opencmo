@@ -107,6 +107,9 @@ function readEnv(): NodeJS.ProcessEnv {
     OPENCMO_PUBLISH_LIVE: "",
     ZERNIO_API_KEY: "",
     ZERNIO_WEBHOOK_SECRET: "e2e-zernio-webhook-secret",
+    // Cold outreach: Gmail through the fake mailbox (connect, send, reply); nothing ever leaves the machine.
+    OPENCMO_MAIL_FAKE: "1",
+    OPENCMO_MAIL_LIVE: "",
   };
 }
 
