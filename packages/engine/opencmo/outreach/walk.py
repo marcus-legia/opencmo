@@ -33,6 +33,8 @@ TEXT_CITIES = 10
 #: Cities a point source (Maps) walks through in one zone, nearest or biggest first.
 POINT_CITIES = 60
 DEFAULT_WEIGHT = 2
+#: In a cursor, how far into a half-read page the run got: {"at": the page's own cursor, RESUME: leads handed out}.
+RESUME = "_next_lead"
 
 
 @dataclass
@@ -144,23 +146,33 @@ def walk(cells: list[Cell], read: Callable[[Cell], Page], spent: Callable[[], in
                 return (sum(c.found for c in group) + 1) / (sum(c.credits for c in group) + 1) * weight(h[1])
             cell = max(heads, key=score)[1]
         picks += 1
+        # A page left half read (the run stopped inside it) is read again and goes on after what was handed out.
+        at, skip = cell.cursor, 0
+        if isinstance(at, dict) and RESUME in at:
+            at, skip = at.get("at"), max(0, int(at.get(RESUME) or 0))
+            cell.cursor = at
         before = spent()
         try:
             page = read(cell)
         except SourceError as error:
             log.warning("Outreach source %s stopped: %s", cell.plan.source, error)
             failed[cell.plan.source] = str(error)[:200]
+            cell.cursor = {"at": at, RESUME: skip} if skip else at
             continue
         cell.credits += max(0, spent() - before)
         cell.pages += 1
         cell.read_now = True
         cell.last_at = now()
-        cell.cursor = page.cursor
-        cell.done = page.cursor is None
-        cell.leads += len(page.leads)
-        for lead in page.leads:
+        if skip == 0:
+            cell.leads += len(page.leads)
+        cell.done = False
+        finished = True
+        for i in range(skip, len(page.leads)):
+            # Until the page is through, the book says where in it to go on.
+            cell.cursor = {"at": at, RESUME: i}
+            lead = page.leads[i]
             if lead.later is not None:
-                # A lead not read yet (ads, events): read only now that the run asks for one more person.
+                # A lead not read yet (ads, events, profiles): read only now that the run asks for one more person.
                 if stop is not None and stop():
                     return
                 before = spent()
@@ -169,13 +181,21 @@ def walk(cells: list[Cell], read: Callable[[Cell], Page], spent: Callable[[], in
                 except SourceError as error:
                     log.warning("Outreach source %s stopped: %s", cell.plan.source, error)
                     failed[cell.plan.source] = str(error)[:200]
+                    finished = False
                     break
                 finally:
                     cell.credits += max(0, spent() - before)
                 if made is None:
                     continue
                 lead = made
+            if i + 1 < len(page.leads):
+                cell.cursor = {"at": at, RESUME: i + 1}
+            else:
+                cell.cursor, cell.done = page.cursor, page.cursor is None
             yield cell, lead
+        if finished:
+            cell.cursor = page.cursor
+            cell.done = page.cursor is None
 
 
 def in_scope(cell: Cell, lead: Lead) -> bool:

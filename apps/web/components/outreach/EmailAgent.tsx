@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
+import { Skeleton } from "@/components/clipping/Skeleton";
 import { Icon } from "@/components/icons";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
@@ -14,38 +15,23 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/shadcn/card";
-import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/shadcn/select";
-import { Separator } from "@/components/shadcn/separator";
 import { Switch } from "@/components/shadcn/switch";
+import { Pill } from "@/components/today/motion";
 import { cn } from "@/lib/utils";
 import {
-  MAX_PLANS,
-  MAX_ZONES,
-  PER_DAY_MAX,
-  SOURCE_HINT,
-  SOURCE_LABEL,
-  ZONE_SOURCES,
   shouldDraft,
   shouldReadSite,
   statusLine,
-  type RadarPlace,
   type RadarView,
   type RadarZone,
-  type ZoneSource,
 } from "@/lib/outreach/view";
 
 import { MailSettings } from "./MailSettings";
 import { NumbersView } from "./NumbersView";
 import { PeopleList, type PersonAction } from "./PeopleList";
 import { PlacePicker } from "./PlacePicker";
+import { RadarPanel, type RadarChange } from "./RadarPanel";
 import { ReplyList } from "./ReplyList";
 
 /** A zone as the form holds it: new ones have no id yet. */
@@ -74,15 +60,11 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [zones, setZones] = useState<DraftZone[] | null>(null);
-  const [perDay, setPerDay] = useState("30");
-  const [scope, setScope] = useState<RadarPlace[]>([]);
   const askedToRead = useRef(false);
   const askedToDraft = useRef(false);
 
   const take = useCallback((next: RadarView) => {
     setView(next);
-    setPerDay(String(next.settings.perDay));
-    setScope(next.settings.scope);
   }, []);
 
   const send = useCallback(
@@ -151,22 +133,18 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
     return () => clearInterval(timer);
   }, [live, take]);
 
-  const saveSettings = (next: { enabled?: boolean }) => {
+  /** Every control of the panel saves the moment it moves (as on the channel agents' panel). */
+  const saveSettings = (next: RadarChange) => {
     if (!view) return;
-    const n = Number(perDay);
-    if (!Number.isInteger(n) || n < 1 || n > PER_DAY_MAX) {
-      setError(`Emails a day must be between 1 and ${PER_DAY_MAX}.`);
-      return;
-    }
     void send(() =>
       api<RadarView>(
         "/outreach",
         jsonBody(
           {
             enabled: next.enabled ?? view.settings.enabled,
-            perDay: n,
+            perDay: next.perDay ?? view.settings.perDay,
             location: view.settings.location,
-            scope: scope.map((p) => p.id),
+            scope: (next.scope ?? view.settings.scope).map((p) => p.id),
           },
           "PUT",
         ),
@@ -181,10 +159,10 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
         "/outreach/zones",
         jsonBody(
           {
-            zones: zones.map(({ key: _key, scope: places, ...z }) => ({
-              ...z,
-              plans: z.plans.map((p) => ({ ...p, query: p.query.trim() })),
-              scope: places ? places.map((p) => p.id) : null,
+            zones: zones.map((z) => ({
+              id: z.id,
+              enabled: z.enabled,
+              scope: z.scope ? z.scope.map((p) => p.id) : null,
             })),
           },
           "PUT",
@@ -216,18 +194,43 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
     );
   };
 
+  const panel =
+    tab === "settings" ? null : (
+      <aside
+        className="sticky top-0 @max-[860px]:static"
+        aria-label="The radar's controls"
+      >
+        <RadarPanel
+          view={view}
+          busy={busy}
+          compact={tab !== "radar"}
+          save={saveSettings}
+          connectGmail={connectGmail}
+        />
+      </aside>
+    );
+
   if (!view) {
     return (
-      <Header tab={tab} status={error ?? "Loading the radar…"} enabled={null} />
+      <>
+        <Header
+          tab={tab}
+          status={error ?? "Loading the radar…"}
+          enabled={null}
+        />
+        <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-5 @max-[860px]:grid-cols-1">
+          <div className="flex min-w-0 flex-col gap-3" aria-busy="true">
+            <Skeleton height={44} radius={12} />
+            <Skeleton height={220} radius={16} />
+          </div>
+          {panel}
+        </div>
+      </>
     );
   }
 
   const editing = zones !== null;
   const shown = zones ?? toDraft(view.zones);
-  const settingsChanged =
-    perDay !== String(view.settings.perDay) ||
-    scope.map((p) => p.id).join() !==
-      view.settings.scope.map((p) => p.id).join();
 
   return (
     <>
@@ -238,29 +241,21 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
       />
       {error ? (
         <p
-          className="mb-4 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+          className="mb-4 animate-rise rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
           role="alert"
         >
           {error}
         </p>
       ) : null}
       {notice ? (
-        <p className="mb-4 rounded-md border px-3 py-2 text-sm" role="status">
+        <p
+          className="mb-4 animate-rise rounded-md border px-3 py-2 text-sm"
+          role="status"
+        >
           {notice}
         </p>
       ) : null}
-      {tab === "drafts" ? (
-        <PeopleList
-          view={view}
-          busy={busy}
-          act={act}
-          connectGmail={connectGmail}
-        />
-      ) : tab === "replies" ? (
-        <ReplyList view={view} busy={busy} act={act} />
-      ) : tab === "numbers" ? (
-        <NumbersView view={view} />
-      ) : tab === "settings" ? (
+      {tab === "settings" ? (
         <MailSettings
           view={view}
           busy={busy}
@@ -290,235 +285,145 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-5 @max-[860px]:grid-cols-1">
           <div className="flex min-w-0 flex-col gap-5">
-            <Card data-testid="radar-zones">
-              <CardHeader className="flex flex-row items-start justify-between gap-3">
-                <div>
-                  <CardTitle>Who to look for</CardTitle>
-                  <CardDescription>
-                    One zone per kind of customer. Each searches the place that
-                    kind is easiest to find.
-                  </CardDescription>
-                </div>
-                {editing ? (
-                  <div className="flex shrink-0 gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => setZones(null)}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => void saveZones()}
-                      data-testid="radar-zones-save"
-                    >
-                      Save zones
-                    </Button>
+            {tab === "drafts" ? (
+              <PeopleList
+                view={view}
+                busy={busy}
+                act={act}
+                connectGmail={connectGmail}
+              />
+            ) : tab === "replies" ? (
+              <ReplyList view={view} busy={busy} act={act} />
+            ) : tab === "numbers" ? (
+              <NumbersView view={view} />
+            ) : (
+              <Card data-testid="radar-zones">
+                <CardHeader className="flex flex-row items-start justify-between gap-3">
+                  <div>
+                    <CardTitle>Who to look for</CardTitle>
+                    <CardDescription>
+                      One zone per kind of customer. Each searches the place
+                      that kind is easiest to find.
+                    </CardDescription>
                   </div>
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={busy || view.reading}
-                    onClick={() => setZones(toDraft(view.zones))}
-                    data-testid="radar-zones-edit"
-                  >
-                    Edit
-                  </Button>
-                )}
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                {shown.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    {view.reading ? "Reading your website…" : "No zones yet."}
-                  </p>
-                ) : null}
-                {shown.map((zone, index) =>
-                  editing ? (
-                    <ZoneEditor
-                      key={zone.key}
-                      zone={zone}
-                      onChange={(next) =>
-                        setZones(
-                          (all) =>
-                            all && all.map((z, i) => (i === index ? next : z)),
-                        )
-                      }
-                      onRemove={() =>
-                        setZones(
-                          (all) => all && all.filter((_, i) => i !== index),
-                        )
-                      }
-                    />
-                  ) : (
-                    <div
-                      key={zone.key}
-                      className={cn(
-                        "flex items-start justify-between gap-3 rounded-md border p-3",
-                        !zone.enabled && "bg-muted",
-                      )}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium">{zone.who}</span>
-                          {zone.plans
-                            .filter((p) => p.enabled)
-                            .map((p) => p.source)
-                            .filter((s, i, all) => all.indexOf(s) === i)
-                            .map((s) => (
-                              <Badge
-                                key={s}
-                                variant="outline"
-                                className="text-muted-foreground"
-                              >
-                                {SOURCE_LABEL[s]}
-                              </Badge>
-                            ))}
-                          {zone.enabled ? null : (
-                            <Badge variant="secondary">Off</Badge>
-                          )}
-                        </div>
-                        <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-                          Searches{" "}
-                          {[
-                            ...new Set(
-                              zone.plans
-                                .filter((p) => p.enabled)
-                                .map((p) => `“${p.query}”`),
-                            ),
-                          ].join(", ")}
-                          {zone.scope
-                            ? ` in ${zone.scope.map((p) => p.label).join(", ")}`
-                            : ""}
-                          {zone.why ? ` · ${zone.why}` : ""}
-                        </p>
-                      </div>
+                  {editing ? (
+                    <div className="flex shrink-0 gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => setZones(null)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void saveZones()}
+                        data-testid="radar-zones-save"
+                      >
+                        Save zones
+                      </Button>
                     </div>
-                  ),
-                )}
-                {editing ? (
-                  <div className="flex flex-wrap gap-2">
+                  ) : (
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={busy || shown.length >= MAX_ZONES}
-                      onClick={() =>
-                        setZones((all) => [
-                          ...(all ?? []),
-                          {
-                            key: `new-${Date.now()}`,
-                            who: "",
-                            why: "",
-                            plans: [
-                              { source: "google", query: "", enabled: true },
-                            ],
-                            scope: null,
-                            enabled: true,
-                          },
-                        ])
-                      }
-                    >
-                      <Icon name="plus" size={16} /> Add a zone
-                    </Button>
-                  </div>
-                ) : view.hasSite ? (
-                  <div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
                       disabled={busy || view.reading}
-                      onClick={() =>
-                        void send(() =>
-                          api<RadarView>(
-                            "/outreach",
-                            jsonBody({ action: "read_site" }, "POST"),
-                          ),
-                        )
-                      }
-                      data-testid="radar-read-site"
+                      onClick={() => setZones(toDraft(view.zones))}
+                      data-testid="radar-zones-edit"
                     >
-                      <Icon name="refresh-cw" size={16} /> Read my website again
+                      Edit
                     </Button>
-                    {view.settings.edited ? (
-                      <p className="px-3 text-xs text-muted-foreground">
-                        You edited these zones, so Ferreto keeps your list as it
-                        is.
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-              </CardContent>
-            </Card>
+                  )}
+                </CardHeader>
+                <CardContent className="flex flex-col gap-3">
+                  {shown.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      {view.reading ? "Reading your website…" : "No zones yet."}
+                    </p>
+                  ) : null}
+                  {shown.map((zone, index) =>
+                    editing ? (
+                      <ZoneEditor
+                        key={zone.key}
+                        zone={zone}
+                        onChange={(next) =>
+                          setZones(
+                            (all) =>
+                              all &&
+                              all.map((z, i) => (i === index ? next : z)),
+                          )
+                        }
+                        onRemove={() =>
+                          setZones(
+                            (all) => all && all.filter((_, i) => i !== index),
+                          )
+                        }
+                      />
+                    ) : (
+                      <div
+                        key={zone.key}
+                        className={cn(
+                          "flex items-start justify-between gap-3 rounded-md border p-3",
+                          !zone.enabled && "bg-muted",
+                        )}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium">{zone.who}</span>
+                            {zone.enabled ? null : (
+                              <Badge variant="secondary">Off</Badge>
+                            )}
+                          </div>
+                          {zone.scope || zone.why ? (
+                            <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                              {[
+                                zone.scope
+                                  ? `In ${zone.scope.map((p) => p.label).join(", ")}`
+                                  : "",
+                                zone.why,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                    ),
+                  )}
+                  {editing ? null : view.hasSite ? (
+                    <div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy || view.reading}
+                        onClick={() =>
+                          void send(() =>
+                            api<RadarView>(
+                              "/outreach",
+                              jsonBody({ action: "read_site" }, "POST"),
+                            ),
+                          )
+                        }
+                        data-testid="radar-read-site"
+                      >
+                        <Icon name="refresh-cw" size={16} /> Read my website
+                        again
+                      </Button>
+                      {view.settings.edited ? (
+                        <p className="px-3 text-xs text-muted-foreground">
+                          You edited these zones, so Ferreto keeps your list as
+                          it is.
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </CardContent>
+              </Card>
+            )}
           </div>
-
-          <Card
-            className="@max-[860px]:order-first"
-            data-testid="radar-settings"
-          >
-            <CardHeader>
-              <CardTitle>Radar</CardTitle>
-              <CardDescription>
-                Searches every morning on its own. Nothing is sent: you send
-                each email from your own Gmail.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              <div className="flex items-center justify-between gap-3">
-                <Label htmlFor="radar-on">Radar on</Label>
-                <Switch
-                  id="radar-on"
-                  checked={view.settings.enabled}
-                  disabled={busy}
-                  onCheckedChange={(on) => saveSettings({ enabled: on })}
-                  data-testid="radar-switch"
-                />
-              </div>
-              <Separator />
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="radar-per-day">Emails a day</Label>
-                <Input
-                  id="radar-per-day"
-                  inputMode="numeric"
-                  value={perDay}
-                  onChange={(e) =>
-                    setPerDay(e.target.value.replace(/[^0-9]/g, ""))
-                  }
-                />
-                <p className="text-xs text-muted-foreground">
-                  The radar finds about this many people a day, less the ones
-                  still waiting for you.
-                </p>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="radar-where">Where</Label>
-                <PlacePicker
-                  id="radar-where"
-                  value={scope}
-                  onChange={setScope}
-                  disabled={busy}
-                  empty={
-                    view.settings.location
-                      ? `Around ${view.settings.location}`
-                      : "Nowhere chosen yet"
-                  }
-                />
-                <p className="text-xs text-muted-foreground">
-                  A country, a state or a city. The radar goes city by city
-                  inside it, the nearest first. US and UK for now.
-                </p>
-              </div>
-              <Button
-                disabled={busy || !settingsChanged}
-                onClick={() => saveSettings({})}
-                data-testid="radar-settings-save"
-              >
-                Save
-              </Button>
-            </CardContent>
-          </Card>
+          {panel}
         </div>
       )}
     </>
@@ -535,10 +440,10 @@ function Header({
   enabled: boolean | null;
 }) {
   return (
-    <div className="mb-5 flex flex-col gap-4">
-      <div className="flex items-center gap-3">
+    <div className="mb-6 flex flex-col gap-4 max-sm:mb-5">
+      <div className="flex min-w-0 items-center gap-3">
         <span
-          className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-foreground"
+          className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"
           aria-hidden="true"
         >
           <Icon name="mail" size={20} />
@@ -556,7 +461,7 @@ function Header({
               >
                 <span
                   className={cn(
-                    "size-1.5 rounded-full",
+                    "size-1.5 rounded-full transition-colors",
                     enabled ? "bg-success" : "bg-border",
                   )}
                   aria-hidden="true"
@@ -566,7 +471,7 @@ function Header({
             )}
           </div>
           <p
-            className="text-sm text-muted-foreground"
+            className="truncate text-sm text-muted-foreground max-sm:text-[13px]"
             data-testid="radar-status"
           >
             {status}
@@ -575,9 +480,10 @@ function Header({
       </div>
       <nav
         aria-label="Email agent"
-        className="inline-flex h-9 w-fit max-w-full items-center overflow-x-auto rounded-lg bg-muted p-[3px] text-muted-foreground"
+        className="group/pill relative inline-flex h-9 w-fit max-w-full items-center overflow-x-auto rounded-lg bg-muted p-[3px] text-muted-foreground [scrollbar-width:none] max-sm:h-10 max-sm:w-full"
         data-testid="agent-tabs"
       >
+        <Pill current={tab} />
         {EMAIL_TABS.map((t) => (
           <Link
             key={t.tab}
@@ -586,9 +492,10 @@ function Header({
             data-testid={`agent-tab-${t.tab}`}
             scroll={false}
             className={cn(
-              "inline-flex h-full items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors",
+              "relative inline-flex h-full items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors max-sm:flex-auto max-sm:px-1.5 max-sm:text-[13px]",
               "hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-              tab === t.tab && "bg-background text-foreground shadow-sm",
+              tab === t.tab &&
+                "bg-background text-foreground shadow-sm group-data-[pill]/pill:bg-transparent group-data-[pill]/pill:shadow-none",
             )}
           >
             {t.label}
@@ -609,18 +516,14 @@ function ZoneEditor({
   onRemove: () => void;
 }) {
   const id = `zone-${zone.key}`;
-  const setPlan = (index: number, next: Partial<DraftZone["plans"][number]>) =>
-    onChange({
-      ...zone,
-      plans: zone.plans.map((p, i) => (i === index ? { ...p, ...next } : p)),
-    });
   return (
     <div
       className="flex flex-col gap-3 rounded-md border p-3"
       data-testid="radar-zone-editor"
     >
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-medium">{zone.who}</span>
           <Switch
             id={`${id}-on`}
             checked={zone.enabled}
@@ -635,88 +538,6 @@ function ZoneEditor({
           onClick={onRemove}
         >
           <Icon name="trash" size={16} />
-        </Button>
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={`${id}-who`}>Who</Label>
-        <Input
-          id={`${id}-who`}
-          maxLength={120}
-          placeholder="Wedding venues"
-          value={zone.who}
-          onChange={(e) => onChange({ ...zone, who: e.target.value })}
-        />
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label>Ways to search</Label>
-        {zone.plans.map((plan, index) => (
-          <div
-            key={index}
-            className="grid grid-cols-[11rem_1fr_auto_auto] items-center gap-2 @max-[560px]:grid-cols-[1fr_auto_auto]"
-            data-testid="radar-plan"
-          >
-            <Select
-              value={plan.source}
-              onValueChange={(v) => setPlan(index, { source: v as ZoneSource })}
-            >
-              <SelectTrigger
-                aria-label="Where to look"
-                className="w-full @max-[560px]:col-span-3"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ZONE_SOURCES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {SOURCE_LABEL[s]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Input
-              aria-label="Search"
-              maxLength={200}
-              placeholder={SOURCE_HINT[plan.source]}
-              value={plan.query}
-              onChange={(e) => setPlan(index, { query: e.target.value })}
-            />
-            <Switch
-              aria-label={plan.enabled ? "Searching" : "Not searching"}
-              checked={plan.enabled}
-              onCheckedChange={(on) => setPlan(index, { enabled: on })}
-            />
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Remove this way to search"
-              disabled={zone.plans.length <= 1}
-              onClick={() =>
-                onChange({
-                  ...zone,
-                  plans: zone.plans.filter((_, i) => i !== index),
-                })
-              }
-            >
-              <Icon name="x" size={16} />
-            </Button>
-          </div>
-        ))}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-fit"
-          disabled={zone.plans.length >= MAX_PLANS}
-          onClick={() =>
-            onChange({
-              ...zone,
-              plans: [
-                ...zone.plans,
-                { source: "google", query: "", enabled: true },
-              ],
-            })
-          }
-        >
-          <Icon name="plus" size={16} /> Add a way to search
         </Button>
       </div>
       <div className="flex flex-col gap-2">

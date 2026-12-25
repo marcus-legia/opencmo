@@ -152,3 +152,22 @@ def test_a_lead_read_later_that_fails_stops_its_source():
     failed: dict[str, str] = {}
     assert [l.site for _, l in walk(cells, read, lambda: 0, lambda: 0.0, failed)] == ["clinic.com"]
     assert "meta_ads" in failed
+
+
+def test_a_page_left_half_read_goes_on_where_it_stopped():
+    zone = Zone("z", "Florists", (Plan("similar", "bloomandstem"),), (), ())
+    asked: list[object] = []
+
+    def read(cell):
+        asked.append(cell.cursor)
+        return Page([_lead(s) for s in ("a.com", "b.com", "c.com")], cursor=None)  # one page, nothing after it
+
+    cells = build([zone], [], 0.0)
+    gen = walk(cells, read, lambda: 0, lambda: 0.0, {})
+    assert next(gen)[1].site == "a.com"  # the run has enough and stops here
+    row = cells[0].row()
+    assert not row["done"], "two people on the page were never handed out"
+    again = build([zone], [row], 0.0)
+    assert [l.site for _, l in walk(again, read, lambda: 0, lambda: 0.0, {})] == ["b.com", "c.com"]
+    assert asked == [None, None], "the same page is read again from its own cursor"
+    assert again[0].done and again[0].cursor is None, "handing out the last one finishes the page"

@@ -234,29 +234,33 @@ test("a no blocks for good, a hard bounce closes, a silent person gets a follow-
   await page.getByTestId("numbers-window-all").click();
   await expect(zoneRow.locator("td").nth(2)).toHaveText("3");
 
-  // Radar (spec 08): where to look is picked on the page, from the country down, and a zone searches in several ways.
+  // Radar (spec 08): where to look is picked on the page, from the country down; Ferreto picks the ways to search.
   await page.goto("/app/agents/email/radar");
   const settings = page.getByTestId("radar-settings");
   await settings.getByTestId("radar-where-add").click();
   await page.getByPlaceholder("United States, Texas, Austin…").fill("texas");
   await page.getByRole("option", { name: "Texas, United States" }).click();
   await expect(settings.getByTestId("radar-where-places")).toContainText("Texas, United States");
-  await settings.getByTestId("radar-settings-save").click();
+  // Each control of the panel saves the moment it moves: no Save button.
   await expect.poll(async () => (await db.from("outreach_settings").select("scope").eq("user_id", user.id).single()).data?.scope)
     .toEqual(["US-TX"]);
   await page.reload();
   await expect(page.getByTestId("radar-where-places")).toContainText("Texas, United States");
+  await settings.getByRole("button", { name: "More emails a day" }).click();
+  await expect.poll(async () => (await db.from("outreach_settings").select("per_day").eq("user_id", user.id).single()).data?.per_day)
+    .toBe(35);
+  await expect(settings.getByTestId("radar-per-day")).toContainText("35");
 
   await page.getByTestId("radar-zones-edit").click();
   const editor = page.getByTestId("radar-zone-editor").first();
-  await editor.getByRole("button", { name: "Add a way to search" }).click();
-  await editor.getByTestId("radar-plan").nth(1).getByRole("combobox").click();
-  await page.getByRole("option", { name: "Instagram", exact: true }).click();
-  await editor.getByTestId("radar-plan").nth(1).getByLabel("Search", { exact: true }).fill("event planner");
+  // Marcus 2026-12-25: Ferreto picks the ways to search; the founder only turns a zone off and picks its places.
+  await expect(editor.getByRole("combobox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add a way to search" })).toHaveCount(0);
+  await editor.getByRole("switch").click();
   await page.getByTestId("radar-zones-save").click();
-  await expect.poll(async () => (await db.from("outreach_zones").select("plans").eq("user_id", user.id).single()).data?.plans)
-    .toEqual([{ source: "maps", query: "event planner", enabled: true }, { source: "instagram", query: "event planner", enabled: true }]);
-  await expect(page.getByText("Instagram", { exact: true })).toBeVisible();
+  await expect.poll(async () => (await db.from("outreach_zones").select("enabled, plans").eq("user_id", user.id).single()).data)
+    .toEqual({ enabled: false, plans: [{ source: "maps", query: "event planner", enabled: true }] });
+  await expect(page.getByText("Off", { exact: true })).toBeVisible();
 });
 
 test("a webhook with a bad signature is refused and changes nothing", async ({ request }) => {

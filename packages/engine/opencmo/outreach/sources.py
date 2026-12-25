@@ -550,7 +550,13 @@ def _same_name(a: str, b: str) -> bool:
 def _news_lead(who: str, title: str, url: str, place: Area | None, svc: Services) -> Lead | None:
     """The business on Google Maps by its name in the same place: its site, if one place there has that name."""
     where = place.name if place and place.level != "country" else COUNTRY_NAMES.get(_country(place), "United States")
-    for p in svc.lurk.maps(who, where, page=1)[:5]:
+    try:
+        places = svc.lurk.maps(who, where, page=1)[:5]
+    except SourceError as error:
+        if error.retryable:
+            raise
+        return None
+    for p in places:
         if not _same_name(who, p.name) or p.closed or not p.website:
             continue
         site = own_site([p.website if "://" in p.website else f"https://{p.website}"])

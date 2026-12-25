@@ -23,6 +23,7 @@ import {
 } from "@/components/shadcn/select";
 import { Separator } from "@/components/shadcn/separator";
 import { Textarea } from "@/components/shadcn/textarea";
+import { Count, useListMotion } from "@/components/today/motion";
 import { cn } from "@/lib/utils";
 import {
   ALL_PEOPLE,
@@ -70,6 +71,11 @@ export function PeopleList({
 }) {
   const [filter, setFilter] = useState<PeopleFilter>(ALL_PEOPLE);
   const [openId, setOpenId] = useState<string | null>(null);
+  // Rows glide when a decision moves them; another filter is another list, shown at once. New people ring once.
+  const listRef = useListMotion<HTMLUListElement>({
+    scope: `${filter.tab}|${filter.zone}|${filter.label}`,
+    glow: true,
+  });
   const rows = useMemo(
     () => filterPeople(view.people, filter),
     [view.people, filter],
@@ -117,9 +123,7 @@ export function PeopleList({
               )}
             >
               {PEOPLE_TAB_LABEL[tab]}
-              <span className="font-mono text-xs tabular-nums">
-                {view.counts[tab]}
-              </span>
+              <Count value={view.counts[tab]} className="font-mono text-xs" />
             </button>
           ))}
         </div>
@@ -199,9 +203,9 @@ export function PeopleList({
 
       {rows.length > 1 ? (
         <Card className="py-2" data-testid="people-rows">
-          <ul className="flex list-none flex-col p-0">
+          <ul ref={listRef} className="relative flex list-none flex-col p-0">
             {rows.map(({ n, person: p }) => (
-              <li key={p.id}>
+              <li key={p.id} data-motion={p.id}>
                 <button
                   type="button"
                   onClick={() => setOpenId(p.id)}
