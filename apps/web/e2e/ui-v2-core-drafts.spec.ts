@@ -165,15 +165,27 @@ test("the post plan is a business document: the content plan saves, the Calendar
   // What to write is a business document (owner, 2026-12-19): the plan link opens it.
   await expect(page).toHaveURL(/\/app\/business\?d=post_plan$/);
 
-  await page.getByTestId("plan-content").fill("Week 1: why invoices get paid late.");
-  await page.getByTestId("plan-save").click();
+  // The founder's own rules are on Context, each row with its own Save.
+  await page.getByRole("tab", { name: "Context" }).click();
+  await expect(page).toHaveURL(/tab=context$/);
+  await page.getByRole("button", { name: "Edit Your own rules" }).click();
+  await page.getByLabel("Your own rules", { exact: true }).fill("Week 1: why invoices get paid late.");
+  await page.getByTestId("plan-rule-rules").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByTestId("plan-rule-rules")).toContainText("Week 1: why invoices get paid late.");
+  // A post for a set day is one line of the same plan.
+  await page.getByRole("tab", { name: "What to write" }).click();
+  await page.getByRole("button", { name: "Add a post for a set day" }).click();
+  await page.getByLabel("What the post is about").fill("One lesson from a customer call");
+  await page.getByRole("button", { name: "Friday" }).click();
+  await page.getByRole("button", { name: "Add post" }).click();
+  await expect(page.getByTestId("plan-day")).toContainText("One lesson from a customer call");
   await expect
     .poll(async () => {
       const { data } = await admin().from("marketing_documents_latest").select("body").eq("user_id", user.id).eq("kind", "post_plan").maybeSingle();
       const body = (data?.body ?? {}) as { content_plan?: string };
       return body.content_plan;
     })
-    .toBe("Week 1: why invoices get paid late.");
+    .toBe("Every Friday: One lesson from a customer call\n\nMy own rules:\nWeek 1: why invoices get paid late.");
 });
 
 test("the post itself is the editor: click the words, change them, and Approve sends what is on the card", async ({
