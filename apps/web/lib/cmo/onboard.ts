@@ -1,7 +1,8 @@
 import "server-only";
 
 /**
- * W0 Onboarding (docs/cmo/san-pham.md §4.3): website → four documents → the first week, at once.
+ * W0 Onboarding (docs/cmo/san-pham.md §4.3): the website and the lines the founder confirmed (`read-business.ts`) → five
+ * documents and the content pillars → the first week, at once.
  *
  * Every write goes through an RPC as the user (web rule #1): `start_cmo_run` blocks overlapping runs and caps them at 5 a
  * day BEFORE any LLM spend; the agent writes each document with `save_marketing_document` and the run id; the run is
@@ -13,13 +14,18 @@ import "server-only";
  * 3.1: `cmo_first_run_free`, read from history in `cmo_enqueue`); later ones cost 1 credit each.
  */
 
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, apiErrorFromPostgrest } from "@/lib/api/errors";
 import { firstRow, rpcOrThrow, type SupabaseClient } from "@/lib/api/handler";
+import { requirePaid } from "@/lib/paid-first";
+import { withSpend } from "@/lib/spend/record";
+import { createAdminClient } from "@/lib/supabase/admin";
 
-import { clampDocument, DOCUMENT_KINDS, type OnboardingDrafts } from "./documents";
-import { draftDocuments, firstContentPlan, firstContentPlan20261130, firstContentPlan20261212, firstContentPlan20261201, firstContentPlan20261208, GenerateError, legacyFirstContentPlan, type PlanFields } from "./generate";
+import { sameBusiness, type Business } from "./business";
+import { DOCUMENT_KINDS, type OnboardingDrafts } from "./documents";
+import { planPillars } from "./field-plan";
+import { draftDocuments, firstContentPlan, GenerateError, untouchedContentPlan, withPillars, type PlanFields } from "./generate";
 import { kickCmoQueue, kickFirstWeek, startCmoRun, type StartedRun } from "./jobs/start";
-import { researchPillars } from "./pillar-research";
+import { SETUP_ORDER } from "./onboard-status";
 import { readSite, SiteError } from "./site";
 
 type RunRow = { id: string };
@@ -27,9 +33,40 @@ type RunRow = { id: string };
 /** `firstScan`: the free Reddit scan was queued (free scan plan, A4; the community comes from the strategy). */
 export type Onboarded = { runId: string; firstWeek: boolean; firstScan: boolean };
 
+/** What `start_cmo_run` allows: free runs ever, and runs a day. */
+const FREE_RUNS = 2;
+const RUNS_A_DAY = 5;
+
+/**
+ * The rules of `start_cmo_run`, asked before the scan reads a website and pays for a model call: one run at a time, five
+ * a day, and a plan (402) once the free runs are used. `start_cmo_run` still decides when the run starts.
+ */
+export async function requireOnboardRun(supabase: SupabaseClient, userId: string): Promise<void> {
+  const { data, error } = await supabase.from("cmo_runs").select("status, created_at").eq("kind", "onboard").order("created_at", { ascending: false }).limit(50);
+  if (error) throw apiErrorFromPostgrest(error);
+  const runs = ((data ?? []) as { status: string; created_at: string }[]).map((run) => ({ status: run.status, age: Date.now() - Date.parse(run.created_at) }));
+  if (runs.some((run) => run.status === "running" && run.age < 10 * 60_000)) throw new ApiError(409, "Your marketing plan is already being built. Give it a minute.");
+  if (runs.filter((run) => run.status !== "failed").length >= FREE_RUNS) await requirePaid(supabase, userId);
+  if (runs.filter((run) => run.age < 24 * 3_600_000).length >= RUNS_A_DAY) throw new ApiError(409, "You can rebuild your plan 5 times a day. Try again tomorrow, or edit the documents directly.");
+}
+
+/** The answer, or `fallback` when it takes longer than `ms`. */
+export function within<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<T>((done) => (timer = setTimeout(() => done(fallback), Math.max(0, ms))));
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+/** The paid calls of `work` go on this founder's spend ledger, and stop at their daily cap, as a queued job's do. */
+export const onLedger = <T>(admin: SupabaseClient, userId: string, runId: string, work: () => Promise<T>): Promise<T> =>
+  withSpend({ via: "service", client: admin, userId, refKind: "cmo_run", refId: runId }, work);
+
+/** Planning may run this long after the route began; then the founder keeps the pillars they have, and the run ends well before the platform's limit. */
+const PLAN_MS = 200_000;
+
 /** `started`: when the route began, so the first week's deadline counts everything before the model work. */
-export async function runOnboarding(supabase: SupabaseClient, userId: string, site: string, started = Date.now()): Promise<Onboarded> {
-  const run = firstRow(await rpcOrThrow<RunRow | RunRow[]>(supabase, "start_cmo_run", { p_kind: "onboard", p_input: { site } }));
+export async function runOnboarding(supabase: SupabaseClient, userId: string, site: string, business: Business, started = Date.now()): Promise<Onboarded> {
+  const run = firstRow(await rpcOrThrow<RunRow | RunRow[]>(supabase, "start_cmo_run", { p_kind: "onboard", p_input: { site, business } }));
   if (!run) throw new ApiError(500, "Could not start building your plan.");
 
   const steps = progress(supabase, run.id);
@@ -38,31 +75,44 @@ export async function runOnboarding(supabase: SupabaseClient, userId: string, si
     const snapshot = await readSite(site);
     await steps.set("site", "done");
     await steps.set(DOCUMENT_KINDS[0], "running");
-    // Wave 3 B4: "who do you sell to?", asked while the site was read, reaches the documents when it is in by now.
-    const [brand, postPlan] = await Promise.all([currentDocument(supabase, userId, "brand"), currentDocument(supabase, userId, "post_plan")]);
-    const drafts = keepFounderContentPlan(keepFounderBrand(await draftDocuments(snapshot, { sellsTo: await sellsTo(supabase, userId) }), brand), postPlan);
+    const [brand, postPlan, product, lastSite] = await Promise.all([currentDocument(supabase, userId, "brand"), currentDocument(supabase, userId, "post_plan"), currentDocument(supabase, userId, "product"), siteBefore(supabase, userId)]);
+    // The documents come from the website and the plan from the founder's field, at the same time: neither reads the
+    // other, and both rest on the confirmed lines.
+    await steps.set("research", "running");
+    let open = true;
+    const planning = onLedger(createAdminClient(), userId, run.id, () =>
+      planPillars(business, async () => {
+        // Past the time limit the run has moved on: a late report must not start a step again.
+        if (!open) return;
+        await steps.set("research", "done");
+        if (open) await steps.set("pillars", "running");
+      }),
+    ).catch((error) => (console.error("[cmo] pillars not planned", error), []));
+    const drafts = keepFounderBrand(await draftDocuments(snapshot, business), brand);
+    // Saved with the pillars they have, so a run that dies while planning takes none away.
+    const held = keepPillars(drafts, postPlan, sameBusiness({ site: lastSite, field: product?.category }, { site, business }));
     for (const [index, kind] of DOCUMENT_KINDS.entries()) {
-      await rpcOrThrow(supabase, "save_marketing_document", { p_kind: kind, p_body: drafts[kind], p_run: run.id });
+      const body = kind === "post_plan" ? keepFounderContentPlan(held, postPlan).post_plan : drafts[kind];
+      await rpcOrThrow(supabase, "save_marketing_document", { p_kind: kind, p_body: body, p_run: run.id });
       await steps.set(kind, "done");
       const next = DOCUMENT_KINDS[index + 1];
       if (next) await steps.set(next, "running");
     }
-    // Pillar research (design 2026-12-09): the website says what the founder sells, not what their buyers keep
-    // getting wrong, so the pillars' evidence comes from what people write about those subjects. It runs after the
-    // documents are saved — the founder reads them while it works — and saves the Post plan again with what it found.
-    // Best effort: `researchPillars` returns the drafts untouched when it finds nothing, and this never fails the run.
-    await steps.set("research", "running");
-    const researched = await researchPillars(drafts).catch((error) => (console.warn("[cmo] pillar research skipped", error), drafts));
-    if (researched.post_plan !== drafts.post_plan) {
-      // Through the clamp like every other document: the research writes into a body a founder will edit, and the
-      // field caps (and the 64 KB document limit) are the clamp's job, not the merge's.
-      const body = clampDocument("post_plan", researched.post_plan as unknown as Record<string, unknown>);
-      const saved = await supabase.rpc("save_marketing_document", { p_kind: "post_plan", p_body: body, p_run: run.id });
-      if (saved.error) console.warn("[cmo] researched pillars not saved", saved.error.message);
-    }
+    const pillars = await within(planning, started + PLAN_MS - Date.now(), []);
+    open = false;
+    if (pillars.length) await rpcOrThrow(supabase, "save_marketing_document", { p_kind: "post_plan", p_body: keepFounderContentPlan(withPillars(drafts, pillars), postPlan).post_plan, p_run: run.id });
+    // The save above put the lines on their shelves; this adds the words and the link behind each. Without them the
+    // ideas still work, so a failure here does not fail the run.
+    const found = pillars.flatMap((p) => p.ingredients ?? []);
+    if (found.length) await createAdminClient().rpc("cmo_add_ingredients", { p_user: userId, p_run: run.id, p_rows: found }).then(({ error }) => {
+      if (error) console.warn("[cmo] ingredient sources not saved", error.message);
+    });
     await steps.set("research", "done");
-    // Answers given while the run worked (CMO review 3, 3.2) reach the documents before the first plan reads them.
-    await supabase.rpc("cmo_onboarding_answers", { p_answers: {} }).then(({ error }) => {
+    await steps.set("pillars", "done");
+    // Answers given while the run worked (CMO review 3, 3.2) reach the documents before the first plan reads them. The
+    // confirmed customers are the founder's answer to who they sell to; it is given only now, because it also writes
+    // the Strategy, which a run that fails must leave as it was.
+    await supabase.rpc("cmo_onboarding_answers", { p_answers: { sells_to: business.customers } }).then(({ error }) => {
       if (error) console.warn("[cmo] onboarding answers not applied", error.message);
     });
     await rpcOrThrow(supabase, "finish_cmo_run", { p_id: run.id, p_ok: true });
@@ -97,9 +147,15 @@ export async function runOnboarding(supabase: SupabaseClient, userId: string, si
 }
 
 /** The Brand the founder already has, when the website is read again; null on the first read. */
-async function currentDocument(supabase: SupabaseClient, userId: string, kind: "brand" | "post_plan"): Promise<Record<string, unknown> | null> {
+async function currentDocument(supabase: SupabaseClient, userId: string, kind: "brand" | "post_plan" | "product"): Promise<Record<string, unknown> | null> {
   const { data, error } = await supabase.from("marketing_documents_latest").select("body").eq("user_id", userId).eq("kind", kind).maybeSingle<{ body: Record<string, unknown> }>();
   return error ? null : (data?.body ?? null);
+}
+
+/** The website the current documents were written from; null on the first read. */
+async function siteBefore(supabase: SupabaseClient, userId: string): Promise<string | null> {
+  const { data } = await supabase.from("cmo_runs").select("input").eq("user_id", userId).eq("kind", "onboard").eq("status", "done").order("created_at", { ascending: false }).limit(1).maybeSingle<{ input: { site?: unknown } | null }>();
+  return typeof data?.input?.site === "string" ? data.input.site : null;
 }
 
 /**
@@ -114,8 +170,16 @@ export function keepFounderContentPlan(drafts: OnboardingDrafts, current: Record
   // The pillars too since 2026-12-09: the first plan is written from them, so a rebuild without them would not match
   // the saved text and every founder's plan would look edited.
   const pillars = Array.isArray(current?.pillars) ? (current.pillars as PlanFields["pillars"]) : undefined;
-  if ([firstContentPlan, firstContentPlan20261212, firstContentPlan20261208, firstContentPlan20261201, firstContentPlan20261130, legacyFirstContentPlan].some((write) => plan === write({ topics, rhythm, pillars }).trim())) return drafts;
+  if (untouchedContentPlan(plan, { topics, rhythm, pillars })) return drafts;
   return { ...drafts, post_plan: { ...drafts.post_plan, content_plan: plan } };
+}
+
+/** A scan that found nothing to plan from leaves the pillars the founder has, as long as they are about the same business. */
+export function keepPillars(drafts: OnboardingDrafts, current: Record<string, unknown> | null, same: boolean): OnboardingDrafts {
+  const pillars = Array.isArray(current?.pillars) ? (current.pillars as OnboardingDrafts["post_plan"]["pillars"]) : [];
+  if (!same || !pillars?.length) return drafts;
+  const post_plan = { ...drafts.post_plan, pillars, topics: pillars.map((p) => p.name) };
+  return { ...drafts, post_plan: { ...post_plan, content_plan: firstContentPlan(post_plan) } };
 }
 
 /**
@@ -140,14 +204,6 @@ export function keepFounderBrand(drafts: OnboardingDrafts, current: Record<strin
   };
 }
 
-/** The founder's answer to "who do you sell to?" (`profiles.sells_to`); null when unanswered or not stored yet. */
-async function sellsTo(supabase: SupabaseClient, userId: string): Promise<string | null> {
-  const { data, error } = await supabase.from("profiles").select("sells_to").eq("id", userId).maybeSingle<{ sells_to: string | null }>();
-  // Before the column exists (A's sells_to answer) the read fails: the documents come from the website alone.
-  if (error) return null;
-  return data?.sells_to?.trim() || null;
-}
-
 /** The plan is there but its first draft failed: queue the draft again (the plan's own trigger only queues it once). */
 async function startFirstDraft(supabase: SupabaseClient): Promise<boolean> {
   try {
@@ -159,8 +215,8 @@ async function startFirstDraft(supabase: SupabaseClient): Promise<boolean> {
   }
 }
 
-/** The step ids Setup words (`lib/cmo/onboard-status.ts`): the website, each document as it is saved, then the pillar research. */
-export type OnboardStepId = "site" | (typeof DOCUMENT_KINDS)[number] | "research";
+/** The step ids Setup words (`lib/cmo/onboard-status.ts`): the website, each document as it is saved, then the field and the pillars. */
+export type OnboardStepId = "site" | (typeof DOCUMENT_KINDS)[number] | "research" | "pillars";
 type StepState = "running" | "done" | "failed";
 
 /**
@@ -169,7 +225,11 @@ type StepState = "running" | "done" | "failed";
  */
 function progress(supabase: SupabaseClient, runId: string) {
   const list: { id: OnboardStepId; status: StepState }[] = [];
-  const write = async () => {
+  // The documents and the plan report at the same time: written one after the other, so an older list never lands last.
+  let last: Promise<void> = Promise.resolve();
+  const write = () => (last = last.then(send));
+  const send = async () => {
+    list.sort((a, b) => SETUP_ORDER.indexOf(a.id) - SETUP_ORDER.indexOf(b.id));
     const { error } = await supabase.rpc("cmo_onboard_step", { p_run: runId, p_steps: list });
     if (error) console.warn("[cmo] onboarding step not written", error.message);
   };

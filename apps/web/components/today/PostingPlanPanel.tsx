@@ -6,10 +6,11 @@ import { useEffect, useRef, useState } from "react";
 import { isPlanRequired, PlanSheet } from "@/components/billing/PlanSheet";
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { parsePlanUsage } from "@/lib/billing/usage";
-import { TEXT_MAX, TEXT_PLATFORMS, connectedOnly, dayTargets, monthlyCredits, type PostingPlan } from "@/lib/cmo/posting-plan";
+import { TEXT_MAX, TEXT_PLATFORMS, connectedOnly, dayTargets, daysText, monthlyCredits, type PostingPlan } from "@/lib/cmo/posting-plan";
 import { CONNECTABLE_PLATFORMS } from "@/lib/departments/publish/types";
 import type { ScheduleScreen } from "@/lib/screens/schedule";
 
+import { PostingDays } from "./PostingDays";
 import { PlatformLogo, type LogoPlatform } from "./platform-logos";
 
 import { buttonVariants } from "@/components/shadcn/button";
@@ -22,18 +23,19 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 /** What the plan costs the founder, in plain words: core posts a day (one post goes to each platform of its slot). */
 export function planLine(plan: PostingPlan): string {
-  return `Ferreto writes ${plural(dayTargets(plan).length, "post", "posts")} a day.`;
+  return `Ferreto writes ${plural(dayTargets(plan).length, "post", "posts")} a day${plan.days ? `, ${daysText(plan)}` : ""}.`;
 }
 
 /**
  * The planner (daily core drafts, owner 2026-11-12): one row per text platform with its
  * logo and a stepper that reads "Off", "1 a day", "2 a week", saved on every change. The
- * week plan builds its skeleton from it, and saving moves the posts still only planned to the new platforms. A sample
+ * week plan builds its skeleton from it, and saving changes the planned week at once. A sample
  * screen changes only on this page.
  */
 export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial: PostingPlan; accounts: ScheduleScreen["accounts"]; live: boolean; onSaved?: () => void }) {
   const [plan, setPlan] = useState(initial);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const saved = useRef(initial);
   const seq = useRef(0);
   // A reload of the screen brings the stored plan; a save in flight keeps what the founder just set.
@@ -134,11 +136,12 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
     if (!live) return;
     const mine = ++seq.current;
     try {
-      const res = await api<{ plan: PostingPlan }>("/cmo/posting-plan", jsonBody(next, "PUT"));
+      const res = await api<{ plan: PostingPlan; note?: string | null }>("/cmo/posting-plan", jsonBody(next, "PUT"));
       saved.current = res.plan;
       // Only the last click's answer is shown: an earlier one landing late must not undo it.
       if (mine === seq.current) {
         setPlan(res.plan);
+        setNote(res.note ?? null);
         seq.current = 0;
         onSaved?.();
       }
@@ -203,6 +206,13 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
             />
           ))}
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t pt-3">
+          <div className="min-w-0">
+            <h3 className="m-0 text-sm font-semibold">Posting days</h3>
+            <p className="m-0 text-xs leading-[1.45] text-muted-foreground">The same for every channel. Reddit keeps its own.</p>
+          </div>
+          <PostingDays days={plan.days} onChange={(days) => void save({ ...plan, days })} />
+        </div>
       </div>
 
       <div className="rounded-md bg-muted p-3 [&_p]:text-[13.5px] [&_p]:leading-normal [&_p]:text-foreground [&_b]:font-semibold [&_span]:text-muted-foreground">
@@ -216,6 +226,11 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
             </span>
           ) : null}
         </p>
+        {note ? (
+          <p role="status" data-testid="posting-plan-note">
+            {note}
+          </p>
+        ) : null}
       </div>
       <div className="grid gap-1 [&_p]:text-xs [&_p]:leading-normal [&_p]:text-muted-foreground" data-testid="posting-plan-credits">
         {credits > 0 ? (

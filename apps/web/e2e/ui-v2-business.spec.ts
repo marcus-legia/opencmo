@@ -77,14 +77,48 @@ test("Your business: five documents, Brand voice and look, a pasted sample, and 
   expect(brand!.created_by).toBe("user");
   expect((brand!.body as { voice_samples: string[] }).voice_samples).toEqual(["Put the date on the invoice, not in the email.\nClients read invoices."]);
 
-  // Reading the site again names the documents the founder edited and waits for a yes.
+  // Reading the site again shows what was read and names the documents the founder edited; nothing is written before Confirm.
   await nav.getByRole("button", { name: "Read my website again" }).click();
-  const confirm = page.getByTestId("business-reread-confirm");
-  await expect(confirm).toContainText("You edited Strategy and Brand.");
-  await confirm.getByRole("button", { name: "Keep my edits" }).click();
+  const confirm = page.getByTestId("confirm-business");
+  await expect(confirm.getByRole("heading", { name: "Does this look right?" })).toBeVisible();
+  await expect(confirm).toContainText("This replaces your edits to Strategy and Brand.");
+  await page.screenshot({ path: "test-results/business-confirm.png" });
+  await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(confirm).toHaveCount(0);
   const { count } = await admin().from("cmo_runs").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("kind", "onboard");
   expect(count).toBe(1);
+
+  // The chat's "read my website again" opens this page with the site: the same panel, and Confirm writes the documents.
+  // Another website than the one on file is named and waits for a click: a link alone reads nothing.
+  await page.goto("/app/business?scan=paylane.test");
+  const ask = page.getByTestId("rescan-ask");
+  await expect(ask).toContainText("paylane.test");
+  await expect(ask).toContainText("Your documents come from dunly.test.");
+  await expect(confirm).toHaveCount(0);
+  await ask.getByRole("button", { name: "Read it" }).click();
+  await expect(confirm).toContainText("From paylane.test");
+  await expect(confirm.getByLabel("Business", { exact: true })).toHaveValue("paylane");
+  await expect(page).toHaveURL(/\/app\/business$/);
+  await confirm.getByLabel("Customers").fill("Studios that bill by the hour");
+  await confirm.getByRole("button", { name: "Confirm" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByTestId("rescan-status")).toHaveCount(0, { timeout: 60_000 });
+  const { data: strategy } = await admin().from("marketing_documents_latest").select("body").eq("user_id", user.id).eq("kind", "strategy").single();
+  expect((strategy!.body as { icp: string }).icp).toBe("Studios that bill by the hour");
+
+  // On What to write, the page shows the pillars just written, not the ones it opened with.
+  await admin().from("marketing_documents").insert({ user_id: user.id, kind: "post_plan", version: 90, created_by: "agent", body: { topics: ["Old subject"], channels: ["x"], rhythm: "", content_plan: "", pillars: [{ name: "Old subject", promise: "Old", standing: "", proof: "reasoned", evidence: ["An old line"], formats: [], quotes: ["“old words” (r/old)"], sources: [] }] } });
+  await page.goto("/app/business?d=post_plan");
+  const written = page.getByTestId("v2-plan");
+  await expect(written.getByText("Old subject").or(written.locator('input[value="Old subject"]')).first()).toBeVisible();
+  await nav.getByRole("button", { name: "Read my website again" }).click();
+  await confirm.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByTestId("rescan-status")).toHaveCount(0, { timeout: 60_000 });
+  await expect(written.getByText("Old subject").or(written.locator('input[value="Old subject"]'))).toHaveCount(0);
+  await expect(written.getByTestId("plan-pillar").first()).toBeVisible();
+  // The words and the link behind each idea are in the Library.
+  await page.goto("/app/library");
+  await expect(page.getByTestId("ingredient-shelf").first()).toContainText("I put this off until it cost me");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/app/business?d=brand");

@@ -13,11 +13,11 @@ on conflict (id) do nothing;
 -- Four planned days ahead, so the retarget has rows to move (seeded as the planner does, before any role is set).
 insert into public.content_items (user_id, department, platform, day, idea, reason, status, body)
 select 'e3850000-0000-4000-8000-00000000000a', 'post', 'X', current_date + d, 'Idea ' || d, '', 'planned',
-  jsonb_build_object('slot', 0)
+  '{"slot": 0, "targets": ["x", "threads"]}'
 from generate_series(1, 2) d;
 insert into public.content_items (user_id, department, platform, day, idea, reason, status, body)
 select 'e3850000-0000-4000-8000-00000000000a', 'post', 'X', current_date + d, 'Second ' || d, '', 'planned',
-  jsonb_build_object('slot', 1)
+  '{"slot": 1, "targets": ["x"]}'
 from generate_series(1, 2) d;
 
 set local role authenticated;

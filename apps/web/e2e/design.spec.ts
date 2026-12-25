@@ -7,22 +7,22 @@ test("landing, đăng nhập và các màn workspace giữ bố cục và điề
     await page.setViewportSize({ width, height: 960 });
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    // Landing có nhiều ô website (hero, pricing, CTA cuối trang); kiểm ô ở hero.
+    // Two website forms (hero, closing band); the hero's is the one checked. No video-link field: a content downloader
+    // is on the payment provider's prohibited list.
     await expect(page.locator("#hero-site")).toBeVisible();
-    // Hero: eyebrow, H1, ô website. Landing không có ô link video
-    // (docs/cmo/tham-khao.md §6: "content downloader" là mục cấm của bên thanh toán).
-    // Landing không có ô link video; section Editor (02/12) có đúng MỘT clip do editor cắt.
-    await expect(page.locator(".lv-hero .lv-eyebrow")).toBeVisible();
-    await expect(page.locator(".lv-hero .lv-pill-form button")).toBeVisible();
+    await expect(page.locator(".ln-kicker")).toBeVisible();
+    await expect(page.locator(".ln-hero .ln-pill button")).toBeVisible();
     await expect(page.locator("main input[type=url]")).toHaveCount(0);
-    await expect(page.locator("main video")).toHaveCount(1);
+    // The hero's 3D scene loads its script by itself: the six desks are built and the Pause button appears.
+    await expect(page.locator(".ln-hero .ln-sign")).toHaveCount(6);
+    await expect(page.locator(".ln-hero").getByRole("button", { name: "Pause" })).toBeVisible();
     // Bốn trang pháp lý phải tới được từ footer khi chưa đăng nhập.
     for (const name of ["Terms", "Privacy", "Acceptable Use", "Refunds"]) {
       await expect(page.getByRole("contentinfo").getByRole("link", { name, exact: true })).toBeVisible();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.screenshot({ path: testInfo.outputPath(`landing-${width}.png`), fullPage: true });
-    // Nav ẩn mục Pricing dưới 960px; link ở footer có ở mọi bề rộng.
+    // The nav hides its links on a phone; the footer's Pricing link is there at every width.
     await page.getByRole("contentinfo").getByRole("link", { name: "Pricing", exact: true }).click();
     await expect(page.locator("#pricing")).toBeInViewport();
   }
@@ -33,7 +33,7 @@ test("landing, đăng nhập và các màn workspace giữ bố cục và điề
   }
   await page.goto("/");
   await page.locator("#hero-site").fill("example.com");
-  await page.locator(".lv-hero").getByRole("button", { name: "Start with your website" }).click();
+  await page.locator(".ln-hero").getByRole("button", { name: "Start with your website" }).click();
   await expect(page).toHaveURL(/\/login\?site=/);
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("login-mobile.png"), fullPage: true });

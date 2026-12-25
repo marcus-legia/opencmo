@@ -6,17 +6,14 @@ import { absoluteUrl, SUPPORT_EMAIL } from "@/lib/site";
 
 import { BRAND, FOOTER_COLUMNS, TOKEN } from "./data";
 import { LogoMark, SocialTile } from "./Glyphs";
-import { onAnchorClick } from "./motion";
 
 /**
- * The footer's link grid, legal row and wordmark: the landing's and, with `onLanding` off, the blog's and the legal
- * pages' (`.site`). Off the landing, in-page anchors become the landing's address, and every site link is absolute,
- * since the blog may be on its own host.
+ * The footer's link grid, legal row and wordmark on the blog, the legal pages and the 404 (`.site`). The home page has
+ * its own short footer (`LandingSections`). Every site link is absolute, in-page anchors included.
  *
  * The four legal links + support email are a Creem review requirement (rule 6): always visible while logged out.
  */
-export function FooterLinks({ onLanding = false }: { onLanding?: boolean }) {
-  const site = (path: string) => (onLanding ? path : absoluteUrl(path));
+export function FooterLinks() {
   return (
     <>
       <div className="lv-glass">
@@ -39,14 +36,10 @@ export function FooterLinks({ onLanding = false }: { onLanding?: boolean }) {
                 <ul>
                   {col.links.map((l) => (
                     <li key={l.t}>
-                      {l.href.startsWith("#") && l.href.length > 1 ? (
-                        onLanding ? <a href={l.href} onClick={onAnchorClick(l.href.slice(1))}>{l.t}</a> : <a href={absoluteUrl(`/${l.href}`)}>{l.t}</a>
-                      ) : (
-                        <a href={l.href.startsWith("/") ? site(l.href) : l.href}>
-                          {l.social && <SocialTile k={l.social} size={20} radius={6} title={false} />}
-                          {l.t}
-                        </a>
-                      )}
+                      <a href={/^[#/]/.test(l.href) ? absoluteUrl(l.href) : l.href}>
+                        {l.social && <SocialTile k={l.social} size={20} radius={6} title={false} />}
+                        {l.t}
+                      </a>
                     </li>
                   ))}
                 </ul>
@@ -56,11 +49,11 @@ export function FooterLinks({ onLanding = false }: { onLanding?: boolean }) {
           <div className="lv-foot-bottom">
             <p>{BRAND} is independent software and is not affiliated with or endorsed by any social network it works with.</p>
             <div className="lv-foot-legal">
-              <a href={site("/privacy")}>Privacy</a>
-              <a href={site("/terms")}>Terms</a>
-              <a href={site("/acceptable-use")}>Acceptable Use</a>
-              <a href={site("/refund")}>Refunds</a>
-              <a href={site("/llms.txt")}>llms.txt</a>
+              <a href={absoluteUrl("/privacy")}>Privacy</a>
+              <a href={absoluteUrl("/terms")}>Terms</a>
+              <a href={absoluteUrl("/acceptable-use")}>Acceptable Use</a>
+              <a href={absoluteUrl("/refund")}>Refunds</a>
+              <a href={absoluteUrl("/llms.txt")}>llms.txt</a>
             </div>
           </div>
         </div>

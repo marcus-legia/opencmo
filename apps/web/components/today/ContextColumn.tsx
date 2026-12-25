@@ -7,8 +7,6 @@ import { api } from "@/components/clipping/api";
 import { useShellState } from "@/components/shell-v2/ShellState";
 
 import { DOCUMENT_KINDS, type DocumentKind } from "@/lib/cmo/documents";
-import { POST_FORMATS } from "@/lib/cmo/writer/formats";
-import { ALL_HOOKS } from "@/lib/cmo/writer/hooks";
 
 import { ContextDrawer, DOC_ROWS, isDocId, missingDocument, type DocId } from "./ContextDrawer";
 import { CompanyLogo } from "./company-logo";
@@ -43,7 +41,6 @@ function useKeptCompetitors(): { id: string; name: string; site: string }[] | nu
  * week's goal and the competitors. A document opens the Context drawer (`?doc=`), which lists all of them.
  */
 /** `onClose`: on a phone the column is a sheet opened from the top bar (wave 4 C1); the button that folds it again. */
-const HOOK_COUNT = ALL_HOOKS.length + POST_FORMATS.length;
 
 export function ContextColumn({ goal, onClose }: { goal: { text: string | null; done: number; total: number } | null; onClose?: () => void }) {
   const ws = useWorkspace();
@@ -115,17 +112,13 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
           </span>
           {DOC_ROWS.some((row) => (DOCUMENT_KINDS as readonly string[]).includes(row.id) && isToday(ws.documents[row.id as DocumentKind]?.at)) ? <span className="relative inline-block size-1.5 rounded-full bg-success after:absolute after:-inset-[3px] after:animate-live after:rounded-full after:bg-success after:opacity-35 after:content-[''] motion-reduce:after:animate-none" title="Updated today" style={{ marginLeft: "auto" }}></span> : null}
         </button>
-        <a href="/app/library" className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md border bg-transparent px-2.5 py-2 text-left text-foreground no-underline [font:inherit] hover:bg-accent focus-visible:shadow-[var(--focus)] focus-visible:outline-none aria-[current=page]:border-primary max-sm:min-h-11 [&>svg]:size-4 [&>svg]:flex-none [&>svg]:fill-none [&>svg]:stroke-current [&>svg]:text-muted-foreground [&>svg]:[stroke-width:1.8] [&>svg]:[stroke-linecap:round] [&>svg]:[stroke-linejoin:round] [&>span]:flex [&>span]:min-w-0 [&>span]:flex-col [&>span]:leading-[1.25] [&_b]:text-[13px] [&_b]:font-semibold" data-testid="context-library" aria-current={pathname === "/app/library" ? "page" : undefined} title="Library: the hooks your agents write from">
+        <a href="/app/library" className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md border bg-transparent px-2.5 py-2 text-left text-foreground no-underline [font:inherit] hover:bg-accent focus-visible:shadow-[var(--focus)] focus-visible:outline-none aria-[current=page]:border-primary max-sm:min-h-11 [&>svg]:size-4 [&>svg]:flex-none [&>svg]:fill-none [&>svg]:stroke-current [&>svg]:text-muted-foreground [&>svg]:[stroke-width:1.8] [&>svg]:[stroke-linecap:round] [&>svg]:[stroke-linejoin:round] [&>span]:flex [&>span]:min-w-0 [&>span]:flex-col [&>span]:leading-[1.25] [&_b]:text-[13px] [&_b]:font-semibold" data-testid="context-library" aria-current={pathname === "/app/library" ? "page" : undefined} title="Library: post ideas and templates">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14ZM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
           </svg>
           <span>
             <b>Library</b>
-            {/* The hooks every agent writes from (2026-12-20); it counted the Sales conversations until Sales was deleted. */}
-            <span className="text-xs text-subtle tabular-nums">
-              {HOOK_COUNT}
-              <span className="sr-only"> hooks and post shapes</span>
-            </span>
+            <span className="text-xs text-subtle">Post ideas</span>
           </span>
         </a>
       </div>

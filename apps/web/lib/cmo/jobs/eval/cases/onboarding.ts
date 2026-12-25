@@ -11,6 +11,7 @@
 import type { CaseResult } from "@/lib/eval/compare";
 
 import type { OnboardingDrafts } from "../../../documents";
+import { clampBusiness } from "@/lib/cmo/business";
 import { POST_CHANNELS } from "../../../documents";
 import { draftDocuments, finishDrafts } from "../../../generate";
 import { keepFounderBrand } from "../../../onboard";
@@ -78,7 +79,7 @@ async function runSite(site: SiteFixture, env: EvalEnv): Promise<CaseResult> {
   const base = { id: `w0:${site.name}:documents`, epoch: env.epoch, ...(site.pending ? { pending: site.pending } : {}) };
   let drafts: OnboardingDrafts;
   try {
-    drafts = await draftDocuments(site.snapshot);
+    drafts = await draftDocuments(site.snapshot, clampBusiness({ name: site.reference.name, offer: site.reference.one_liner, field: "Software", customers: site.reference.icp }));
   } catch (error) {
     return { ...base, pass: false, decided_by: "error", notes: [error instanceof Error ? error.message : String(error)] };
   }
@@ -124,7 +125,7 @@ function runLook(env: EvalEnv): CaseResult[] {
     post_plan: { topics: [], channels: [], rhythm: "" },
     brand: { voice: "", voice_samples: ["made up"], intro_line: "", avoid: [], look: { logo_url: "https://guess.example/x.png", colors: ["#000001"], font: "Guess", screenshots: [], image_styles: ["Clean screenshots"] } },
   } as OnboardingDrafts;
-  const finished = finishDrafts(drafts, { ...site.snapshot, look }, { sellsTo: "Freelance designers who invoice clients monthly" });
+  const finished = finishDrafts(drafts, { ...site.snapshot, look }, clampBusiness({ name: "Duely", offer: "Invoices", field: "Software", customers: "Freelance designers who invoice clients monthly" }));
   const again = keepFounderBrand(finished, { voice_samples: ["My own post about late invoices."], intro_line: "I make Duely so freelancers stop chasing.", look: { screenshots: ["brand/u/1.png"] } });
   return [
     result("logo", look.logo_url === "https://duely.example/img/logo.svg", [look.logo_url]),

@@ -881,6 +881,7 @@
    bấm được nút Open. */
 .toast {
   pointer-events: auto;
+  animation: rise 0.28s cubic-bezier(0.22, 0.8, 0.24, 1);
 }
 @media (max-width: 760px) {
   .toast-region {

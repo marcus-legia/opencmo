@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
 
 import type { Project } from "../lib/clipping-types";
+import { buildReview, reviewUntil } from "../lib/cmo/weekly-review";
 import { sidewaysOverflow, signIn, state } from "./helpers";
 import { ensureOnboarded } from "./ui-v2-seed";
 
@@ -32,6 +34,76 @@ for (const [path, heading] of PAGES) {
     expect(overflow.width, `sideways scroll from: ${overflow.culprits.join("; ")}`).toBeLessThanOrEqual(390);
   });
 }
+
+test("Analytics shows the Sunday review saved for the founder, and a channel's own numbers do not", async ({ page }) => {
+  const now = new Date();
+  // Last week's Monday: the newest review the page may show.
+  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7) - 7));
+  const week = monday.toISOString().slice(0, 10);
+  const review = buildReview({
+    week,
+    until: reviewUntil(week),
+    posts: [120, 100, 100, 90, 400].map((reach, i) => ({
+      itemId: `r${i}`, platform: "x" as const, title: i === 4 ? "The one that worked" : `Post ${i}`,
+      publishedAt: new Date(monday.getTime() + i * 3_600_000).toISOString(), pillar: null, format: null,
+      reach, measuredAt: new Date(monday.getTime() + 5 * 86_400_000).toISOString(),
+    })),
+  });
+  const admin = createClient(state().url, state().service, { auth: { persistSession: false } });
+  const { error } = await admin.rpc("cmo_save_weekly_review", { p_user: state().users.a.id, p_run: null, p_week: week, p_body: review });
+  expect(error).toBeNull();
+
+  await signIn(page, state().users.a);
+  await page.goto("/app/analytics");
+  const card = page.getByTestId("weekly-review");
+  await expect(card.getByRole("heading", { name: "Last week" })).toBeVisible();
+  await expect(card).toContainText("The one that worked");
+  if (process.env.REVIEW_SHOT) await page.screenshot({ path: process.env.REVIEW_SHOT, fullPage: true });
+  await page.goto("/app/agents/x/numbers");
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+  await expect(page.getByTestId("weekly-review")).toHaveCount(0);
+});
+
+test.describe("the time zone", () => {
+  test.use({ timezoneId: "Asia/Ho_Chi_Minh" });
+
+  // Chrome still calls it by its older name; other browsers use the new one.
+  const VIETNAM = /^Asia\/(Saigon|Ho_Chi_Minh) browser$/;
+
+  test("follows the device until the founder chooses one, and can go back to automatic", async ({ page }) => {
+    const admin = createClient(state().url, state().service, { auth: { persistSession: false } });
+    const user = state().users.a;
+    const zone = async () => {
+      const { data } = await admin.from("profiles").select("timezone, timezone_source").eq("id", user.id).single();
+      return `${data?.timezone} ${data?.timezone_source}`;
+    };
+    const { data: before } = await admin.from("profiles").select("timezone, timezone_source").eq("id", user.id).single();
+    await admin.from("profiles").update({ timezone: "UTC", timezone_source: "default" }).eq("id", user.id);
+    try {
+      await signIn(page, user);
+      await page.goto("/app/settings");
+      await expect.poll(zone).toMatch(VIETNAM);
+      const select = page.getByLabel("Your time zone");
+      const save = page.getByRole("region", { name: "Planning" }).getByRole("button", { name: "Save" });
+      await expect(select).toHaveValue("auto");
+      await expect(select.locator("option:checked")).toHaveText(/^Automatic: Asia\/(Saigon|Ho_Chi_Minh) \(UTC\+7\)$/);
+      if (process.env.ZONE_SHOT) await page.screenshot({ path: process.env.ZONE_SHOT, fullPage: true });
+
+      await select.selectOption("Europe/Paris");
+      await save.click();
+      await expect.poll(zone).toBe("Europe/Paris founder");
+      await page.reload();
+      await expect(select).toHaveValue("Europe/Paris");
+      expect(await zone(), "opening the app does not undo the choice").toBe("Europe/Paris founder");
+
+      await select.selectOption("auto");
+      await save.click();
+      await expect.poll(zone).toMatch(VIETNAM);
+    } finally {
+      await admin.from("profiles").update(before!).eq("id", user.id);
+    }
+  });
+});
 
 test("Brain and the old Library tabs open as panes of the Context drawer over the feed", async ({ page }) => {
   await signIn(page, state().users.a);

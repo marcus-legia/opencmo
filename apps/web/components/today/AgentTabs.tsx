@@ -10,6 +10,7 @@ import { AGENT_TAB_LABEL, agentTabHref, agentTabs, parseAgentTab } from "@/lib/c
 import type { AgentChannel } from "@/lib/cmo/agent-flags";
 import { PLATFORM_LABEL } from "@/lib/screens/common";
 
+import { Pill } from "./motion";
 import { PlatformBadge } from "./platform-logos";
 
 /**
@@ -39,29 +40,28 @@ export function AgentTabs({ channel }: { channel: AgentChannel }) {
               .join(" · ");
 
   return (
-    <div className="mb-5 flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <PlatformBadge platform={channel} size={36} label={label} />
+    <div className="mb-6 flex flex-col gap-4 max-sm:mb-5">
+      <div className="flex min-w-0 items-center gap-3">
+          <PlatformBadge platform={channel} size={40} label={label} />
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="font-sans text-xl font-semibold tracking-tight text-foreground">{label}</h1>
               {agent ? (
                 <Badge variant="outline" className="gap-1.5 text-muted-foreground" data-testid="agent-state">
-                  <span className={cn("size-1.5 rounded-full", agent.state === "active" ? "bg-success" : agent.state === "paused" ? "bg-warning" : "bg-border")} aria-hidden="true" />
+                  <span className={cn("size-1.5 rounded-full transition-colors", agent.state === "active" ? "bg-success" : agent.state === "paused" ? "bg-warning" : "bg-border")} aria-hidden="true" />
                   {agent.state === "active" ? "Active" : agent.state === "paused" ? "Paused" : "Off"}
                 </Badge>
               ) : null}
             </div>
-            <p className="truncate text-sm text-muted-foreground">{status}</p>
+            <p className="truncate text-sm text-muted-foreground max-sm:text-[13px]">{status}</p>
           </div>
-        </div>
       </div>
       <nav
         aria-label={`${label} agent`}
-        className="inline-flex h-9 w-fit max-w-full items-center overflow-x-auto rounded-lg bg-muted p-[3px] text-muted-foreground"
+        className="group/pill relative inline-flex h-9 w-fit max-w-full items-center overflow-x-auto rounded-lg bg-muted p-[3px] text-muted-foreground [scrollbar-width:none] max-sm:h-10 max-sm:w-full"
         data-testid="agent-tabs"
       >
+        <Pill current={`${channel}/${current}`} />
         {agentTabs(channel).map((tab) => (
           <Link
             key={tab}
@@ -70,9 +70,9 @@ export function AgentTabs({ channel }: { channel: AgentChannel }) {
             data-testid={`agent-tab-${tab}`}
             scroll={false}
             className={cn(
-              "inline-flex h-full items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors",
+              "relative inline-flex h-full items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors max-sm:flex-auto max-sm:px-1.5 max-sm:text-[13px]",
               "hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-              current === tab && "bg-background text-foreground shadow-sm",
+              current === tab && "bg-background text-foreground shadow-sm group-data-[pill]/pill:bg-transparent group-data-[pill]/pill:shadow-none",
             )}
           >
             {AGENT_TAB_LABEL[tab]}

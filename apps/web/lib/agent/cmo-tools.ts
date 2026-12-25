@@ -14,13 +14,18 @@ import { z } from "zod";
 import { ApiError } from "@/lib/api/errors";
 import { firstRow, rpcOrThrow, type SupabaseClient } from "@/lib/api/handler";
 import { AGENT_CHANNELS, type AgentChannel } from "@/lib/cmo/agent-flags";
-import { planOrDefault, REDDIT_PER_WEEK_MAX, TEXT_MAX, type PostingPlan, type TextPlatform } from "@/lib/cmo/posting-plan";
+import { allWeek, daysText, REDDIT_PER_WEEK_MAX, TEXT_MAX, type PostingPlan, type TextPlatform } from "@/lib/cmo/posting-plan";
+import { readPostingPlan } from "@/lib/cmo/read-posting-plan";
+import { fillSlotIdeas } from "@/lib/cmo/slot-ideas";
 import { SCAN_WINDOWS } from "@/lib/cmo/jobs/reddit-scan";
+import { documentJson, forModel, keepSources } from "@/lib/cmo/document-prompt";
+import { followPillars } from "@/lib/cmo/generate";
 import { clampDocument, DOCUMENT_KINDS, DOCUMENT_SCHEMAS, DOCUMENTS, wasCut, type DocumentKind } from "@/lib/cmo/documents";
 import { researchCard, type PriceCard } from "@/lib/cmo/jobs/price-card";
 import { startCmoRun } from "@/lib/cmo/jobs/start";
 import { PLATFORM_LABEL } from "@/lib/cmo/social/conversations";
 import { insightBlock, latestPerTopic } from "@/lib/cmo/jobs/context";
+import { founderToday } from "@/lib/cmo/founder-today";
 import { mondayOf } from "@/lib/cmo/jobs/summarize-memory";
 import { readSite, SiteError } from "@/lib/cmo/site";
 import { isoDay, type CompetitorInsight, type Lesson } from "@/lib/cmo/jobs/types";
@@ -220,8 +225,9 @@ export const CMO_TOOL_SPECS: ToolSpec[] = [
       "Turn one channel's agent on or off, and set how often it posts. The same switches the founder has on that agent's own page.",
       "channel: x, threads, linkedin, facebook or reddit.",
       "active: false pauses it — it drafts nothing and sends nothing until it is turned back on.",
-      "posts_a_day: for X, Threads, LinkedIn and Facebook (X takes up to 10, the others up to 3). One core post a day serves every channel whose count is above the slot, so this is each channel's own count, not a total.",
+      "posts_a_day: for X, Threads, LinkedIn and Facebook (X takes up to 10, Threads and Facebook up to 2, LinkedIn 1). X and Threads share a post, so this is each channel's own count, not a total. The planned week changes at once; when the answer has `ideas`, tell the founder that line.",
       "posts_a_week_per_sub: Reddit only, 0 to 3. Reddit counts by week and PER COMMUNITY, because that is how the communities' rules count; a community's own rule can cap it lower.",
+      "posting_days: the weekdays to post on, one list shared by X, Threads, LinkedIn and Facebook, so say that it changes all of them. All seven means every day.",
       "Say what you changed in your reply. Nothing is posted by any of this.",
     ].join(" "),
     schema: {
@@ -231,6 +237,7 @@ export const CMO_TOOL_SPECS: ToolSpec[] = [
         active: { type: "boolean", description: "false pauses the agent, true turns it back on." },
         posts_a_day: { type: "integer", description: "X, Threads, LinkedIn, Facebook only." },
         posts_a_week_per_sub: { type: "integer", description: "Reddit only: posts a week in one community." },
+        posting_days: { type: "array", items: { type: "string", enum: ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] }, description: "Not for Reddit: the weekdays every other channel posts on." },
       },
       required: ["channel"],
       additionalProperties: false,
@@ -249,6 +256,19 @@ export const CMO_TOOL_SPECS: ToolSpec[] = [
     },
     strict: false,
   },
+  // Last, so the cached prompt prefix stays the same.
+  {
+    name: "scan_website",
+    description:
+      "Read the founder's OWN website again and write their documents and content pillars from it. Use it when they ask you to scan, read or re-read their site, or say their business changed. It opens Your business with what was read, for the founder to confirm; nothing is saved until they do. To review a website or read a competitor's, use read_site.",
+    schema: {
+      type: "object",
+      properties: { url: { type: "string", description: "The founder's website, like example.com." } },
+      required: ["url"],
+      additionalProperties: false,
+    },
+    strict: true,
+  },
 ];
 
 // open_editor can create a New edit, and its prompt is sent to the editor's Assistant as the founder's request.
@@ -266,17 +286,21 @@ export const isCmoWrite = (name: string) => WRITES.has(name);
 export const TAINTING_TOOLS = new Set([...[...RESEARCH_TOOLS].filter((name) => name !== "research_credits"), "read_site", "find_competitors", "read_community_rules"]);
 // Decisions too: after a page or a stranger's post was read, a decision needs the founder's next message.
 // The editor handoff too: its prompt is sent as the founder's own request, so a page must not write it.
-export const TAINT_GATED_TOOLS = new Set(["remember", "update_document", "set_week_goal", "open_editor", "set_agent", ...DECISION_WRITES]);
+export const TAINT_GATED_TOOLS = new Set(["remember", "update_document", "set_week_goal", "open_editor", "set_agent", "scan_website", ...DECISION_WRITES]);
 export const TAINT_MESSAGE = "This came after reading outside content. Ask the founder to confirm it in their next message.";
 
+/** The weekdays as the chat names them, by `Date.getDay()`. */
+const DAY_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 const agentInput = z
   .object({
     channel: z.enum(AGENT_CHANNELS),
     active: z.boolean().optional(),
     posts_a_day: z.number().int().min(0).max(Math.max(...Object.values(TEXT_MAX))).optional(),
     posts_a_week_per_sub: z.number().int().min(0).max(REDDIT_PER_WEEK_MAX).optional(),
+    posting_days: z.array(z.enum(DAY_NAMES)).min(1).max(7).optional(),
   })
-  .refine((v) => v.active !== undefined || v.posts_a_day !== undefined || v.posts_a_week_per_sub !== undefined, "nothing to change")
+  .refine((v) => v.active !== undefined || v.posts_a_day !== undefined || v.posts_a_week_per_sub !== undefined || v.posting_days !== undefined, "nothing to change")
+  .refine((v) => v.channel !== "reddit" || v.posting_days === undefined, "Reddit keeps its own days")
   // Each channel counts in its own unit, and a call that mixes them is a misunderstanding worth refusing.
   .refine((v) => v.channel !== "reddit" || v.posts_a_day === undefined, "Reddit counts by week, per community")
   .refine((v) => v.channel === "reddit" || v.posts_a_week_per_sub === undefined, "the other channels count by day");
@@ -386,7 +410,7 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
       const { data: row, error } = await supabase.from("marketing_documents_latest").select("body, created_by, version").eq("kind", parsed.data.kind).maybeSingle();
       if (error) return readFailed;
       if (!row) return { ok: true, content: JSON.stringify({ missing: true }), summary: `No ${DOCUMENTS[parsed.data.kind].title} yet` };
-      return { ok: true, content: data(row), summary: `Read ${DOCUMENTS[parsed.data.kind].title}` };
+      return { ok: true, content: data({ ...row, body: forModel(row.body) }), summary: `Read ${DOCUMENTS[parsed.data.kind].title}` };
     }
     case "update_document": {
       const parsed = updateInput.safeParse(input);
@@ -394,15 +418,16 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
       return updateDocument(supabase, parsed.data.kind, parsed.data.fields_json);
     }
     case "list_calendar": {
+      const today = await founderToday(supabase);
       const { data: rows, error } = await supabase
         .from("content_items")
         .select("id, day, department, platform, idea, reason, status")
-        .gte("day", isoDay())
-        .lte("day", isoDay(13))
+        .gte("day", today)
+        .lte("day", isoDay(13, new Date(`${today}T00:00:00Z`)))
         .order("day")
         .limit(40);
       if (error) return readFailed;
-      return { ok: true, content: data({ today: isoDay(), items: rows ?? [] }), summary: `Read the calendar (${rows?.length ?? 0} items)` };
+      return { ok: true, content: data({ today, items: rows ?? [] }), summary: `Read the calendar (${rows?.length ?? 0} items)` };
     }
     case "list_approvals": {
       const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
@@ -454,7 +479,7 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
         if (scheduled) {
           // reddit_writer too: a community's rules are read at drafting time, and a dated item would carry none.
           if (task.agent === "planner" || task.agent === "research" || task.agent === "reddit_writer" || task.agent === "reddit_scanner") return invalid(`The ${task.agent} only runs now.`);
-          const day = task.when === "now" ? isoDay() : task.when;
+          const day = task.when;
           const item = await rpcOrThrow<{ id: string; day: string }>(supabase, "cmo_add_item", {
             p_department: DEPARTMENT_OF[task.agent],
             p_idea: task.brief,
@@ -519,6 +544,16 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
         return { ok: false, content: JSON.stringify({ error: message }), summary: "Could not read the website" };
       }
     }
+    case "scan_website": {
+      const parsed = siteInput.safeParse(input);
+      if (!parsed.success) return invalid("url must be a website address, like example.com.");
+      return {
+        ok: true,
+        content: JSON.stringify({ opened: true, note: "The founder now sees what was read and has to confirm it. Nothing is saved yet: ask them to check it, and do not say it is done." }),
+        summary: "Opened your website scan",
+        view: { open: { scan: parsed.data.url } },
+      };
+    }
     case "get_run_result": {
       const parsed = runInput.safeParse(input ?? {});
       if (!parsed.success) return invalid("run_id must be a run id from create_task.");
@@ -542,7 +577,7 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
     case "set_week_goal": {
       const parsed = goalInput.safeParse(input);
       if (!parsed.success) return invalid("week must be this or next; goal 3 to 200 characters; metric posts, replies or views; target 1 to 1,000,000.");
-      const week = isoDay(parsed.data.week === "next" ? 7 : 0, new Date(`${mondayOf()}T00:00:00Z`));
+      const week = isoDay(parsed.data.week === "next" ? 7 : 0, new Date(`${mondayOf(await founderToday(supabase))}T00:00:00Z`));
       await rpcOrThrow(supabase, "cmo_set_week_goal", { p_week: week, p_goal: parsed.data.goal, p_metric: parsed.data.metric, p_target: parsed.data.target });
       return {
         ok: true,
@@ -559,28 +594,33 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
       const parsed = agentInput.safeParse(input);
       if (!parsed.success) {
         return invalid(
-          `channel must be one of: ${AGENT_CHANNELS.join(", ")}; say at least one of active, posts_a_day (X up to ${TEXT_MAX.x}, the others up to ${TEXT_MAX.threads}) or posts_a_week_per_sub (Reddit only, up to ${REDDIT_PER_WEEK_MAX}).`,
+          `channel must be one of: ${AGENT_CHANNELS.join(", ")}; say at least one of active, posts_a_day (at most ${Object.entries(TEXT_MAX).map(([p, n]) => `${p} ${n}`).join(", ")}), posting_days (${DAY_NAMES.join(", ")}; not for Reddit) or posts_a_week_per_sub (Reddit only, up to ${REDDIT_PER_WEEK_MAX}).`,
         );
       }
-      const { channel, active, posts_a_day: perDay, posts_a_week_per_sub: perWeek } = parsed.data;
+      const { channel, active, posts_a_day: perDay, posts_a_week_per_sub: perWeek, posting_days: named } = parsed.data;
       const changed: string[] = [];
       if (active !== undefined) {
         await rpcOrThrow(supabase, "set_agent_flags", { p_platform: channel, p_paused: !active });
         changed.push(active ? "turned on" : "paused");
       }
-      if (perDay !== undefined || perWeek !== undefined) {
-        const row = firstRow(await supabase.from("profiles").select("posting_plan").limit(1));
-        const saved = planOrDefault((row as { posting_plan?: unknown } | null)?.posting_plan, []);
-        const next: PostingPlan =
-          perWeek !== undefined
-            ? { ...saved, reddit: { ...saved.reddit, perWeekPerSub: perWeek! } }
-            : { ...saved, text: { ...saved.text, [channel as TextPlatform]: perDay! } };
+      if (perDay !== undefined || perWeek !== undefined || named) {
+        const { plan: saved } = await readPostingPlan(supabase);
+        const next: PostingPlan = {
+          ...saved,
+          ...(perWeek !== undefined ? { reddit: { ...saved.reddit, perWeekPerSub: perWeek } } : {}),
+          ...(perDay !== undefined ? { text: { ...saved.text, [channel as TextPlatform]: perDay } } : {}),
+          ...(named ? { days: allWeek(named.map((d) => DAY_NAMES.indexOf(d))) } : {}),
+        };
         await rpcOrThrow(supabase, "save_posting_plan", { p_plan: next });
-        changed.push(perWeek !== undefined ? `${perWeek} a week in each community` : `${perDay} a day`);
+        if (perWeek !== undefined) changed.push(`${perWeek} a week in each community`);
+        if (perDay !== undefined) changed.push(`${perDay} a day`);
+        if (named) changed.push(`every channel posts ${daysText(next)}`);
       }
+      const me = firstRow(await supabase.from("profiles").select("id").limit(1)) as { id?: string } | null;
+      const ideas = me?.id ? await fillSlotIdeas(me.id) : null;
       return {
         ok: true,
-        content: JSON.stringify({ channel, changed, note: "Nothing is posted by this. The founder sees the same switches on the agent's page." }),
+        content: JSON.stringify({ channel, changed, ...(ideas ? { ideas } : {}), note: "Nothing is posted by this. The founder sees the same switches on the agent's page." }),
         summary: `${POST_PLATFORM_LABEL[channel as keyof typeof POST_PLATFORM_LABEL] ?? "Reddit"}: ${changed.join(", ")}`,
       };
     }
@@ -613,9 +653,10 @@ async function runTool(supabase: SupabaseClient, name: string, input: unknown, t
 
 /** State appended after the request: items awaiting approval + today's calendar, short to stay cheap. */
 export async function cmoState(supabase: SupabaseClient): Promise<string> {
+  const day = await founderToday(supabase);
   const [{ count: pending }, { data: today }, { data: runs }, { data: memories }] = await Promise.all([
     supabase.from("approvals").select("id", { count: "exact", head: true }).eq("status", "waiting"),
-    supabase.from("content_items").select("department, platform, idea, status").eq("day", isoDay()).limit(10),
+    supabase.from("content_items").select("department, platform, idea, status").eq("day", day).limit(10),
     supabase.from("cmo_runs").select("kind, status").in("status", ["queued", "running"]).limit(5),
     // Most important unexpired notes first (memory tier 2); lessons below are tier 3.
     supabase
@@ -628,7 +669,7 @@ export async function cmoState(supabase: SupabaseClient): Promise<string> {
   ]);
   const { data: lessonRows } = await supabase.from("cmo_lessons").select("week, topic, body").order("week", { ascending: false }).limit(20);
   return `<cmo_state>${JSON.stringify({
-    today: isoDay(),
+    today: day,
     awaiting_approval: pending ?? 0,
     calendar_today: today ?? [],
     jobs_running: runs ?? [],
@@ -643,7 +684,7 @@ export async function cmoContext(supabase: SupabaseClient): Promise<string> {
     supabase.from("marketing_documents_latest").select("kind, body"),
     supabase.from("cmo_insights").select("body").eq("kind", "competitors").order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
-  const docs = ((rows ?? []) as { kind: string; body: unknown }[]).map((r) => `<document kind="${r.kind}">${JSON.stringify(r.body)}</document>`);
+  const docs = ((rows ?? []) as { kind: string; body: unknown }[]).map((r) => `<document kind="${r.kind}">${documentJson(r.body)}</document>`);
   // Điều Research đã học (W7): CMO dùng khi giao việc, không phải nghiên cứu lại từ đầu.
   const works = insightBlock((insight as { body?: CompetitorInsight } | null)?.body ?? null);
   return `<documents>\n${docs.join("\n") || "(none yet)"}\n</documents>${works ? `\n${works}` : ""}`;
@@ -670,8 +711,10 @@ async function updateDocument(supabase: SupabaseClient, kind: DocumentKind, fiel
   const { data: latest, error: readError } = await supabase.from("marketing_documents_latest").select("body").eq("kind", kind).maybeSingle();
   // Merging into {} after a failed read would save a document with every other field blanked.
   if (readError) return { ok: false, content: JSON.stringify({ error: "Could not read the document. Try again in a moment." }), summary: "Could not read the document" };
-  const merged = { ...((latest?.body as Record<string, unknown> | undefined) ?? {}), ...(fields as Record<string, unknown>) };
-  const body = clampDocument(kind, merged);
+  const before = (latest?.body as Record<string, unknown> | undefined) ?? null;
+  const merged = keepSources(before, { ...(before ?? {}), ...(fields as Record<string, unknown>) });
+  const clamped = clampDocument(kind, merged);
+  const body = kind === "post_plan" ? followPillars(before, clamped) : clamped;
   // Fields longer than the document allows are cut; say so instead of saving half a sentence silently.
   const shortened = changed.filter((key) => wasCut(merged[key], body[key]));
   const row = firstRow(await rpcOrThrow<{ version: number } | { version: number }[]>(supabase, "cmo_chat_save_document", { p_kind: kind, p_body: body }));

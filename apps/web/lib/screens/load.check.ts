@@ -182,6 +182,10 @@ async function main(): Promise<void> {
     "a card waiting makes it the founder's turn; cancelled and other weeks are left out",
   );
   assert.deepEqual(sched.data.slots.map((x) => x.title), ["Week one, longer.", "Week one.", "Short · Cut by words"]);
+  // The posts nobody wrote yet, from the founder's own today on.
+  assert.ok(sched.live.planned, "the planned posts are live");
+  const theirDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
+  assert.deepEqual(sched.data.planned, today >= theirDay ? [{ id: "p-th", day: today, platforms: ["threads"], title: "Week one", at: null, writing: false }] : []);
   assert.deepEqual(sched.data.accounts.map((a) => [a.platform, a.status]), [["x", "connected"], ["tiktok", "reconnect"]], "only accounts the founder has");
   assert.ok(sched.data.rules.some((r) => r.includes("10 posts a day on X")));
 

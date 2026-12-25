@@ -11,6 +11,9 @@ import { DOCUMENT_KINDS } from "@/lib/cmo/documents";
 import { setupSteps, type OnboardingStatus } from "@/lib/cmo/onboard-status";
 import type { CmoState } from "@/lib/cmo/state";
 
+import { ConfirmBusiness, scanSite, type Scan } from "@/components/today/ConfirmBusiness";
+import type { Business } from "@/lib/cmo/business";
+
 import { SetupQuestions } from "./SetupQuestions";
 import { SetupTour, TOUR_STEPS } from "./SetupTour";
 import { icon, iconSm } from "@/components/shadcn/classes";
@@ -20,8 +23,8 @@ import { cn } from "@/lib/utils";
 const POLL_MS = 2_000;
 
 /**
- * Setup (S13; hard paywall, owner 2026-11-30): the website, then the tour. Reading the site writes the documents, then
- * the sample Sales scan and the first drafts start at once (`lib/cmo/onboard.ts`). Setup shows each step as it ends
+ * Setup (S13; hard paywall, owner 2026-11-30): the website, the five lines to confirm
+ * (2026-12-22), then the tour. Confirming writes the documents and the pillars, then the sample scan and the first drafts start at once (`lib/cmo/onboard.ts`). Setup shows each step as it ends
  * (read every 2 s) and asks three optional questions meanwhile; once the documents are written it moves to the tour
  * (Business, Post, Sales) while the scan and drafts keep running. A founder without a plan goes from the tour to the
  * paywall; one with a plan comes back here with `?again=1` (Set up again). A `?site=` from the landing starts at once.
@@ -38,8 +41,10 @@ export function SetupScreen() {
   const [docs, setDocs] = useState<CmoState | null>(null);
   const [status, setStatus] = useState<OnboardingStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // "form": the website step; "working": a run this page started or found running; "tour": the documents exist.
-  const [phase, setPhase] = useState<"loading" | "form" | "working" | "tour">("loading");
+  // What the scan read, then what the founder confirmed: a run that fails comes back to it, corrections and all.
+  const [scan, setScan] = useState<Scan | null>(null);
+  // "form": the website step; "scanning" and "confirm": who they are, before anything is written; "working": a run this page started or found running; "tour": the documents exist.
+  const [phase, setPhase] = useState<"loading" | "form" | "scanning" | "confirm" | "working" | "tour">("loading");
   const [tourStep, setTourStep] = useState(0);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [planSheet, setPlanSheet] = useState(false);
@@ -49,6 +54,8 @@ export function SetupScreen() {
   // `?site=` from the landing starts reading once per page load, and only for an account that never onboarded: a reload
   // after a failed run shows the form instead of spending the one retry (`start_cmo_run` refuses a second running one).
   const autoStarted = useRef(false);
+  // The founder confirmed on this page (not a run found running after a reload): there are lines to come back to.
+  const confirmed = useRef(false);
 
   const read = useCallback(async () => {
     const next = await api<OnboardingStatus>("/cmo/onboarding");
@@ -86,7 +93,7 @@ export function SetupScreen() {
         if (!alive || (next.run && next.run.id === previousRun.current)) return;
         if (next.run?.status === "failed") {
           setSubmitError(next.run.error ?? "We could not build your plan. Try again in a minute.");
-          setPhase("form");
+          setPhase(confirmed.current ? "confirm" : "form");
           return;
         }
         if (next.run?.status === "done") setPhase("tour");
@@ -102,17 +109,34 @@ export function SetupScreen() {
     };
   }, [phase, read]);
 
+  const failed = (err: unknown, back: "form" | "confirm") => {
+    if (isPlanRequired(err)) setPlanSheet(true);
+    else setSubmitError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+    setPhase(back);
+  };
+
   async function start(site: string) {
     setSubmitError(null);
+    setPhase("scanning");
+    try {
+      setScan(await scanSite(site));
+      setPhase("confirm");
+    } catch (err) {
+      failed(err, "form");
+    }
+  }
+
+  async function confirm(site: string, business: Business) {
     previousRun.current = status?.run?.id ?? null;
+    confirmed.current = true;
+    setScan({ site, business });
+    setSubmitError(null);
     setPhase("working");
     try {
       // The request lasts as long as the documents take; the steps arrive meanwhile through the poll above.
-      await api("/cmo/onboarding", jsonBody({ site }));
+      await api("/cmo/onboarding", jsonBody({ site, business }));
     } catch (err) {
-      if (isPlanRequired(err)) setPlanSheet(true);
-      else setSubmitError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
-      setPhase("form");
+      failed(err, "confirm");
     }
   }
 
@@ -164,6 +188,8 @@ export function SetupScreen() {
         {error ? <p className="text-[12.5px] text-subtle">{error}</p> : null}
         {phase === "loading" && !error ? <p className="text-[12.5px] text-subtle">Loading…</p> : null}
         {phase === "form" && docs ? <WebsiteStep initial={site || docs.site || docs.lastRun?.input.site || ""} error={submitError} onStart={(value) => void start(value)} /> : null}
+        {phase === "scanning" ? <p role="status" className="text-[15px] text-muted-foreground" data-testid="setup-scanning">Reading your website…</p> : null}
+        {phase === "confirm" && scan ? <ConfirmBusiness site={scan.site} initial={scan.business} error={submitError} onConfirm={(business) => void confirm(scan.site, business)} onCancel={() => { setSubmitError(null); setPhase("form"); }} /> : null}
         {onTour ? <SetupTour step={tourStep} onStep={setTourStep} paid={paid} /> : null}
         {phase === "working" ? (
           <div style={{ display: "flex", flexWrap: "wrap", gap: "32px", alignItems: "flex-start" }}>
@@ -171,8 +197,8 @@ export function SetupScreen() {
               <div className="text-[12.5px] text-subtle" style={{ marginBottom: "10px" }}>
                 Step 1 of {TOUR_STEPS.length + 1}{status?.suggestedHandle ? ` · @${status.suggestedHandle}` : ""}
               </div>
-              <h1>{scanStarted ? "Sales is looking for people who need you." : "Ferreto is reading your website."}</h1>
-              <p className="mt-2 mb-0 max-w-[520px] text-[15px] leading-[1.55] text-muted-foreground">It writes down what you sell and who buys it. Then you check it, pick what to post and where Sales looks, while Sales searches and Post drafts your first posts. Nothing is posted: every draft waits for your approval.</p>
+              <h1>{scanStarted ? "Ferreto is drafting your first posts." : "Ferreto is planning your content."}</h1>
+              <p className="mt-2 mb-0 max-w-[520px] text-[15px] leading-[1.55] text-muted-foreground">It reads what people ask in your field and plans posts that answer them. Nothing is posted: every draft waits for your approval.</p>
               {status ? (
                 <div className={cn(SCREEN_HOST, "mt-6 rounded-lg border bg-card p-5")}>
                   <SetupQuestions status={status} />
@@ -233,7 +259,7 @@ function WebsiteStep({ initial, error, onStart }: { initial: string; error: stri
           Step 1 of {TOUR_STEPS.length + 1}
         </div>
         <h1>Start with your website.</h1>
-        <p className="mt-2 mb-0 max-w-[520px] text-[15px] leading-[1.55] text-muted-foreground">Ferreto reads it and writes the five documents every agent works from: Product, Strategy, Competitors, Post plan and Brand. You can change any of them later.</p>
+        <p className="mt-2 mb-0 max-w-[520px] text-[15px] leading-[1.55] text-muted-foreground">Ferreto reads it, then you check that it got you right.</p>
         <div style={{ marginTop: "28px", display: "flex", flexDirection: "column", gap: "10px", maxWidth: "520px" }}>
           <label htmlFor="setup-site" style={{ fontSize: "13.5px", fontWeight: "500" }}>
             Your website
@@ -253,7 +279,7 @@ function WebsiteStep({ initial, error, onStart }: { initial: string; error: stri
               </svg>
             </button>
           </div>
-          <span className="text-[12.5px] text-subtle">It reads public pages only and takes about a minute.</span>
+          <span className="text-[12.5px] text-subtle">Public pages only.</span>
           {error ? <span className="text-[12.5px] text-subtle" role="alert" style={{ color: "var(--warn)" }}>{error}</span> : null}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "28px", color: "var(--muted)" }}>

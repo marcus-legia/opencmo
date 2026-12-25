@@ -792,12 +792,13 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
 
   const Frame = embedded ? "div" : "main";
   return (
-    <div className="mx-auto flex max-w-[1320px] flex-wrap gap-6 px-6 pt-6 pb-10 max-sm:gap-4 max-sm:px-4 max-sm:pt-4 max-sm:pb-8 text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2" data-testid="v2-composer">
+    <div className={cn("mx-auto flex max-w-[1320px] flex-wrap gap-6 max-sm:gap-4", !embedded && "px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8", "text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2")} data-testid="v2-composer">
       <Frame className="min-w-0 flex-[999_1_600px] flex flex-col gap-3">
         {/* On its own page it is one of Post's tabs; with `onClose` it sits over another page and has its own Close. */}
         <PageHeader
-          title={embedded ? `Write a ${LABEL[platform]} post` : "Composer"}
+          title={embedded ? `Write ${platform === "x" ? "an" : "a"} ${LABEL[platform]} post` : "Composer"}
           level={embedded ? "h2" : "h1"}
+          className="mb-0 max-sm:mb-0"
           status={embedded && offline ? `${LABEL[platform]} has no account connected, so nothing goes out on its own. You can still open it and post this by hand.` : undefined}
           actions={
             <>
@@ -813,7 +814,7 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
           }
         />
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
           {embedded ? null : (
           <span role="group" aria-label="Write for" className={cn(segment, "flex-wrap [&>button]:min-w-9 [&>button]:justify-center [&>button]:gap-1.5 [&>button]:px-2 [&_.pl-badge]:!rounded-[4px]")}>
             {COMPOSE_PLATFORMS.map((p) => (
@@ -889,26 +890,26 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
           )}
         </div>
         {viaZernio ? (
-          <div className="flex flex-wrap items-center justify-end gap-2 max-sm:justify-stretch max-sm:[&>button]:flex-[1_1_100%]" role="group" aria-label="When it goes out" data-testid="composer-schedule">
-            <label htmlFor="composer-when" className="text-xs leading-snug text-muted-foreground">
-              Post on
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-4 max-sm:[&>button]:flex-auto" role="group" aria-label="When it goes out" data-testid="composer-schedule">
+            <label htmlFor="composer-when" className="flex-[1_1_100%] text-sm font-medium text-foreground">
+              When it goes out
             </label>
-            <input id="composer-when" type="datetime-local" className={cn(inputClassName, "min-h-10 max-sm:flex-[1_1_100%]")} value={when} onChange={(e) => setWhen(e.target.value)} data-testid="composer-when" />
+            <input id="composer-when" type="datetime-local" className={cn(inputClassName, "min-h-10 w-auto min-w-0 flex-[1_1_180px] max-sm:flex-[1_1_100%]")} value={when} onChange={(e) => setWhen(e.target.value)} data-testid="composer-when" />
             <button type="button" className={buttonVariants({ variant: "outline" })} disabled={!canSchedule || !Number.isFinite(pickedAt) || pickedAt < Date.now() + 60_000} onClick={() => void schedule("picked")} data-testid="composer-schedule-at">
-              {scheduling === "picked" ? "Scheduling…" : "Schedule for this time"}
+              {scheduling === "picked" ? "Scheduling…" : "Schedule"}
             </button>
             <button type="button" className={buttonVariants({ variant: "default" })} disabled={!canSchedule} onClick={() => void schedule("auto")} data-testid="composer-auto-schedule">
               {scheduling === "auto" ? "Scheduling…" : "Auto-schedule"}
             </button>
             {replaces ? (
-              <p className="flex-[1_1_100%] text-right text-xs leading-snug text-muted-foreground max-sm:text-left" data-testid="composer-replaces">
+              <p className="flex-[1_1_100%] text-xs leading-snug text-muted-foreground" data-testid="composer-replaces">
                 Replaces the draft you opened: it comes off your calendar.{" "}
                 <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => setReplaces(null)}>
                   Keep both
                 </button>
               </p>
             ) : null}
-            <p className="text-xs leading-snug text-muted-foreground flex-[1_1_100%] text-right max-sm:text-left">
+            <p className="text-xs leading-snug text-muted-foreground flex-[1_1_100%]">
               Goes out from your connected {LABEL[platform]} account{platform === "threads" ? ", as one chain" : ""}. Auto-schedule puts it in the next free slot of your plan.
             </p>
           </div>
@@ -936,7 +937,7 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
         ) : null}
       </Frame>
 
-      <aside className="flex max-w-[360px] flex-[1_1_300px] flex-col gap-4 max-sm:max-w-none" aria-label="Checks">
+      <aside className={cn("flex flex-[1_1_260px] flex-col gap-4 max-sm:max-w-none", !embedded && "max-w-[360px]")} aria-label="Checks">
         <section className={surface}>
           <div className={surfaceHead}>
             <h2>What to look at</h2>

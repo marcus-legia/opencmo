@@ -35,7 +35,9 @@ test("the sample run: website → documents and drafts with no payment, the tour
   // CMO review 3, 3.1: a new account goes to Setup, not Billing.
   await page.goto("/app?site=paylane.test");
   await expect(page).toHaveURL(/\/app\/setup\?site=paylane\.test/);
-  // `?site=` starts reading at once (free-scan B4); once the documents are written, the tour, then the paywall.
+  // `?site=` starts reading at once (free-scan B4); the founder confirms who they are, then the tour and
+  // the paywall.
+  await page.getByTestId("confirm-business").getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByTestId("setup-progress")).toBeVisible();
   await finishTour(page);
   await expect(page.getByTestId("paywall")).toBeVisible();
@@ -92,8 +94,10 @@ test("unpaid onboarding: two runs ever, then the plan code", async ({ page }) =>
     { user_id: user.id, kind: "onboard", status: "done", input: { site: "paylane.tset" } },
     { user_id: user.id, kind: "onboard", status: "done", input: { site: "paylane.test" } },
   ]);
-  const refused = await post(page, "/api/v1/cmo/onboarding", { site: "paylane.test" });
+  const refused = await post(page, "/api/v1/cmo/onboarding", { site: "paylane.test", business: { name: "Paylane", offer: "Invoice reminders", field: "Invoicing", customers: "Freelancers", area: "" } });
   expect(refused.status()).toBe(402);
+  // The scan before it says so too, before it reads the website (review, 2026-12-22).
+  expect((await post(page, "/api/v1/cmo/onboarding/scan", { site: "paylane.test" })).status()).toBe(402);
   expect(((await refused.json()) as { detail: { code: string } }).detail.code).toBe("plan_required");
 });
 
@@ -108,13 +112,14 @@ test("the first week: website → the week planned and a first draft, then I pos
 
   // No form: the website from the landing page is read at once, and Setup shows the run.
   const started = Date.now();
+  await page.getByTestId("confirm-business").getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByTestId("setup-progress")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Start with your website." })).toHaveCount(0);
   // A founder with credits walks the same tour, and its end opens the app.
   await finishTour(page);
   await expect(page).toHaveURL(/\/app$/);
   const { data: onboard } = await admin().from("cmo_runs").select("input").eq("user_id", user.id).eq("kind", "onboard").single();
-  expect((onboard!.input as { site?: string }).site).toBe("paylane.test");
+  expect((onboard!.input as { site?: string }).site).toBe("https://paylane.test/");
   await page.goto("/app");
 
   // No Agents block on the feed (owner, 2026-11-18): the views live in the bar.

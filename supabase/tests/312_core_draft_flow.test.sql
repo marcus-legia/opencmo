@@ -32,12 +32,19 @@ select is(public.cmo_plan_week('e3120000-0000-4000-8000-00000000000a', 'e3121000
   jsonb_build_object('department', 'post', 'platform', 'X', 'targets', jsonb_build_array('x'), 'slot', 0,
     'day', current_date + 1, 'idea', 'Tomorrow', 'reason', 'r'))), 2, 'the week plan writes two items');
 
+-- Today's draft is already on its way when the founder saves: that post stays as it was planned.
+insert into public.cmo_runs (id, user_id, kind, status, input)
+select 'e3121000-0000-4000-8000-0000000000ff', user_id, 'post_draft', 'queued', jsonb_build_object('item_id', id) from public.content_items
+where user_id = 'e3120000-0000-4000-8000-00000000000a' and idea = 'Today';
+
 -- 1. The planner: X 1, Threads 1, LinkedIn 1, saved by the founder.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3120000-0000-4000-8000-00000000000a","role":"authenticated"}';
 select lives_ok($$ select public.save_posting_plan('{"text":{"x":1,"threads":1,"linkedin":1,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,
   'the founder saves X 1, Threads 1, LinkedIn 1');
 reset role;
+
+delete from public.cmo_runs where id = 'e3121000-0000-4000-8000-0000000000ff';
 
 create function pg_temp.item(p_user uuid, p_idea text) returns uuid language sql as $$
   select id from public.content_items where user_id = p_user and idea = p_idea;

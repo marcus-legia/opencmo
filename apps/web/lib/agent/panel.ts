@@ -53,7 +53,10 @@ export const EditorOpenSchema = z.object({
   }),
 });
 export type EditorOpen = z.infer<typeof EditorOpenSchema>;
-export type PanelTarget = PanelOpen | EditorOpen;
+/** A website to scan: the Business page reads it and asks the founder to confirm, before anything is written. */
+export const ScanOpenSchema = z.object({ scan: z.string().trim().min(3).max(300) });
+export type ScanOpen = z.infer<typeof ScanOpenSchema>;
+export type PanelTarget = PanelOpen | EditorOpen | ScanOpen;
 
 /** The rows a target put on screen, for the next turn's context; the editor has its own Assistant, so none. */
 export function targetIds(value: unknown): string[] {
@@ -72,6 +75,8 @@ export function panelHref(value: unknown): string | null {
     const search = query.toString();
     return `/app/editor/${clip_id}${search ? `?${search}` : ""}`;
   }
+  const scan = ScanOpenSchema.safeParse(value);
+  if (scan.success) return `/app/business?${new URLSearchParams({ scan: scan.data.scan })}`;
   const parsed = PanelOpenSchema.safeParse(value);
   if (!parsed.success) return null;
   const { screen, tab, post } = parsed.data;

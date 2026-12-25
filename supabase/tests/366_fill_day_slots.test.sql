@@ -43,8 +43,8 @@ select is((select count(*)::int from public.cmo_fill_day_slots('e3660000-0000-40
 select throws_ok($$ select * from public.cmo_fill_day_slots('e3660000-0000-4000-8000-00000000000a', current_date, '{"slot": 0}'::jsonb) $$,
   '22023', 'These slots are not valid.', 'the slots must be a list');
 create temp table theirs on commit drop as
-select * from public.cmo_fill_day_slots('e3660000-0000-4000-8000-00000000000b', current_date, '[{"slot": 0, "targets": ["threads", "linkedin"]}]'::jsonb) as r;
-select is((select platform from public.content_items where id = (select (r->>'id')::uuid from theirs)), 'Threads', 'the platform is the first target''s label');
+select * from public.cmo_fill_day_slots('e3660000-0000-4000-8000-00000000000b', current_date, '[{"slot": 0, "targets": ["linkedin", "facebook"]}]'::jsonb) as r;
+select is((select platform from public.content_items where id = (select (r->>'id')::uuid from theirs)), 'LinkedIn', 'the platform is the first target''s label');
 
 select * from finish();
 rollback;

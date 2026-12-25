@@ -1,7 +1,7 @@
 ---
 name: content-calendar
 kind: playbook
-description: Planning a week of marketing for a solo founder — pillars, mix, cadence, and learning from last week. Used by the Planner.
+description: Planning a week of posts for a small business: topics, mix, and learning from last week. Used by the Planner.
 agents: [planner, cmo]
 source: marketingskills/content-strategy, marketingskills/social (pillars, calendar, batching), marketingskills/marketing-loops
 license: MIT — Copyright (c) 2025 Corey Haines
@@ -9,9 +9,9 @@ license: MIT — Copyright (c) 2025 Corey Haines
 # Planning the week
 
 ## Mix
-- Build on the topics of the Post plan and the top Library themes. A healthy founder mix: insights from the market ~30%, building in public ~25%, how-tos ~25%, personal take ~15%, product ~5%.
-- 60/30/10: most items are proven formats, some are shareable bets, a few are experiments.
-- X is the daily channel: about one post a day. Reddit at most one item a day, on days the founder can reply. Short video only when the founder has recordings.
+- Three topics, shared evenly. Four posts in five teach the reader one thing; one in five is about the business.
+- A topic that did well gets one more post, never the whole week. Every topic keeps at least one.
+- Two posts in a row are never on the same topic, and three in a row are never built the same way.
 
 ## Each item
 - Specific to this product and customer — a real pain, a real lesson, a real number from the documents.
@@ -25,4 +25,4 @@ license: MIT — Copyright (c) 2025 Corey Haines
 
 ## Loop rules
 - Drafting can be automatic; posting never is. Every item becomes a draft the founder approves.
-- Leave room: one or two open slots for something timely.
+- An empty day is better than the same idea twice.

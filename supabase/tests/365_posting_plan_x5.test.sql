@@ -1,4 +1,4 @@
--- 20270207010000: X takes 5 posts a day (10 since 20270210010000), the others 3; X has five default times; the week plan keeps slots 3 and 4,
+-- 20270207010000: X takes 5 posts a day (10 since 20270210010000), the others what the calendar has times for (20270223050000); X has five default times; the week plan keeps slots 3 and 4,
 -- a five-a-day week, and each post's news mode.
 create extension if not exists pgtap with schema extensions;
 
@@ -14,14 +14,14 @@ on conflict (id) do nothing;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3630000-0000-4000-8000-00000000000a"}';
 
-select lives_ok($$ select public.save_posting_plan('{"text":{"x":5,"threads":3,"linkedin":3,"facebook":3},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,
-  'five on X and three on the others save');
+select lives_ok($$ select public.save_posting_plan('{"text":{"x":5,"threads":2,"linkedin":1,"facebook":2},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,
+  'five on X and the most on the others save');
 select throws_ok($$ select public.save_posting_plan('{"text":{"x":11,"threads":1,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,
-  '22023', 'X takes 0 to 10 posts a day; the others 0 to 3.', 'eleven on X is refused');
-select throws_ok($$ select public.save_posting_plan('{"text":{"x":1,"threads":4,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,
-  '22023', 'X takes 0 to 10 posts a day; the others 0 to 3.', 'four on Threads is refused');
-select throws_ok($$ select public.save_posting_plan('{"text":{"x":1,"threads":0,"linkedin":4,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,
-  '22023', 'X takes 0 to 10 posts a day; the others 0 to 3.', 'four on LinkedIn is refused');
+  '22023', 'X takes up to 10 posts a day, Threads and Facebook up to 2, LinkedIn 1.', 'eleven on X is refused');
+select throws_ok($$ select public.save_posting_plan('{"text":{"x":1,"threads":3,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,
+  '22023', 'X takes up to 10 posts a day, Threads and Facebook up to 2, LinkedIn 1.', 'three on Threads is refused');
+select throws_ok($$ select public.save_posting_plan('{"text":{"x":1,"threads":0,"linkedin":2,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,
+  '22023', 'X takes up to 10 posts a day, Threads and Facebook up to 2, LinkedIn 1.', 'two on LinkedIn is refused');
 reset role;
 
 select is(public.schedule_rules()->'platforms'->'x', '{"times": ["08:00", "09:30", "11:00", "12:30", "14:00", "15:30", "17:00", "18:30", "20:00", "21:30"], "dailyCap": 10, "minGapMinutes": 90}'::jsonb,
@@ -51,7 +51,7 @@ select is((select string_agg(distinct coalesce(body->>'news', '-'), ',' order by
 select is((select count(*)::int from public.content_items where user_id = 'e3630000-0000-4000-8000-00000000000a' and department <> 'post' and body ? 'news'),
   0, 'only posts carry a news mode');
 
--- Saving a narrower plan retargets the five slots of each day onto the new plan (slots above the last one cap to it).
+-- Saving a narrower plan retargets the five slots of each day onto the new plan (same platforms, same posts).
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3630000-0000-4000-8000-00000000000a"}';
 select lives_ok($$ select public.save_posting_plan('{"text":{"x":5,"threads":2,"linkedin":0,"facebook":0},"video":{"tiktok":0,"instagram":0,"youtube":0}}'::jsonb) $$,

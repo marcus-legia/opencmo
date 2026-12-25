@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 
 import type { SupabaseClient } from "@/lib/api/handler";
 
-import { CMO_TOOL_SPECS, runCmoTool } from "./cmo-tools";
+import { CMO_TOOL_SPECS, TAINT_GATED_TOOLS, runCmoTool } from "./cmo-tools";
 import { panelHref, PANEL_SCREENS, screenContextText, screenOfPath, targetIds } from "./panel";
 
 const RUN = "7f1e2d3c-4b5a-4968-8776-655443322110";
@@ -56,7 +56,8 @@ async function main() {
   assert.equal(wrong.view, undefined);
 
   // A refused write is a tool error the model can explain, never an exception that ends the turn (review R1).
-  const refusing = { rpc: async () => ({ data: null, error: { message: "This week's goal is already approved. Edit it on the goal card.", code: "P0001" } }) } as unknown as SupabaseClient;
+  const profiles = { select: () => profiles, maybeSingle: async () => ({ data: { timezone: "UTC" }, error: null }) };
+  const refusing = { from: () => profiles, rpc: async () => ({ data: null, error: { message: "This week's goal is already approved. Edit it on the goal card.", code: "P0001" } }) } as unknown as SupabaseClient;
   const goal = await runCmoTool(refusing, "set_week_goal", { week: "this", goal: "Post five times", metric: "posts", target: 5 });
   assert.ok(!goal.ok, "refused, not thrown");
   assert.match(goal.content, /already approved/);
@@ -74,6 +75,17 @@ async function main() {
   for (const bad of [{ editor: { clip_id: "../admin" } }, { editor: { clip_id: CLIP, prompt: "x".repeat(2001) } }, { editor: {} }]) {
     assert.equal(panelHref(bad), null, JSON.stringify(bad).slice(0, 80));
   }
+  // A website to scan opens the Business page, where the founder confirms what was read (owner, 2026-12-22).
+  assert.equal(panelHref({ scan: "brightnest.com" }), "/app/business?scan=brightnest.com");
+  assert.equal(panelHref({ scan: "https://brightnest.com/a?b=c&d" }), "/app/business?scan=https%3A%2F%2Fbrightnest.com%2Fa%3Fb%3Dc%26d");
+  assert.equal(panelHref({ scan: "" }), null);
+  assert.deepEqual(targetIds({ scan: "brightnest.com" }), []);
+  const scan = await runCmoTool(noDb, "scan_website", { url: "brightnest.com" });
+  assert.equal(scan.ok, true);
+  assert.equal(panelHref(scan.view?.open), "/app/business?scan=brightnest.com");
+  assert.match(scan.content, /confirm/i, "the model knows nothing is saved yet");
+  assert.equal((await runCmoTool(noDb, "scan_website", { url: "x" })).ok, false);
+  assert.ok(TAINT_GATED_TOOLS.has("scan_website"), "a page the chat read cannot choose the website to scan");
   assert.deepEqual(targetIds({ editor: { clip_id: CLIP } }), []);
   assert.deepEqual(targetIds({ screen: "writer", ids: [RUN] }), [RUN]);
 

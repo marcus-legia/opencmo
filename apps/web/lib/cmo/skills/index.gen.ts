@@ -16,7 +16,7 @@ export const CMO_SKILLS = {
   },
   "content-calendar": {
     "name": "content-calendar",
-    "description": "Planning a week of marketing for a solo founder — pillars, mix, cadence, and learning from last week. Used by the Planner.",
+    "description": "Planning a week of posts for a small business: topics, mix, and learning from last week. Used by the Planner.",
     "agents": [
       "planner",
       "cmo"
@@ -24,7 +24,7 @@ export const CMO_SKILLS = {
     "source": "marketingskills/content-strategy, marketingskills/social (pillars, calendar, batching), marketingskills/marketing-loops",
     "license": "MIT — Copyright (c) 2025 Corey Haines",
     "kind": "playbook",
-    "body": "# Planning the week\n\n## Mix\n- Build on the topics of the Post plan and the top Library themes. A healthy founder mix: insights from the market ~30%, building in public ~25%, how-tos ~25%, personal take ~15%, product ~5%.\n- 60/30/10: most items are proven formats, some are shareable bets, a few are experiments.\n- X is the daily channel: about one post a day. Reddit at most one item a day, on days the founder can reply. Short video only when the founder has recordings.\n\n## Each item\n- Specific to this product and customer — a real pain, a real lesson, a real number from the documents.\n- A reason that cites the strategy, a customer pain, last week's results, or a research finding (with its URL).\n- One idea per item. No two items on the same angle in one week.\n\n## Learn from last week\n- Approved and posted items: more of that pillar and format.\n- Skipped items and the founder's skip reasons: avoid them.\n- Research and results (hooks that worked, posts that beat the baseline): turn the best into this week's items.\n\n## Loop rules\n- Drafting can be automatic; posting never is. Every item becomes a draft the founder approves.\n- Leave room: one or two open slots for something timely."
+    "body": "# Planning the week\n\n## Mix\n- Three topics, shared evenly. Four posts in five teach the reader one thing; one in five is about the business.\n- A topic that did well gets one more post, never the whole week. Every topic keeps at least one.\n- Two posts in a row are never on the same topic, and three in a row are never built the same way.\n\n## Each item\n- Specific to this product and customer — a real pain, a real lesson, a real number from the documents.\n- A reason that cites the strategy, a customer pain, last week's results, or a research finding (with its URL).\n- One idea per item. No two items on the same angle in one week.\n\n## Learn from last week\n- Approved and posted items: more of that pillar and format.\n- Skipped items and the founder's skip reasons: avoid them.\n- Research and results (hooks that worked, posts that beat the baseline): turn the best into this week's items.\n\n## Loop rules\n- Drafting can be automatic; posting never is. Every item becomes a draft the founder approves.\n- An empty day is better than the same idea twice."
   },
   "no-ai-slop": {
     "name": "no-ai-slop",

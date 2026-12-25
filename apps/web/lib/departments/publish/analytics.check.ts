@@ -200,6 +200,11 @@ async function main() {
     assert.equal(screen.posts.at(-1)!.id, "d", "worst last");
     assert.ok(screen.posts.every((p) => p.url === null || p.url.startsWith("https://")));
     assert.deepEqual(screen.brainReads, []);
+    // A post shared on X and Threads has a row per channel and is still one post.
+    const sharedTwice = buildAnalytics({ range: 7, now, accounts, days, posts: [{ ...posts[0]!, itemId: "a" }, { ...posts[0]!, id: "a:threads", itemId: "a", platform: "threads", impressions: 70 }], publishedInRange: 1 });
+    assert.equal(sharedTwice.kpis.find((k) => k.key === "posts_measured")!.value, 1);
+    assert.equal(sharedTwice.published, 1);
+    assert.deepEqual(sharedTwice.posts.map((p) => p.platform).sort(), ["threads", "x"]);
 
     const empty = buildAnalytics({ range: 30, now, accounts: [], days: [], posts: [], publishedInRange: 0 });
     AnalyticsScreenSchema.parse(empty);

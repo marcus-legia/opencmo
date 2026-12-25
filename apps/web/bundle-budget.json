@@ -1,9 +1,9 @@
 {
-  "note": "First-load JS per route, kB (1000 bytes) gzipped, checked by scripts/bundle-budget.mts after `next build` of the v2 app (NEXT_PUBLIC_OPENCMO_UI=v2, as CI builds it). Baseline 2026-11-17 (round 3) + 10 %, rounded up. `/` is the public landing page, for comparison; the editor is the last step of the loop, not the entry, so it gets its own larger line. Raise a line only with the reason in the PR. Raised 2026-12-20 (/app, calendar, settings) for shadcn/ui's runtime: tailwind-merge, class-variance-authority and the Radix primitives, about 10 kB on each app route. Raised again the same day (/app, calendar) when the approval card and the shell moved their styles from CSS into Tailwind classes, about 3 kB of class strings. Raised /app once more (2026-12-20) when the chat, the feed frame and the canvas pages moved theirs, about 1 kB, while today.css went. Raised 2026-12-22 (/app, calendar) for the first-line picker on the post card: shadcn's RadioGroup and its Radix primitive, 7.7 kB.",
+  "note": "First-load JS per route, kB (1000 bytes) gzipped, checked by scripts/bundle-budget.mts after `next build` of the v2 app (NEXT_PUBLIC_OPENCMO_UI=v2, as CI builds it). Baseline 2026-11-17 (round 3) + 10 %, rounded up. `/` is the public landing page, for comparison; the editor is the last step of the loop, not the entry, so it gets its own larger line. Raise a line only with the reason in the PR. Raised 2026-12-20 (/app, calendar, settings) for shadcn/ui's runtime: tailwind-merge, class-variance-authority and the Radix primitives, about 10 kB on each app route. Raised again the same day (/app, calendar) when the approval card and the shell moved their styles from CSS into Tailwind classes, about 3 kB of class strings. Raised /app once more (2026-12-20) when the chat, the feed frame and the canvas pages moved theirs, about 1 kB, while today.css went. Raised 2026-12-22 (/app, calendar) for the first-line picker on the post card: shadcn's RadioGroup and its Radix primitive, 7.7 kB. Raised 2026-12-24 (/app/agents/[channel], 3 kB) for live updates and list motion on Drafts (components/today/live.ts, motion.tsx).",
   "routes": {
     "/": 231,
     "/app": 404,
-    "/app/agents/[channel]": 343,
+    "/app/agents/[channel]": 346,
     "/app/agents/[channel]/composer": 326,
     "/app/agents/[channel]/calendar": 347,
     "/app/settings": 303,

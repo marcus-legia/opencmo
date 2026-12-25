@@ -9,7 +9,7 @@
  * trong lịch sử) và cập nhật workspace tại chỗ. Copy/Download ra markdown.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { api, jsonBody } from "@/components/clipping/api";
 import { Icon } from "@/components/icons";
@@ -20,6 +20,9 @@ import type { Workspace } from "@/lib/cmo/workspace";
 import { DocumentForm, DocumentRead, documentMarkdown, type Body } from "../DocumentFields";
 import type { Actions } from "./actions";
 import { CalendarRow } from "./SidePanels";
+
+// Opened by a click: not part of the page's first load.
+const Rescan = lazy(() => import("@/components/today/ConfirmBusiness").then((m) => ({ default: m.Rescan })));
 
 export type DocView = DocumentKind | "calendar";
 export const DOC_VIEWS: DocView[] = [...DOCUMENT_KINDS, "calendar"];
@@ -223,36 +226,34 @@ function DocSheetBody({
 /** Viết lại cả bốn tài liệu từ website (W0). Bản hiện tại vẫn trong lịch sử. */
 function Rebuild({ onDone, actions }: { onDone: () => void; actions: Actions }) {
   const [site, setSite] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  if (scanning) {
+    return (
+      <Suspense fallback={null}><Rescan
+        site={site.trim()}
+        onCancel={() => setScanning(false)}
+        onDone={() => {
+          void actions.refresh();
+          actions.toast("Your marketing plan was rebuilt. The previous versions are in history.");
+          onDone();
+        }}
+      /></Suspense>
+    );
+  }
   return (
     <form
       className="cmo-site cmo-sheet-rebuild"
-      onSubmit={async (event) => {
+      onSubmit={(event) => {
         event.preventDefault();
-        if (!site.trim()) return;
-        setBusy(true);
-        setError(null);
-        try {
-          await api("/cmo/onboarding", jsonBody({ site: site.trim() }));
-          await actions.refresh();
-          actions.toast("Your marketing plan was rebuilt. The previous versions are in history.");
-          onDone();
-        } catch (err) {
-          setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
-        } finally {
-          setBusy(false);
-        }
+        if (site.trim()) setScanning(true);
       }}
     >
       <label htmlFor="cmo-rebuild-site">Your website</label>
       <div className="cmo-site-row">
-        <input id="cmo-rebuild-site" type="text" inputMode="url" placeholder="yourcompany.com" value={site} onChange={(e) => setSite(e.target.value)} disabled={busy} required />
-        <button type="submit" className="primary-button" disabled={busy || !site.trim()}>{busy ? "Rebuilding…" : "Rebuild plan"}</button>
-        <button type="button" className="text-button" onClick={onDone} disabled={busy}>Cancel</button>
+        <input id="cmo-rebuild-site" type="text" inputMode="url" placeholder="yourcompany.com" value={site} onChange={(e) => setSite(e.target.value)} required />
+        <button type="submit" className="primary-button" disabled={!site.trim()}>Read it</button>
+        <button type="button" className="text-button" onClick={onDone}>Cancel</button>
       </div>
-      {busy ? <p className="cmo-muted" role="status">Reading your website and rewriting all five documents. This usually takes under a minute.</p> : null}
-      {error ? <p className="field-error" role="alert">{error}</p> : null}
     </form>
   );
 }

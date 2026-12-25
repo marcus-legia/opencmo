@@ -58,7 +58,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await currentUser();
   if (!user) redirect("/login");
 
-  const { setupDoneAt, ...account } = await shellAccount(await createServerClient(), user);
+  const { setupDoneAt, timezone, ...account } = await shellAccount(await createServerClient(), user);
 
   // v2: tokens are scoped to `html[data-ui="v2"]`; set it before the first frame like the rail, theme and column widths.
   if (UI_V2) {
@@ -83,7 +83,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     return (
       <>
         {boot}
-        <TimezoneSync />
+        <TimezoneSync {...timezone} />
         <ShellV2 {...account} chatLive={agentChatProvider("cmo") !== null} hideSample={isProduction()} editorLive={editorLive()}>
           {gate === "tour" ? <TourGate>{children}</TourGate> : children}
         </ShellV2>
@@ -94,7 +94,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <>
       <script dangerouslySetInnerHTML={{ __html: RAIL_BOOT + THEME_BOOT }} />
-      <TimezoneSync />
+      <TimezoneSync {...timezone} />
       <WebShell credits={account.credits} plan={account.plan} email={account.email} userId={account.userId} pending={account.pending}>
         {children}
       </WebShell>

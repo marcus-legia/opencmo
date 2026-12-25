@@ -38,6 +38,8 @@ import { agentTabHref } from "@/lib/cmo/agent-tabs";
 import type { AgentChannel } from "@/lib/cmo/agent-flags";
 
 import { CalendarView } from "./CalendarView";
+import { useHeldFirst } from "./live";
+import { Count, Pill, useListMotion } from "./motion";
 import { PageHeader } from "./PageHeader";
 import { dayLabel, draftsLeftOver, draftsThisWeek } from "./week";
 
@@ -168,9 +170,12 @@ function Row({
   actions,
   children,
   cardId,
+  motionId,
   shortKind,
   testId = "feed-row",
 }: {
+  /** Which piece of work this is, so the row glides when the list around it changes. */
+  motionId?: string;
   testId?: string;
   icon: ReactNode;
   kind: string;
@@ -218,7 +223,7 @@ function Row({
     </>
   );
   return (
-    <div className={cn(surface, "overflow-hidden rounded-lg p-0 text-foreground")} data-active={open && children ? "" : undefined} data-testid={testId} data-card-id={cardId}>
+    <div className={cn(surface, "overflow-hidden rounded-lg p-0 text-foreground")} data-active={open && children ? "" : undefined} data-motion={motionId ?? cardId} data-testid={testId} data-card-id={cardId}>
       {onToggle && !actions ? (
         <button type="button" className={cn(ROW, "cursor-pointer focus-visible:rounded-lg focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] focus-visible:outline-none")} onClick={onToggle} aria-expanded={open}>
           {line}
@@ -230,7 +235,7 @@ function Row({
           {actions}
         </div>
       )}
-      {open && children ? <div className="border-t bg-transparent p-4 pl-[52px] max-sm:pl-4">{children}</div> : null}
+      {open && children ? <div className="animate-rise border-t bg-transparent p-4 pl-[52px] max-sm:pl-4">{children}</div> : null}
     </div>
   );
 }
@@ -323,13 +328,14 @@ const BOX_ROWS = 5;
  * One section's rows in their own frame, five at a time (owner, 2026-11-12: the feed ran far down the page). `keep`
  * opens it whole, so a card opened from a row below the fifth is never hidden.
  */
-function Box({ children, testId, keep = false }: { children: ReactNode; testId: string; keep?: boolean }) {
+function Box({ children, testId, keep = false, scope = "" }: { children: ReactNode; testId: string; keep?: boolean; scope?: string }) {
   const [all, setAll] = useState(false);
   const rows = Children.toArray(children);
   const open = all || keep;
   const more = rows.length - BOX_ROWS;
+  const listRef = useListMotion<HTMLDivElement>({ scope: `${scope}/${open}`, glow: true });
   return (
-    <div className="mb-[26px] flex flex-col gap-1.5 rounded-lg border bg-card p-2" data-testid={testId}>
+    <div ref={listRef} className="relative mb-[26px] flex flex-col gap-1.5 rounded-lg border bg-card p-2" data-testid={testId}>
       {open ? rows : rows.slice(0, BOX_ROWS)}
       {more > 0 && !keep ? (
         <button type="button" className="mt-0.5 cursor-pointer self-center rounded-sm border-0 bg-transparent px-3 py-1 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground max-sm:min-h-11 max-sm:min-w-11" aria-expanded={all} onClick={() => setAll(!all)} data-testid={`${testId}-more`}>
@@ -462,8 +468,7 @@ export function Feed({ email }: { email?: string | null }) {
     if (card) ordered.push({ type: "card", card });
   }
   for (const card of cards) if (!inToday.has(card.id)) ordered.push({ type: "card", card });
-  const firstCard = ordered.find((item): item is { type: "card"; card: Card } => item.type === "card");
-  const firstCardId = firstCard ? firstCard.card.id : null;
+  const firstCardId = useHeldFirst(ordered.flatMap((item) => (item.type === "card" ? [item.card.id] : [])));
   const openId = open ?? firstCardId;
   // A card opened below the fifth row (from This week's Review) opens the Today frame whole, so it is on screen.
   const openBeyond = openId !== null && ordered.findIndex((item) => item.type === "card" && item.card.id === openId) >= BOX_ROWS;
@@ -483,6 +488,7 @@ export function Feed({ email }: { email?: string | null }) {
     return (
       <Row
         key={d.id}
+        motionId={d.id}
         testId="week-row"
         icon={draftIcon(d)}
         kind={draftKind(d)}
@@ -531,6 +537,7 @@ export function Feed({ email }: { email?: string | null }) {
       .map((s) => (
         <Row
           key={s.id}
+          motionId={s.id}
           icon={PLATFORM_ICON[s.where.platform] ?? KIND_ICON.post}
           kind={`${s.where.platform === "x" ? "X" : s.where.platform.charAt(0).toUpperCase() + s.where.platform.slice(1)} post`}
           shortKind={PLATFORM_ICON[s.where.platform] ? null : undefined}
@@ -607,46 +614,65 @@ export function Feed({ email }: { email?: string | null }) {
                   {agentsWaiting} {agentsWaiting === 1 ? "draft waits" : "drafts wait"} · {agentsActive} of {agents.length} active
                 </span>
               </div>
-              <div className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(min(170px,100%),1fr))] gap-3" data-testid="feed-agents">
-                {agents.map((a) => (
-                  <Link key={a.channel} className="flex min-w-0 flex-col gap-2 rounded-md border bg-card p-4 text-foreground no-underline hover:border-input hover:bg-accent data-[state=off]:bg-muted" href={`/app/agents/${a.channel}`} data-state={a.state} data-testid={`feed-agent-${a.channel}`}>
-                    <span className="flex items-center justify-between gap-2">
-                      <PlatformBadge platform={a.channel} size={28} label={PLATFORM_LABEL[a.channel]} dim={a.state !== "active"} />
-                      <span className={chip} data-tone={a.state === "active" ? undefined : "warn"}>
-                        {a.state === "off" ? (a.channel === "facebook" ? "Needs a Page" : "Not connected") : a.state === "paused" ? "Paused" : "Active"}
+              {/* One frame, never cards that wrap 4 + 1: a line each on a phone, five even columns where they fit. */}
+              <div className="@container/agents mb-6">
+                <div className="grid overflow-hidden rounded-lg border bg-card @min-[700px]/agents:grid-cols-6" data-testid="feed-agents">
+                  {agents.map((a) => (
+                    <Link
+                      key={a.channel}
+                      className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b px-3.5 py-3 text-foreground no-underline outline-none transition-colors last:border-b-0 hover:bg-accent focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] @min-[700px]/agents:grid-cols-[auto_minmax(0,1fr)] @min-[700px]/agents:content-start @min-[700px]/agents:gap-y-3 @min-[700px]/agents:border-r @min-[700px]/agents:border-b-0 @min-[700px]/agents:py-4 @min-[700px]/agents:last:border-r-0"
+                      href={`/app/agents/${a.channel}`}
+                      data-state={a.state}
+                      data-testid={`feed-agent-${a.channel}`}
+                    >
+                      <PlatformBadge platform={a.channel} size={32} label={PLATFORM_LABEL[a.channel]} dim={a.state !== "active"} />
+                      <span className="flex min-w-0 flex-col @min-[700px]/agents:order-3 @min-[700px]/agents:col-span-2">
+                        <span className="truncate text-sm font-medium">{a.account ?? PLATFORM_LABEL[a.channel]}</span>
+                        <span className={cn("text-xs text-muted-foreground @max-[700px]/agents:truncate", a.state !== "active" && "text-warning")}>
+                          {a.state === "off" ? (a.channel === "facebook" ? "Needs a Page" : "Not connected") : a.state === "paused" ? "Paused" : cadenceLine(a)}
+                        </span>
                       </span>
+                      <span className="text-right text-xs whitespace-nowrap text-muted-foreground @min-[700px]/agents:order-2">
+                        {a.waiting ? (
+                          <>
+                            <Count value={a.waiting} className="text-lg leading-none font-semibold text-primary-text" /> {a.waiting === 1 ? "draft" : "drafts"}
+                          </>
+                        ) : (
+                          "No drafts"
+                        )}
+                      </span>
+                    </Link>
+                  ))}
+                  {/* The Email agent (cold outreach, 2026-12-22): not a social channel, so not in `agents`; its own page. */}
+                  <Link
+                    className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-3.5 py-3 text-foreground no-underline outline-none transition-colors hover:bg-accent focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] @min-[700px]/agents:grid-cols-[auto_minmax(0,1fr)] @min-[700px]/agents:content-start @min-[700px]/agents:gap-y-3 @min-[700px]/agents:py-4"
+                    href="/app/agents/email"
+                    data-testid="feed-agent-email"
+                  >
+                    <span className="flex size-8 items-center justify-center rounded-md bg-muted" aria-hidden="true">
+                      <Icon name="mail" size={16} />
                     </span>
-                    <span>
-                      <span className="text-[22px] leading-none font-semibold tabular-nums data-[waiting='0']:text-muted-foreground" data-waiting={a.waiting}>
-                        {a.waiting}
-                      </span>{" "}
-                      <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{a.waiting === 1 ? "draft waiting" : "drafts waiting"}</span>
+                    <span className="flex min-w-0 flex-col @min-[700px]/agents:order-3 @min-[700px]/agents:col-span-2">
+                      <span className="truncate text-sm font-medium">Email</span>
+                      <span className="text-xs text-muted-foreground @max-[700px]/agents:truncate">Finds people to email every morning</span>
                     </span>
-                    <span className="text-xs text-foreground [overflow-wrap:anywhere]">{a.account ?? (a.channel === "facebook" ? "A personal profile cannot post" : "No account yet")}</span>
-                    <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{cadenceLine(a)}</span>
                   </Link>
-                ))}
-                {/* The Email agent (cold outreach, 2026-12-22): not a social channel, so not in `agents`; its own page. */}
-                <Link className="flex min-w-0 flex-col gap-2 rounded-md border bg-card p-4 text-foreground no-underline hover:border-input hover:bg-accent" href="/app/agents/email" data-testid="feed-agent-email">
-                  <span className="flex size-7 items-center justify-center rounded-md bg-muted" aria-hidden="true">
-                    <Icon name="mail" size={16} />
-                  </span>
-                  <span className="text-sm font-semibold">Email</span>
-                  <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">Finds people to email every morning</span>
-                </Link>
+                </div>
               </div>
             </>
           ) : null}
 
           <AllowanceBanner state={usageState} />
           <FreeLockedCard state={usageState} where="feed" />
-          <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="This week's workflow">
+          <div className="mb-6 flex flex-wrap gap-2 max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:py-0.5 max-sm:[scrollbar-width:none]" role="group" aria-label="This week's workflow">
             {steps.map((s) => (
-              <button key={s.id} type="button" className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border bg-card py-1 pr-3 pl-2.5 text-sm leading-[1.3] whitespace-nowrap text-muted-foreground [font-family:inherit] outline-none hover:border-input hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-primary-wash aria-pressed:text-primary-text pointer-coarse:min-h-11 max-sm:pr-2.5 max-sm:pl-2 [&_svg]:size-[15px] [&_svg]:flex-none [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-width:1.8] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&_b]:font-semibold [&_b]:text-foreground aria-pressed:[&_b]:text-inherit" aria-pressed={step === s.id} onClick={() => setStep(s.id)} data-testid={`flow-${s.id}`}>
+              <button key={s.id} type="button" className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border bg-card py-1 pr-3 pl-2.5 text-sm leading-[1.3] transition-colors flex-none whitespace-nowrap text-muted-foreground [font-family:inherit] outline-none hover:border-input hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-primary-wash aria-pressed:text-primary-text pointer-coarse:min-h-11 max-sm:pr-2.5 max-sm:pl-2 [&_svg]:size-[15px] [&_svg]:flex-none [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-width:1.8] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&_b]:font-semibold [&_b]:text-foreground aria-pressed:[&_b]:text-inherit" aria-pressed={step === s.id} onClick={() => setStep(s.id)} data-testid={`flow-${s.id}`}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d={s.d} />
                 </svg>
-                <b className="tabular-nums">{counts[s.id]}</b>
+                <b>
+                  <Count value={counts[s.id]} />
+                </b>
                 <span className="fd-step-label">{s.label}</span>
               </button>
             ))}
@@ -656,7 +682,7 @@ export function Feed({ email }: { email?: string | null }) {
             <h2>{step === "waiting" ? "Today" : steps.find((s) => s.id === step)!.label.replace(/^./, (c) => c.toUpperCase())}</h2>
             {step === "waiting" ? (
               <span className="text-[12.5px] text-subtle" data-testid="today-count">
-                <span className="mr-2 inline-block h-1 w-14 overflow-hidden rounded-[4px] bg-input align-middle [&>i]:block [&>i]:h-full [&>i]:bg-success" aria-hidden="true">
+                <span className="mr-2 inline-block h-1 w-14 overflow-hidden rounded-[4px] bg-input align-middle [&>i]:block [&>i]:h-full [&>i]:bg-success [&>i]:transition-[width] [&>i]:duration-500" aria-hidden="true">
                   <i style={{ width: progress }}></i>
                 </span>
                 {done} of {total} done
@@ -664,7 +690,7 @@ export function Feed({ email }: { email?: string | null }) {
             ) : null}
           </div>
 
-          <Box testId="approval-queue" keep={openBeyond}>
+          <Box testId="approval-queue" keep={openBeyond} scope={step}>
             {step === "waiting" && data && live ? (
               ordered.length === 0 ? (
                 <div className={EMPTY_BOX}>
@@ -693,7 +719,7 @@ export function Feed({ email }: { email?: string | null }) {
                       sample={!live.queue}
                     />
                   ) : (
-                    <Row key={item.row.id} icon={ICON_SPARK} kind={item.row.department === "brain" ? "Ferreto" : item.row.department.charAt(0).toUpperCase() + item.row.department.slice(1)} title={item.row.title} meta={item.row.detail ?? undefined} actions={<TodayAction row={item.row} onAsk={focusChat} />} />
+                    <Row key={item.row.id} motionId={item.row.id} icon={ICON_SPARK} kind={item.row.department === "brain" ? "Ferreto" : item.row.department.charAt(0).toUpperCase() + item.row.department.slice(1)} title={item.row.title} meta={item.row.detail ?? undefined} actions={<TodayAction row={item.row} onAsk={focusChat} />} />
                   ),
                 )
               )
@@ -723,7 +749,8 @@ export function Feed({ email }: { email?: string | null }) {
                 <h2>This week</h2>
                 <span className="text-[12.5px] text-subtle">
                   {drafts.filter((d) => d.column === "scheduled" || d.column === "posted").length} of {drafts.length} approved
-                  <span className={segment} role="group" aria-label="This week" data-testid="week-switch" style={{ marginLeft: "var(--sp-3)" }}>
+                  <span className={cn(segment, "group/pill relative ml-3 align-middle [&>button]:relative [&[data-pill]>button]:!bg-transparent [&[data-pill]>button]:!shadow-none")} role="group" aria-label="This week" data-testid="week-switch">
+                    <Pill current={weekView} />
                     <button type="button" aria-pressed={weekView === "list"} onClick={() => setWeekView("list")} data-testid="week-switch-list">
                       List
                     </button>

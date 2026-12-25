@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { PostingPlanSchema } from "../cmo/posting-plan";
 
-import { AccountSchema, SlotStatusSchema, WhereSchema, iso } from "./common";
+import { AccountSchema, PlatformSchema, SlotStatusSchema, WhereSchema, iso } from "./common";
 
 export const SlotSchema = z.object({
   id: z.string(),
@@ -23,12 +23,29 @@ export const SlotSchema = z.object({
   connected: z.boolean().optional(),
 });
 
+/**
+ * A post on the week plan nobody wrote yet. `title` null: the Library had no idea for it. `at`: the time it is likely to
+ * get (SQL `planned_post_times`), null when its day has none left. `writing`: its draft has started, so it stays put.
+ */
+export const PlannedSchema = z.object({
+  id: z.string(),
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  platforms: z.array(PlatformSchema).min(1),
+  title: z.string().max(300).nullable(),
+  at: iso.nullable(),
+  writing: z.boolean(),
+});
+
 export const ScheduleScreenSchema = z.object({
   /** IANA name; every time on the page is shown in it. */
   timezone: z.string().max(64),
   from: iso,
   to: iso,
   slots: z.array(SlotSchema),
+  /** From today on (`PlannedSchema`). */
+  planned: z.array(PlannedSchema),
+  /** The founder has topics to write from: without them no Library fills a post. */
+  hasTopics: z.boolean(),
   accounts: z.array(AccountSchema),
   rules: z.array(z.string().max(200)),
   /** The founder's posting plan (`profiles.posting_plan`), else the default for their connected accounts: the planner panel. */

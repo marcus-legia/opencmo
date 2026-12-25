@@ -89,6 +89,8 @@ insert into expected values
     ('subreddit_rules', 'authenticated', 'SELECT'),
     ('studio_steps', 'authenticated', 'SELECT'),
     ('tasks', 'authenticated', 'SELECT'),
+    ('ingredients', 'authenticated', 'SELECT'),
+    ('weekly_reviews', 'authenticated', 'SELECT'),
     ('work_order_events', 'authenticated', 'SELECT'),
     ('work_orders', 'authenticated', 'SELECT'),
     ('zernio_profiles', 'authenticated', 'SELECT');

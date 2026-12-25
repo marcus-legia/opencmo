@@ -16,19 +16,25 @@
  */
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
+import { Skeleton } from "@/components/clipping/Skeleton";
 import { useDashboard } from "@/components/dashboard/useDashboard";
 import { Button } from "@/components/shadcn/button";
 import { Card, CardContent } from "@/components/shadcn/card";
 import { Separator } from "@/components/shadcn/separator";
 import { Switch } from "@/components/shadcn/switch";
+import { useOptionalShellState } from "@/components/shell-v2/ShellState";
+import { Count } from "./motion";
+import { PostingDays } from "./PostingDays";
 import { RedditSubs } from "./RedditSubs";
 import { ALWAYS_OWN, REDDIT_PER_WEEK_MAX, TEXT_MAX, type PostingPlan, type TextPlatform } from "@/lib/cmo/posting-plan";
 import type { AgentChannel } from "@/lib/cmo/agent-flags";
 import { agentTabHref } from "@/lib/cmo/agent-tabs";
 import { PLATFORM_LABEL } from "@/lib/screens/common";
+import { cn } from "@/lib/utils";
 import type { AgentCard } from "@/lib/screens/dashboard";
 
 /** What each channel's page says about the limit the founder cannot change, under its stepper. */
@@ -45,20 +51,23 @@ function Row({
   title,
   line,
   hideLine,
+  stacked,
   children,
 }: {
   title: string;
   line: ReactNode;
   hideLine?: boolean;
+  /** The control is wide: it goes under the name where there is no room beside it. */
+  stacked?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-      <div className="min-w-0">
+    <div className={cn("flex min-h-14 items-center justify-between gap-x-4 gap-y-2.5 py-3", stacked && "flex-wrap")}>
+      <div className="min-w-0 max-w-[60ch]">
         <p className="text-sm font-medium text-foreground">{title}</p>
         {hideLine ? null : <p className="text-[13px] leading-snug text-muted-foreground">{line}</p>}
       </div>
-      {children}
+      <div className={stacked ? "min-w-0 max-w-full" : "flex-none"}>{children}</div>
     </div>
   );
 }
@@ -71,47 +80,70 @@ function Row({
 export function AgentPage({ channel, compact = false }: { channel: AgentChannel; compact?: boolean }) {
   const { state, reload } = useDashboard();
   const data = state.status === "ready" ? state.data : null;
-  const agent: AgentCard | null = useMemo(
+  const saved: AgentCard | null = useMemo(
     () => data?.agents.find((a) => a.channel === channel) ?? null,
     [data, channel],
   );
+  // What was just pressed shows at once; the server's answer replaces it, and a refusal takes it back.
+  const [wanted, setWanted] = useState<Partial<AgentCard>>({});
+  const agent = useMemo(() => (saved ? { ...saved, ...wanted } : null), [saved, wanted]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Said once, right after a change: the Library has too few ideas for the posts asked for. */
+  const [note, setNote] = useState<string | null>(null);
+  // The calendar says it itself, for as long as it is so.
+  const onCalendar = usePathname()?.endsWith("/calendar") ?? false;
+  // The calendar beside this panel reads the week again.
+  const workChanged = useOptionalShellState()?.workChanged;
 
   const send = useCallback(
-    async (run: () => Promise<unknown>) => {
+    async (next: Partial<AgentCard>, run: () => Promise<unknown>) => {
       setBusy(true);
+      setWanted(next);
       setError(null);
       try {
-        await run();
+        const res = (await run()) as { note?: string | null } | undefined;
+        setNote(res?.note ?? null);
+        workChanged?.();
         await reload();
       } catch (err) {
         setError(err instanceof ApiError ? err.message : "That did not save. Try again in a moment.");
       } finally {
+        setWanted({});
         setBusy(false);
       }
     },
-    [reload],
+    [reload, workChanged],
   );
 
   const setFlag = useCallback(
     (body: { active?: boolean; ownPosts?: boolean }) =>
-      void send(() => api("/cmo/agent-flags", jsonBody({ channel, ...body }, "PUT"))),
+      void send({ ...(body.active === undefined ? {} : { state: body.active ? "active" : "paused" }), ...(body.ownPosts === undefined ? {} : { ownPosts: body.ownPosts }) }, () => api("/cmo/agent-flags", jsonBody({ channel, ...body }, "PUT"))),
     [channel, send],
   );
 
   /** The cadence is saved as the whole plan: read it, change this channel's number, put it back. */
   const setCadence = useCallback(
     (next: number) =>
-      void send(async () => {
+      void send(channel === "reddit" ? { perWeekPerSub: next } : { perDay: next }, async () => {
         const { plan } = await api<{ plan: PostingPlan }>("/cmo/posting-plan");
         const changed: PostingPlan =
           channel === "reddit"
             ? { ...plan, reddit: { ...plan.reddit, perWeekPerSub: next } }
             : { ...plan, text: { ...plan.text, [channel as TextPlatform]: next } };
-        await api("/cmo/posting-plan", jsonBody(changed, "PUT"));
+        return api("/cmo/posting-plan", jsonBody(changed, "PUT"));
       }),
     [channel, send],
+  );
+
+  /** The days are one setting for every channel, saved the same way. */
+  const setDays = useCallback(
+    (days: PostingPlan["days"]) =>
+      void send({ days }, async () => {
+        const { plan } = await api<{ plan: PostingPlan }>("/cmo/posting-plan");
+        return api("/cmo/posting-plan", jsonBody({ ...plan, days }, "PUT"));
+      }),
+    [send],
   );
 
   const label = PLATFORM_LABEL[channel];
@@ -120,6 +152,36 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
   const max = channel === "reddit" ? REDDIT_PER_WEEK_MAX : TEXT_MAX[channel as TextPlatform];
   const unit = channel === "reddit" ? "Posts a week, in each community" : "Posts a day";
 
+  // Nothing about the agent is known until it is read. Drawn with defaults, the panel said "Off", 0 posts and "Nothing
+  // connected yet" about an agent that was running, and its + would have saved a 1 over the real number.
+  if (!agent) {
+    const loading = state.status === "loading";
+    const rows = ["This agent", unit, ...(channel === "reddit" ? [] : ["Posting days"]), "Writes its own posts", "What to write about", "Account"];
+    return (
+      <Card className="gap-0 py-1" aria-busy={loading} data-testid={compact ? "agent-panel" : "agent-settings"}>
+        <CardContent className="px-4">
+          {loading ? (
+            rows.map((title) => (
+              <div key={title} className="flex min-h-14 items-center justify-between gap-4 border-b py-3 last:border-b-0">
+                <p className="text-sm font-medium text-foreground">{title}</p>
+                <span className="flex-none">
+                  <Skeleton width={72} height={20} radius={10} />
+                </span>
+              </div>
+            ))
+          ) : (
+            <div className="flex items-center justify-between gap-4 py-3" role="alert">
+              <p className="text-sm text-muted-foreground">Could not read this agent&apos;s settings.</p>
+              <Button variant="outline" size="sm" onClick={() => void reload()}>
+                Try again
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <>
       {error ? (
@@ -127,9 +189,14 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
           {error}
         </p>
       ) : null}
+      {note && !onCalendar ? (
+        <p className="mb-3 animate-rise text-[13px] leading-snug text-muted-foreground" role="status" data-testid="agent-note">
+          {note}
+        </p>
+      ) : null}
 
       <Card
-        className={compact ? "[&_.item]:p-3 gap-0 py-1" : "gap-0 py-1"}
+        className="gap-0 py-1"
         data-testid={compact ? "agent-panel" : "agent-settings"}
       >
         <CardContent className="px-4">
@@ -137,25 +204,25 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
             title="This agent"
             hideLine={compact}
             line={
-              agent?.state === "paused"
+              agent.state === "paused"
                 ? "Paused: it drafts nothing and sends nothing."
                 : "Active: it drafts on its plan, and you approve every post."
             }
           >
             <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
               <Switch
-                checked={agent?.state === "active"}
-                aria-label={agent?.state === "active" ? `Pause the ${label} agent` : `Turn the ${label} agent on`}
-                disabled={busy || !agent || agent.state === "off"}
+                checked={agent.state === "active"}
+                aria-label={agent.state === "active" ? `Pause the ${label} agent` : `Turn the ${label} agent on`}
+                disabled={busy || agent.state === "off"}
                 onCheckedChange={(on) => setFlag({ active: on })}
                 data-testid="agent-active"
               />
-              {agent?.state === "active" ? "Active" : agent?.state === "paused" ? "Paused" : "Off"}
+              {agent.state === "active" ? "Active" : agent.state === "paused" ? "Paused" : "Off"}
             </label>
           </Row>
           <Separator />
 
-          <Row title={unit} line={CEILING[channel]}>
+          <Row title={unit} line={CEILING[channel]} hideLine={compact}>
             <div className="flex items-center gap-1" data-testid="agent-cadence">
               <Button
                 variant="outline"
@@ -167,7 +234,7 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
                 &minus;
               </Button>
               <span aria-live="polite" className="min-w-8 text-center text-sm font-medium tabular-nums">
-                {count}
+                <Count value={count} />
               </span>
               <Button
                 variant="outline"
@@ -182,26 +249,35 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
           </Row>
           <Separator />
 
+          {channel === "reddit" ? null : (
+            <>
+              <Row title="Posting days" line="The same for every channel. Reddit keeps its own." hideLine={compact} stacked>
+                <PostingDays days={agent.days} disabled={busy} onChange={setDays} />
+              </Row>
+              <Separator />
+            </>
+          )}
+
           <Row
             title="Writes its own posts"
             hideLine={compact}
             line={
               alwaysOwn
                 ? `Always: ${label} posts are longer than the short one X and Threads share, so each is planned and drafted on its own.`
-                : agent?.ownPosts
+                : agent.ownPosts
                 ? "On: this channel is planned on its own, with its own subject each day, and costs its own draft."
                 : "Off: it writes this channel's version of the day's post, which is the same true thing said the way this place says it."
             }
           >
             <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
               <Switch
-                checked={alwaysOwn || agent?.ownPosts === true}
-                aria-label={alwaysOwn ? `The ${label} agent always writes its own posts` : `${agent?.ownPosts ? "Stop" : "Let"} the ${label} agent write its own posts`}
-                disabled={busy || !agent || alwaysOwn}
+                checked={alwaysOwn || agent.ownPosts === true}
+                aria-label={alwaysOwn ? `The ${label} agent always writes its own posts` : `${agent.ownPosts ? "Stop" : "Let"} the ${label} agent write its own posts`}
+                disabled={busy || alwaysOwn}
                 onCheckedChange={(on) => setFlag({ ownPosts: on })}
                 data-testid="agent-own-posts"
               />
-              {alwaysOwn ? "Always" : agent?.ownPosts ? "On" : "Off"}
+              {alwaysOwn ? "Always" : agent.ownPosts ? "On" : "Off"}
             </label>
           </Row>
 
@@ -214,14 +290,14 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
           <Separator />
 
           <Row
-            title="Post plan and content plan"
+            title="What to write about"
             line={
               compact
                 ? "Shared by every agent."
-                : "Which days to post and the pillars to write from belong to the business, so every agent reads the same ones."
+                : "Your topics and content plan belong to the business, so every agent reads the same ones."
             }
           >
-            <Button asChild variant="ghost" size="sm">
+            <Button asChild variant="outline" size="sm">
               <Link href="/app/business?d=post_plan" data-testid="agent-plan">
                 Edit
               </Link>
@@ -232,16 +308,16 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
           <Row
             title="Account"
             line={
-              agent?.account ??
+              agent.account ??
               (channel === "reddit" ? "Type your Reddit name in the Composer." : "Nothing connected yet.")
             }
           >
-            <Button asChild variant="ghost" size="sm">
+            <Button asChild variant="outline" size="sm">
               <Link
                 href={channel === "reddit" ? agentTabHref("reddit", "composer") : "/app/settings"}
                 data-testid="agent-account"
               >
-                {agent?.account ? "Change" : "Connect"}
+                {agent.account ? "Change" : "Connect"}
               </Link>
             </Button>
           </Row>

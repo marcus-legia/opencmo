@@ -10,37 +10,31 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import { api, jsonBody } from "@/components/clipping/api";
 import { DOCUMENT_KINDS, DOCUMENTS, type DocumentKind, type Field } from "@/lib/cmo/documents";
 import type { CmoState, DocumentRow } from "@/lib/cmo/state";
 import { Choices } from "./DocumentFields";
 
+// Opened by a click: not part of the page's first load.
+const Rescan = lazy(() => import("@/components/today/ConfirmBusiness").then((m) => ({ default: m.Rescan })));
+
 type Body = Record<string, unknown>;
 
 export function CmoView({ initial, site }: { initial: CmoState; site: string }) {
   const router = useRouter();
   const [state, setState] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState<string | null>(null);
   const [rebuild, setRebuild] = useState(false);
   const hasDocs = DOCUMENT_KINDS.some((kind) => state.documents[kind]);
   const lastSite = state.site ?? state.lastRun?.input?.site ?? "";
 
-  async function build(value: string) {
-    setBusy(true);
-    setError(null);
-    try {
-      await api("/cmo/onboarding", jsonBody({ site: value }));
-      setState(await api<CmoState>("/cmo/documents"));
-      setRebuild(false);
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
-    } finally {
-      setBusy(false);
-    }
+  async function built() {
+    setScanning(null);
+    setState(await api<CmoState>("/cmo/documents").catch(() => state));
+    setRebuild(false);
+    router.refresh();
   }
 
   if (!hasDocs || rebuild) {
@@ -51,21 +45,11 @@ export function CmoView({ initial, site }: { initial: CmoState; site: string }) 
           Enter your website. Ferreto reads it and writes the five documents your marketing is built on: what you sell,
           who it is for, who you compete with, what to post and how you sound. You can edit every word.
         </p>
-        <SiteForm initial={site || lastSite} busy={busy} onSubmit={build} />
-        {busy ? (
-          <p className="cmo-progress" role="status">
-            Reading your website and writing your plan. This usually takes under a minute.
-          </p>
-        ) : null}
-        {error ? (
-          <p className="field-error" role="alert">
-            {error}
-          </p>
-        ) : null}
+        {scanning ? <Suspense fallback={null}><Rescan site={scanning} onDone={() => void built()} onCancel={() => setScanning(null)} /></Suspense> : <SiteForm initial={site || lastSite} busy={false} onSubmit={setScanning} />}
         {hasDocs ? (
           <p className="cmo-note">
             This writes new drafts of all four documents. Your current versions stay in history.{" "}
-            <button type="button" className="text-button" onClick={() => setRebuild(false)} disabled={busy}>
+            <button type="button" className="text-button" onClick={() => setRebuild(false)}>
               Cancel
             </button>
           </p>

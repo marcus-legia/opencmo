@@ -14,8 +14,9 @@
  */
 
 import { PILLAR_PROOFS, type PillarProof } from "../documents";
+import { grounded } from "../grounded";
 import { vagueHook } from "../writer/hooks";
-import { escapeForTag } from "../untrusted";
+import { escapeAttribute, escapeForTag } from "../untrusted";
 import type { Documents, ItemRow } from "./types";
 
 /** One pillar as the jobs read it: always a name and at least one evidence line, or it is not kept. */
@@ -26,6 +27,8 @@ export type Pillar = {
   standing: string;
   proof: PillarProof;
   evidence: string[];
+  /** Lines posts already took (`ingredients.ts` `stocked`): never offered, but a post planned from one still finds its pillar. */
+  used?: string[];
   formats: string[];
   product: boolean;
 };
@@ -38,7 +41,10 @@ export const EVIDENCE_PER_POST = 2;
 
 /** The line a draft says when it has no Library conversation, no story and no pillar either. */
 export const NO_PILLARS =
-  "No post written: your Library has no conversations yet and your Post plan has no content pillars. Open Post > Plan to set them up, or ask in the chat for a post on a topic you choose.";
+  "No post written: you have not picked what your posts are about yet. Open What to write to choose your topics, or ask in the chat for a post on a topic you choose.";
+
+/** A pillar's lines as a job reads them: a full shelf of the store. */
+const MAX_LINES = 24;
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const lines = (v: unknown, max: number, each: number) =>
@@ -51,8 +57,11 @@ const lines = (v: unknown, max: number, each: number) =>
 export const pillarId = (name: string) =>
   name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "pillar";
 
-/** The founder's pillars, from the Post plan document. Anything malformed is left out rather than half-read. */
-export function readPillars(docs: Documents | undefined): Pillar[] {
+/**
+ * The founder's pillars, from the Post plan document. Anything malformed is left out rather than half-read, and so is
+ * a pillar with nothing to teach, unless `empty` asks for it: the Sunday refresh fills those.
+ */
+export function readPillars(docs: Documents | undefined, { empty = false }: { empty?: boolean } = {}): Pillar[] {
   const raw = docs?.post_plan?.pillars;
   const rows = Array.isArray(raw) ? (raw as unknown[]) : [];
   const out: Pillar[] = [];
@@ -60,8 +69,9 @@ export function readPillars(docs: Documents | undefined): Pillar[] {
     if (!row || typeof row !== "object" || Array.isArray(row)) continue;
     const body = row as Record<string, unknown>;
     const name = text(body.name, 200);
-    const evidence = lines(body.evidence, 6, 300);
-    if (!name || !evidence.length) continue;
+    const evidence = lines(body.evidence, MAX_LINES, 300);
+    const used = lines(body.used, MAX_LINES, 300);
+    if (!name || (!evidence.length && !empty)) continue;
     const proof = PILLAR_PROOFS.includes(body.proof as PillarProof) ? (body.proof as PillarProof) : "reasoned";
     // A name with no a-z in it (another script, or only punctuation) slugs to "pillar", and so does the next one:
     // dropping the duplicate would leave a founder writing in their own language with one pillar out of five.
@@ -75,6 +85,7 @@ export function readPillars(docs: Documents | undefined): Pillar[] {
       standing: text(body.standing, 600),
       proof,
       evidence,
+      ...(used.length ? { used } : {}),
       formats: lines(body.formats, 6, 60),
       product: body.product === "product",
     });
@@ -131,10 +142,13 @@ export function pickPillar(idea: string, pillars: Pillar[], recent: readonly Ite
     if (pick && !lastUsed.has(pick.id)) lastUsed.set(pick.id, i);
   });
   const ranked = [...pillars]
-    .map((pillar) => ({ pillar, score: [...words(`${pillar.name} ${pillar.promise}`)].filter((w) => mine.has(w)).length }))
-    .sort((a, b) => b.score - a.score || (lastUsed.get(b.pillar.id) ?? Infinity) - (lastUsed.get(a.pillar.id) ?? Infinity));
+    .map((pillar) => ({ pillar, score: [...words(`${pillar.name} ${pillar.promise}`)].filter((w) => mine.has(w)).length, planned: [...pillar.evidence, ...(pillar.used ?? [])].some((line) => grounded(idea, line)) }))
+    // A pillar that holds the very line the idea was planned from beats one that only shares words with it.
+    .sort((a, b) => Number(b.planned) - Number(a.planned) || b.score - a.score || (lastUsed.get(b.pillar.id) ?? Infinity) - (lastUsed.get(a.pillar.id) ?? Infinity));
   const pillar = ranked[0]!.pillar;
-  return { pillar, evidence: freshEvidence(pillar, recent) };
+  // The line the idea was planned from comes first: a post about the shower is not written from the line about dust.
+  const planned = [...pillar.evidence, ...(pillar.used ?? [])].filter((line) => grounded(idea, line)).slice(0, 1);
+  return { pillar, evidence: [...new Set([...planned, ...freshEvidence(pillar, recent)])].slice(0, EVIDENCE_PER_POST) };
 }
 
 /**
@@ -155,6 +169,12 @@ export function freshEvidence(pillar: Pillar, recent: readonly ItemRow[] = []): 
   const byDetail = (lines: string[]) => [...lines.filter((l) => !vagueHook(l)), ...lines.filter((l) => vagueHook(l))];
   return byDetail(unused.length ? unused : pillar.evidence).slice(0, EVIDENCE_PER_POST);
 }
+
+/** Every pillar with all its material, for the planner; "" with none. */
+export const pillarsBlock = (pillars: readonly Pillar[]): string =>
+  pillars.length
+    ? `<pillars>\n${pillars.map((p) => `<pillar name="${escapeAttribute(p.name)}">\n${p.evidence.map((line) => `- ${escapeForTag(line)}`).join("\n")}\n</pillar>`).join("\n")}\n</pillars>`
+    : "";
 
 /** How the writer may phrase this pillar's evidence, from its proof level. */
 const PROOF_RULE: Record<PillarProof, string> = {

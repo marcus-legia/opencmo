@@ -2,31 +2,43 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent } from "react";
 
 import { AllowanceBanner, FreeLockedCard, useUsageState } from "@/components/billing/UsageNotice";
 import { ApprovalCard } from "@/components/cards/ApprovalCard";
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
+import { Skeleton } from "@/components/clipping/Skeleton";
 import { useShellState } from "@/components/shell-v2/ShellState";
 import { useScreen } from "@/components/screens/useScreen";
+import { postsOn } from "@/lib/cmo/posting-plan";
 import { PLATFORM_LABEL, type SlotStatus } from "@/lib/screens/common";
 import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
 import type { ScheduleScreen } from "@/lib/screens/schedule";
 
+import { useLiveWork } from "./live";
+import { Pill, useListMotion } from "./motion";
 import { PageHeader } from "./PageHeader";
-import { planSummary } from "./PlanView";
+import { planSummary } from "./plan-summary";
 import { SamplePosts } from "./SamplePosts";
 import { useDecide } from "./useDecide";
 import { PlatformMark, hasLogo } from "./platform-logos";
 
-import { buttonVariants } from "@/components/shadcn/button";
+import { Button, buttonVariants } from "@/components/shadcn/button";
 import { chip, fieldLabel, segment } from "@/components/shadcn/classes";
 import { inputClassName } from "@/components/shadcn/input";
+import { Textarea } from "@/components/shadcn/textarea";
 import { cn } from "@/lib/utils";
 
-/** A slot, or a draft still waiting for the founder's OK drawn at the time its card proposes (`ghost`). */
-type Slot = ScheduleScreen["slots"][number] & { ghost?: boolean };
+/**
+ * A slot, or a draft still waiting for the founder's OK drawn at the time its card proposes (`ghost`), or a post nobody
+ * wrote yet, which has a day (`day`) and the time it is likely to get, if any is left (`about`). `also`: every platform a
+ * post they share goes to.
+ */
+type Slot = ScheduleScreen["slots"][number] & { ghost?: boolean; day?: string; about?: boolean; bare?: boolean; writing?: boolean; also?: Platform[] };
+type Platform = ScheduleScreen["slots"][number]["where"]["platform"];
+const platformsOf = (s: Slot): Platform[] => s.also ?? [s.where.platform];
 const DAY_MS = 86_400_000;
 
 /** The artboard's four states (Calendar.dc.html legend), from the slot statuses. */
@@ -41,13 +53,14 @@ const ST: Record<SlotStatus, [string, Tone]> = {
 
 /**
  * The artboard's channel chips, one per platform a post can still go to (`CONNECTABLE_PLATFORMS`). TikTok and
- * Instagram left in wave 4b, Facebook and YouTube on 2026-11-22: a slot made before still shows under All.
+ * Instagram left in wave 4b, YouTube on 2026-11-22: a slot made before still shows under All.
  */
 const CHANS = [
   { id: "all", label: "All", platforms: null },
   { id: "x", label: "X", platforms: ["x"] },
   { id: "linkedin", label: "LinkedIn", platforms: ["linkedin"] },
   { id: "threads", label: "Threads", platforms: ["threads"] },
+  { id: "facebook", label: "Facebook", platforms: ["facebook"] },
 ] as const;
 type ChanId = (typeof CHANS)[number]["id"];
 
@@ -57,12 +70,14 @@ type ChanId = (typeof CHANS)[number]["id"];
  */
 const unposted = (s: Slot) => s.status === "scheduled" && s.connected === false;
 /** The states a week shows only as a coloured edge on the post, with the word kept for screen readers. */
-const QUIET: ReadonlySet<string> = new Set(["Scheduled", "Posted"]);
-const stOf = (s: Slot): [string, Tone] => (unposted(s) ? ["Post it yourself", "warn"] : ST[s.status]);
+const QUIET: ReadonlySet<string> = new Set(["Scheduled", "Posted", "Planned"]);
+const stOf = (s: Slot): [string, Tone] => (s.day ? (s.writing ? ["Being written", "accent"] : ["Planned", s.bare ? "warn" : undefined]) : unposted(s) ? ["Post it yourself", "warn"] : ST[s.status]);
 
 /** Slots that have not started posting can move (the same rule as before the redesign). A waiting draft moves on its card. */
 const MOVABLE: ReadonlySet<SlotStatus> = new Set(["proposed", "waiting_founder", "scheduled"]);
-const movable = (s: Slot) => !s.ghost && MOVABLE.has(s.status);
+const movable = (s: Slot) => (s.day ? !s.writing : !s.ghost && MOVABLE.has(s.status));
+/** How far ahead a planned post can go (SQL `move_planned_post`). */
+const PLAN_AHEAD = 13;
 
 /**
  * The Calendar's Week / Month switch (owner, 2026-11-29: Drafts, Calendar and Plan became Post's tabs, so this only
@@ -75,7 +90,8 @@ function RangeSwitch({ current, from }: { current: "week" | "month"; from?: stri
   const week = from ? `${here}?from=${from}` : here;
   const month = `${here}?${new URLSearchParams({ ...(from ? { from } : {}), range: "month" })}`;
   return (
-    <nav aria-label="Calendar span" className={segment} data-testid="post-view-switch">
+    <nav aria-label="Calendar span" className={cn(segment, "group/pill relative [&>a]:relative [&[data-pill]>a]:!bg-transparent [&[data-pill]>a]:!shadow-none")} data-testid="post-view-switch">
+      <Pill current={current} />
       <Link href={week} aria-current={current === "week" ? "page" : undefined} scroll={false}>
         Week
       </Link>
@@ -96,11 +112,18 @@ function waitingDrafts(queue: Card[], slots: readonly Slot[], from: string, to: 
   return queue.flatMap((c) => {
     if (c.body.kind !== "post" || !c.body.proposed || taken.has(c.id)) return [];
     const { at, platform, handle } = c.body.proposed;
+    // One draft for X and Threads is one item, on both channels' weeks.
+    const also = [platform, ...(c.body.targets ?? []).map((t) => t.platform).filter((p) => p !== platform)];
     const t = Date.parse(at);
     if (!(t >= Date.parse(from) && t < Date.parse(to))) return [];
-    return [{ id: `draft-${c.id}`, at, where: { platform, handle: handle ?? "" }, title: c.title, status: "waiting_founder" as const, note: null, approvalId: c.id, ghost: true }];
+    return [{ id: `draft-${c.id}`, at, where: { platform, handle: handle ?? "" }, title: c.title, status: "waiting_founder" as const, note: null, approvalId: c.id, ghost: true, also }];
   });
 }
+
+/** The week's posts nobody wrote yet. Noon stands in for a time they do not have. */
+const PLAN_ID = "plan-";
+const plannedPosts = (planned: ScheduleScreen["planned"]): Slot[] =>
+  planned.map((p) => ({ id: `${PLAN_ID}${p.id}`, at: p.at ?? `${p.day}T12:00:00Z`, about: p.at !== null, writing: p.writing, day: p.day, where: { platform: p.platforms[0]!, handle: "" }, title: p.title ?? "No idea yet", status: "scheduled" as const, note: null, approvalId: null, ghost: true, bare: p.title === null, also: p.platforms }));
 
 function inZone(timezone: string) {
   const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" });
@@ -130,10 +153,31 @@ function sameTimeOn(at: string, fromKey: string, toKey: string, minutesOf: (t: n
 }
 
 /**
+ * The grid by its own width. A week is seven columns from 760 px, a list of days below. A month is a grid from 480 px,
+ * whose posts show only their logo and time until 760 px, and a list on a phone.
+ */
+const LIST_DAY = "grid scroll-mt-4 grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3 border-b px-3 py-3 last:border-b-0";
+const GRID = {
+  week: {
+    box: "@min-[760px]/cal:grid @min-[760px]/cal:grid-cols-7",
+    day: cn(LIST_DAY, "data-[empty]:py-1.5 @max-[760px]/cal:data-[past]:data-[empty]:hidden @min-[760px]/cal:flex @min-[760px]/cal:min-h-60 @min-[760px]/cal:flex-col @min-[760px]/cal:gap-1.5 @min-[760px]/cal:border-r @min-[760px]/cal:border-b-0 @min-[760px]/cal:px-1.5 @min-[760px]/cal:py-2 @min-[760px]/cal:last:border-r-0"),
+    head: "leading-6 @min-[760px]/cal:justify-between @min-[760px]/cal:border-b @min-[760px]/cal:px-1 @min-[760px]/cal:pb-1",
+    title: "",
+  },
+  month: {
+    box: "@min-[480px]/cal:grid @min-[480px]/cal:grid-cols-7",
+    day: cn(LIST_DAY, "data-[empty]:py-1 @min-[480px]/cal:data-[empty]:py-2 @min-[480px]/cal:flex @min-[480px]/cal:min-h-28 @min-[480px]/cal:flex-col @min-[480px]/cal:gap-1.5 @min-[480px]/cal:border-r @min-[480px]/cal:px-1.5 @min-[480px]/cal:py-2 @min-[480px]/cal:nth-[7n]:border-r-0 @min-[480px]/cal:nth-[n+22]:border-b-0"),
+    head: "leading-6 @min-[480px]/cal:justify-between @min-[480px]/cal:px-1",
+    title: "@min-[480px]/cal:@max-[760px]/cal:hidden",
+  },
+} as const;
+
+/**
  * Calendar (Calendar.dc.html): the week of slots, a chip per channel, the picked slot in the drawer on the right. A card
  * dragged to another day keeps its time and asks again (`change_time` gives it a new card, as before); Move sets an exact
  * time. SQL checks the posting rules and says why when it refuses. Drafts still waiting for the founder's OK show at
- * their proposed time, dashed, and open their card.
+ * their proposed time, dashed, and open their card; posts not written yet show about when they would go out, and the founder
+ * moves them to another day or writes their idea here.
  */
 export function CalendarView({ channel, embedded = false }: { channel?: string; embedded?: boolean } = {}) {
   // `?from=YYYY-MM-DD` opens that week (a card's "See it in the calendar", the old Schedule screen's links);
@@ -154,16 +198,14 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
   const { toast } = useShellState();
   const [chan, setChan] = useState<ChanId>("all");
   const [picked, setPicked] = useState<string | null>(null);
-  useEffect(() => {
-    if (!picked) return;
-    const close = (e: KeyboardEvent) => e.key === "Escape" && setPicked(null);
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [picked]);
   const [moving, setMoving] = useState<string | null>(null);
+  /** The day a dragged post is over. */
+  const [over, setOver] = useState<string | null>(null);
   const [moved, setMoved] = useState<Record<string, string>>({});
   const data = state.status === "ready" ? state.data : null;
   const live = state.status === "ready" && state.live.slots;
+  // A planned post stays where it was dropped until the week is read again, which knows both days of a swap.
+  useEffect(() => setMoved({}), [data]);
   const zone = useMemo(() => inZone(data?.timezone ?? "UTC"), [data?.timezone]);
 
   const start = data ? zone.dayKey(data.from) : null;
@@ -175,15 +217,27 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
   const only = channel ? [channel] : (CHANS.find((c) => c.id === chan)?.platforms ?? null);
   const queue = dash.status === "ready" ? ((dash.data as { queue: Card[] }).queue ?? []) : [];
   const sampleCards = !(dash.status === "ready" && (dash.live as { queue?: boolean }).queue);
-  const allSlots: Slot[] = data ? [...data.slots, ...waitingDrafts(queue, data.slots, data.from, data.to)] : [];
-  const slots = allSlots.filter((s) => !only || (only as readonly string[]).includes(s.where.platform)).map((s) => (moved[s.id] ? { ...s, at: moved[s.id]! } : s));
+  const allSlots: Slot[] = data ? [...data.slots, ...waitingDrafts(queue, data.slots, data.from, data.to), ...plannedPosts(data.planned)] : [];
+  const slots = allSlots.filter((s) => !only || platformsOf(s).some((p) => (only as readonly string[]).includes(p))).map((s) => (!moved[s.id] ? s : s.day ? { ...s, day: moved[s.id]! } : { ...s, at: moved[s.id]! }));
   const onDecide = useDecide(sampleCards, () => {
     reload();
     reloadCards();
   });
+  // A post written, approved or sent while the week is open moves on it by itself.
+  useLiveWork(() => {
+    reload();
+    reloadCards();
+  }, live);
+  const gridRef = useListMotion<HTMLDivElement>({ scope: `${data?.from}/${range}/${chan}`, glow: true });
   // Nothing is open until the founder picks an item: the detail opens over the chat column (one working screen), and
   // Close now closes it. Before, the first waiting item was always shown and Close fell back to it.
-  const sel = picked ? (slots.find((s) => s.id === picked) ?? null) : null;
+  const open = picked ? (slots.find((s) => s.id === picked) ?? null) : null;
+  // The panel's code comes right after the page, so the first tap opens it without a wait.
+  useEffect(() => void loadSlotSheet(), []);
+  // What the panel showed last stays in it while it slides away.
+  const shown = useRef<Slot | null>(null);
+  if (open) shown.current = open;
+  const sel = open ?? shown.current;
   const selCard = sel?.approvalId ? queue.find((c) => c.id === sel.approvalId) : undefined;
 
   async function move(slot: Slot, publishAt: string) {
@@ -206,18 +260,59 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
     }
   }
 
+  /** A post nobody wrote yet: it changes days with the one that is there. */
+  async function movePlanned(slot: Slot, day: string) {
+    setMoving(null);
+    if (!live) return toast("Sample calendar: nothing was moved.");
+    // Both sides of a swap move at once, as SQL will do it.
+    const there = allSlots.find((s) => s.day === day && !s.writing && platformsOf(s).join() === platformsOf(slot).join());
+    setMoved((m) => ({ ...m, [slot.id]: day, ...(there ? { [there.id]: slot.day! } : {}) }));
+    try {
+      const { swapped } = await api<{ swapped: boolean }>(`/cmo/planned/${encodeURIComponent(slot.id.slice(PLAN_ID.length))}`, jsonBody({ action: "move", day }));
+      toast(swapped ? "The two posts changed days." : "Moved.");
+    } catch (error) {
+      toast(error instanceof ApiError ? error.message : "Could not move it. Please try again.");
+      setMoved({});
+    }
+    reload();
+  }
+
+  async function writeIdea(slot: Slot, idea: string): Promise<boolean> {
+    if (!live) {
+      toast("Sample calendar: nothing was saved.");
+      return true;
+    }
+    try {
+      await api(`/cmo/planned/${encodeURIComponent(slot.id.slice(PLAN_ID.length))}`, jsonBody({ action: "edit", idea }));
+      toast("Saved. Ferreto writes the post from your idea.");
+      reload();
+      return true;
+    } catch (error) {
+      toast(error instanceof ApiError ? error.message : "Could not save it. Please try again.");
+      return false;
+    }
+  }
+
   function drop(event: DragEvent, key: string) {
     event.preventDefault();
+    setOver(null);
     const id = event.dataTransfer.getData("text/plain");
     const slot = slots.find((s) => s.id === id);
     if (!slot || !movable(slot)) return;
+    if (slot.day) {
+      if (slot.day !== key) void movePlanned(slot, key);
+      return;
+    }
     const fromKey = zone.dayKey(slot.at);
     if (fromKey !== key) void move(slot, sameTimeOn(slot.at, fromKey, key, zone.minutes));
   }
 
   const span = start && end ? (range === "month" ? `${label(start, { day: "numeric", month: "short" })} – ${label(end, { day: "numeric", month: "short", year: "numeric" })}` : `${label(start, { day: "numeric" })} – ${label(end, { day: "numeric", month: "long" })}`) : null;
   const step = (dir: -1 | 1) => start && setFrom(addDays(start, dir * (range === "month" ? 28 : 7)));
-  const chanName = (s: Slot) => PLATFORM_LABEL[s.where.platform];
+  const chanName = (s: Slot) => platformsOf(s).map((p) => PLATFORM_LABEL[p]).join(" and ");
+  const dayOf = (s: Slot) => s.day ?? zone.dayKey(s.at);
+  const daysAhead = data ? Array.from({ length: PLAN_AHEAD + 1 }, (_, i) => addDays(today, i)).filter((d) => postsOn(data.postingPlan, keyDate(d).getUTCDay())) : [];
+  const bare = slots.filter((s) => s.bare && !s.writing).length;
   const waitingCount = slots.filter((s) => s.status === "waiting_founder" || s.status === "proposed").length;
   const status = data
     ? // Only what asks for something: the count that waits, and the zone when it is not the one this screen is in.
@@ -230,10 +325,11 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
   const Frame = channel || embedded ? "div" : "main";
   return (
     <div className="flex min-h-full max-[1000px]:flex-wrap text-sm leading-normal text-foreground [&_:is(h1,h2,h3)]:[font-family:inherit] [&_p]:m-0 [&_:is(p,li,span)>a:where(:not([class]))]:text-primary-text [&_:is(p,li,span)>a:where(:not([class]))]:underline-offset-2" data-testid="v2-schedule" data-range={range}>
-      <Frame className="flex min-w-0 flex-auto flex-col gap-4 px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8">
-        <PageHeader title={channel ? "This week" : "Calendar"} level={channel ? "h2" : "h1"} status={status}>
+      <Frame className={cn("flex min-w-0 flex-auto flex-col gap-4", !channel && !embedded && "px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8")}>
+        {/* On a channel's page the lit tab says Calendar and the head how many wait: the week itself is the title. */}
+        <PageHeader title={channel ? (span ?? "Calendar") : "Calendar"} level={channel || embedded ? "h2" : "h1"} status={channel ? (data && data.timezone !== localZone() ? `Times in ${data.timezone}` : null) : status} className="mb-0 max-sm:mb-0">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1 [&>nav]:flex-none">
               <RangeSwitch current={range} from={from} />
               <button type="button" className={buttonVariants({ variant: "outline", size: "icon-sm" })} aria-label={range === "month" ? "Previous month" : "Previous week"} onClick={() => step(-1)}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -248,7 +344,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                   <path d="m9 18 6-6-6-6" />
                 </svg>
               </button>
-              {span ? <span className="ml-2 text-[15.5px] font-semibold max-sm:text-sm tabular-nums">{span}</span> : null}
+              {span && !channel ? <span className="ml-2 text-[15.5px] font-semibold tabular-nums max-sm:order-first max-sm:mb-1 max-sm:ml-0 max-sm:w-full">{span}</span> : null}
             </div>
             {channel ? null : (
             <div role="group" aria-label="Platform" className="flex min-w-0 flex-wrap items-center gap-2">
@@ -279,123 +375,150 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
 
         {data ? (
           <>
+            {bare ? (
+              <p className="flex flex-wrap items-center gap-x-1.5 px-0.5 text-[13px] leading-snug text-muted-foreground" data-testid="calendar-missing">
+                {bare} {bare === 1 ? "post has" : "posts have"} no idea yet.
+                {data.hasTopics ? <Link href="/app/library">Add some</Link> : <Link href="/app/business?d=post_plan">Set your 3 topics</Link>}
+              </p>
+            ) : null}
             {/* No legend or hint line (28/11 redesign): each post says its own state, and a movable one says "drag" in its
-                tooltip. */}
-            <div className="group/grid grid grid-cols-7 overflow-hidden rounded-lg border bg-card max-[1000px]:grid-cols-2 max-[560px]:grid-cols-1" data-range={range} data-testid="calendar-grid">
-              {days.map((key) => {
-                const items = slots.filter((s) => zone.dayKey(s.at) === key).sort((a, b) => a.at.localeCompare(b.at));
-                return (
-                  <div key={key} className="group/day flex min-h-[240px] min-w-0 flex-col gap-1.5 border-r px-1.5 py-2 nth-[7n]:border-r-0 group-data-[range=month]/grid:min-h-[140px] group-data-[range=month]/grid:border-b max-[1000px]:min-h-[120px] max-[1000px]:border-b max-[1000px]:nth-[7n]:border-r max-[1000px]:nth-[2n]:border-r-0 max-[1000px]:group-data-[range=month]/grid:min-h-[120px] max-[560px]:min-h-0 max-[560px]:border-r-0 max-[560px]:nth-[7n]:border-r-0 max-[560px]:group-data-[range=month]/grid:min-h-0 max-[560px]:data-[empty]:pb-0.5" data-today={key === today || undefined} data-empty={items.length ? undefined : ""} data-day={key} data-testid="calendar-day" onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e, key)}>
-                    <div className="mb-0.5 flex items-baseline justify-between border-b px-1 pt-0.5 pb-1.5 text-xs text-muted-foreground [&_b]:rounded-sm [&_b]:px-1.5 [&_b]:text-sm [&_b]:font-semibold [&_b]:text-foreground group-data-[today]/day:[&_b]:bg-primary group-data-[today]/day:[&_b]:text-primary-foreground max-[560px]:justify-start max-[560px]:gap-2 max-[560px]:group-data-[empty]/day:m-0 max-[560px]:group-data-[empty]/day:border-b-0">
-                      <span>{label(key, { weekday: "short" })}</span>
-                      <b className="tabular-nums">{label(key, { day: "numeric" })}</b>
-                    </div>
-                    {items.map((e) => {
-                      const [stLabel, tone] = stOf(e);
-                      return (
-                        <button
-                          key={e.id}
-                          type="button"
-                          className="flex w-full min-w-0 cursor-pointer flex-col gap-1 rounded-md border border-l-[3px] border-l-input bg-background p-2 text-left text-inherit outline-none hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:shadow-[0_0_0_1px_var(--accent)] data-[tone=ok]:border-l-success data-[tone=accent]:border-l-primary data-[tone=warn]:border-l-warning data-[tone=danger]:border-l-destructive data-[ghost]:border-dashed data-[ghost]:border-[color-mix(in_srgb,var(--accent)_55%,var(--line-2))] data-[ghost]:bg-transparent [&[draggable=true]]:cursor-grab"
-                          data-slot-id={e.ghost ? undefined : e.id}
-                          data-ghost={e.ghost || undefined}
-                          data-testid={e.ghost ? "calendar-waiting-draft" : undefined}
-                          aria-pressed={sel?.id === e.id}
-                          data-tone={tone}
-                          title={movable(e) ? `${stLabel}. Drag to another day to move it.` : stLabel}
-                          draggable={movable(e)}
-                          onDragStart={(ev) => ev.dataTransfer.setData("text/plain", e.id)}
-                          onClick={() => setPicked(e.id)}
-                        >
-                          <span className="inline-flex items-center gap-[5px] text-xs text-muted-foreground tabular-nums">
-                            {hasLogo(e.where.platform) ? <PlatformMark platform={e.where.platform} size={12} /> : null}
-                            {zone.time(e.at)}
-                            <span className={hasLogo(e.where.platform) ? "sr-only" : undefined}> · {chanName(e)}</span>
-                          </span>
-                          <span className="line-clamp-2 text-[13.5px] leading-[1.35] [overflow-wrap:anywhere]">{e.title}</span>
-                          {/* Scheduled and Posted are the calm states: a coloured edge says them; the rest ask for the founder. */}
-                          {QUIET.has(stLabel) ? (
-                            <span className="sr-only" data-testid="slot-state">
-                              {stLabel}
-                            </span>
-                          ) : (
-                            <span className="flex min-w-0 items-center gap-1">
-                              {e.status === "failed" ? <FailedMark /> : null}
-                              <span className="truncate text-[11px] font-medium text-muted-foreground data-[tone=accent]:text-primary-text data-[tone=danger]:text-destructive data-[tone=ok]:text-success data-[tone=warn]:text-warning" data-tone={tone} data-testid="slot-state">
-                                {stLabel}
+                tooltip. The calendar's own width decides its shape, not the window's: beside the agent's panel and the
+                chat, seven columns broke words in two (owner, 2026-12-23), so a narrow week reads as a list of days. */}
+            <div className="@container/cal">
+              {range === "week" ? <WeekStrip days={days} today={today} slots={slots} dayOf={dayOf} /> : null}
+              <div ref={gridRef} key={`${data.from}/${range}`} className={cn("relative animate-rise overflow-hidden rounded-lg border bg-card", GRID[range].box)} data-range={range} data-testid="calendar-grid">
+                {days.map((key) => {
+                  const items = slots.filter((s) => dayOf(s) === key).sort((a, b) => Number(!!a.day && !a.about) - Number(!!b.day && !b.about) || zone.time(a.at).localeCompare(zone.time(b.at)));
+                  const off = !items.length && key >= today && !postsOn(data.postingPlan, keyDate(key).getUTCDay());
+                  return (
+                    <div
+                      key={key}
+                      className={cn("group/day min-w-0 transition-colors duration-200 data-[over]:bg-primary-wash", GRID[range].day)}
+                      data-today={key === today || undefined}
+                      data-past={key < today || undefined}
+                      data-empty={items.length ? undefined : ""}
+                      data-over={over === key || undefined}
+                      data-day={key}
+                      data-testid="calendar-day"
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (over !== key) setOver(key);
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+                      }}
+                      onDrop={(e) => drop(e, key)}
+                    >
+                      <div className={cn("flex items-baseline gap-1.5 text-xs text-muted-foreground", GRID[range].head)}>
+                        <span className="w-6 max-sm:text-[11px]">{label(key, { weekday: "short" })}</span>
+                        <b className="min-w-6 rounded-sm px-1 text-center text-sm font-semibold text-foreground tabular-nums group-data-[past]/day:text-muted-foreground group-data-[today]/day:bg-primary group-data-[today]/day:text-primary-foreground">{label(key, { day: "numeric" })}</b>
+                      </div>
+                      <div className="flex min-w-0 flex-col gap-1.5">
+                        {off ? <span className="px-1 text-xs leading-6 text-muted-foreground">No posts</span> : null}
+                        {items.map((e) => {
+                          const [stLabel, tone] = stOf(e);
+                          return (
+                            <button
+                              key={e.id}
+                              type="button"
+                              // A fill says who it is with: the accent waits on the founder, plain is settled, dashed is not written yet.
+                              className="flex w-full min-w-0 cursor-pointer flex-col gap-1 rounded-md border bg-background px-2.5 py-2 text-left text-inherit outline-none transition-[background-color,border-color,opacity] hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70 aria-pressed:border-primary aria-pressed:shadow-[0_0_0_1px_var(--accent)] data-[ghost=planned]:border-dashed data-[ghost=planned]:border-input data-[ghost=planned]:bg-transparent data-[tone=accent]:border-transparent data-[tone=accent]:bg-primary-wash data-[tone=danger]:border-transparent data-[tone=danger]:bg-destructive-wash data-[tone=warn]:border-transparent data-[tone=warn]:bg-warning-wash [&[draggable=true]]:cursor-grab"
+                              data-motion={e.id.replace(/^draft-/, "")}
+                              data-slot-id={e.ghost ? undefined : e.id}
+                              data-ghost={e.day ? "planned" : e.ghost ? "draft" : undefined}
+                              data-testid={e.day ? "calendar-planned" : e.ghost ? "calendar-waiting-draft" : undefined}
+                              aria-pressed={open?.id === e.id}
+                              data-tone={tone}
+                              title={`${e.title}. ${stLabel}${movable(e) ? ", drag to another day to move it" : ""}.`}
+                              draggable={movable(e)}
+                              onDragStart={(ev) => ev.dataTransfer.setData("text/plain", e.id)}
+                              onDragEnd={() => setOver(null)}
+                              onClick={() => (setPicked(e.id), setMoving(null))}
+                            >
+                              <span className="inline-flex min-w-0 flex-wrap items-center gap-x-[5px] gap-y-0.5 text-xs text-muted-foreground tabular-nums">
+                                {platformsOf(e).map((p) => (hasLogo(p) ? <PlatformMark key={p} platform={p} size={13} /> : null))}
+                                {e.day && !e.about ? null : (
+                                  <span>
+                                    {e.day ? <span className="sr-only">about </span> : null}
+                                    {e.day ? <span aria-hidden="true">~</span> : null}
+                                    {zone.time(e.at)}
+                                  </span>
+                                )}
+                                <span className={hasLogo(e.where.platform) ? "sr-only" : undefined}> · {chanName(e)}</span>
                               </span>
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                );
-              })}
+                              <span className={cn("line-clamp-2 text-[13px] leading-[1.35] break-words @max-[760px]/cal:text-sm hyphens-auto data-[bare]:text-muted-foreground", GRID[range].title)} lang="en" data-bare={e.bare || undefined}>
+                                {e.title}
+                              </span>
+                              {/* Scheduled, Posted and Planned are the calm states: a coloured edge says them; the rest ask for the founder. */}
+                              {QUIET.has(stLabel) ? (
+                                <span className="sr-only" data-testid="slot-state">
+                                  {stLabel}
+                                </span>
+                              ) : (
+                                <span className={cn("flex min-w-0 items-center gap-1", GRID[range].title)}>
+                                  {e.status === "failed" ? <FailedMark /> : null}
+                                  <span className="truncate text-[11px] font-medium text-muted-foreground data-[tone=accent]:text-primary-text data-[tone=danger]:text-destructive data-[tone=ok]:text-success data-[tone=warn]:text-warning" data-tone={tone} data-testid="slot-state">
+                                    {stLabel}
+                                  </span>
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </>
         ) : null}
 
-        {!sel && !slots.length ? (
+        {state.status === "loading" ? (
+          <div className="flex flex-col gap-2" role="status" aria-label="Loading the calendar" aria-busy="true">
+            <Skeleton height={64} radius={12} />
+            <Skeleton height={280} radius={12} />
+          </div>
+        ) : null}
+        {!slots.length && state.status !== "loading" ? (
           <p className="text-sm leading-normal text-muted-foreground px-0.5" data-testid="calendar-empty">
             {/* Until the week is read, "nothing on the calendar" would be a guess. */}
-            {data ? `Nothing on the calendar this ${range}.` : state.status === "error" ? null : "Loading…"}
+            {data ? `Nothing on the calendar this ${range}.` : null}
           </p>
         ) : null}
 
         {data ? (
-          // The plan is set on Post › Plan only (owner, 2026-11-29); the Calendar says what it is and links there.
+          // The Calendar says what the plan is and links to what to write; the counts and days are in the agent's own panel.
           <p className="text-sm leading-normal text-muted-foreground m-0 px-0.5" data-testid="calendar-plan-line">
             Plan: {planSummary(data.postingPlan, data.accounts)} · <Link href="/app/business?d=post_plan">Edit plan →</Link>
           </p>
         ) : null}
       </Frame>
 
-      {sel ? <button type="button" className="fixed inset-0 z-30 cursor-default bg-foreground/10" aria-label="Close" tabIndex={-1} onClick={() => setPicked(null)} /> : null}
       {/* Over the page, not beside the grid: beside it, seven columns were squeezed to a letter each (2026-12-21). */}
-      <aside className="fixed inset-y-0 right-0 z-40 flex w-[min(400px,100vw)] flex-col border-l bg-card shadow-lg" aria-label="Selected item" hidden={!sel} data-testid="calendar-drawer">
-        {sel ? (
-          <>
-            <div className="flex min-h-[52px] items-center justify-between gap-2 border-b pr-3 pl-4">
-              <span className="text-sm leading-normal inline-flex items-center gap-2">
-                {hasLogo(sel.where.platform) ? <PlatformMark platform={sel.where.platform} size={16} /> : null}
-                <b className={hasLogo(sel.where.platform) ? "sr-only" : undefined}>{chanName(sel)}</b>
-                {sel.where.handle ? <span className="font-semibold">{sel.where.handle}</span> : null}
-                <span className="text-muted-foreground tabular-nums">
-                  {label(zone.dayKey(sel.at), { weekday: "short", day: "numeric", month: "short" })} {zone.time(sel.at)}
-                </span>
+      {sel ? (
+        <SlotSheet
+          open={Boolean(open)}
+          onClose={() => setPicked(null)}
+          title={sel.title}
+          tag={
+            <span className={chip} data-tone={stOf(sel)[1]}>
+              {stOf(sel)[0]}
+            </span>
+          }
+          head={
+            <>
+              {platformsOf(sel).map((p) => (hasLogo(p) ? <PlatformMark key={p} platform={p} size={16} /> : null))}
+              <b className={hasLogo(sel.where.platform) ? "sr-only" : undefined}>{chanName(sel)}</b>
+              {sel.where.handle ? <span className="font-semibold">{sel.where.handle}</span> : null}
+              <span className="text-muted-foreground tabular-nums">
+                {label(dayOf(sel), { weekday: "short", day: "numeric", month: "short" })}{sel.day ? (sel.about ? `, about ${zone.time(sel.at)}` : "") : ` ${zone.time(sel.at)}`}
               </span>
-              <button type="button" className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label="Close" onClick={() => setPicked(null)}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M18 6 6 18" />
-                  <path d="m6 6 12 12" />
-                </svg>
-              </button>
-            </div>
-            <div className="flex flex-auto flex-col gap-3 p-4">
-              <div>
-                <span className={chip} data-tone={stOf(sel)[1]}>
-                  {stOf(sel)[0]}
-                </span>
-              </div>
-              <h2 className="m-0 text-lg leading-[1.35] font-semibold [overflow-wrap:anywhere]">{sel.title}</h2>
-              {sel.note && !sel.ghost && !(unposted(sel) && sel.note === "post it yourself") ? <p className="text-xs leading-snug text-muted-foreground">{sel.note}</p> : null}
-              {unposted(sel) ? (
-                <p className="text-sm leading-normal text-muted-foreground" data-testid="slot-not-connected">
-                  No {chanName(sel)} account connected: post it yourself at this time, or connect {chanName(sel)}.
-                </p>
-              ) : null}
-              {selCard ? (
-                <div>
-                  <ApprovalCard card={selCard} sample={sampleCards} onDecide={onDecide} open />
-                </div>
-              ) : null}
-              {moving === sel.id ? (
-                <MoveForm slot={sel} timezone={data?.timezone ?? "UTC"} onCancel={() => setMoving(null)} onMove={(at) => (setMoving(null), void move(sel, at))} />
-              ) : null}
-            </div>
-            <div className="flex flex-wrap justify-end gap-2 border-t px-4 py-3">
-              {movable(sel) ? (
+            </>
+          }
+          footer={
+            <>
+              {movable(sel) && !sel.day ? (
                 <button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => setMoving(sel.id)}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <rect width="18" height="18" x="3" y="4" rx="2" />
@@ -428,10 +551,79 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                   Fix the account
                 </Link>
               ) : null}
-            </div>
-          </>
-        ) : null}
-      </aside>
+            </>
+          }
+        >
+              {sel.note && !sel.ghost && !(unposted(sel) && sel.note === "post it yourself") ? <p className="text-xs leading-snug text-muted-foreground">{sel.note}</p> : null}
+              {sel.day ? (
+                <PlannedPost
+                  key={sel.id}
+                  slot={sel}
+                  today={today}
+                  hasTopics={data?.hasTopics ?? true}
+                  days={daysAhead}
+                  moving={moving === sel.id}
+                  onMoving={(on) => setMoving(on ? sel.id : null)}
+                  onMove={(day) => void movePlanned(sel, day)}
+                  onIdea={(idea) => writeIdea(sel, idea)}
+                />
+              ) : null}
+              {unposted(sel) ? (
+                <p className="text-sm leading-normal text-muted-foreground" data-testid="slot-not-connected">
+                  No {chanName(sel)} account connected: post it yourself at this time, or connect {chanName(sel)}.
+                </p>
+              ) : null}
+              {selCard ? (
+                <div>
+                  <ApprovalCard card={selCard} sample={sampleCards} onDecide={onDecide} open />
+                </div>
+              ) : null}
+              {moving === sel.id && !sel.day ? (
+                <MoveForm slot={sel} timezone={data?.timezone ?? "UTC"} onCancel={() => setMoving(null)} onMove={(at) => (setMoving(null), void move(sel, at))} />
+              ) : null}
+        </SlotSheet>
+      ) : null}
+    </div>
+  );
+}
+
+const loadSlotSheet = () => import("./SlotSheet");
+const SlotSheet = dynamic(loadSlotSheet, { ssr: false });
+
+/**
+ * The week at a glance above its list of days: a dot for every post, in its state's colour, and a tap that goes to the
+ * day. Beside a chat the seven columns do not fit, and a list alone never showed the shape of the week.
+ */
+function WeekStrip({ days, today, slots, dayOf }: { days: string[]; today: string; slots: Slot[]; dayOf: (s: Slot) => string }) {
+  return (
+    <div className="mb-3 grid grid-cols-7 gap-1 @min-[760px]/cal:hidden" role="group" aria-label="Days of this week" data-testid="calendar-strip">
+      {days.map((key) => {
+        const posts = slots.filter((s) => dayOf(s) === key);
+        return (
+          <button
+            key={key}
+            type="button"
+            disabled={!posts.length}
+            aria-label={`${label(key, { weekday: "long", day: "numeric", month: "long" })}, ${posts.length} ${posts.length === 1 ? "post" : "posts"}`}
+            data-today={key === today || undefined}
+            className="group/strip flex min-w-0 cursor-pointer flex-col items-center gap-0.5 rounded-lg border border-transparent py-2 text-muted-foreground outline-none transition-colors enabled:hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default data-[today]:border-border data-[today]:bg-card data-[today]:text-foreground data-[today]:shadow-xs"
+            onClick={(e) => {
+              const day = e.currentTarget.closest('[data-testid="v2-schedule"]')?.querySelector<HTMLElement>(`[data-day="${key}"]`);
+              const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+              day?.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+              if (!calm) day?.animate([{ backgroundColor: "var(--accent-wash)" }, { backgroundColor: "transparent" }], { duration: 1100, easing: "ease-out" });
+            }}
+          >
+            <span className="text-xs">{label(key, { weekday: "short" })}</span>
+            <b className="text-base leading-6 font-semibold text-foreground tabular-nums group-disabled/strip:font-medium group-disabled/strip:text-subtle group-data-[today]/strip:text-primary-text">{label(key, { day: "numeric" })}</b>
+            <span className="flex h-1.5 items-center gap-1" aria-hidden="true">
+              {posts.slice(0, 4).map((s) => (
+                <span key={s.id} className="size-1.5 animate-rise rounded-full bg-input data-[planned]:border data-[planned]:border-subtle data-[planned]:bg-transparent data-[tone=accent]:bg-primary data-[tone=danger]:bg-destructive data-[tone=none]:bg-muted-foreground data-[tone=ok]:bg-success data-[tone=warn]:bg-warning" data-planned={s.day && !s.writing ? "" : undefined} data-tone={stOf(s)[1] ?? "none"} />
+              ))}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -444,6 +636,86 @@ function FailedMark() {
       <path d="M12 8v4" />
       <path d="M12 16h.01" />
     </svg>
+  );
+}
+
+/** A post nobody wrote yet, in the drawer: when it is written, and the two things a founder changes about it. */
+function PlannedPost({ slot, today, hasTopics, days, moving, onMoving, onMove, onIdea }: { slot: Slot; today: string; hasTopics: boolean; days: string[]; moving: boolean; onMoving: (on: boolean) => void; onMove: (day: string) => void; onIdea: (idea: string) => Promise<boolean> }) {
+  const [idea, setIdea] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const note = slot.writing
+    ? "Ferreto is writing it now. It joins your drafts in a few minutes."
+    : slot.bare
+      ? hasTopics
+        ? "Write your own idea, or add some to your Library. New ones come every Sunday."
+        : "Posts are written from your 3 topics. Set them, or write an idea for this one."
+      : `Ferreto writes it ${slot.day === today ? "within the hour" : "that morning"}. You approve it before it goes out.`;
+  if (idea !== null) {
+    return (
+      <form
+        className="flex flex-col gap-2"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setSaving(true);
+          if (await onIdea(idea.trim())) setIdea(null);
+          setSaving(false);
+        }}
+      >
+        <label className={cn(fieldLabel, "mb-0")} htmlFor="planned-idea">
+          What the post says
+        </label>
+        <Textarea id="planned-idea" autoFocus rows={3} maxLength={300} value={idea} placeholder="One thing your reader can use." onChange={(e) => setIdea(e.target.value)} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" disabled={saving} onClick={() => setIdea(null)}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={saving || idea.trim().length < 3}>
+            {saving ? "Saving…" : "Save idea"}
+          </Button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <>
+      <p className="text-sm leading-normal text-muted-foreground" data-testid="planned-note">
+        {note}
+      </p>
+      {moving ? (
+        <div className="flex flex-col gap-2" role="group" aria-labelledby="planned-days">
+          <span id="planned-days" className={cn(fieldLabel, "mb-0")}>
+            Move to
+          </span>
+          <div className="grid grid-cols-4 gap-1.5">
+            {days.map((d) => (
+              <Button key={d} type="button" variant="outline" size="sm" className="tabular-nums" disabled={d === slot.day} onClick={() => onMove(d)}>
+                {label(d, { weekday: "short", day: "numeric" })}
+              </Button>
+            ))}
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">A post already there takes this one&apos;s day.</span>
+            <Button type="button" variant="ghost" size="sm" onClick={() => onMoving(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : slot.writing ? null : (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant={slot.bare ? "default" : "outline"} onClick={() => setIdea(slot.bare ? "" : slot.title)}>
+            {slot.bare ? "Write an idea" : "Edit idea"}
+          </Button>
+          <Button type="button" variant="outline" onClick={() => onMoving(true)}>
+            Move
+          </Button>
+          {slot.bare ? (
+            <Button asChild variant="ghost">
+              <Link href={hasTopics ? "/app/library" : "/app/business?d=post_plan"}>{hasTopics ? "Open Library" : "Set topics"}</Link>
+            </Button>
+          ) : null}
+        </div>
+      )}
+    </>
   );
 }
 

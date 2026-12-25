@@ -15,9 +15,12 @@ const body = z
   .object({
     weeklyCreditBudget: z.number().int().min(BUDGET_MIN).max(BUDGET_MAX).optional(),
     timezone: z.string().trim().min(1).max(64).optional(),
+    /** With `timezone`: it is the device's own, and keeps following it. Without it the founder chose this one. */
+    timezoneAuto: z.boolean().optional(),
     digestHour: z.number().int().min(0).max(23).nullable().optional(),
     digestDays: z.enum(DIGEST_DAYS).optional(),
   })
+  .refine((b) => b.timezoneAuto === undefined || b.timezone !== undefined, "Send the time zone too.")
   .refine((b) => Object.values(b).some((v) => v !== undefined), "Nothing to save.");
 
 /** The brain's settings on the Settings page: weekly credit budget, time zone, the morning email's hour and days. */
@@ -28,6 +31,7 @@ export const PUT = withApi(
     const patch: Record<string, unknown> = {};
     if (body.weeklyCreditBudget !== undefined) patch.weekly_credit_budget = body.weeklyCreditBudget;
     if (body.timezone !== undefined) patch.timezone = body.timezone;
+    if (body.timezoneAuto !== undefined) patch.timezone_auto = body.timezoneAuto;
     if (body.digestHour !== undefined) patch.digest_hour = body.digestHour;
     if (body.digestDays !== undefined) patch.digest_days = body.digestDays;
     const row = firstRow(await rpcOrThrow<Row | Row[]>(supabase, "save_cmo_settings_patch", { p_patch: patch }));

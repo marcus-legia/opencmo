@@ -79,6 +79,8 @@ export const AgentCardSchema = z.object({
   perDay: z.number().int().min(0).max(10).nullable(),
   /** Posts a week in one community; null for every channel but Reddit. */
   perWeekPerSub: z.number().int().min(0).max(3).nullable(),
+  /** The weekdays that get posts (0 = Sunday), the same for every channel; none for every day, and for Reddit. */
+  days: z.array(z.number().int().min(0).max(6)).optional(),
   /** This channel writes its own posts instead of a version of the day's core post. */
   ownPosts: z.boolean(),
 });

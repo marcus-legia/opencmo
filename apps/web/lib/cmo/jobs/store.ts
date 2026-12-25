@@ -5,6 +5,9 @@ import type { SupabaseClient as BaseClient } from "@supabase/supabase-js";
 import { DOCUMENT_KINDS, type DocumentKind } from "../documents";
 import { latestPerTopic } from "./context";
 import type { LibraryTopTheme } from "../library";
+import { stocked, type Ingredient } from "../ingredients";
+import { WeeklyReviewSchema, type ReviewPost } from "../weekly-review";
+import { PlatformSchema } from "@/lib/screens/common";
 import type { CmoStore, NudgeDue, DraftRating, CompetitorInsight, ConnectedAccountRow, ReplyOutcomeDue, ZernioPostRow, Documents, NicheVideoInsight, SubredditRule, Goal, ItemRow, Lesson, MemoryEvent, QueuedRun, UndraftedOpportunity } from "./types";
 import { SCAN_CADENCES, isoDay, toVerdict } from "./types";
 import { enqueueDueDrafts } from "../schedule";
@@ -17,6 +20,8 @@ import { SALES_PLATFORMS, parsePlatforms, type SalesPlatform } from "../social/c
 /** Scans read back for their searches and passed-over threads (`recentScans`). */
 const RECENT_SCANS = 5;
 
+type ReviewPostRow = { item_id: string; platform: string; title: string; published_at: string; pillar_id: string | null; pillar_name: string | null; format: string | null; reach: number | string | null; measured_at: string | null };
+
 const ITEM_COLUMNS =
   "id, run_id, department, platform, day, idea, reason, status, priority, body, final_text, external_url, decided_at, published_at, created_at";
 
@@ -26,6 +31,15 @@ function one<T>(data: unknown): T | null {
 }
 
 /** The real store: a service-role client calling service-only RPCs with an explicit user id (like the Python worker). */
+/** The founder's ideas, newest first. PostgREST answers 1,000 rows at most, which is years of Sundays. */
+async function readIngredients(admin: BaseClient, userId: string, statuses?: Ingredient["status"][]): Promise<Ingredient[]> {
+  let query = admin.from("ingredients").select("id, pillar, line, kind, quote, url, place, score, origin, status, pinned, used_at, created_at").eq("user_id", userId);
+  if (statuses) query = query.in("status", statuses);
+  const { data, error } = await query.order("created_at", { ascending: false }).limit(1000);
+  if (error) throw new Error(`ingredients: ${error.message}`);
+  return ((data ?? []) as (Omit<Ingredient, "score"> & { score: number | string | null })[]).map((r) => ({ ...r, score: r.score === null ? null : Number(r.score) }));
+}
+
 export function supabaseStore(admin: BaseClient): CmoStore {
   async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
     const { data, error } = await admin.rpc(name, args);
@@ -42,13 +56,17 @@ export function supabaseStore(admin: BaseClient): CmoStore {
     complete: (run, ok, output, error) =>
       rpc<boolean>("complete_cmo_run", { p_run: run.id, p_attempt: run.attempt, p_ok: ok, p_output: output, p_error: error }),
     async documents(userId) {
-      const { data, error } = await admin.from("marketing_documents_latest").select("kind, body").eq("user_id", userId);
+      const [{ data, error }, stock] = await Promise.all([
+        admin.from("marketing_documents_latest").select("kind, body").eq("user_id", userId),
+        // The document still holds the lines it was saved with: a store that cannot be read costs the week's new ones.
+        readIngredients(admin, userId, ["new", "used"]).catch((e) => (console.error("[cmo] ingredients not read", e), [])),
+      ]);
       if (error) throw new Error(`documents: ${error.message}`);
       const out: Documents = {};
       for (const row of (data ?? []) as { kind: DocumentKind; body: Record<string, unknown> }[]) {
         if (DOCUMENT_KINDS.includes(row.kind)) out[row.kind] = row.body;
       }
-      return out;
+      return stocked(out, stock);
     },
     async memories(userId, limit, topic, opts) {
       let query = admin
@@ -136,16 +154,20 @@ export function supabaseStore(admin: BaseClient): CmoStore {
         count("opportunities", ["replied"]),
         admin
           .from("post_metrics")
-          .select("item_id, views, content_items!inner(published_at)")
+          .select("item_id, platform, views, impressions, content_items!inner(published_at)")
           .eq("user_id", userId)
           .gte("measured_at", since)
           .gte("content_items.published_at", since)
           .limit(1000),
       ]);
       if (measuredError) throw new Error(`post_metrics: ${measuredError.message}`);
-      // Several measurements per post: keep the highest per post, then add them up.
+      // Several measurements per post: keep the highest per post and channel, then add them up. Some channels report
+      // impressions and no views.
       const best = new Map<string, number>();
-      for (const row of (measured ?? []) as { item_id: string; views: number | null }[]) best.set(row.item_id, Math.max(best.get(row.item_id) ?? 0, Number(row.views)));
+      for (const row of (measured ?? []) as { item_id: string; platform: string | null; views: number | null; impressions: number | null }[]) {
+        const key = `${row.item_id}:${row.platform ?? ""}`;
+        best.set(key, Math.max(best.get(key) ?? 0, Number(row.views), Number(row.impressions)));
+      }
       return { posts, replies, views: [...best.values()].reduce((a, b) => a + b, 0) };
     },
     async proposeGoal(userId, runId, week, goal) {
@@ -203,11 +225,11 @@ export function supabaseStore(admin: BaseClient): CmoStore {
         paused,
       );
     },
-    async queueDueDrafts(run) {
+    async queueDueDrafts(run, today) {
       const { data, error } = await admin.from("content_items").select("id, platform").eq("user_id", run.user_id).eq("run_id", run.id)
-        .eq("department", "post").eq("status", "planned").lte("day", isoDay()).order("day").order("id");
+        .eq("department", "post").eq("status", "planned").lte("day", today).order("day").order("id");
       if (error) throw new Error(`queueDueDrafts: ${error.message}`);
-      const queued = await enqueueDueDrafts(admin, run.user_id, (data ?? []) as { id: string; platform: string | null }[]);
+      const queued = await enqueueDueDrafts(admin, run.user_id, (data ?? []) as { id: string; platform: string | null }[], { day: today, perDay: data?.length ?? 0 });
       return queued;
     },
     async variantSource(userId, itemId) {
@@ -423,6 +445,39 @@ export function supabaseStore(admin: BaseClient): CmoStore {
     },
     saveMetrics: (userId, rows) => rpc<number>("cmo_save_metrics", { p_user: userId, p_rows: rows }),
     zernioPosts: (userId, since) => rpc<ZernioPostRow[]>("cmo_zernio_posts", { p_user: userId, p_since: since }).then((rows) => rows ?? []),
+    async timezone(userId) {
+      const { data, error } = await admin.from("profiles").select("timezone").eq("id", userId).maybeSingle<{ timezone: string | null }>();
+      if (error) throw new Error(`timezone: ${error.message}`);
+      return data?.timezone ?? "UTC";
+    },
+    async reviewPosts(userId, until) {
+      const rows = await rpc<ReviewPostRow[]>("cmo_review_posts", { p_user: userId, p_until: until });
+      return (rows ?? []).flatMap((r): ReviewPost[] => {
+        const platform = PlatformSchema.safeParse(r.platform);
+        if (!platform.success) return [];
+        return [{
+          itemId: r.item_id,
+          platform: platform.data,
+          title: r.title,
+          publishedAt: r.published_at,
+          pillar: r.pillar_id ? { id: r.pillar_id, name: r.pillar_name ?? r.pillar_id } : null,
+          format: r.format,
+          reach: r.reach === null ? null : Number(r.reach),
+          measuredAt: r.measured_at,
+        }];
+      });
+    },
+    async saveWeeklyReview(userId, runId, review) {
+      await rpc("cmo_save_weekly_review", { p_user: userId, p_run: runId, p_week: review.week, p_body: review });
+    },
+    async latestReview(userId) {
+      const since = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
+      const { data, error } = await admin.from("weekly_reviews").select("body").eq("user_id", userId).gte("week", since).order("week", { ascending: false }).limit(1).maybeSingle<{ body: unknown }>();
+      if (error) console.warn("[cmo] weekly review not read", error.message);
+      return WeeklyReviewSchema.safeParse(data?.body).data ?? null;
+    },
+    ingredients: (userId) => readIngredients(admin, userId),
+    addIngredients: (userId, runId, rows) => rpc<number>("cmo_add_ingredients", { p_user: userId, p_run: runId, p_rows: rows }),
     async connectedAccounts(userId) {
       const [profile, accounts] = await Promise.all([
         admin.from("zernio_profiles").select("zernio_profile_id").eq("user_id", userId).maybeSingle(),

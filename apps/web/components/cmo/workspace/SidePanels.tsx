@@ -176,8 +176,11 @@ export function CalendarRow({ item, actions }: { item: CalendarItem; actions: Ac
   const [idea, setIdea] = useState(item.idea);
   const [dayValue, setDayValue] = useState(item.day.slice(0, 10));
   const [busy, setBusy] = useState(false);
-  const today = new Date().toISOString().slice(0, 10);
-  const last = new Date(Date.now() + 13 * 86_400_000).toISOString().slice(0, 10);
+  // The days the server takes: the founder's own today and the 13 after it, not UTC's.
+  const now = new Date();
+  const dayFromNow = (n: number) => new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + n)).toISOString().slice(0, 10);
+  const today = dayFromNow(0);
+  const last = dayFromNow(13);
 
   if (editing) {
     return (
