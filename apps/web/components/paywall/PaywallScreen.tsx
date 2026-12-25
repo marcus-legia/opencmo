@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 
+import { Icon } from "@/components/icons";
 import { OfferCard } from "@/components/billing/OfferCard";
 import { api, jsonBody } from "@/components/clipping/api";
 import { DeleteAccount } from "@/components/screens/settings/DeleteAccount";
 import { createClient } from "@/lib/supabase/client";
-import type { PaywallData } from "@/lib/paywall";
+import type { PaywallData, PaywallEmail } from "@/lib/paywall";
 import type { PlanOffer } from "@/lib/plan-offer";
 import { SUPPORT_EMAIL } from "@/lib/site";
 
@@ -45,7 +46,7 @@ export function PaywallScreen({ email }: { email: string | null }) {
         .then((next) => {
           if (!alive) return;
           setData(next);
-          if (next.scan === "running") timer = window.setTimeout(read, POLL_MS);
+          if (next.scan === "running" || next.email?.running) timer = window.setTimeout(read, POLL_MS);
         })
         .catch(() => alive && setFailed(true));
     void read();
@@ -113,9 +114,14 @@ export function PaywallScreen({ email }: { email: string | null }) {
                 ? "Ferreto is still looking for people…"
                 : people && people.total > 0
                   ? `We found ${people.total} ${people.total === 1 ? "person" : "people"} asking for what you built.`
-                  : "Your first posts are ready."}
+                  : data.email?.shown
+                    ? "Your first email is ready."
+                    : "Your first posts are ready."}
           </h1>
 
+          {data?.email ? <EmailLook email={data.email} /> : null}
+
+          {data?.email && people?.shown.length ? <h2 className="m-0 mt-4 text-base font-semibold">Asking for what you built</h2> : null}
           {people?.shown.map((p, i) => (
             <article key={i} className={cn(surface, "grid gap-1.5 px-4 py-3.5 [&_p]:m-0 [&_blockquote]:m-0 [&_blockquote]:border-l-2 [&_blockquote]:pl-2.5 [&_blockquote]:text-muted-foreground")} data-testid="paywall-person">
               <p className="text-sm leading-normal text-muted-foreground">
@@ -168,5 +174,47 @@ export function PaywallScreen({ email }: { email: string | null }) {
         </aside>
       </main>
     </div>
+  );
+}
+
+/**
+ * The Email agent's free look: one business worth writing to, why, and the whole email Ferreto wrote for it; one line
+ * about each of the others. How it was found is never said, and the address opens with the plan.
+ */
+function EmailLook({ email }: { email: PaywallEmail }) {
+  const { shown, locked } = email;
+  if (!shown)
+    return (
+      <article className={cn(surface, "flex items-center gap-2.5 px-4 py-3.5 text-sm text-muted-foreground")} role="status" data-testid="paywall-email-running">
+        <Icon name="loader" size={16} className="shrink-0 animate-spin motion-reduce:animate-none" />
+        Ferreto is finding a business to email and writing to them. It takes a few minutes.
+      </article>
+    );
+  return (
+    <>
+      <h2 className="m-0 text-base font-semibold">{email.total > 1 ? "Your first emails" : "Your first email"}</h2>
+      <article className={cn(surface, "overflow-hidden p-0")} data-testid="paywall-email">
+        <div className="grid gap-1 border-b px-4 py-3.5">
+          <p className="m-0 text-sm font-semibold">{shown.name}</p>
+          {shown.about ? <p className="m-0 text-sm text-muted-foreground">{shown.about}</p> : null}
+          {shown.why ? (
+            <p className="m-0 text-sm">
+              <span className="text-muted-foreground">Why them: </span>
+              {shown.why}
+            </p>
+          ) : null}
+        </div>
+        <div className="grid gap-2.5 bg-muted/40 px-4 py-4">
+          <p className="m-0 text-sm font-medium">{shown.subject}</p>
+          <p className="m-0 text-sm leading-relaxed whitespace-pre-wrap">{shown.body}</p>
+        </div>
+      </article>
+      {locked.map((about, i) => (
+        <article key={i} className={cn(surface, "flex items-start gap-2.5 border-dashed px-4 py-3.5 text-sm text-muted-foreground")} data-testid="paywall-email-locked">
+          <Icon name="lock" size={16} label="Locked" className="mt-0.5 shrink-0" />
+          <span>{/[.!?…]$/.test(about) ? about : `${about}.`} Their email is written.</span>
+        </article>
+      ))}
+    </>
   );
 }

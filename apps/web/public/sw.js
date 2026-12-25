@@ -10,6 +10,7 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 self.addEventListener("push", (event) => {
   event.waitUntil(
     (async () => {
+      let shown = 0;
       // Every autopilot post about to go out, each under its own tag (showing it again does not alert again), and the
       // waiting count beside them: a push carries no payload, so this push may be for any of them (review of #238).
       try {
@@ -18,10 +19,23 @@ self.addEventListener("push", (event) => {
           const json = await res.json();
           const data = json && (json.data ? json.data : json);
           // Autopilot posts about to go out, then strong matches in a fresh thread (wave 3), each under its own tag.
+          // Someone wrote back to a cold email: first, and it opens the conversation.
+          for (const reply of Array.isArray(data && data.replies) ? data.replies : []) {
+            if (!reply || typeof reply.line !== "string" || typeof reply.replyId !== "string") continue;
+            shown += 1;
+            await self.registration.showNotification("Ferreto", {
+              body: reply.line,
+              icon: "/icon.svg",
+              tag: "reply-" + reply.replyId,
+              renotify: false,
+              data: { url: "/app/agents/email/replies" },
+            });
+          }
           const lists = [["autopilot-", data && data.autopilot], ["strong-", data && data.strong]];
           for (const [prefix, list] of lists) {
             for (const soon of Array.isArray(list) ? list : []) {
               if (!soon || typeof soon.line !== "string" || typeof soon.approvalId !== "string") continue;
+              shown += 1;
               await self.registration.showNotification("Ferreto", {
                 body: soon.line,
                 icon: "/icon.svg",
@@ -41,6 +55,8 @@ self.addEventListener("push", (event) => {
         if (res.ok) {
           const json = await res.json();
           const n = Number((json && (json.data ? json.data.cmo_pending : json.cmo_pending)) || 0);
+          // Nothing in the queue and the news already shown: "cards wait" would be untrue.
+          if (n === 0 && shown > 0) return;
           if (n === 1) body = "1 card waits for your decision.";
           else if (n > 1) body = n + " cards wait for your decision.";
         }

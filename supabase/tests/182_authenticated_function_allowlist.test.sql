@@ -183,6 +183,14 @@ insert into allowed values
   ('outreach_reply_begin(uuid,text,text,uuid)'),  -- 2026-12-24: send a follow-up or an answer in the thread (cold outreach spec 06)
   ('outreach_person_close(uuid)'),  -- 2026-12-24: Done, or Stop following up
   ('outreach_send_settle(uuid,boolean)'),  -- 2026-12-25: the founder says if an unconfirmed email is in their Sent folder
+  ('outreach_open()'),  -- 2026-12-25: whether row security shows a founder the people found (a plan is needed)
+  ('outreach_address_set(text)'),  -- 2026-12-25: the postal address under every cold email
+  ('outreach_reply_alerts_set(boolean)'),  -- 2026-12-25: an email when someone writes back, on or off
+  ('outreach_person_later(uuid,date)'),  -- 2026-12-25: Not now, with the day they come back
+  ('outreach_person_won(uuid)'),  -- 2026-12-25: Won
+  ('outreach_person_reopen(uuid)'),  -- 2026-12-25: undo Won, Done or Not now
+  ('outreach_todo()'),  -- 2026-12-25: what waits on the founder in the Email agent, for the Feed
+  ('outreach_preview()'),  -- 2026-12-25: the paywall's one email from the free look, never an address
   ('outreach_numbers(integer)'),  -- 2026-12-24: the Email agent's Numbers tab (cold outreach spec 07)
   ('set_autopilot_paused(boolean)'),
   ('save_brand_kit(uuid,text,jsonb)'),

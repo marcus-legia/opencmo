@@ -433,10 +433,12 @@ export function Feed({ email }: { email?: string | null }) {
 
   const counts = useMemo(() => {
     const waiting = data?.queue.filter((c) => c.status === "waiting").length ?? 0;
+    // People to answer in the Email agent wait on the founder as much as a card does.
+    const toAnswer = data?.today.email?.toAnswer ?? 0;
     return {
       // A week without a plan still has its calendar: count what Writer lists for this week too.
       planned: Math.max(data?.week.deliverables.total ?? 0, data?.week.itemsThisWeek ?? 0),
-      waiting,
+      waiting: waiting + toAnswer,
       making: data?.team.nodes.filter((n) => n.state === "working").length ?? 0,
       scheduled: slots.filter((s) => s.status === "scheduled").length,
       posted: slots.filter((s) => s.status === "posted").length,
@@ -554,6 +556,7 @@ export function Feed({ email }: { email?: string | null }) {
   const postedRows = slotRows("posted");
   const working = data?.team.nodes.filter((n) => n.state === "working") ?? [];
   const agents = data?.agents ?? [];
+  const emailWork = data?.today.email;
   const agentsWaiting = agents.reduce((n, a) => n + a.waiting, 0);
   const agentsActive = agents.filter((a) => a.state === "active").length;
 
@@ -656,6 +659,11 @@ export function Feed({ email }: { email?: string | null }) {
                       <span className="truncate text-sm font-medium">Email</span>
                       <span className="text-xs text-muted-foreground @max-[700px]/agents:truncate">Finds people to email every morning</span>
                     </span>
+                    {emailWork && (emailWork.toAnswer > 0 || emailWork.ready > 0) ? (
+                      <span className="text-right text-xs whitespace-nowrap text-muted-foreground @min-[700px]/agents:order-2" data-testid="feed-email-count">
+                        <Count value={emailWork.toAnswer || emailWork.ready} className="text-lg leading-none font-semibold text-primary-text" /> {emailWork.toAnswer > 0 ? "to answer" : "ready"}
+                      </span>
+                    ) : null}
                   </Link>
                 </div>
               </div>
@@ -719,7 +727,7 @@ export function Feed({ email }: { email?: string | null }) {
                       sample={!live.queue}
                     />
                   ) : (
-                    <Row key={item.row.id} motionId={item.row.id} icon={ICON_SPARK} kind={item.row.department === "brain" ? "Ferreto" : item.row.department.charAt(0).toUpperCase() + item.row.department.slice(1)} title={item.row.title} meta={item.row.detail ?? undefined} actions={<TodayAction row={item.row} onAsk={focusChat} />} />
+                    <Row key={item.row.id} motionId={item.row.id} icon={item.row.reason === "email" ? <Icon name="mail" size={15} /> : ICON_SPARK} kind={item.row.reason === "email" ? "Email" : item.row.department === "brain" ? "Ferreto" : item.row.department.charAt(0).toUpperCase() + item.row.department.slice(1)} title={item.row.title} meta={item.row.reason === "email" && item.row.detail ? <span className="block max-w-[320px] truncate max-sm:max-w-full" title={item.row.detail}>{item.row.detail}</span> : (item.row.detail ?? undefined)} actions={<TodayAction row={item.row} onAsk={focusChat} />} />
                   ),
                 )
               )

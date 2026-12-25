@@ -118,7 +118,7 @@ async function main() {
   // The week a review is filed under is a local Monday: an email sent on Monday evening in Los Angeles goes out on
   // Tuesday in UTC and still finds it, and not the one before.
   const from: string[] = [];
-  const recorder = { from: (name: string) => {
+  const recorder = { rpc: async () => ({ data: null, error: null }), from: (name: string) => {
     const q: Record<string, unknown> = {};
     for (const m of ["select", "eq", "gt", "order", "limit", "or"]) q[m] = () => q;
     q.gte = (_column: string, value: string) => (name === "weekly_reviews" && from.push(value), q);

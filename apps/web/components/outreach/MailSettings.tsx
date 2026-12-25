@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Icon } from "@/components/icons";
 import { Badge } from "@/components/shadcn/badge";
@@ -13,30 +13,43 @@ import {
   CardTitle,
 } from "@/components/shadcn/card";
 import { Input } from "@/components/shadcn/input";
+import { Switch } from "@/components/shadcn/switch";
 import { Label } from "@/components/shadcn/label";
 import { Textarea } from "@/components/shadcn/textarea";
-import { STOP_LINE, type RadarView } from "@/lib/outreach/view";
+import { STOP_LINE, senderMissing, type RadarView } from "@/lib/outreach/view";
 
 /**
- * The Email agent's Settings tab (cold outreach spec 05): the founder's own Gmail, the signature under every email,
- * the line every email ends with (always there), and the founder's own block list.
+ * The Email agent's Settings tab (cold outreach spec 05): the founder's own Gmail, the signature and
+ * postal address under a cold email, the email that says someone wrote back, the line every email ends with (always there), and the founder's own block list.
  */
 export function MailSettings({
   view,
   busy,
   connectGmail,
   disconnectGmail,
-  saveSignature,
+  saveSender,
+  setReplyAlerts,
   setBlock,
 }: {
   view: RadarView;
   busy: boolean;
   connectGmail: () => void;
   disconnectGmail: () => void;
-  saveSignature: (signature: string) => void;
+  saveSender: (sender: { signature: string; postalAddress: string }) => void;
+  setReplyAlerts: (on: boolean) => void;
   setBlock: (value: string, blocked: boolean) => Promise<boolean>;
 }) {
   const [signature, setSignature] = useState(view.signature ?? "");
+  const [address, setAddress] = useState(view.postalAddress ?? "");
+  const changed =
+    signature.trim() !== (view.signature ?? "") ||
+    address.trim() !== (view.postalAddress ?? "");
+  const missing = senderMissing(view);
+  // "Add it" on a card links to `#signature`, which is not on the page yet when the browser looks for it.
+  useEffect(() => {
+    if (window.location.hash === "#signature")
+      document.getElementById("signature")?.scrollIntoView();
+  }, []);
   const [block, setBlockValue] = useState("");
   const box = view.mailbox;
 
@@ -96,28 +109,60 @@ export function MailSettings({
         </CardContent>
       </Card>
 
-      <Card data-testid="mail-signature">
+      <Card id="signature" className="scroll-mt-6" data-testid="mail-signature">
         <CardHeader>
-          <CardTitle>Signature</CardTitle>
-          <CardDescription>Added under every email you send.</CardDescription>
+          <CardTitle className="flex items-center gap-2">
+            Signature and address
+            {missing ? <Badge variant="outline">Needed to send</Badge> : null}
+          </CardTitle>
+          <CardDescription>
+            Added under every first email and follow-up. Answers carry only the
+            signature.
+          </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <Textarea
-            aria-label="Signature"
-            rows={3}
-            maxLength={1000}
-            placeholder={"Marcus\nFerreto"}
-            value={signature}
-            onChange={(e) => setSignature(e.target.value)}
-          />
-          {signature.trim() !== (view.signature ?? "") ? (
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="mail-signature-text">Signature</Label>
+            <Textarea
+              id="mail-signature-text"
+              rows={3}
+              maxLength={1000}
+              placeholder={"Your name\nYour company"}
+              value={signature}
+              onChange={(e) => setSignature(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="mail-address-text">Postal address</Label>
+            <Input
+              id="mail-address-text"
+              maxLength={300}
+              autoComplete="street-address"
+              placeholder="PO Box 12, Austin, TX 78701, USA"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              data-testid="mail-postal"
+            />
+            <p className="text-xs text-muted-foreground">
+              US law asks for one in every cold email, to businesses too. It
+              does not have to be your home: a PO box or a registered private
+              mailbox is fine.
+            </p>
+          </div>
+          {changed ? (
             <div>
               <Button
                 size="sm"
                 disabled={busy}
-                onClick={() => saveSignature(signature.trim())}
+                onClick={() =>
+                  saveSender({
+                    signature: signature.trim(),
+                    postalAddress: address.trim(),
+                  })
+                }
+                data-testid="mail-sender-save"
               >
-                Save signature
+                Save
               </Button>
             </div>
           ) : null}
@@ -132,6 +177,25 @@ export function MailSettings({
               {STOP_LINE}
             </p>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card data-testid="mail-alerts">
+        <CardHeader>
+          <CardTitle>When someone writes back</CardTitle>
+          <CardDescription>
+            Ferreto emails you their reply at once. Notices like an out of
+            office never count.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex items-center gap-3">
+          <Switch
+            id="mail-alerts-on"
+            checked={view.replyAlerts}
+            disabled={busy}
+            onCheckedChange={setReplyAlerts}
+          />
+          <Label htmlFor="mail-alerts-on">Email me every reply</Label>
         </CardContent>
       </Card>
 

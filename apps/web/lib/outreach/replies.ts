@@ -177,11 +177,19 @@ export function gmailThreadUrl(address: string, threadId: string): string {
 // The Replies tab ---------------------------------------------------------------------------------------------------
 
 export type ConversationState =
-  "sent" | "replied" | "declined" | "bounced" | "done";
+  | "sent"
+  | "replied"
+  | "not_now"
+  | "won"
+  | "declined"
+  | "bounced"
+  | "done";
 
 export type ConversationMessage = {
   kind: "first" | "follow_up" | "answer";
   body: string;
+  /** When the founder pressed Send. */
+  at: string;
   sentAt: string | null;
   /** Still going out: Zernio has not answered yet. */
   sending: boolean;
@@ -198,6 +206,8 @@ export type Conversation = {
   state: ConversationState;
   followups: number;
   nextFollowupAt: string | null;
+  /** "Not now": the day they come back to the top of Replies. */
+  returnAt: string | null;
   subject: string;
   threadId: string | null;
   /** Ours, oldest first. */
@@ -217,6 +227,7 @@ export const REPLY_TABS = [
   "replies",
   "follow_ups",
   "waiting",
+  "later",
   "closed",
 ] as const;
 export type ReplyTab = (typeof REPLY_TABS)[number];
@@ -224,6 +235,7 @@ export const REPLY_TAB_LABEL: Record<ReplyTab, string> = {
   replies: "Replies",
   follow_ups: "Follow-ups",
   waiting: "Waiting",
+  later: "Not now",
   closed: "Closed",
 };
 
@@ -236,8 +248,43 @@ export function followUpDue(c: Conversation, now: Date): boolean {
   );
 }
 
+/** The founder answered their latest reply: it is their turn again. The same rule as `outreach_todo_for`. */
+export function isAnswered(c: Conversation): boolean {
+  const since = c.reply?.receivedAt ? Date.parse(c.reply.receivedAt) : 0;
+  return c.messages.some(
+    (m) => m.kind === "answer" && Date.parse(m.at) >= since,
+  );
+}
+
+/** "Not now", and the day has come. */
+export function isBack(c: Conversation, now: Date): boolean {
+  return (
+    c.state === "not_now" &&
+    c.returnAt !== null &&
+    Date.parse(c.returnAt) <= now.getTime()
+  );
+}
+
+/** The opening line for someone who said "not now"; the founder edits it. */
+export function backText(personName: string | null): string {
+  return `Hi ${greetingName(personName)}, you said to try again around now. Is this a better time?`;
+}
+
+/** The days "Not now" offers, as `YYYY-MM-DD` in the founder's own calendar. */
+export const LATER_CHOICES = [
+  { label: "In 2 weeks", days: 14 },
+  { label: "In 1 month", days: 30 },
+  { label: "In 3 months", days: 91 },
+] as const;
+export function dayAfter(days: number, from: Date = new Date()): string {
+  const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + days);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
 export function replyTab(c: Conversation, now: Date): ReplyTab {
-  if (c.state === "replied") return "replies";
+  if (c.state === "replied") return isAnswered(c) ? "waiting" : "replies";
+  if (c.state === "not_now") return isBack(c, now) ? "replies" : "later";
   if (c.state === "sent") return followUpDue(c, now) ? "follow_ups" : "waiting";
   return "closed";
 }
@@ -250,6 +297,7 @@ export function replyCounts(
     replies: 0,
     follow_ups: 0,
     waiting: 0,
+    later: 0,
     closed: 0,
   };
   for (const c of list) counts[replyTab(c, now)]++;
@@ -271,9 +319,10 @@ export function filterConversations(
 }
 
 export const CLOSED_LABEL: Record<
-  Exclude<ConversationState, "sent" | "replied">,
+  Exclude<ConversationState, "sent" | "replied" | "not_now">,
   string
 > = {
+  won: "Won",
   declined: "Said no",
   bounced: "Bounced",
   done: "Done",
@@ -281,6 +330,7 @@ export const CLOSED_LABEL: Record<
 
 /** The line under a card in Waiting. */
 export function waitingLine(c: Conversation): string {
+  if (c.state === "replied") return "You answered. Waiting for them to write back.";
   if (c.followups >= 2)
     return "Both follow-ups sent. It closes in a week if they stay quiet.";
   if (!c.nextFollowupAt) return "Waiting for them.";

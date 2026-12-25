@@ -14,8 +14,9 @@ insert into public.profiles (id, email, timezone, plan) values
   ('e3980000-0000-4000-8000-00000000000a', 'once-a@test.local', 'UTC', 'creator'),
   ('e3980000-0000-4000-8000-00000000000b', 'once-b@test.local', 'UTC', 'creator')
 on conflict (id) do update set plan = excluded.plan;
-insert into public.outreach_settings (user_id, per_day) values
-  ('e3980000-0000-4000-8000-00000000000a', 20), ('e3980000-0000-4000-8000-00000000000b', 20);
+insert into public.outreach_settings (user_id, per_day, signature, postal_address) values
+  ('e3980000-0000-4000-8000-00000000000a', 20, 'A', '1 Main St, Austin, TX 78701, USA'),
+  ('e3980000-0000-4000-8000-00000000000b', 20, 'B', '1 Main St, Austin, TX 78701, USA');
 select public.outreach_mailbox_save('e3980000-0000-4000-8000-00000000000a', 'acc-a', 'a@gmail.com');
 select public.outreach_mailbox_save('e3980000-0000-4000-8000-00000000000b', 'acc-b', 'b@gmail.com');
 insert into public.outreach_people (id, user_id, source, site, name, email, email_label, checked_at, state) values

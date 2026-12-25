@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
@@ -11,23 +12,28 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/shadcn/card";
+import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import { Separator } from "@/components/shadcn/separator";
 import { Textarea } from "@/components/shadcn/textarea";
 import { cn } from "@/lib/utils";
 import {
   CLOSED_LABEL,
+  LATER_CHOICES,
   REPLY_TABS,
   REPLY_TAB_LABEL,
+  backText,
+  dayAfter,
   filterConversations,
   followUpText,
   gmailThreadUrl,
+  isBack,
   replyCounts,
   waitingLine,
   type Conversation,
   type ReplyTab,
 } from "@/lib/outreach/replies";
-import { STOP_LINE, type RadarView } from "@/lib/outreach/view";
+import { emailTail, senderMissing, type RadarView } from "@/lib/outreach/view";
 
 import { ConfirmSent } from "./ConfirmSent";
 import type { PersonAction } from "./PeopleList";
@@ -48,6 +54,12 @@ export function ReplyList({
 }) {
   const [tab, setTab] = useState<ReplyTab>("replies");
   const [openId, setOpenId] = useState<string | null>(null);
+  // The Feed and the emails link to one tab (`?tab=follow_ups`).
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get("tab");
+    const known = REPLY_TABS.find((t) => t === asked);
+    if (known) setTab(known);
+  }, []);
   // Read once per load: a follow-up that falls due while the page is open shows on the next refresh.
   const now = useMemo(() => new Date(), [view]);
   const counts = useMemo(
@@ -65,7 +77,7 @@ export function ReplyList({
       <div
         role="tablist"
         aria-label="Which conversations"
-        className="inline-flex h-9 w-fit items-center rounded-lg bg-muted p-[3px]"
+        className="inline-flex h-9 w-fit max-w-full items-center overflow-x-auto rounded-lg bg-muted p-[3px] [scrollbar-width:none]"
         data-testid="reply-filters"
       >
         {REPLY_TABS.map((t) => (
@@ -95,6 +107,7 @@ export function ReplyList({
           c={open.c}
           tab={tab}
           view={view}
+          now={now}
           busy={busy}
           act={act}
         />
@@ -133,9 +146,7 @@ export function ReplyList({
                   <span className="hidden max-w-[45%] min-w-0 truncate text-muted-foreground sm:block">
                     {c.reply?.body.split("\n")[0] ?? c.subject}
                   </span>
-                  {c.state !== "sent" && c.state !== "replied" ? (
-                    <Badge variant="outline">{CLOSED_LABEL[c.state]}</Badge>
-                  ) : null}
+                  <StateBadge c={c} now={now} />
                 </button>
               </li>
             ))}
@@ -151,8 +162,26 @@ const EMPTY: Record<ReplyTab, string> = {
   follow_ups:
     "No follow-ups due. Ferreto writes one three days after a quiet first email.",
   waiting: "Nobody waiting. Send a first email from Drafts.",
+  later:
+    "Nobody here. When someone says not now, pick a day and they come back to Replies on it.",
   closed: "Nothing closed yet.",
 };
+
+/** How it ended, or the day they come back. */
+function StateBadge({ c, now }: { c: Conversation; now: Date }) {
+  if (c.state === "sent" || c.state === "replied") return null;
+  if (c.state === "not_now")
+    return (
+      <Badge variant={isBack(c, now) ? "secondary" : "outline"} data-testid="conversation-back">
+        {isBack(c, now) ? "Back today" : `Back ${day(c.returnAt)}`}
+      </Badge>
+    );
+  return (
+    <Badge variant={c.state === "won" ? "secondary" : "outline"} data-testid="conversation-closed">
+      {CLOSED_LABEL[c.state]}
+    </Badge>
+  );
+}
 
 const KIND_LABEL: Record<Conversation["messages"][number]["kind"], string> = {
   first: "Your email",
@@ -174,6 +203,7 @@ function ConversationCard({
   c,
   tab,
   view,
+  now,
   busy,
   act,
 }: {
@@ -181,17 +211,27 @@ function ConversationCard({
   c: Conversation;
   tab: ReplyTab;
   view: RadarView;
+  now: Date;
   busy: boolean;
   act: (id: string, body: PersonAction) => void;
 }) {
+  const back = isBack(c, now);
+  const [picking, setPicking] = useState(false);
   const step = (c.followups + 1) as 1 | 2;
   const [text, setText] = useState(
-    tab === "follow_ups" ? followUpText(step, c.personName) : "",
+    tab === "follow_ups"
+      ? followUpText(step, c.personName)
+      : back
+        ? backText(c.personName)
+        : "",
   );
   const mailbox = view.mailbox;
   const capReached = view.sending.sent >= view.sending.cap;
   const sending = c.messages.some((m) => m.sending);
-  const blocked = !mailbox || mailbox.disconnected || capReached;
+  // A follow-up is still a cold email: the same rule as the first one.
+  const missing = tab === "follow_ups" ? senderMissing(view) : null;
+  const blocked =
+    !mailbox || mailbox.disconnected || capReached || missing !== null;
   const note = !mailbox
     ? "Connect your Gmail in Settings to send."
     : mailbox.disconnected
@@ -209,12 +249,8 @@ function ConversationCard({
           <span className="font-mono text-xs text-muted-foreground tabular-nums">
             #{n}
           </span>
-          <CardTitle className="truncate">{c.name || c.site}</CardTitle>
-          {c.state !== "sent" && c.state !== "replied" ? (
-            <Badge variant="outline" data-testid="conversation-closed">
-              {CLOSED_LABEL[c.state]}
-            </Badge>
-          ) : null}
+          <CardTitle className="truncate leading-snug">{c.name || c.site}</CardTitle>
+          <StateBadge c={c} now={now} />
         </div>
         <CardDescription className="truncate">
           {c.personName ? `${c.personName} · ` : ""}
@@ -222,7 +258,12 @@ function ConversationCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {c.reply && c.state === "replied" ? (
+        {back ? (
+          <p className="text-sm" data-testid="back-line">
+            You picked today to write to them again.
+          </p>
+        ) : null}
+        {c.reply && c.state !== "declined" ? (
           <div
             className="flex flex-col gap-1.5 rounded-md border bg-muted/40 p-3 text-sm"
             data-testid="their-reply"
@@ -299,12 +340,22 @@ function ConversationCard({
                 className="text-xs whitespace-pre-wrap text-muted-foreground"
                 data-testid="reply-tail"
               >
-                {[view.signature, tab === "follow_ups" ? STOP_LINE : null]
-                  .filter(Boolean)
-                  .join("\n\n") ||
+                {emailTail(view, tab === "follow_ups") ||
                   "Your signature goes here once you add one in Settings."}
               </p>
             </div>
+            {missing ? (
+              <p className="text-sm" role="status" data-testid="sender-missing">
+                Add your {missing} in{" "}
+                <Link
+                  href="/app/agents/email/settings#signature"
+                  className="underline underline-offset-2"
+                >
+                  Settings
+                </Link>{" "}
+                before you send this.
+              </p>
+            ) : null}
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
@@ -332,17 +383,21 @@ function ConversationCard({
                   </a>
                 </Button>
               ) : null}
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={() => act(c.id, { action: "close" })}
-                data-testid="reply-close"
-              >
-                {tab === "replies" ? "Done" : "Stop following up"}
-              </Button>
+              {tab === "replies" ? (
+                <Outcome busy={busy} c={c} act={act} pick={() => setPicking(!picking)} picking={picking} />
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => act(c.id, { action: "close" })}
+                  data-testid="reply-close"
+                >
+                  Stop following up
+                </Button>
+              )}
               <span
-                className="text-xs text-muted-foreground"
+                className="w-full text-xs text-muted-foreground"
                 data-testid="reply-note"
               >
                 {sending ? "An email to them is still going out." : note}
@@ -351,8 +406,56 @@ function ConversationCard({
           </>
         ) : null}
 
-        {tab === "waiting" && c.state === "sent" ? (
+        {tab === "waiting" && c.state === "replied" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Outcome busy={busy} c={c} act={act} pick={() => setPicking(!picking)} picking={picking} />
+          </div>
+        ) : null}
+
+        {tab === "later" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => act(c.id, { action: "reopen" })}
+              data-testid="reply-reopen"
+            >
+              Bring back now
+            </Button>
+            <Outcome busy={busy} c={c} act={act} pick={() => setPicking(!picking)} picking={picking} />
+          </div>
+        ) : null}
+
+        {picking ? (
+          <LaterPicker busy={busy} choose={(on) => act(c.id, { action: "later", on })} />
+        ) : null}
+
+        {c.state === "won" || c.state === "done" ? (
           <div>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => act(c.id, { action: "reopen" })}
+              data-testid="reply-reopen"
+            >
+              Open again
+            </Button>
+          </div>
+        ) : null}
+
+        {tab === "waiting" && c.state === "sent" ? (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => act(c.id, { action: "won" })}
+              data-testid="reply-won"
+            >
+              Won
+            </Button>
             <Button
               variant="ghost"
               size="sm"
@@ -365,5 +468,104 @@ function ConversationCard({
         ) : null}
       </CardContent>
     </Card>
+  );
+}
+
+/** How a conversation goes on: later, won, or done. All three can be undone. */
+function Outcome({
+  c,
+  busy,
+  picking,
+  pick,
+  act,
+}: {
+  c: Conversation;
+  busy: boolean;
+  picking: boolean;
+  pick: () => void;
+  act: (id: string, body: PersonAction) => void;
+}) {
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={busy}
+        aria-expanded={picking}
+        onClick={pick}
+        data-testid="reply-later"
+      >
+        {c.state === "not_now" ? "Change the day" : "Not now"}
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={busy}
+        onClick={() => act(c.id, { action: "won" })}
+        data-testid="reply-won"
+      >
+        Won
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={busy}
+        onClick={() => act(c.id, { action: "close" })}
+        data-testid="reply-close"
+      >
+        Done
+      </Button>
+    </>
+  );
+}
+
+function LaterPicker({
+  busy,
+  choose,
+}: {
+  busy: boolean;
+  choose: (on: string) => void;
+}) {
+  const [on, setOn] = useState("");
+  return (
+    <div
+      className="flex animate-rise flex-col gap-3 rounded-lg border px-3.5 py-3"
+      data-testid="later-picker"
+    >
+      <p className="text-sm">When should they come back to you?</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {LATER_CHOICES.map((l) => (
+          <Button
+            key={l.days}
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => choose(dayAfter(l.days))}
+          >
+            {l.label}
+          </Button>
+        ))}
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (on) choose(on);
+          }}
+        >
+          <Input
+            type="date"
+            aria-label="Another day"
+            className="h-8 w-[150px]"
+            min={dayAfter(1)}
+            max={dayAfter(700)}
+            value={on}
+            onChange={(e) => setOn(e.target.value)}
+          />
+          <Button type="submit" size="sm" disabled={busy || !on}>
+            Set
+          </Button>
+        </form>
+      </div>
+    </div>
   );
 }

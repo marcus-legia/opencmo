@@ -14,8 +14,8 @@ insert into public.profiles (id, email, timezone, plan) values
   ('e3930000-0000-4000-8000-00000000000a', 'after-a@test.local', 'UTC', 'creator'),
   ('e3930000-0000-4000-8000-00000000000b', 'after-b@test.local', 'UTC', 'creator')
 on conflict (id) do update set plan = excluded.plan;
-insert into public.outreach_settings (user_id, per_day, signature) values
-  ('e3930000-0000-4000-8000-00000000000a', 10, 'Marcus');
+insert into public.outreach_settings (user_id, per_day, signature, postal_address) values
+  ('e3930000-0000-4000-8000-00000000000a', 10, 'Marcus', '1 Main St, Austin, TX 78701, USA');
 select public.outreach_mailbox_save('e3930000-0000-4000-8000-00000000000a', 'acc-a', 'founder@gmail.com');
 select public.outreach_mailbox_save('e3930000-0000-4000-8000-00000000000b', 'acc-b', 'other@gmail.com');
 insert into public.outreach_people (id, user_id, source, site, name, person_name, email, email_label, checked_at, state) values
@@ -62,9 +62,9 @@ select is(public.outreach_radar_need('e3930000-0000-4000-8000-00000000000a'), 10
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3930000-0000-4000-8000-00000000000a"}';
 select is((public.outreach_reply_begin('e3931000-0000-4000-8000-000000000001', 'follow_up', 'Bump'))->>'body',
-  E'Bump\n\nMarcus\n\nIf this isn''t relevant, just reply "no" and I won''t write again.', 'a follow-up keeps the stop line');
+  E'Bump\n\nMarcus\n1 Main St, Austin, TX 78701, USA\n\nIf this isn''t relevant, just reply "no" and I won''t write again.', 'a follow-up keeps the stop line');
 select is((public.outreach_reply_begin('e3931000-0000-4000-8000-000000000001', 'follow_up', 'Other'))->>'body',
-  E'Bump\n\nMarcus\n\nIf this isn''t relevant, just reply "no" and I won''t write again.', 'a second click resumes it');
+  E'Bump\n\nMarcus\n1 Main St, Austin, TX 78701, USA\n\nIf this isn''t relevant, just reply "no" and I won''t write again.', 'a second click resumes it');
 reset role;
 select is((select reply_to || ' ' || thread_id || ' ' || step from public.outreach_messages
   where person_id = 'e3931000-0000-4000-8000-000000000001' and kind = 'follow_up'), 'zm-1 th-1 1', 'in the thread, as step 1');

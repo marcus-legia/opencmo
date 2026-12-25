@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 
-import { accessGate, painQuote, shapePaywall, teaser, tourAllows, TEASER_CHARS } from "./paywall";
+import { accessGate, painQuote, shapeEmail, shapePaywall, teaser, tourAllows, TEASER_CHARS } from "./paywall";
 
 // The gate: a plan or a positive balance opens the app; otherwise the tour, then the paywall.
 assert.equal(accessGate({ plan: "starter", credits: 0, setupDoneAt: null }), null);
@@ -69,5 +69,13 @@ assert.equal(shapePaywall({ scanStatus: "queued", opportunities: [], summaries: 
 assert.equal(shapePaywall({ scanStatus: null, opportunities: [], summaries: new Map(), posts: [] }).scan, "none");
 
 assert.equal(shapePaywall({ scanStatus: "done", opportunities: [opp("1", "x")], total: 80, summaries: new Map(), posts: [] }).people.total, 80, "the count, not the capped rows");
+
+// The Email agent's free look: nothing found leaves no box; what is not shown in full is one line, no name.
+assert.equal(shapeEmail(null), null);
+assert.equal(shapeEmail({ running: false, total: 0, shown: null, locked: [] }), null);
+assert.deepEqual(shapeEmail({ running: true, total: 0, shown: null, locked: [] }), { running: true, total: 0, shown: null, locked: [] });
+const look = shapeEmail({ running: false, total: 3, shown: { name: "One", about: "Cleans offices.", why: null, subject: "Hi", body: "Hello" }, locked: ["Runs a gym.", null] })!;
+assert.equal(look.total, 3);
+assert.deepEqual(look.locked, ["Runs a gym."]);
 
 console.log("paywall: ok");

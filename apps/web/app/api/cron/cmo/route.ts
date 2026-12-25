@@ -6,9 +6,13 @@ import { classifyEdits, supabaseOutcomeStore } from "@/lib/cmo/jobs/classify-edi
 import { llmReady } from "@/lib/cmo/jobs/llm";
 import { runProgressCheck } from "@/lib/cmo/jobs/progress-run";
 import { cmoPausedEverywhere } from "@/lib/cmo/pause";
+import { emailSender } from "@/lib/notify/email";
+import { vapidFromEnv } from "@/lib/notify/push";
+import { sendReplyAlerts } from "@/lib/notify/reply-alert";
 import { outreachHourly } from "@/lib/outreach/inbox";
 import { mailAdapter } from "@/lib/outreach/mail";
 import { enqueueDueLoops } from "@/lib/cmo/schedule";
+import { SITE_URL } from "@/lib/site";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -52,6 +56,8 @@ async function run(request: NextRequest) {
   }
   // Cold outreach spec 06: replies still to read, unsubscribe mail, silent threads closed. Never fails the schedule.
   await outreachHourly(admin, outreachMail());
+  // Replies read just now, or whose email failed earlier: the founder is told once each.
+  await sendReplyAlerts(admin, emailSender(), vapidFromEnv(), { appUrl: SITE_URL });
   if (new Date().getUTCHours() !== 0) return NextResponse.json({ ...loops, expired, refreshed });
   const progress = await runProgressCheck(admin).catch((error) => {
     console.error("[cron] cmo progress check", error);

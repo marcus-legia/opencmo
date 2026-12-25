@@ -35,6 +35,8 @@ export type NotFitReasons = {
 export type Numbers = {
   zones: ZoneNumbers[];
   total: Omit<ZoneNumbers, "id" | "who" | "enabled" | "weight"> & {
+    /** Customers won in the window, by the founder's own word. */
+    won: number;
     reasons: NotFitReasons;
     sure: { sent: number; bounced: number };
     unclear: { sent: number; bounced: number };
@@ -81,6 +83,7 @@ export function readNumbers(raw: unknown): Numbers {
       saidNo: count(t.saidNo),
       bounced: count(t.bounced),
       notFit: count(t.notFit),
+      won: count(t.won),
       reasons: {
         wrong_kind: count(reasons.wrong_kind),
         too_big: count(reasons.too_big),

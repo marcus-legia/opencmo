@@ -10,6 +10,8 @@ import {
   ALL_PEOPLE,
   DEFAULT_SETTINGS,
   filterPeople,
+  emailTail,
+  senderMissing,
   shouldDraft,
   shouldReadSite,
   statusLine,
@@ -43,12 +45,15 @@ const view = (
   waiting: over.waiting ?? 0,
   counts: {
     waiting: over.waiting ?? 0,
+    set_aside: 0,
     skipped: 0,
     not_fit: 0,
     dropped: 0,
   },
   mailbox: null,
   signature: null,
+  postalAddress: null,
+  replyAlerts: true,
   blocks: [],
   sending: { sent: 0, cap: 30 },
   conversations: [],
@@ -117,6 +122,9 @@ const person = (id: string, over: Partial<RadarPerson>): RadarPerson => ({
   id,
   name: id,
   site: `${id}.test`,
+  about: null,
+  why: null,
+  fitReason: null,
   sourceUrl: null,
   signal: "",
   personName: null,
@@ -202,3 +210,11 @@ assert.equal(
 );
 
 console.log("outreach view: ok");
+
+// No cold email without the founder's signature and postal address; an answer in a conversation needs neither line.
+assert.equal(senderMissing({ signature: null, postalAddress: null }), "signature and postal address");
+assert.equal(senderMissing({ signature: "Marcus", postalAddress: null }), "postal address");
+const sender = { signature: "Marcus\nFerreto", postalAddress: "PO Box 12, Austin, TX 78701" };
+assert.equal(senderMissing(sender), null);
+assert.match(emailTail(sender, true), /^Marcus\nFerreto\nPO Box 12, Austin, TX 78701\n\nIf this isn't relevant/);
+assert.equal(emailTail(sender, false), "Marcus\nFerreto");

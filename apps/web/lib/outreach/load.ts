@@ -23,6 +23,7 @@ const CONVERSATIONS_SHOWN = 200;
 const DRAFT_STATES: RadarPerson["state"][] = [
   "unchecked",
   "waiting",
+  "set_aside",
   "dropped",
   "skipped",
   "not_fit",
@@ -30,6 +31,8 @@ const DRAFT_STATES: RadarPerson["state"][] = [
 const CONVERSATION_STATES: ConversationState[] = [
   "sent",
   "replied",
+  "not_now",
+  "won",
   "declined",
   "bounced",
   "done",
@@ -43,6 +46,8 @@ type SettingsRow = {
   status_detail: RadarSettings["detail"] | null;
   zones_edited_at: string | null;
   signature: string | null;
+  postal_address: string | null;
+  reply_alerts: boolean;
   scope: string[] | null;
 };
 type ZoneRow = Omit<RadarZone, "scope"> & { scope: string[] | null };
@@ -122,6 +127,9 @@ type PersonRow = {
   draft_subject: string | null;
   draft_body: string | null;
   draft_edited_at: string | null;
+  about: string | null;
+  why: string | null;
+  fit_reason: string | null;
 };
 
 /**
@@ -157,6 +165,7 @@ export async function loadRadar(
     people,
     conversations,
     waiting,
+    setAside,
     skipped,
     notFit,
     dropped,
@@ -174,7 +183,7 @@ export async function loadRadar(
       supabase
         .from("outreach_settings")
         .select(
-          "enabled, per_day, location, scope, status, status_detail, zones_edited_at, signature",
+          "enabled, per_day, location, scope, status, status_detail, zones_edited_at, signature, postal_address, reply_alerts",
         )
         .eq("user_id", userId)
         .maybeSingle<SettingsRow>(),
@@ -186,7 +195,7 @@ export async function loadRadar(
       supabase
         .from("outreach_people")
         .select(
-          "id, name, site, source_url, signal, person_name, email, email_label, email_source, state, drop_reason, not_fit_reason, backups, zone_id, created_at, draft_subject, draft_body, draft_edited_at",
+          "id, name, site, source_url, signal, person_name, email, email_label, email_source, state, drop_reason, not_fit_reason, backups, zone_id, created_at, draft_subject, draft_body, draft_edited_at, about, why, fit_reason",
         )
         .eq("user_id", userId)
         .in("state", DRAFT_STATES)
@@ -194,6 +203,7 @@ export async function loadRadar(
         .limit(PEOPLE_SHOWN),
       loadConversations(supabase, userId),
       count(["waiting", "unchecked"]),
+      count(["set_aside"]),
       count(["skipped"]),
       count(["not_fit"]),
       count(["dropped"]),
@@ -247,6 +257,7 @@ export async function loadRadar(
     zones,
     people,
     waiting,
+    setAside,
     skipped,
     notFit,
     dropped,
@@ -319,6 +330,9 @@ export async function loadRadar(
       label: p.email_label,
       emailSource: p.email_source,
       state: p.state,
+      about: p.about,
+      why: p.why,
+      fitReason: p.fit_reason,
       dropReason: p.drop_reason,
       notFitReason: p.not_fit_reason,
       backups: Array.isArray(p.backups)
@@ -340,6 +354,7 @@ export async function loadRadar(
     waiting: waiting.count ?? 0,
     counts: {
       waiting: waiting.count ?? 0,
+      set_aside: setAside.count ?? 0,
       skipped: skipped.count ?? 0,
       not_fit: notFit.count ?? 0,
       dropped: dropped.count ?? 0,
@@ -353,6 +368,8 @@ export async function loadRadar(
         }
       : null,
     signature: s?.signature ?? null,
+    postalAddress: s?.postal_address ?? null,
+    replyAlerts: s?.reply_alerts ?? true,
     blocks: ((blocks.data ?? []) as { value: string }[]).map((b) => b.value),
     sending: {
       sent: Number((today.data as { sent?: unknown } | null)?.sent ?? 0),
@@ -378,6 +395,7 @@ type ConversationRow = {
   state: ConversationState;
   followups: number;
   next_followup_at: string | null;
+  return_at: string | null;
   updated_at: string;
 };
 type MessageRow = {
@@ -410,7 +428,7 @@ async function loadConversations(
   const { data: rows, error } = await supabase
     .from("outreach_people")
     .select(
-      "id, name, site, person_name, email, state, followups, next_followup_at, updated_at",
+      "id, name, site, person_name, email, state, followups, next_followup_at, return_at, updated_at",
     )
     .eq("user_id", userId)
     .in("state", CONVERSATION_STATES)
@@ -466,11 +484,13 @@ async function loadConversations(
       state: p.state,
       followups: p.followups,
       nextFollowupAt: p.next_followup_at,
+      returnAt: p.return_at,
       subject: first?.subject ?? "",
       threadId: first?.thread_id ?? null,
       messages: mine.map((m) => ({
         kind: m.kind,
         body: m.body,
+        at: m.created_at,
         sentAt: m.sent_at,
         sending: m.status !== "sent",
         unconfirmed: isUnconfirmed(m),

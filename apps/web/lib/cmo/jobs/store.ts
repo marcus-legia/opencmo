@@ -360,9 +360,11 @@ export function supabaseStore(admin: BaseClient): CmoStore {
         p_home: (office ?? []).find((id) => id.split("-").length === 3) ?? null,
       });
       const task = await rpc<string | null>("outreach_radar_start", { p_user: userId, p_any_hour: true });
-      return { saved: saved === true, started: Boolean(task) };
+      // No plan yet: three people for the paywall, once per account.
+      const look = task ? null : await rpc<string | null>("outreach_radar_preview", { p_user: userId });
+      return { saved: saved === true, started: Boolean(task ?? look) };
     },
-    async outreachDraftTargets(userId, limit, person) {
+    async outreachDraftTargets(userId, limit, person, task) {
       let query = admin
         .from("outreach_people")
         .select("id, name, site, signal, person_name, email, outreach_zones(who)")
@@ -372,6 +374,7 @@ export function supabaseStore(admin: BaseClient): CmoStore {
         .order("created_at", { ascending: false })
         .limit(limit);
       if (person) query = query.eq("id", person);
+      if (task) query = query.eq("task_id", task);
       const { data, error } = await query;
       if (error) throw new Error(`outreach_people: ${error.message}`);
       type Row = { id: string; name: string; site: string; signal: string; person_name: string | null; email: string; outreach_zones: { who: string } | null };
@@ -379,8 +382,12 @@ export function supabaseStore(admin: BaseClient): CmoStore {
         id: r.id, name: r.name, site: r.site, signal: r.signal, personName: r.person_name, email: r.email, zone: r.outreach_zones?.who ?? null,
       }));
     },
-    saveOutreachDraft: (userId, personId, subject, body) =>
-      rpc<boolean>("outreach_draft_save", { p_user: userId, p_person: personId, p_subject: subject, p_body: body }).then((ok) => ok === true),
+    outreachPreviewTask: (userId) => rpc<string | null>("outreach_preview_task", { p_user: userId }).then((id) => id ?? null),
+    saveOutreachDraft: (userId, personId, subject, body, look) =>
+      rpc<boolean>("outreach_draft_save", {
+        p_user: userId, p_person: personId, p_subject: subject, p_body: body,
+        p_about: look.about, p_why: look.why, p_fit: look.fit, p_fit_reason: look.fitReason,
+      }).then((ok) => ok === true),
     queueOutreachDrafts: (userId, after) =>
       rpc<boolean>("outreach_drafts_start", { p_user: userId, p_input: { after } }).then((ok) => ok === true),
     async subredditRule(subreddit) {

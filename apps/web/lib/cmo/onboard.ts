@@ -128,6 +128,7 @@ export async function runOnboarding(supabase: SupabaseClient, userId: string, si
   // The free run comes first (free scan plan, A4; since 2026-12-18 it reads a community rather than hunting for
   // people): queued and kicked before the week's plan.
   const firstScan = await startFirstScan(supabase, started);
+  await startEmailZones(supabase);
   // Only a founder whose first week never got going gets one at once; reading the website again otherwise rewrites the
   // documents only. A failed first plan or draft does not count, so reading the site again retries it (free once for an
   // account without a plan: `cmo_first_run_free`).
@@ -251,6 +252,22 @@ function progress(supabase: SupabaseClient, runId: string) {
 
 /** The onboarding route's time limit (`maxDuration` 300 s), less a margin, from the route's start: `after()` work must end before the platform kills it. */
 const ROUTE_MS = 280_000;
+
+/**
+ * The Email agent works out who buys from this founder as soon as the website is read (owner, 2026-12-25), once: it
+ * used to wait until they opened its page, and most never did. The job then starts the first search (or, without a
+ * plan, the three people the paywall shows). Free, through the queue, and never a reason for onboarding to fail.
+ */
+async function startEmailZones(supabase: SupabaseClient): Promise<void> {
+  try {
+    const { data, error } = await supabase.from("cmo_runs").select("id").eq("kind", "outreach_zones").neq("status", "failed").limit(1);
+    if (error) throw new Error(error.message);
+    if ((data ?? []).length > 0) return;
+    await startCmoRun(supabase, "outreach_zones", { source: "onboarding" }, { kick: false });
+  } catch (error) {
+    console.error("[cmo] could not queue the first email search", error);
+  }
+}
 
 /** What the scan may take in `after()`: started later than this before the route's deadline, it waits for the sweep. */
 const SCAN_MS = 150_000;

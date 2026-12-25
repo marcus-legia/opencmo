@@ -5,6 +5,8 @@
 import assert from "node:assert/strict";
 
 import {
+  backText,
+  dayAfter,
   addressOf,
   classifyReply,
   filterConversations,
@@ -116,6 +118,7 @@ const base: Conversation = {
   state: "sent",
   followups: 0,
   nextFollowupAt: "2026-12-27T12:00:00Z",
+  returnAt: null,
   subject: "Hello",
   threadId: "th-1",
   messages: [],
@@ -153,6 +156,7 @@ assert.deepEqual(replyCounts(list, now), {
   replies: 1,
   follow_ups: 1,
   waiting: 2,
+  later: 0,
   closed: 1,
 });
 assert.deepEqual(
@@ -164,5 +168,30 @@ assert.deepEqual(
 );
 assert.equal(waitingLine(list[0]), "Follow-up 1 on Dec 27.");
 assert.match(waitingLine(list[4]), /^Both follow-ups sent/);
+
+// Answered: it is their turn, until they write again.
+const talk: Conversation = {
+  ...base,
+  state: "replied",
+  nextFollowupAt: null,
+  reply: { id: "r1", from: "hi@one.test", body: "How much?", receivedAt: "2026-12-24T09:00:00Z" },
+  messages: [
+    { kind: "answer", body: "$69", at: "2026-12-24T10:00:00Z", sentAt: "2026-12-24T10:00:05Z", sending: false, unconfirmed: false },
+  ],
+};
+assert.equal(replyTab(talk, now), "waiting");
+assert.match(waitingLine(talk), /^You answered/);
+assert.equal(
+  replyTab({ ...talk, reply: { ...talk.reply!, receivedAt: "2026-12-24T11:00:00Z" } }, now),
+  "replies",
+);
+
+// Not now: out of the way until the day, then back on top.
+const later: Conversation = { ...talk, state: "not_now", returnAt: "2027-01-24T01:00:00Z" };
+assert.equal(replyTab(later, now), "later");
+assert.equal(replyTab(later, new Date("2027-01-24T02:00:00Z")), "replies");
+assert.equal(replyTab({ ...talk, state: "won" }, now), "closed");
+assert.match(backText("Ana Lee"), /^Hi Ana, you said/);
+assert.equal(dayAfter(30, new Date(2026, 11, 25)), "2027-01-24");
 
 console.log("replies.check: ok");

@@ -90,7 +90,19 @@ export type RadarPerson = {
   email: string | null;
   label: "sure" | "unclear" | null;
   emailSource: string;
-  state: "unchecked" | "waiting" | "dropped" | "sent" | "skipped" | "not_fit";
+  state:
+    | "unchecked"
+    | "waiting"
+    | "set_aside"
+    | "dropped"
+    | "sent"
+    | "skipped"
+    | "not_fit";
+  /** From their own website, one line each (2026-12-25); null: not read, or nothing sure to say. */
+  about: string | null;
+  why: string | null;
+  /** Why Ferreto set them aside. */
+  fitReason: string | null;
   dropReason: string | null;
   notFitReason: NotFitReason | null;
   /** Other addresses the radar saw on the same site; the founder can write to one instead. */
@@ -115,6 +127,10 @@ export type RadarView = {
   /** Spec 05: the founder's Gmail (null: not connected), signature, block list, and today's sends against the cap. */
   mailbox: { address: string; disconnected: boolean } | null;
   signature: string | null;
+  /** Under the signature of every cold email (CAN-SPAM); no first email or follow-up goes out without both. */
+  postalAddress: string | null;
+  /** An email the moment someone writes back. */
+  replyAlerts: boolean;
   blocks: string[];
   sending: { sent: number; cap: number };
   /** Spec 06: everyone written to, for the Replies tab (newest activity first). */
@@ -197,6 +213,7 @@ export function shouldReadSite(
 /** The Drafts tab's filters (spec 03 §3, §4). Everyone written to is on the Replies tab (spec 06). */
 export const PEOPLE_TABS = [
   "waiting",
+  "set_aside",
   "skipped",
   "not_fit",
   "dropped",
@@ -204,6 +221,7 @@ export const PEOPLE_TABS = [
 export type PeopleTab = (typeof PEOPLE_TABS)[number];
 export const PEOPLE_TAB_LABEL: Record<PeopleTab, string> = {
   waiting: "Waiting",
+  set_aside: "Set aside",
   skipped: "Skipped",
   not_fit: "Not a fit",
   dropped: "Dropped",
@@ -273,6 +291,28 @@ export function shouldDraft(
 
 /** What Send adds under every email (spec 05 §4); the same words as `outreach_send_begin`. */
 export const STOP_LINE = `If this isn't relevant, just reply "no" and I won't write again.`;
+
+/** What a cold email still needs before it may go out; the same rule as `outreach_send_begin`. */
+export function senderMissing(
+  view: Pick<RadarView, "signature" | "postalAddress">,
+): string | null {
+  const parts = [
+    view.signature ? null : "signature",
+    view.postalAddress ? null : "postal address",
+  ].filter(Boolean);
+  return parts.length ? parts.join(" and ") : null;
+}
+
+/** What goes under the founder's words, as `outreach_send_begin` and `outreach_reply_begin` write it. */
+export function emailTail(
+  view: Pick<RadarView, "signature" | "postalAddress">,
+  cold: boolean,
+): string {
+  const sign = [view.signature, cold ? view.postalAddress : null]
+    .filter(Boolean)
+    .join("\n");
+  return [sign, cold ? STOP_LINE : null].filter(Boolean).join("\n\n");
+}
 
 /**
  * How long a send Zernio never answered can be resumed under its key (Zernio keeps one for 24 hours); the same as

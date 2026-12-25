@@ -37,7 +37,8 @@ async function seedFounder(db: SupabaseClient): Promise<{ user: E2EUser; ids: Re
   must(await db.from("profiles").update({ plan: "starter", timezone: "UTC" }).eq("id", user.id), "the plan");
   must(await db.from("marketing_documents").insert({ user_id: user.id, kind: "product", version: 1, created_by: "user",
     body: { name: "Ferreto", one_liner: "A customer-finding tool for founders." } }), "a document");
-  must(await db.from("outreach_settings").upsert({ user_id: user.id, per_day: 30, signature: "Marcus\nFerreto" }), "the settings");
+  must(await db.from("outreach_settings").upsert({ user_id: user.id, per_day: 30, signature: "Marcus\nFerreto",
+    postal_address: "PO Box 12, Austin, TX 78701, USA" }), "the settings");
   const zone = await db.from("outreach_zones").insert({ user_id: user.id, who: "Event businesses", source: "maps", query: "event planner",
     plans: [{ source: "maps", query: "event planner", enabled: true }] })
     .select("id").single();
@@ -170,9 +171,70 @@ test("connect Gmail, send, read their reply and answer it", async ({ page }) => 
     status: "sent", to_email: "ana@one.test", body: expect.stringMatching(/^It is \$69 a month\. Happy to show you\.\n\nMarcus\nFerreto$/),
   });
 
-  // Done closes it.
-  await card.getByTestId("reply-close").click();
-  await expect.poll(() => stateOf(db, ids["one.test"])).toBe("done");
+  // Answered: it is their turn, so the conversation waits under Waiting.
+  await page.getByTestId("reply-tab-waiting").click();
+  const answered = await conversation(page, "One Studio");
+  await expect(answered.getByTestId("waiting-line")).toContainText("You answered");
+
+  // Not now, back in a month; when the day comes it is on top of Replies again, with a line to start from.
+  await answered.getByTestId("reply-later").click();
+  await answered.getByRole("button", { name: "In 1 month" }).click();
+  await expect.poll(() => stateOf(db, ids["one.test"])).toBe("not_now");
+  await page.getByTestId("reply-tab-later").click();
+  await expect((await conversation(page, "One Studio")).getByTestId("conversation-back")).toContainText("Back ");
+  expect((await db.from("outreach_people").update({ return_at: new Date(Date.now() - 60_000).toISOString() }).eq("id", ids["one.test"])).error).toBeNull();
+  await page.reload();
+  const back = await conversation(page, "One Studio");
+  await expect(back.getByTestId("reply-text")).toHaveValue(/^Hi Ana, you said to try again around now/);
+
+  // Won closes it, and can be undone.
+  await back.getByTestId("reply-won").click();
+  await expect.poll(() => stateOf(db, ids["one.test"])).toBe("won");
+  await page.getByTestId("reply-tab-closed").click();
+  await expect((await conversation(page, "One Studio")).getByTestId("conversation-closed")).toHaveText("Won");
+  await page.getByTestId("reply-reopen").click();
+  await expect.poll(() => stateOf(db, ids["one.test"])).toBe("replied");
+});
+
+test("no email goes out without a postal address, a bad fit is set aside, a reply is on the Feed", async ({ page }) => {
+  const db = admin();
+  const { user, ids } = await seedFounder(db);
+  const must = (r: { error: { message: string } | null }) => expect(r.error).toBeNull();
+  must(await db.rpc("outreach_mailbox_save", { p_user: user.id, p_account: `fake-gmail-e2e-${user.id}`, p_address: "you@gmail.test" }));
+  must(await db.from("outreach_settings").update({ postal_address: null }).eq("user_id", user.id));
+  must(await db.from("outreach_people").update({ about: "Plans company events in Austin.", why: "They run ten events a year." }).eq("id", ids["one.test"]));
+  must(await db.from("outreach_people").update({ state: "set_aside", fit: "no", fit_reason: "They sell the same thing you do." }).eq("id", ids["two.test"]));
+  await signIn(page, user);
+
+  await page.goto("/app/agents/email");
+  await page.getByTestId("people-row").filter({ hasText: "One Studio" }).click();
+  await expect(page.getByTestId("person-look")).toContainText("They run ten events a year.");
+  await expect(page.getByTestId("sender-missing")).toContainText("postal address");
+  await expect(page.getByTestId("person-send")).toBeDisabled();
+  // The route refuses it too, whatever the page shows.
+  const refused = await page.request.patch(`/api/v1/outreach/people/${ids["one.test"]}`, { data: { action: "send", subject: "Hi", body: "Hello" } });
+  expect(refused.ok()).toBeFalsy();
+
+  await page.goto("/app/agents/email/settings");
+  await page.getByTestId("mail-postal").fill("PO Box 12, Austin, TX 78701, USA");
+  await page.getByTestId("mail-sender-save").click();
+  await expect.poll(async () => (await db.from("outreach_settings").select("postal_address").eq("user_id", user.id).single()).data?.postal_address)
+    .toBe("PO Box 12, Austin, TX 78701, USA");
+
+  await page.goto("/app/agents/email");
+  await page.getByTestId("people-tab-set_aside").click();
+  await expect(page.getByTestId("set-aside-reason")).toContainText("They sell the same thing you do.");
+  await page.getByRole("button", { name: "Put back on the list" }).click();
+  await expect.poll(() => stateOf(db, ids["two.test"])).toBe("waiting");
+
+  await sendFirst(page, ids["one.test"], "One Studio");
+  const body = (await db.from("outreach_messages").select("body").eq("person_id", ids["one.test"]).single()).data?.body;
+  expect(body).toContain("PO Box 12, Austin, TX 78701, USA");
+  await webhook(page.request, replied(await firstEmail(db, ids["one.test"]), "Ana Lee <ana@one.test>", "Tell me more."));
+  await expect.poll(() => stateOf(db, ids["one.test"])).toBe("replied");
+  await page.goto("/app");
+  await expect(page.getByTestId("feed-row").filter({ hasText: "Ana Lee, One Studio wrote back" })).toBeVisible();
+  await expect(page.getByTestId("feed-email-count")).toContainText("to answer");
 });
 
 test("a no blocks for good, a hard bounce closes, a silent person gets a follow-up", async ({ page }) => {

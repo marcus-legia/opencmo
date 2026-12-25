@@ -9,6 +9,8 @@
 
 import { emailLayout, escapeHtml, item, link, paragraph, sectionTitle, button, EMAIL } from "@/lib/notify/layout";
 
+import { EMPTY_TODO, readTodo, todoIsNews, todoLines, type OutreachTodo } from "@/lib/outreach/todo";
+
 import { matchLabel, zoneOrUtc } from "./match";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -62,6 +64,8 @@ export type DigestInput = {
   people: DigestPerson[];
   followUps: DigestFollowUp[];
   posts: DigestPosts;
+  /** What waits in the Email agent (2026-12-25): it leads the email. Unset reads as nothing. */
+  outreach?: OutreachTodo;
   /** "every weekday at 08:00" (`digestScheduleLabel`). */
   schedule: string;
   /** The page that asks before unsubscribing; without it the footer points at Settings. */
@@ -82,7 +86,7 @@ export type Digest = {
   html: string;
   /** No new person, no follow-up and no post due today: the email is not sent. */
   empty: boolean;
-  summary: { people: number; followUps: number; posts: number };
+  summary: { people: number; followUps: number; posts: number; replies?: number; emails?: number };
 };
 
 export const DIGEST_DAYS = ["weekdays", "daily", "monday", "off"] as const;
@@ -95,6 +99,9 @@ export function digestScheduleLabel(days: DigestDays, hour: number): string {
   if (days === "monday") return `every Monday at ${at}`;
   return `every morning at ${at}`;
 }
+
+/** The small line over each row of "Your emails". */
+export const WORK_META = { replies: "Replies", back: "Not now, until today", follow_ups: "Follow-ups", ready: "Drafts" } as const;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -126,7 +133,9 @@ export function buildDigest(input: DigestInput): Digest {
   const { posts } = input;
   const next = posts.nextAt ? clockIn(posts.nextAt, input.timezone, input.now) : null;
   const postDueToday = posts.waiting > 0 && next?.today === true;
-  const empty = fresh.length === 0 && followUps.length === 0 && !postDueToday;
+  const todo = input.outreach ?? EMPTY_TODO;
+  const work = todoLines(todo);
+  const empty = !todoIsNews(todo) && fresh.length === 0 && followUps.length === 0 && !postDueToday;
 
   const postsLine =
     posts.waiting === 0
@@ -139,7 +148,9 @@ export function buildDigest(input: DigestInput): Digest {
           : "");
 
   const subject = (
-    fresh.length
+    todoIsNews(todo)
+      ? work[0]!.title
+      : fresh.length
       ? `${plural(fresh.length, "person is", "people are")} asking on ${sourceList(fresh.map((p) => p.source))}`
       : followUps.length
         ? `Someone answered your reply on ${followUps[0]!.source}`
@@ -148,7 +159,7 @@ export function buildDigest(input: DigestInput): Digest {
           : `Nothing new this morning`
   ).slice(0, 150);
   const strongest = [...fresh].sort((a, b) => b.score - a.score).find((p) => p.quote) ?? people.find((p) => p.quote);
-  const preview = (strongest?.quote ? `“${strongest.quote}”` : (postsLine ?? input.dateLabel)).slice(0, 160);
+  const preview = (todoIsNews(todo) && work[0]!.detail ? work[0]!.detail : strongest?.quote ? `“${strongest.quote}”` : (postsLine ?? input.dateLabel)).slice(0, 160);
 
   const settingsUrl = `${base}/app/settings#notifications`;
   const stopUrl = input.unsubscribeUrl ?? settingsUrl;
@@ -160,6 +171,9 @@ export function buildDigest(input: DigestInput): Digest {
   const text = [
     preview,
     "",
+    ...(work.length
+      ? ["YOUR EMAILS", ...work.flatMap((l) => [`- ${l.title}`, ...(l.detail ? [`  ${l.detail}`] : []), `  ${base}${l.href}`]), ""]
+      : []),
     ...(people.length
       ? [
           "PEOPLE ASKING",
@@ -188,14 +202,17 @@ export function buildDigest(input: DigestInput): Digest {
   ].join("\n");
 
   const postsHref = posts.firstId ? card(posts.firstId) : `${base}/app`;
-  // The one button opens the strongest card: the top person, else the follow-up, else the posts.
-  const cta = people.length ? { href: card(people[0]!.approvalId), label: "Open in Ferreto" } : postsLine ? { href: postsHref, label: "Review your posts" } : null;
+  // The one button opens the first thing to do: the emails, else the top person, else the follow-up, else the posts.
+  const cta = work.length ? { href: `${base}${work[0]!.href}`, label: work[0]!.id === "replies" ? "Answer in Ferreto" : "Open in Ferreto" } : people.length ? { href: card(people[0]!.approvalId), label: "Open in Ferreto" } : postsLine ? { href: postsHref, label: "Review your posts" } : null;
   const html = emailLayout({
     preview,
     eyebrow: "Morning email",
     title: subject,
     subtitle: input.dateLabel,
     body: [
+      work.length
+        ? sectionTitle("Your emails") + work.map((l, i) => item({ first: i === 0, meta: WORK_META[l.id], title: l.title, href: `${base}${l.href}`, note: l.detail })).join("")
+        : "",
       people.length
         ? sectionTitle("People asking") +
           people
@@ -217,7 +234,7 @@ export function buildDigest(input: DigestInput): Digest {
       { href: `mailto:${SUPPORT}`, label: SUPPORT },
     ],
   });
-  return { subject, preview, text, html, empty, summary: { people: people.length, followUps: followUps.length, posts: posts.waiting } };
+  return { subject, preview, text, html, empty, summary: { people: people.length, followUps: followUps.length, posts: posts.waiting, ...(work.length ? { replies: todo.replies, emails: todo.ready } : {}) } };
 }
 
 // The same address `lib/notify/email.ts` sends from; kept here so this module stays importable by pure checks.
@@ -282,7 +299,7 @@ export async function loadDigestInput(
   const now = opts.now ?? new Date();
   const dayAgo = new Date(now.getTime() - 24 * 3_600_000).toISOString();
   const since = opts.since ?? dayAgo;
-  const [waiting, out, stuck, answered] = await Promise.all([
+  const [waiting, out, stuck, answered, outreach] = await Promise.all([
     db.from("approvals").select("id, kind, department, ref_kind, ref_id, snapshot, expires_at, auto_at, post_at").eq("user_id", userId).eq("status", "waiting").order("created_at").limit(100),
     db.from("content_items").select("idea, platform, final_text").eq("user_id", userId).eq("status", "published").gte("published_at", dayAgo).limit(20),
     db.from("work_orders").select("title, department, error").eq("user_id", userId).eq("status", "failed").gte("updated_at", dayAgo).limit(20),
@@ -298,7 +315,11 @@ export async function loadDigestInput(
       .gte("outcome_checked_at", since)
       .order("outcome_checked_at", { ascending: false })
       .limit(DIGEST_FOLLOW_UPS),
+    // Service role only, as the email is; the Dashboard has its own (`today-input.ts`).
+    emailParts ? db.rpc("outreach_todo_for", { p_user: userId, p_since: since }) : Promise.resolve({ data: null, error: null }),
   ]);
+  // The Email agent's part never costs the founder the rest of the email.
+  if (outreach.error) console.warn("[digest] outreach not read", outreach.error.message);
   for (const r of [waiting, out, stuck, answered]) if (r.error) throw new Error(`digest: ${r.error.message}`);
   type Card = { id: string; kind: string; department: string; ref_kind: string; ref_id: string; snapshot: Record<string, unknown>; expires_at: string | null; auto_at: string | null; post_at: string | null };
   const cards = (waiting.data ?? []) as Card[];
@@ -353,6 +374,7 @@ export async function loadDigestInput(
     people,
     followUps,
     posts,
+    outreach: readTodo(outreach.data),
     schedule: opts.schedule ?? "every morning",
     ...(opts.unsubscribeUrl ? { unsubscribeUrl: opts.unsubscribeUrl } : {}),
     waiting: cards.map((r) => ({ id: r.id, title: cardTitle(r.snapshot), department: r.department })),

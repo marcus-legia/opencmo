@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 process.env.OPENCMO_AGENT_FAKE = "1";
 
 import { memoryStore } from "./memory-store";
-import { DRAFTS_PER_RUN, cleanDraft, givesAway } from "./outreach-draft";
+import { DRAFTS_PER_RUN, cleanDraft, cleanLook, givesAway } from "./outreach-draft";
 import { drainCmoQueue } from "./runner";
 import type { Documents, OutreachDraftTarget } from "./types";
 
@@ -33,6 +33,10 @@ const target = (
 
 // Cleaning: the greeting is built here, a name only when the data shows it; links go; the subject is one line.
 const raw = {
+  about: "A wedding barn in Austin",
+  fit: "yes" as const,
+  fit_reason: "",
+  why: "They host 40 weddings a year",
   greeting_name: "Tom",
   subject: "  tents for\nyour weekends ",
   body: "Your barn hosts 40 weddings a year. See https://tentwise.test for more.\n\n\n\nWould that help?",
@@ -57,7 +61,7 @@ assert.equal(cleanDraft(raw, target(1), "").subject, "tents for your weekends");
 assert.ok(!cleanDraft(raw, target(1), "").body.includes("http"), "no links");
 assert.ok(!cleanDraft(raw, target(1), "").body.includes("\n\n\n"));
 // Bare domains go too, in the subject as well (security review 2026-12-22); "e.g." and "Node.js" stay.
-const bare = cleanDraft({ greeting_name: "", subject: "see tentwise.io now", body: "Visit tentwise.io/pricing, e.g. today. Built on Node.js." }, target(1), "");
+const bare = cleanDraft({ ...raw, greeting_name: "", subject: "see tentwise.io now", body: "Visit tentwise.io/pricing, e.g. today. Built on Node.js." }, target(1), "");
 assert.ok(!bare.subject.includes("tentwise.io") && !bare.body.includes("tentwise.io"), JSON.stringify(bare));
 assert.ok(bare.body.includes("e.g.") && bare.body.includes("Node.js"));
 // The secret: these say how someone was found.
@@ -70,6 +74,14 @@ for (const leak of [
   assert.ok(givesAway(leak), leak);
 }
 assert.ok(!givesAway("Your barn hosts forty weddings a year."));
+
+// The card's lines: from their website only, one line each, never how they were found; a fit needs a website that was read.
+assert.deepEqual(cleanLook(raw, true), { about: raw.about, why: raw.why, fit: "yes", fitReason: null });
+assert.deepEqual(cleanLook({ ...raw, fit: "no" }, false), { about: null, why: null, fit: null, fitReason: null });
+assert.equal(cleanLook({ ...raw, fit: "unsure" }, true).fit, null, "not sure is never a no");
+assert.equal(cleanLook({ ...raw, fit: "no", fit_reason: "They rent\ntents too" }, true).fitReason, "They rent tents too");
+assert.equal(cleanLook({ ...raw, why: "They are hiring a manager" }, true).why, null, "the secret stays one");
+assert.ok(cleanLook({ ...raw, about: "word ".repeat(80) }, true).about!.length <= 160);
 
 async function main() {
   // Twelve people wait: ten drafted, the next run queued.
@@ -110,6 +122,15 @@ async function main() {
   await drainCmoQueue(free.store);
   assert.deepEqual(none.output, { drafted: 0, why: "no_plan" });
   assert.equal(free.outreach.drafts.size, 0);
+
+  // The free look before the paywall: its people are written to without a plan, and only one run of them.
+  const look = memoryStore(docs);
+  look.account.paid = false;
+  look.outreach.preview = "task-1";
+  look.outreach.waiting = [target(1), target(2)];
+  const seen = look.enqueue("outreach_draft", { person: "p2" });
+  await drainCmoQueue(look.store);
+  assert.equal((seen.output as { drafted: number }).drafted, 2);
 
   console.log("outreach draft: ok");
 }

@@ -28,7 +28,16 @@ export const TEASER_CHARS = 70;
 
 export type PaywallPerson = { platform: string; community: string; summary: string; quote: string };
 export type PaywallPost = { platform: string; text: string; locked: boolean };
+/** The free look at the Email agent (owner, 2026-12-25): one person with the whole email, one line about each other. */
+export type PaywallEmail = {
+  running: boolean;
+  total: number;
+  shown: { name: string; about: string | null; why: string | null; subject: string; body: string } | null;
+  /** What each other business does; never its name or address. */
+  locked: string[];
+};
 export type PaywallData = {
+  email: PaywallEmail | null;
   scan: "running" | "done" | "none";
   people: { total: number; shown: PaywallPerson[] };
   posts: PaywallPost[];
@@ -58,6 +67,8 @@ export function shapePaywall(input: {
   total?: number;
   summaries: Map<string, string>;
   posts: PostRow[];
+  /** `outreach_preview()`; null when it could not be read. */
+  email?: unknown;
 }): PaywallData {
   const scan = input.scanStatus === "queued" || input.scanStatus === "running" ? "running" : input.scanStatus ? "done" : "none";
   const shown = input.opportunities.slice(0, SHOWN_PEOPLE).map((o) => ({
@@ -71,5 +82,22 @@ export function shapePaywall(input: {
     if (!text) return [];
     return [{ platform: p.platform, text: i === 0 ? text : teaser(text), locked: i !== 0 }];
   });
-  return { scan, people: { total: Math.max(input.total ?? 0, input.opportunities.length), shown }, posts };
+  return { scan, people: { total: Math.max(input.total ?? 0, input.opportunities.length), shown }, posts, email: shapeEmail(input.email) };
+}
+
+/** Null when there is nothing to show and nothing coming: a look that found no one leaves no empty box behind. */
+export function shapeEmail(raw: unknown): PaywallEmail | null {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const line = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  const s = (r.shown && typeof r.shown === "object" ? r.shown : {}) as Record<string, unknown>;
+  const [name, subject, body] = [line(s.name), line(s.subject), line(s.body)];
+  const shown = name && subject && body ? { name, about: line(s.about), why: line(s.why), subject, body } : null;
+  const running = r.running === true;
+  if (!shown && !running) return null;
+  return {
+    running,
+    total: shown ? Math.max(1, typeof r.total === "number" ? r.total : 1) : 0,
+    shown,
+    locked: shown && Array.isArray(r.locked) ? r.locked.flatMap((v) => line(v) ?? []) : [],
+  };
 }

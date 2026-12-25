@@ -8,7 +8,7 @@ import type { LibrarySaveItem, LibraryTopTheme } from "../library";
 import { personKey, reachLevel, type ReachCheck, type ReachLevel } from "../reach";
 import type { VideoSource } from "../writer/types";
 import { latestPerTopic } from "./context";
-import { isoDay, type CmoStore, type DraftRating, type CompetitorInsight, type ConnectedAccountRow, type ReplyOutcomeDue, type MetricRow, type ZernioPostRow, type NicheVideoInsight, type SalesSettings, type SubredditRule, type OutreachZone, type OutreachPlaceName, type OutreachDraftTarget, type Documents, type Goal, type ItemRow, type Lesson, type MemoryEvent, type Opportunity, type PostSource, type QueuedRun, type Step, type VoiceNoteRow, type WeekResults } from "./types";
+import { isoDay, type CmoStore, type DraftRating, type CompetitorInsight, type ConnectedAccountRow, type ReplyOutcomeDue, type MetricRow, type ZernioPostRow, type NicheVideoInsight, type SalesSettings, type SubredditRule, type OutreachZone, type OutreachPlaceName, type OutreachDraftTarget, type OutreachLook, type Documents, type Goal, type ItemRow, type Lesson, type MemoryEvent, type Opportunity, type PostSource, type QueuedRun, type Step, type VoiceNoteRow, type WeekResults } from "./types";
 import type { ReviewPost, WeeklyReview } from "../weekly-review";
 import type { AccountMetricRow } from "./metrics-source";
 import { chosenChannels, defaultPostingPlan, type PostingPlan } from "../posting-plan";
@@ -52,9 +52,11 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
     places?: { scope: OutreachPlaceName[]; office: OutreachPlaceName | null } | null;
     /** Spec 04: people waiting for a first email, the drafts saved (by person id), ids the founder edited, runs queued. */
     waiting: OutreachDraftTarget[]; drafts: Map<string, { subject: string; body: string }>; edited_drafts: Set<string>; queued: string[];
+    /** What each card says, and the run of the free look (null: none). */
+    looks: Map<string, OutreachLook>; preview: string | null;
   } = {
     site: null, timezone: null, edited: false, zones: [], location: null, started: 0,
-    waiting: [], drafts: new Map(), edited_drafts: new Set(), queued: [],
+    waiting: [], drafts: new Map(), edited_drafts: new Set(), queued: [], looks: new Map(), preview: null,
   };
   const salesSettings: SalesSettings = { excluded: [], pairs: [], platforms: [...SALES_PLATFORMS], cadence: "mwf" };
   const mentions = { used: 0 };
@@ -237,9 +239,11 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
     },
     outreachDraftTargets: async (_u, limit, person) =>
       outreach.waiting.filter((p) => !outreach.drafts.has(p.id) && (!person || p.id === person)).slice(0, limit),
-    async saveOutreachDraft(_u, personId, subject, body) {
+    outreachPreviewTask: async () => outreach.preview,
+    async saveOutreachDraft(_u, personId, subject, body, look) {
       if (outreach.edited_drafts.has(personId) || !outreach.waiting.some((p) => p.id === personId)) return false;
       outreach.drafts.set(personId, { subject, body });
+      outreach.looks.set(personId, look);
       return true;
     },
     async queueOutreachDrafts(_u, after) {

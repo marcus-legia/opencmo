@@ -40,6 +40,9 @@ export type CmoJobKind =
 /** One person the radar found who waits for a first email (cold outreach spec 04). */
 export type OutreachDraftTarget = { id: string; name: string; site: string; signal: string; personName: string | null; email: string; zone: string | null };
 
+/** What the person's card says, from their own website (2026-12-25). `fit` null: not sure, or the site was not read. */
+export type OutreachLook = { about: string | null; why: string | null; fit: "yes" | "no" | null; fitReason: string | null };
+
 /** One kind of customer the outreach radar searches for (cold outreach spec 01 §2, `outreach_zones`). */
 /** Cold outreach spec 08: a kind of customer and the ways the radar searches for it (`source` is one of `ZONE_SOURCES`). */
 export type OutreachZone = { who: string; why: string; plans: { source: string; query: string }[]; location: string | null };
@@ -463,7 +466,8 @@ export interface CmoStore {
   outreachSource(userId: string): Promise<{ site: string | null; timezone: string | null }>;
   /**
    * Cold outreach: writes the zones read from the site (`outreach_zones_from_ferreto`; false once the founder edited
-   * theirs) and starts the first radar run now (`outreach_radar_start`, any hour).
+   * theirs) and starts the first radar run now (`outreach_radar_start`, any hour), or the one free look at three people
+   * for an account without a plan (`outreach_radar_preview`).
    */
   saveOutreachZones(
     userId: string,
@@ -476,8 +480,10 @@ export interface CmoStore {
    * again"); saving one draft (`outreach_draft_save`: false when the founder decided or edited first); and queueing the
    * next run when people are left (`outreach_drafts_start`).
    */
-  outreachDraftTargets(userId: string, limit: number, person?: string): Promise<OutreachDraftTarget[]>;
-  saveOutreachDraft(userId: string, personId: string, subject: string, body: string): Promise<boolean>;
+  outreachDraftTargets(userId: string, limit: number, person?: string, task?: string): Promise<OutreachDraftTarget[]>;
+  /** The radar run of the free look before the paywall: without a plan, only its people are written to. */
+  outreachPreviewTask(userId: string): Promise<string | null>;
+  saveOutreachDraft(userId: string, personId: string, subject: string, body: string, look: OutreachLook): Promise<boolean>;
   queueOutreachDrafts(userId: string, after: string): Promise<boolean>;
   saveSubredditRule(rule: Omit<SubredditRule, "read_at">): Promise<void>;
   salesSettings(userId: string): Promise<SalesSettings>;

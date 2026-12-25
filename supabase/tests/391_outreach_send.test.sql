@@ -5,7 +5,7 @@ create extension if not exists pgtap with schema extensions;
 begin;
 set search_path to public, extensions;
 
-select plan(37);
+select plan(38);
 
 insert into auth.users (id, email) values
   ('e3910000-0000-4000-8000-00000000000a', 'send-a@test.local'),
@@ -41,6 +41,7 @@ select is((select address from public.outreach_mailboxes where user_id = 'e39100
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3910000-0000-4000-8000-00000000000a"}';
 select lives_ok($$ select public.outreach_signature_set('Marcus, Ferreto') $$, 'signature');
+select lives_ok($$ select public.outreach_address_set('1 Main St, Austin, TX 78701, USA') $$, 'postal address');
 select lives_ok($$ select public.outreach_block_set('https://www.Four.test/about', true) $$, 'a domain from a pasted link');
 select is((select value from public.outreach_blocks where user_id = 'e3910000-0000-4000-8000-00000000000a'), 'four.test', 'kept as the domain');
 select throws_ok($$ select public.outreach_block_set('not a domain', true) $$, '22023', null, 'nonsense refused');
@@ -53,7 +54,7 @@ select throws_ok($$ select public.outreach_send_begin('e3911000-0000-4000-8000-0
   '22023', null, 'an address that does not exist');
 
 select is((public.outreach_send_begin('e3911000-0000-4000-8000-000000000001', 'Hi', 'Body'))->>'body',
-  E'Body\n\nMarcus, Ferreto\n\nIf this isn''t relevant, just reply "no" and I won''t write again.', 'signature and the stop line');
+  E'Body\n\nMarcus, Ferreto\n1 Main St, Austin, TX 78701, USA\n\nIf this isn''t relevant, just reply "no" and I won''t write again.', 'signature and the stop line');
 select is((public.outreach_send_begin('e3911000-0000-4000-8000-000000000001', 'Other', 'Other'))->>'subject', 'Hi',
   'a second click gets the message in flight, not a new one');
 reset role;

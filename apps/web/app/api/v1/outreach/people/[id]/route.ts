@@ -51,6 +51,13 @@ const Body = z.discriminatedUnion("action", [
     replyId: z.string().uuid(),
   }),
   z.object({ action: z.literal("close") }),
+  // Not now, with the day they come back; Won; and undo for either, or for Done.
+  z.object({
+    action: z.literal("later"),
+    on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a day."),
+  }),
+  z.object({ action: z.literal("won") }),
+  z.object({ action: z.literal("reopen") }),
   // Gmail never confirmed an email: the founder looked in their Sent folder.
   z.object({ action: z.literal("settle"), wentOut: z.boolean() }),
 ]);
@@ -87,6 +94,15 @@ export const PATCH = withApi(
       );
     } else if (body.action === "close") {
       await rpcOrThrow(supabase, "outreach_person_close", {
+        p_person: params.id,
+      });
+    } else if (body.action === "later") {
+      await rpcOrThrow(supabase, "outreach_person_later", {
+        p_person: params.id,
+        p_on: body.on,
+      });
+    } else if (body.action === "won" || body.action === "reopen") {
+      await rpcOrThrow(supabase, `outreach_person_${body.action}`, {
         p_person: params.id,
       });
     } else if (body.action === "settle") {

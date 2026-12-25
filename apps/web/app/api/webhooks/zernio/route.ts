@@ -3,8 +3,12 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { handleZernioWebhook } from "@/lib/departments/publish/webhook-handle";
 import { MAX_WEBHOOK_BYTES } from "@/lib/departments/publish/webhook";
 import { ZERNIO_BASE_URL } from "@/lib/departments/publish/zernio";
+import { emailSender } from "@/lib/notify/email";
+import { vapidFromEnv } from "@/lib/notify/push";
+import { sendReplyAlerts } from "@/lib/notify/reply-alert";
 import { readReply } from "@/lib/outreach/inbox";
 import { mailAdapter } from "@/lib/outreach/mail";
+import { SITE_URL } from "@/lib/site";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +50,9 @@ export async function POST(request: NextRequest) {
         } catch {
           return; // Sending is not switched on: the hourly schedule has nothing to read with either.
         }
-        await readReply(admin, mail, row);
+        // The founder hears about a real reply now, not at the next morning email.
+        if ((await readReply(admin, mail, row)) === "reply")
+          await sendReplyAlerts(admin, emailSender(), vapidFromEnv(), { appUrl: SITE_URL });
       }),
   });
   if (answer.status >= 400) console.warn("[zernio] webhook answered", answer.status, answer.body.error);

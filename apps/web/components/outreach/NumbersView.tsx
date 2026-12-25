@@ -44,6 +44,7 @@ export function NumbersView({ view }: { view: RadarView }) {
   const stats: { label: string; value: number; rate?: string }[] = [
     { label: "Sent", value: t.sent },
     { label: "Replied", value: t.replied, rate: percent(t.replied, t.sent) },
+    { label: "Won", value: t.won },
     { label: "Said no", value: t.saidNo, rate: percent(t.saidNo, t.sent) },
     { label: "Bounced", value: t.bounced, rate: percent(t.bounced, t.sent) },
     { label: "Not a fit", value: t.notFit },
@@ -87,7 +88,7 @@ export function NumbersView({ view }: { view: RadarView }) {
       ) : null}
 
       <Card data-testid="numbers-total">
-        <CardContent className="grid grid-cols-2 gap-4 sm:grid-cols-5">
+        <CardContent className="grid grid-cols-2 gap-4 sm:grid-cols-6">
           {stats.map((s) => (
             <div key={s.label} className="flex flex-col gap-0.5">
               <span className="text-xs text-muted-foreground">{s.label}</span>

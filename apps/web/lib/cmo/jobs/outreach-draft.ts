@@ -4,7 +4,8 @@
  * their own Gmail (spec 05). Nothing is sent here.
  *
  * One run drafts up to ten people, newest first, then queues the next run while people are left. `{ person }` drafts
- * only that one ("write it again"). A draft the founder edited is never written over (`outreach_draft_save`).
+ * only that one ("write it again"). The same read of their website says what they do, why them, and whether they fit;
+ * someone who clearly does not is set aside with the reason, never deleted (owner, 2026-12-25). A draft the founder edited is never written over (`outreach_draft_save`).
  *
  * How the radar found someone is the founder's secret and Ferreto's (owner, 2026-12-22: "bí mật"): the email never
  * says where they were found, never mentions a job post, a launch post, a map or a search. The signal only tells the
@@ -17,13 +18,34 @@ import { readSite, SiteError, type SiteSnapshot } from "../site";
 import { skillText } from "../skills";
 import { cleanUntrusted, escapeAttribute, escapeForTag } from "../untrusted";
 import type { JobContext, JobOutput } from "./runner";
-import type { OutreachDraftTarget } from "./types";
+import type { OutreachDraftTarget, OutreachLook } from "./types";
 
 export const DRAFTS_PER_RUN = 10;
 export const SUBJECT_MAX = 80;
 export const BODY_MAX_WORDS = 130;
 
+/** One line on the person's card (`outreach_people.about`, `why`, `fit_reason` hold 200). */
+export const LINE_MAX = 160;
+
 export const DraftSchema = z.object({
+  about: z
+    .string()
+    .describe(
+      "What this business does, one plain line of at most 15 words from their website; empty when there is no website",
+    ),
+  fit: z
+    .enum(["yes", "no", "unsure"])
+    .describe(
+      "Could this business buy and use what the founder sells? no only when their website clearly shows they could not",
+    ),
+  fit_reason: z
+    .string()
+    .describe("Only when fit is no: why not, one plain line; else empty"),
+  why: z
+    .string()
+    .describe(
+      "Why the founder should write to them, one plain line of at most 20 words from what their website shows; empty when nothing shows it",
+    ),
   greeting_name: z
     .string()
     .describe(
@@ -43,6 +65,12 @@ export type DraftRaw = z.infer<typeof DraftSchema>;
 export const DRAFT_SYSTEM = `You write the first cold email from a solo founder to one business, for the founder to read, edit and send from their own Gmail.
 
 ${skillText("no-ai-slop")}
+
+First, look at the business for the founder:
+- about: what they do and for whom, as their website says it.
+- fit: "no" only when <their_website> clearly shows they could not be a customer: they sell the same thing as the founder, they are not the kind of business <founder> sells to, or the business has closed. When you are not sure, or the website is missing, say "unsure". Size, taste or a weak website are never a reason for "no".
+- why: the one thing on their website that makes the founder's product useful to them. It is shown to the founder, so be concrete. Never say how they were found.
+Then write the email, whatever the fit: the founder may disagree with you.
 
 The email:
 - Opens with one specific, true thing about THEIR business, taken from <their_website>: what they make, who they serve, something on their site. Never flattery ("love what you're doing", "impressive").
@@ -124,9 +152,37 @@ function firstName(
   return seen.toLowerCase().includes(name.toLowerCase()) ? name : null;
 }
 
+/**
+ * What the card says about the person: one clean line each, or nothing. The fit counts only when their website was read,
+ * and a line that would give away how they were found is dropped (`givesAway`).
+ */
+export function cleanLook(
+  raw: DraftRaw,
+  siteRead: boolean,
+): OutreachLook {
+  const line = (text: string): string | null => {
+    const one = text.replace(LINK, "").replace(/\s+/g, " ").trim();
+    if (!one || givesAway(one)) return null;
+    return one.length > LINE_MAX
+      ? `${one.slice(0, LINE_MAX - 1).replace(/\s+\S*$/, "")}…`
+      : one;
+  };
+  if (!siteRead) return { about: null, why: null, fit: null, fitReason: null };
+  return {
+    about: line(raw.about),
+    why: line(raw.why),
+    fit: raw.fit === "no" ? "no" : raw.fit === "yes" ? "yes" : null,
+    fitReason: raw.fit === "no" ? line(raw.fit_reason) : null,
+  };
+}
+
 /** CI stand-in: a plain draft from the business name. */
 function fakeDraft(target: OutreachDraftTarget): DraftRaw {
   return {
+    about: `${target.name || target.site} runs events`,
+    fit: "yes",
+    fit_reason: "",
+    why: "Their site shows a small team doing its own sales",
     greeting_name: "",
     subject: `A question for ${target.name || target.site}`.slice(
       0,
@@ -138,11 +194,15 @@ function fakeDraft(target: OutreachDraftTarget): DraftRaw {
 
 export async function outreachDraft(ctx: JobContext): Promise<JobOutput> {
   const userId = ctx.run.user_id;
-  const person =
+  let person =
     typeof ctx.run.input?.person === "string"
       ? ctx.run.input.person
       : undefined;
-  if (!(await ctx.store.paid(userId))) return { drafted: 0, why: "no_plan" };
+  // Without a plan, only the people of the free look before the paywall are written to.
+  const paid = await ctx.store.paid(userId);
+  const look = paid ? null : await ctx.store.outreachPreviewTask(userId);
+  if (!paid && !look) return { drafted: 0, why: "no_plan" };
+  if (look) person = undefined;
   const targets = await ctx.step(
     "read",
     "Find people waiting for a first email",
@@ -151,6 +211,7 @@ export async function outreachDraft(ctx: JobContext): Promise<JobOutput> {
         userId,
         person ? 1 : DRAFTS_PER_RUN,
         person,
+        look ?? undefined,
       ),
   );
   if (targets.length === 0) return { drafted: 0 };
@@ -191,7 +252,7 @@ export async function outreachDraft(ctx: JobContext): Promise<JobOutput> {
         system: DRAFT_SYSTEM,
         prompt: prompt + extra,
         schema: DraftSchema,
-        maxTokens: 900,
+        maxTokens: 1100,
         label: "outreach_draft",
         failure: "We could not write this email. Try again in a minute.",
       });
@@ -210,6 +271,7 @@ export async function outreachDraft(ctx: JobContext): Promise<JobOutput> {
         target.id,
         clean.subject,
         clean.body,
+        cleanLook(draft, site !== ""),
       );
     });
     if (saved) drafted += 1;

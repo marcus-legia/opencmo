@@ -265,11 +265,16 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
               api<RadarView>("/outreach/mailbox", { method: "DELETE" }),
             )
           }
-          saveSignature={(signature) =>
+          saveSender={(sender) =>
+            void send(() =>
+              api<RadarView>("/outreach/sending", jsonBody(sender, "PUT")),
+            )
+          }
+          setReplyAlerts={(replyAlerts) =>
             void send(() =>
               api<RadarView>(
                 "/outreach/sending",
-                jsonBody({ signature }, "PUT"),
+                jsonBody({ replyAlerts }, "PUT"),
               ),
             )
           }

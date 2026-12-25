@@ -12,6 +12,8 @@ import { publishAdapter } from "@/lib/departments/publish/adapter";
 import { DEPARTMENTS, type Department } from "@/lib/screens/common";
 import { localDay, localMidnight } from "@/lib/time-zone";
 
+import { readTodo } from "@/lib/outreach/todo";
+
 import { cardTitle } from "./digest";
 import { NUDGE_AFTER_DAYS } from "./reach";
 import { safeZone, todayPlatform, type TodayCard, type TodayFailedSlot, type TodayFollowUp, type TodayInput, type TodayPlatform } from "./today";
@@ -69,7 +71,7 @@ export async function loadTodayInput(
   const publishing = publishConfigured(opts.env);
 
   const nudgeBefore = new Date(now.getTime() - NUDGE_AFTER_DAYS * 86_400_000).toISOString();
-  const [waiting, decidedToday, decidedEver, strategy, failed, published, tomorrow, accounts, rate, coming, following] = await Promise.all([
+  const [waiting, decidedToday, decidedEver, strategy, failed, published, tomorrow, accounts, rate, coming, following, outreach] = await Promise.all([
     db.from("approvals").select("id, kind, department, ref_kind, ref_id, snapshot, created_at, expires_at").eq("user_id", userId).eq("status", "waiting")
       .order("created_at").limit(100),
     // The rows, not a count: a time approved with its post is a `schedule` card that was born decided, and counting
@@ -102,7 +104,10 @@ export async function loadTodayInput(
     db.from("opportunities").select("id, community, person_status, status_at, replied_at").eq("user_id", userId)
       .or(`person_status.eq.answered_back,and(person_status.eq.replied,replied_at.lt.${nudgeBefore},nudge_draft.not.is.null)`)
       .order("status_at", { ascending: false, nullsFirst: false }).limit(20),
+    opts.asService ? db.rpc("outreach_todo_for", { p_user: userId }) : db.rpc("outreach_todo"),
   ]);
+  // The Email agent's rows never cost the founder the rest of Today.
+  if (outreach.error) console.warn("[today] outreach not read", outreach.error.message);
 
   const cardRows = check(waiting, "approvals") as CardDb[];
   // A reply card's thread date, for the hot-lead rule (a thread under a day old); the snapshot keeps no date.
@@ -169,6 +174,7 @@ export async function loadTodayInput(
     needsAccount,
     upcoming: [...new Set((check(coming, "upcoming") as { platform: string }[]).flatMap((slot) => todayPlatform(slot.platform) ?? []))],
     followUps,
+    ...(outreach.error ? {} : { outreach: readTodo(outreach.data) }),
     firstRun: { readStrategy: (strategy.count ?? 0) > 0 && (decidedEver.count ?? 0) === 0, rateDrafts: rate },
   };
 }

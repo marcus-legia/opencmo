@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { Icon } from "@/components/icons";
@@ -31,8 +32,9 @@ import {
   NOT_FIT_REASONS,
   PEOPLE_TABS,
   PEOPLE_TAB_LABEL,
-  STOP_LINE,
+  emailTail,
   filterPeople,
+  senderMissing,
   type NotFitReason,
   type PeopleFilter,
   type RadarPerson,
@@ -53,6 +55,9 @@ export type PersonAction =
   | { action: "follow_up"; body: string }
   | { action: "answer"; body: string; replyId?: string }
   | { action: "close" }
+  | { action: "later"; on: string }
+  | { action: "won" }
+  | { action: "reopen" }
   | { action: "settle"; wentOut: boolean };
 
 /**
@@ -109,7 +114,7 @@ export function PeopleList({
         <div
           role="tablist"
           aria-label="Which people"
-          className="inline-flex h-9 items-center rounded-lg bg-muted p-[3px]"
+          className="inline-flex h-9 max-w-full items-center overflow-x-auto rounded-lg bg-muted p-[3px] [scrollbar-width:none]"
         >
           {PEOPLE_TABS.map((tab) => (
             <button
@@ -186,7 +191,8 @@ export function PeopleList({
           drafting={view.drafting}
           mail={{
             mailbox: view.mailbox,
-            signature: view.signature,
+            tail: emailTail(view, true),
+            missing: senderMissing(view),
             capReached: view.sending.sent >= view.sending.cap,
             cap: view.sending.cap,
           }}
@@ -226,7 +232,9 @@ export function PeopleList({
                     {p.name || p.site}
                   </span>
                   <span className="hidden max-w-[45%] min-w-0 truncate text-muted-foreground sm:block">
-                    {p.draft?.subject ?? p.email ?? ""}
+                    {p.state === "set_aside"
+                      ? (p.fitReason ?? "")
+                      : (p.about ?? p.draft?.subject ?? p.email ?? "")}
                   </span>
                   {p.label ? <LabelBadge label={p.label} /> : null}
                 </button>
@@ -247,6 +255,8 @@ function emptyLine(filter: PeopleFilter, view: RadarView): string {
       return view.settings.enabled
         ? "Nobody waiting. The radar searches every morning."
         : "Nobody waiting. The radar is off.";
+    case "set_aside":
+      return "Nobody set aside. People whose website shows they are not a fit land here.";
     case "skipped":
       return "Nobody skipped.";
     case "not_fit":
@@ -282,7 +292,9 @@ function PersonCard({
   drafting: boolean;
   mail: {
     mailbox: RadarView["mailbox"];
-    signature: string | null;
+    /** What goes under the email, and what is still missing before one may go out. */
+    tail: string;
+    missing: string | null;
     capReached: boolean;
     cap: number;
   };
@@ -329,6 +341,35 @@ function PersonCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        {p.about || p.why ? (
+          <dl
+            className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-lg bg-muted/50 px-3.5 py-3 text-sm max-sm:grid-cols-1 max-sm:gap-y-0.5"
+            data-testid="person-look"
+          >
+            {p.about ? (
+              <>
+                <dt className="text-muted-foreground">What they do</dt>
+                <dd className="m-0 max-sm:mb-1.5">{p.about}</dd>
+              </>
+            ) : null}
+            {p.why ? (
+              <>
+                <dt className="text-muted-foreground">Why them</dt>
+                <dd className="m-0">{p.why}</dd>
+              </>
+            ) : null}
+          </dl>
+        ) : null}
+
+        {p.state === "set_aside" ? (
+          <div className="flex flex-col gap-0.5 text-sm" data-testid="set-aside-reason">
+            <p className="font-medium">Ferreto set them aside</p>
+            <p className="text-muted-foreground">
+              {p.fitReason ?? "Their website shows they are not a fit."}
+            </p>
+          </div>
+        ) : null}
+
         {p.email ? (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted-foreground">To</span>
@@ -403,7 +444,7 @@ function PersonCard({
                 className="font-sans text-sm whitespace-pre-wrap text-muted-foreground"
                 data-testid="draft-tail"
               >
-                {[mail.signature, STOP_LINE].filter(Boolean).join("\n\n")}
+                {mail.tail}
               </pre>
               {changed ? (
                 <div className="flex gap-2">
@@ -506,6 +547,23 @@ function PersonCard({
           </div>
         ) : waiting ? (
           <div className="flex flex-wrap items-center gap-2">
+            {mail.missing && mail.mailbox && !mail.mailbox.disconnected ? (
+              <div
+                className="mb-1 flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border px-3.5 py-3 text-sm"
+                role="status"
+                data-testid="sender-missing"
+              >
+                <span>
+                  Add your {mail.missing} before you send. It goes under every
+                  first email.
+                </span>
+                <Button variant="outline" size="sm" asChild>
+                  <Link href="/app/agents/email/settings#signature">
+                    Add {mail.missing.includes(" and ") ? "them" : "it"}
+                  </Link>
+                </Button>
+              </div>
+            ) : null}
             {!mail.mailbox || mail.mailbox.disconnected ? (
               <Button
                 size="sm"
@@ -524,6 +582,7 @@ function PersonCard({
                   !p.draft ||
                   p.state !== "waiting" ||
                   mail.capReached ||
+                  mail.missing !== null ||
                   !subject.trim() ||
                   !body.trim()
                 }
@@ -582,8 +641,10 @@ function PersonCard({
               </p>
             ) : null}
           </div>
-        ) : p.state === "skipped" || p.state === "not_fit" ? (
-          <div>
+        ) : p.state === "skipped" ||
+          p.state === "not_fit" ||
+          p.state === "set_aside" ? (
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -593,6 +654,17 @@ function PersonCard({
             >
               Put back on the list
             </Button>
+            {p.state === "set_aside" ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => act(p.id, { action: "not_fit", reason: null })}
+                data-testid="set-aside-agree"
+              >
+                Agree, not a fit
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </CardContent>
