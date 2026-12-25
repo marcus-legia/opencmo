@@ -26,8 +26,8 @@ const shelf = (): Ingredient[] =>
   pillars.flatMap((p) => THINGS.map((thing, n) => ({ id: `${p.name}-${n}`, pillar: p.name, line: `In ${p.name.toLowerCase()} the ${thing} needs ${["warm soap", "dry cloth", "slow drying", "white vinegar", "cold rinsing", "gentle brushing", "short soaking", "daily airing"][n]}`, kind: KINDS[n % 4]!, quote: "", url: "https://www.reddit.com/r/CleaningTips/comments/1/", place: "r/CleaningTips", score: n, origin: "scan" as const, status: "new" as const, pinned: false, used_at: null, created_at: "2026-12-20T00:00:00Z" })));
 
 type Call = { label: string; prompt: string; system: string };
-const stocked = (rows = shelf(), content_plan?: string) => {
-  const m = memoryStore(content_plan ? { ...docs, post_plan: { ...docs.post_plan, content_plan } } : docs, []);
+const stocked = (rows = shelf(), plan: Record<string, unknown> = {}) => {
+  const m = memoryStore({ ...docs, post_plan: { ...docs.post_plan, ...plan } }, []);
   m.posting.plan = { text: { x: 1, threads: 1, linkedin: 0, facebook: 0 }, video: { tiktok: 0, instagram: 0, youtube: 0 } };
   m.ingredients.push(...rows);
   return m;
@@ -154,7 +154,7 @@ async function main() {
   {
     const at = (n: number) => new Date(Date.parse(`${isoDay()}T00:00:00Z`) + n * 86_400_000);
     const name = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"][at(3).getUTCDay()];
-    const m = stocked(shelf(), `On ${name}, share a before and after of one room`);
+    const m = stocked(shelf(), { content_plan: `On ${name}, share a before and after of one room` });
     m.items.push({ id: "mine", run_id: null, department: "post", platform: "X", day: isoDay(2), idea: "Why I quote by the room", reason: "Your idea.", status: "planned", priority: "medium", body: { slot: 0, targets: ["x", "threads"], source: "founder" }, final_text: null, external_url: null, decided_at: null, published_at: null, created_at: new Date().toISOString() } as ItemRow);
     m.enqueue("plan_week", {});
     await drain(m);
@@ -175,6 +175,32 @@ async function main() {
     four.enqueue("plan_week", {});
     await drain(four);
     assert.deepEqual([...new Set([...posts(four), ...posts(four, "in_review")].map((i) => i.day))].sort(), [0, 1, 2, 3].map((n) => isoDay(n)));
+  }
+  // What a pillar says reaches all three steps: the plan, the writing, and the check of what was written.
+  {
+    const m = stocked(shelf(), { pillars: pillars.map((p, i) => ({ ...p, promise: `Reader promise ${i}`, standing: `Founder standing ${i}` })) });
+    m.enqueue("plan_week", {});
+    const planning = (await drain(m)).find((c) => c.label === "plan_week")!.prompt;
+    const item = posts(m).find((i) => storedPlan(i.body)!.pillar)!;
+    const plan = storedPlan(item.body)!;
+    const at = pillars.findIndex((p) => p.name === plan.pillar);
+    for (const [i, p] of pillars.entries()) {
+      assert.ok(planning.includes(`<pillar name="${p.name}" proof="reasoned"`), "plan: every pillar");
+      assert.ok(planning.includes(`Reader promise ${i}`) && planning.includes(`Founder standing ${i}`), "plan: what it says");
+    }
+    assert.ok(planning.includes(`What it teaches: ${plan.line}`), "plan: the post's own line");
+
+    item.day = isoDay();
+    m.enqueue("post_draft", { source: "schedule", item_id: item.id });
+    const off = "You can grow faster when you post more often and talk to your audience.";
+    const on = `${plan.line}.\n\nYou see it the next day.`;
+    const calls = await drain(m, (call) => ({ pick_format: { spark: plan.line, format: plan.format }, draft_post: { text: off, rationale: "" }, fix_post: { text: on, rationale: "" }, write_hooks: { hooks: [] } })[call.label]);
+    const writing = calls.find((c) => c.label === "draft_post")!.prompt;
+    for (const said of [plan.line, `Reader promise ${at}`, `Founder standing ${at}`]) assert.ok(writing.includes(said), `writing: ${said}`);
+    const fix = calls.find((c) => c.label === "fix_post");
+    assert.ok(fix, "check: a post that left its pillar is written again");
+    assert.ok(/<problems>[\s\S]*<\/problems>/.exec(fix.prompt)![0].includes(plan.line), "check: and told what to teach");
+    assert.equal(m.items.find((i) => i.id === item.id)!.body.text, on);
   }
   // An empty Library: the week says so instead of repeating itself.
   {

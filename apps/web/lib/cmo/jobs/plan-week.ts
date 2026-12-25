@@ -67,6 +67,7 @@ Rules:
 - Posts: exactly one post idea for each slot in <post_slots>, with that slot's day_offset and slot number. One post goes to every platform its slot lists, so write an idea that stands on its own on each of them.
 - Post topics come from <library>: the problems people raised in conversations we read. Each post takes one theme, says what the founder knows about it, and lists in sources the ids of the one to three conversations it is written from. Spread the week over the themes people raised most. Never name a person, quote a post's title, or say where the founder found them. When <library> is empty, plan from <content_plan>, the founder's brief if there is one, and the strategy, and leave sources empty.
 - Every share post without a <library> source teaches one line from <pillars>. Write its idea as the pillar's name exactly as given, a colon, then the point of that one line in its own key words. A different line each time. You know more about this trade than those lines say: leave it out. An idea that is not in <pillars>, <library> or <content_plan> is thrown away.
+- Aim each pillar post at what <pillars> says the reader gets, and claim no more than that pillar's "How it may be stated" allows.
 - The reader is the customer in the strategy, not somebody in the same trade.
 - No post is written from the news. If <content_plan> asks for news posts, plan that slot from its other lines instead.
 - At most two posts a week get an image (image true): a launch, a product screen, a before and after. The image is the post's title on the founder's brand, or a frame of their product; nothing is generated. Every other item has image false.
@@ -378,6 +379,7 @@ export const ANGLE_SYSTEM = `You are the CMO for a small business. The week's po
 Rules:
 - One angle for every post in <week>, with that post's id. Never change a post's topic, idea or format, and never swap ideas between posts.
 - An angle comes from the post's own idea, in its key words. You know more about this trade than the idea says: leave it out. An angle that brings in another fact, tip or number is thrown away.
+- <pillars> says what the reader gets from each topic, why the founder can say it and how it may be stated. Aim the angle at what the reader gets, and claim no more than that allows. It is no source of new facts.
 - Say it from the side of the reader, the customer in the strategy: what happens to them, what it costs them, what they can do. Not somebody in the same trade.
 - Fit the format: a comparison sets two things side by side, a habit fix names the habit, a hot take makes a claim people can argue with.
 - A second version says the same idea from another side than the post it follows.
@@ -494,7 +496,7 @@ export async function planWeek(ctx: JobContext): Promise<JobOutput> {
         fake: () => ({ items: [] }),
         agent: "planner",
         system: ANGLE_SYSTEM,
-        prompt: `${documentsBlock(withoutOwnBlocks(docs))}\n\n${contentPlanBlock(docs)}\n\n${memories}\n\n${goalBlock(goal)}${insightBlock(insight)}\n\n<last_week>\n${lastWeek}\n</last_week>\n\n${weekBlock(filled, today)}\n\nToday is ${ctx.today}. Write the angle of each post.`,
+        prompt: `${documentsBlock(withoutOwnBlocks(docs))}\n\n${contentPlanBlock(docs)}\n\n${pillarsBlock(pillars, { lines: false })}\n\n${memories}\n\n${goalBlock(goal)}${insightBlock(insight)}\n\n<last_week>\n${lastWeek}\n</last_week>\n\n${weekBlock(filled, today)}\n\nToday is ${ctx.today}. Write the angle of each post.`,
         schema: AnglesSchema,
         label: "plan_week",
         failure: "We could not word your week.",

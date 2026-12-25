@@ -14,7 +14,7 @@
  */
 
 import { PILLAR_PROOFS, type PillarProof } from "../documents";
-import { grounded } from "../grounded";
+import { grounded, sharesSubject } from "../grounded";
 import { vagueHook } from "../writer/hooks";
 import { escapeAttribute, escapeForTag } from "../untrusted";
 import type { Documents, ItemRow } from "./types";
@@ -170,18 +170,54 @@ export function freshEvidence(pillar: Pillar, recent: readonly ItemRow[] = []): 
   return byDetail(unused.length ? unused : pillar.evidence).slice(0, EVIDENCE_PER_POST);
 }
 
-/** Every pillar with all its material, for the planner; "" with none. */
-export const pillarsBlock = (pillars: readonly Pillar[]): string =>
-  pillars.length
-    ? `<pillars>\n${pillars.map((p) => `<pillar name="${escapeAttribute(p.name)}">\n${p.evidence.map((line) => `- ${escapeForTag(line)}`).join("\n")}\n</pillar>`).join("\n")}\n</pillars>`
-    : "";
-
 /** How the writer may phrase this pillar's evidence, from its proof level. */
 const PROOF_RULE: Record<PillarProof, string> = {
   measured: "The founder measured these: you may give their numbers as the founder's own.",
   observed: "The founder has seen these but not measured them: write them as what they see, with no number presented as measured.",
   reasoned: "These are the founder's reasoning, not a result they measured: argue them, and claim no outcome or number.",
 };
+
+/**
+ * Every pillar for the planner, "" with none: its subject, what the reader gets, why the founder may say it, how far its
+ * lines may be claimed, and the lines. `lines: false` leaves the lines out, for a week whose posts already carry one
+ * each: the others would only tempt the angle away from its own.
+ */
+export const pillarsBlock = (pillars: readonly Pillar[], { lines: withLines = true }: { lines?: boolean } = {}): string =>
+  pillars.length
+    ? `<pillars>\n${pillars
+        .map((p) =>
+          [
+            `<pillar name="${escapeAttribute(p.name)}" proof="${p.proof}" product="${p.product ? "true" : "false"}">`,
+            p.promise ? `What the reader gets: ${escapeForTag(p.promise)}` : "",
+            p.standing ? `Why the founder can say it: ${escapeForTag(p.standing)}` : "",
+            `How it may be stated: ${PROOF_RULE[p.proof]}`,
+            ...(withLines ? p.evidence.map((line) => `- ${escapeForTag(line)}`) : []),
+            "</pillar>",
+          ].filter(Boolean).join("\n"),
+        )
+        .join("\n")}\n</pillars>`
+    : "";
+
+/** "We measured…", "our data shows…": a result of the founder's own. */
+const OWN_RESULT = /\b(?:(?:we|i)(?:['’]ve| have)? (?:measured|tested|tracked)|our (?:own )?(?:data|numbers|tests?|results) (?:shows?|says?|proves?))\b/i;
+
+/**
+ * The finished post held against the pillar it was written from: it says something of its lines, and claims no result of
+ * the founder's own that the pillar does not give. Advice for the one rewrite, never a reason to lose the post: shared
+ * words prove a post left its pillar better than they prove it stayed, and a plain rewording may share few.
+ * `theirBrief`: the founder wrote the brief, so a result in it is theirs to claim.
+ */
+export function pillarAdvice(text: string, picked: { pillar: Pillar; evidence: readonly string[] } | null, theirBrief = false): string[] {
+  if (!picked) return [];
+  const { pillar, evidence } = picked;
+  const claim = pillar.proof === "measured" || theirBrief ? null : OWN_RESULT.exec(text);
+  return [
+    ...(evidence.length && !evidence.some((line) => sharesSubject(text, line))
+      ? [`It does not teach what its topic "${pillar.name}" gives it. Build the post on this: ${evidence.map((line) => `"${line}"`).join(" or ")}`]
+      : []),
+    ...(claim ? [`It says "${claim[0]}", and the founder has not measured this. Make the point without claiming a result.`] : []),
+  ];
+}
 
 /** Said once, under the evidence: the proof level decides the claim and must never become a line in the post. */
 const NO_HEDGE =
