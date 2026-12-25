@@ -51,6 +51,8 @@ const Body = z.discriminatedUnion("action", [
     replyId: z.string().uuid(),
   }),
   z.object({ action: z.literal("close") }),
+  // Gmail never confirmed an email: the founder looked in their Sent folder.
+  z.object({ action: z.literal("settle"), wentOut: z.boolean() }),
 ]);
 const Id = z.string().uuid();
 
@@ -86,6 +88,11 @@ export const PATCH = withApi(
     } else if (body.action === "close") {
       await rpcOrThrow(supabase, "outreach_person_close", {
         p_person: params.id,
+      });
+    } else if (body.action === "settle") {
+      await rpcOrThrow(supabase, "outreach_send_settle", {
+        p_person: params.id,
+        p_went_out: body.wentOut,
       });
     } else if (body.action === "edit") {
       await rpcOrThrow(supabase, "outreach_draft_edit", {

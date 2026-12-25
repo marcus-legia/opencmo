@@ -135,6 +135,14 @@ const str = (v: unknown): string | null =>
 /** Zernio's answer as the founder reads it. */
 export function mailError(status: number, body: unknown): MailError {
   const code = zernioErrorOf(body).code;
+  // A bare 401 is about Ferreto's own API key, not the founder's Gmail (as in posting): never ask them to reconnect.
+  if (status === 401 && !/disconnect|reconnect/.test(code)) {
+    console.error("[outreach] Zernio refused our API key", code || status);
+    return new MailError(
+      "not_configured",
+      "Sending is paused on our side. Try again later.",
+    );
+  }
   if (
     status === 401 ||
     status === 412 ||

@@ -12594,6 +12594,7 @@ CREATE FUNCTION public.outreach_person_save(p_task uuid, p_person jsonb) RETURNS
 declare
   v_task public.tasks;
   v_id uuid;
+  v_same text;
   v_zone uuid := nullif(p_person->>'zone_id', '')::uuid;
 begin
   select * into v_task from public.tasks where id = p_task and kind = 'outreach_radar' and status = 'running';
@@ -12602,6 +12603,16 @@ begin
   end if;
   if v_zone is not null and not exists (select 1 from public.outreach_zones where id = v_zone and user_id = v_task.user_id) then
     v_zone := null;
+  end if;
+  if p_person->>'state' in ('waiting', 'unchecked') then
+    select o.site into v_same from public.outreach_people o
+    where o.user_id = v_task.user_id and o.email = lower(p_person->>'email') and o.site <> lower(p_person->>'site')
+      and o.state in ('waiting', 'unchecked', 'sent', 'replied', 'declined', 'bounced', 'done')
+    order by o.created_at limit 1;
+    if v_same is not null then
+      p_person := p_person || jsonb_build_object('state', 'dropped', 'email', null, 'email_label', null, 'verify', null,
+        'backups', '[]'::jsonb, 'drop_reason', left('same address as ' || v_same, 120));
+    end if;
   end if;
   insert into public.outreach_people as p (user_id, zone_id, task_id, source, site, name, source_url, signal, person_name,
     email, email_label, email_source, verify, backups, checked_at, state, drop_reason)
@@ -12984,6 +12995,10 @@ begin
   select * into v_msg from public.outreach_messages
   where person_id = p_person and kind = p_kind and status = 'sending' and step is not distinct from v_step;
   if found then
+    if public.outreach_send_unanswered(v_msg.status, v_msg.created_at) then
+      raise exception 'Gmail never confirmed your last email to them. Look in your Sent folder, then say if it is there.'
+        using errcode = 'P0001';
+    end if;
     if v_msg.zernio_account_id = v_box.zernio_account_id and v_msg.to_email = v_to
       and v_msg.reply_to is not distinct from v_reply_to then
       return jsonb_build_object('message', v_msg.id, 'account', v_msg.zernio_account_id, 'to', v_msg.to_email,
@@ -13061,6 +13076,7 @@ declare
   v_msg public.outreach_messages;
   v_sig text;
   v_domain text;
+  v_other text;
 begin
   if char_length(coalesce(btrim(p_subject), '')) not between 1 and 150 then
     raise exception 'The subject must be 1 to 150 characters.' using errcode = '22023';
@@ -13099,6 +13115,10 @@ begin
 
   select * into v_msg from public.outreach_messages where person_id = p_person and kind = 'first' and status = 'sending';
   if found then
+    if public.outreach_send_unanswered(v_msg.status, v_msg.created_at) then
+      raise exception 'Gmail never confirmed your last email to them. Look in your Sent folder, then say if it is there.'
+        using errcode = 'P0001';
+    end if;
     if v_msg.zernio_account_id = v_box.zernio_account_id and v_msg.to_email = v_person.email then
       return jsonb_build_object('message', v_msg.id, 'account', v_msg.zernio_account_id, 'to', v_msg.to_email,
         'subject', v_msg.subject, 'body', v_msg.body, 'from', v_box.address);
@@ -13107,6 +13127,16 @@ begin
       raise exception 'An earlier email to them is still going out. Try again in a few minutes.' using errcode = 'P0001';
     end if;
     update public.outreach_messages set status = 'unknown', error = 'no answer, replaced' where id = v_msg.id;
+  end if;
+
+  -- One first email per address too: two websites can print the same one.
+  select coalesce(nullif(p.name, ''), p.site) into v_other from public.outreach_messages m
+    join public.outreach_people p on p.id = m.person_id
+  where m.user_id = v_user and m.to_email = v_person.email and m.person_id <> p_person
+    and m.status in ('sending', 'sent', 'unknown')
+  order by m.created_at limit 1;
+  if v_other is not null then
+    raise exception 'You already wrote to this address, for %.', v_other using errcode = '22023';
   end if;
 
   if public.outreach_sent_today(v_user) >= public.outreach_send_cap(v_user) then
@@ -13194,6 +13224,41 @@ $$;
 
 
 --
+-- Name: outreach_send_settle(uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_send_settle(p_person uuid, p_went_out boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_msg public.outreach_messages;
+begin
+  if p_went_out is null then
+    raise exception 'Say if the email is in your Sent folder.' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(v_user::text || ':outreach_send', 1713));
+  select * into v_msg from public.outreach_messages m
+  where m.person_id = p_person and m.user_id = v_user and public.outreach_send_unanswered(m.status, m.created_at)
+  order by m.created_at limit 1 for update;
+  if not found then
+    raise exception 'There is no email to them to confirm. Refresh the page.' using errcode = 'P0002';
+  end if;
+  if not p_went_out then
+    update public.outreach_messages set status = 'failed', error = 'not in the Sent folder' where id = v_msg.id;
+    return;
+  end if;
+  perform public.outreach_send_done(v_msg.id, null, null);
+  update public.outreach_messages set sent_at = created_at where id = v_msg.id;
+  if v_msg.kind = 'first' then
+    update public.outreach_people set next_followup_at = null where id = p_person;
+  end if;
+end;
+$$;
+
+
+--
 -- Name: outreach_send_today(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13203,6 +13268,18 @@ CREATE FUNCTION public.outreach_send_today() RETURNS jsonb
     AS $$
   select jsonb_build_object('sent', public.outreach_sent_today(public.require_user()),
     'cap', public.outreach_send_cap(public.require_user()))
+$$;
+
+
+--
+-- Name: outreach_send_unanswered(text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_send_unanswered(p_status text, p_created_at timestamp with time zone) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO 'public'
+    AS $$
+  select p_status = 'sending' and p_created_at <= now() - interval '23 hours'
 $$;
 
 
@@ -13343,7 +13420,7 @@ begin
     return false;
   end if;
   select person_id into v_person from public.outreach_messages
-  where user_id = v_user and to_email = v_from and status in ('sent', 'unknown')
+  where user_id = v_user and to_email = v_from and status in ('sending', 'sent', 'unknown')
   order by created_at desc limit 1;
   if v_person is null then
     return false;

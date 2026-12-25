@@ -40,6 +40,8 @@ import {
 } from "@/lib/outreach/view";
 import { unclearWarning } from "@/lib/outreach/numbers";
 
+import { ConfirmSent } from "./ConfirmSent";
+
 export type PersonAction =
   | { action: "skip" }
   | { action: "not_fit"; reason: NotFitReason | null }
@@ -50,7 +52,8 @@ export type PersonAction =
   | { action: "send"; subject: string; body: string }
   | { action: "follow_up"; body: string }
   | { action: "answer"; body: string; replyId?: string }
-  | { action: "close" };
+  | { action: "close" }
+  | { action: "settle"; wentOut: boolean };
 
 /**
  * The Drafts tab (cold outreach specs 03 and 04): the people the radar found, one open card at a time, newest on top
@@ -460,7 +463,14 @@ function PersonCard({
 
         <Separator />
 
-        {waiting && asking ? (
+        {waiting && p.unconfirmed ? (
+          <ConfirmSent
+            email={p.email}
+            mailbox={mail.mailbox?.address ?? null}
+            busy={busy}
+            settle={(body) => act(p.id, body)}
+          />
+        ) : waiting && asking ? (
           <div className="flex flex-col gap-2" data-testid="not-fit-reasons">
             <p className="text-sm">Why not? (optional)</p>
             <div className="flex flex-wrap gap-2">

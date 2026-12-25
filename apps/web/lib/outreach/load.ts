@@ -7,6 +7,7 @@ import { readNumbers } from "./numbers";
 import type { Conversation, ConversationState } from "./replies";
 import {
   DEFAULT_SETTINGS,
+  isUnconfirmed,
   type NotFitReason,
   type RadarPerson,
   type RadarPlace,
@@ -124,7 +125,7 @@ type PersonRow = {
 };
 
 /**
- * Fifteen reads go out at once for one page. A gateway hiccup (an error with no Postgres code, such as "An invalid
+ * Sixteen reads go out at once for one page. A gateway hiccup (an error with no Postgres code, such as "An invalid
  * response was received from the upstream server", seen in e2e on 24/12) is read once more before the page says it
  * failed; a Postgres error is not, as it would only fail again.
  */
@@ -167,6 +168,7 @@ export async function loadRadar(
     today,
     numbers30,
     numbersAll,
+    firstsGoingOut,
   ] = await readTwice(() =>
     Promise.all([
       supabase
@@ -231,6 +233,13 @@ export async function loadRadar(
       supabase.rpc("outreach_send_today"),
       supabase.rpc("outreach_numbers", { p_days: 30 }),
       supabase.rpc("outreach_numbers", { p_days: 0 }),
+      supabase
+        .from("outreach_messages")
+        .select("person_id, status, created_at")
+        .eq("user_id", userId)
+        .eq("kind", "first")
+        .eq("status", "sending")
+        .limit(PEOPLE_SHOWN),
     ]),
   );
   for (const r of [
@@ -249,6 +258,7 @@ export async function loadRadar(
     today,
     numbers30,
     numbersAll,
+    firstsGoingOut,
   ]) {
     if (r.error) {
       console.error(
@@ -273,6 +283,17 @@ export async function loadRadar(
     plans: Array.isArray(z.plans) ? z.plans : [],
     scope: z.scope ? placesOf(z.scope) : null,
   }));
+  const unconfirmed = new Set(
+    (
+      (firstsGoingOut.data ?? []) as {
+        person_id: string;
+        status: string;
+        created_at: string;
+      }[]
+    )
+      .filter((m) => isUnconfirmed(m))
+      .map((m) => m.person_id),
+  );
   const zoneName = new Map(zoneRows.map((z) => [z.id, z.who]));
   return {
     settings: s
@@ -314,6 +335,7 @@ export async function loadRadar(
               edited: p.draft_edited_at !== null,
             }
           : null,
+      unconfirmed: unconfirmed.has(p.id),
     })),
     waiting: waiting.count ?? 0,
     counts: {
@@ -451,6 +473,7 @@ async function loadConversations(
         body: m.body,
         sentAt: m.sent_at,
         sending: m.status !== "sent",
+        unconfirmed: isUnconfirmed(m),
       })),
       reply: reply
         ? {

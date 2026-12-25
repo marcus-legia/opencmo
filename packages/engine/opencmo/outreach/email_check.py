@@ -82,7 +82,7 @@ def candidates(found: SiteEmails, site: str, *, person_name: str | None = None) 
     return [c for c in out if not (c.email in seen or seen.add(c.email))]
 
 
-def free_check(email: str, *, has_mx: Callable[[str], bool], invalid: Callable[[str], bool],
+def free_check(email: str, *, has_mx: Callable[[str], bool | None], invalid: Callable[[str], bool],
                blocked: Callable[[str], bool]) -> str | None:
     """Why the address is out before anyone is asked, or None."""
     if not _ADDRESS.match(email) or len(email) > 254:
@@ -94,7 +94,7 @@ def free_check(email: str, *, has_mx: Callable[[str], bool], invalid: Callable[[
         return "known not to exist"
     if blocked(email):
         return "on your block list"
-    if not has_mx(domain):
+    if has_mx(domain) is False:  # None: DNS did not answer, so Reoon decides
         return "domain takes no mail"
     return None
 
@@ -117,7 +117,7 @@ def choose(
     options: list[Candidate],
     reoon: Reoon,
     *,
-    has_mx: Callable[[str], bool],
+    has_mx: Callable[[str], bool | None],
     invalid: Callable[[str], bool],
     blocked: Callable[[str], bool],
     add_invalid: Callable[[str], None],
@@ -181,8 +181,9 @@ def needs_recheck(checked_at: datetime | None, now: datetime) -> bool:
     return checked_at is None or now - checked_at > RECHECK_AFTER
 
 
-def mx_lookup(domain: str) -> bool:
-    """True when the domain has a mail server (MX, or an address record that takes mail by default)."""
+def mx_lookup(domain: str) -> bool | None:
+    """True when the domain has a mail server (MX, or an address record that takes mail by default); False only when DNS
+    says it has none; None when DNS did not answer (a timeout, a broken name server), which proves nothing."""
     import dns.exception
     import dns.resolver
 
@@ -191,11 +192,15 @@ def mx_lookup(domain: str) -> bool:
     try:
         answer = resolver.resolve(domain, "MX")
         return any(str(r.exchange).strip(".") for r in answer)
+    except dns.resolver.NXDOMAIN:
+        return False
     except dns.resolver.NoAnswer:
         try:
             resolver.resolve(domain, "A")
             return True
-        except dns.exception.DNSException:
+        except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
             return False
+        except dns.exception.DNSException:
+            return None
     except dns.exception.DNSException:
-        return False
+        return None

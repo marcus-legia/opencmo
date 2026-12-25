@@ -131,6 +131,7 @@ const person = (id: string, over: Partial<RadarPerson>): RadarPerson => ({
   zone: "Wedding venues",
   createdAt: "2026-12-22T08:00:00Z",
   draft: null,
+  unconfirmed: false,
   ...over,
 });
 const people = [

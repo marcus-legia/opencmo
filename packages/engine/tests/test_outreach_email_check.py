@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import dns.resolver
 import httpx
 import pytest
 
@@ -13,6 +14,7 @@ from opencmo.outreach.email_check import (
     candidates,
     choose,
     guesses,
+    mx_lookup,
     needs_recheck,
     read_verdict,
 )
@@ -103,6 +105,33 @@ def test_shared_list_block_list_and_mx_cost_nothing():
     assert choice.state == "dropped" and reoon.asked == []
     choice, _ = _choose([Candidate("a@nomail.com", "on nomail.com")], reoon, mx=False)
     assert choice.reason == "domain takes no mail" and reoon.asked == []
+
+
+@pytest.mark.parametrize(("mx", "a", "expect"), [
+    (dns.resolver.NXDOMAIN(), None, False),
+    (dns.resolver.NoAnswer, dns.resolver.NoAnswer, False),
+    (dns.resolver.NoAnswer, dns.resolver.LifetimeTimeout, None),
+    (dns.resolver.NoAnswer, [], True),
+    (dns.resolver.LifetimeTimeout, None, None),
+    (dns.resolver.NoNameservers, None, None),
+])
+def test_mx_lookup_says_no_only_when_dns_does(monkeypatch, mx, a, expect):
+    def resolve(_self, _domain, kind):
+        answer = mx if kind == "MX" else a
+        if isinstance(answer, list):
+            return answer
+        raise answer if isinstance(answer, Exception) else answer()
+
+    monkeypatch.setattr(dns.resolver.Resolver, "resolve", resolve)
+    assert mx_lookup("venue.com") is expect
+
+
+def test_dns_that_does_not_answer_never_drops_anyone():
+    option = [Candidate("rosa@venue.com", "on venue.com")]
+    choice, _ = _choose(option, FakeReoon({"rosa@venue.com": SAFE}), mx=None)
+    assert (choice.state, choice.label) == ("waiting", "sure"), "Reoon decides"
+    choice, _ = _choose(option, FakeReoon({"rosa@venue.com": ReoonUnavailable("down")}), mx=None)
+    assert choice.state == "unchecked", "neither answered: the next run checks again"
 
 
 def test_recheck_after_30_days():

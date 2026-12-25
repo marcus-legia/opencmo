@@ -354,7 +354,16 @@ async function main() {
     mailError(409, { error: { code: "account_reconnect_required" } }).kind,
     "disconnected",
   );
-  assert.equal(mailError(401, {}).kind, "disconnected");
+  assert.equal(
+    mailError(401, { error: { code: "reconnect_required" } }).kind,
+    "disconnected",
+  );
+  for (const code of ["", "unauthorized", "auth_failed"])
+    assert.equal(
+      mailError(401, { error: { code } }).kind,
+      "not_configured",
+      "our own key refused is not the founder's Gmail",
+    );
   assert.equal(mailError(429, { error: { code: "rate_limited" } }).kind, "cap");
   assert.equal(mailError(402, {}).kind, "not_configured");
   assert.equal(mailError(400, {}).kind, "invalid");

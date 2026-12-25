@@ -6,11 +6,13 @@
 
 begin;
 
+-- `refresh_ingredients` (20270223030000) is here because production ran that migration first and may hold such runs.
 alter table public.cmo_runs drop constraint cmo_runs_kind_check;
 alter table public.cmo_runs add constraint cmo_runs_kind_check check (kind in ('onboard', 'plan_week', 'post_draft',
   'sales_scan', 'competitor_research', 'pull_metrics', 'summarize_memory', 'review_week', 'write_caption',
   'write_video_brief', 'write_slides', 'publish_post', 'niche_video_research', 'distill_ratings', 'repurpose_post',
-  'photo_caption', 'sales_reply_drafts', 'compose_check', 'reddit_draft', 'reddit_scan', 'outreach_zones',
+  'photo_caption', 'sales_reply_drafts', 'compose_check', 'reddit_draft', 'reddit_scan', 'refresh_ingredients',
+  'outreach_zones',
   'outreach_draft'));
 
 -- Rebuilt from 20270222015000 (their newest definitions); only `outreach_draft` is new.

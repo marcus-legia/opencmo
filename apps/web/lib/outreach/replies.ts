@@ -185,6 +185,8 @@ export type ConversationMessage = {
   sentAt: string | null;
   /** Still going out: Zernio has not answered yet. */
   sending: boolean;
+  /** Gmail never confirmed it, and it is too late to resume: the founder says if it went out. */
+  unconfirmed: boolean;
 };
 
 export type Conversation = {

@@ -100,6 +100,8 @@ export type RadarPerson = {
   createdAt: string;
   /** The first email (spec 04); `edited`: the founder's own words, never written over. */
   draft: { subject: string; body: string; edited: boolean } | null;
+  /** Gmail never confirmed the first email: the founder says if it is in their Sent folder before anything goes. */
+  unconfirmed: boolean;
 };
 
 export type RadarView = {
@@ -271,3 +273,18 @@ export function shouldDraft(
 
 /** What Send adds under every email (spec 05 §4); the same words as `outreach_send_begin`. */
 export const STOP_LINE = `If this isn't relevant, just reply "no" and I won't write again.`;
+
+/**
+ * How long a send Zernio never answered can be resumed under its key (Zernio keeps one for 24 hours); the same as
+ * `outreach_send_unanswered` in SQL. After that the founder says if it went out.
+ */
+export const SEND_RESUMES_HOURS = 23;
+export function isUnconfirmed(
+  message: { status: string; created_at: string },
+  now: number = Date.now(),
+): boolean {
+  return (
+    message.status === "sending" &&
+    now - Date.parse(message.created_at) >= SEND_RESUMES_HOURS * 3_600_000
+  );
+}

@@ -29,6 +29,7 @@ import {
 } from "@/lib/outreach/replies";
 import { STOP_LINE, type RadarView } from "@/lib/outreach/view";
 
+import { ConfirmSent } from "./ConfirmSent";
 import type { PersonAction } from "./PeopleList";
 
 /**
@@ -267,7 +268,14 @@ function ConversationCard({
           </p>
         ) : null}
 
-        {tab === "replies" || tab === "follow_ups" ? (
+        {c.messages.some((m) => m.unconfirmed) ? (
+          <ConfirmSent
+            email={c.email}
+            mailbox={mailbox?.address ?? null}
+            busy={busy}
+            settle={(body) => act(c.id, body)}
+          />
+        ) : tab === "replies" || tab === "follow_ups" ? (
           <>
             <Separator />
             <div className="flex flex-col gap-2">
