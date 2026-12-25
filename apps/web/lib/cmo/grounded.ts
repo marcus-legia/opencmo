@@ -49,3 +49,19 @@ export function grounded(line: string, source: string): boolean {
   const known = topics(source);
   return [...topics(line)].filter((w) => known.has(w)).length >= 2;
 }
+
+/** Fewer everyday English words than this and the text is not English: any post of a few sentences has more. */
+const MIN_ENGLISH_WORDS = 3;
+
+/**
+ * The text speaks of what the line says, whatever numbers it adds: two subjects in common, or the line's only one. What
+ * cannot be compared passes: a line with no subject, and a post in another language than English, where the founder's
+ * plan asked for one and the line it teaches is still in English.
+ */
+export function sharesSubject(text: string, line: string): boolean {
+  const english = new Set(plain(text).split(" ").filter((w) => COMMON.has(w))).size >= MIN_ENGLISH_WORDS;
+  if (!english) return true;
+  const wanted = topics(line);
+  const said = topics(text);
+  return [...wanted].filter((w) => said.has(w)).length >= Math.min(2, wanted.size);
+}
