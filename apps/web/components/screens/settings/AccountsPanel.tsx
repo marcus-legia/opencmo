@@ -70,7 +70,9 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
   const [confirming, setConfirming] = useState<string | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [planSheet, setPlanSheet] = useState(false);
-  const dayPrice = useOptionalShellState()?.wallet.prices.account_day;
+  const shell = useOptionalShellState();
+  const demo = shell?.demo ?? false;
+  const dayPrice = shell?.wallet.prices.account_day;
 
   useEffect(() => setAccounts(given), [given]);
   useEffect(() => {
@@ -81,7 +83,7 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
   }, []);
   // An account connected at Zernio whose callback never saved it shows up here without connecting again.
   useEffect(() => {
-    if (!live) return;
+    if (!live || demo) return;
     let gone = false;
     void api<{ saved: { id: string; platform: Platform; handle: string; avatarUrl: string | null }[] }>("/accounts/sync", jsonBody({}))
       .then(({ saved }) => {
@@ -100,7 +102,7 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
     return () => {
       gone = true;
     };
-  }, [live]);
+  }, [live, demo]);
 
   async function connect(account: Account) {
     if (!live || busy) return;

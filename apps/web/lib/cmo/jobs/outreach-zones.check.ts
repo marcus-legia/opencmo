@@ -76,6 +76,18 @@ async function main() {
   assert.equal(edited.outreach.zones[0]!.who, "My own zone", "never rewritten");
   assert.equal((again.output as { written: boolean }).written, false);
 
+  // A site that does not answer: the documents written when it did are enough to work from.
+  const down = memoryStore(docs);
+  down.outreach.site = "http://127.0.0.1/";
+  const fallback = down.enqueue("outreach_zones");
+  const nothing = memoryStore({});
+  nothing.outreach.site = "http://127.0.0.1/";
+  const unread = nothing.enqueue("outreach_zones");
+  await Promise.all([drainCmoQueue(down.store), drainCmoQueue(nothing.store)]);
+  assert.equal(fallback.status, "done");
+  assert.ok(down.outreach.zones.length >= 2, "zones from the documents");
+  assert.deepEqual(unread.output, { zones: 0, why: "site_unreadable" });
+
   // No site on file: nothing to read, nothing started, no failure.
   const none = memoryStore(docs);
   const empty = none.enqueue("outreach_zones");

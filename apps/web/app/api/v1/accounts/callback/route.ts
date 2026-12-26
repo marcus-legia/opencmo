@@ -44,7 +44,7 @@ export const GET = withApi({ rateLimit: { bucket: "accounts", limit: 30, windowS
     if (!(error instanceof PublishError) && !(error instanceof ApiError)) console.error("[accounts] callback failed", error);
     // `social_account_save` refuses a free account (20270206060000): say why instead of "try again".
     const message = isPlanRequired(error)
-      ? "Pick a plan to connect an account."
+      ? "Add credits to connect an account."
       : error instanceof PublishError
         ? error.message
         : "The account was not connected. Try again.";

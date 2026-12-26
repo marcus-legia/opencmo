@@ -15,8 +15,7 @@ import { ONBOARDING_DOCUMENT } from "./ui-v2-seed";
  *   way back, the reach tabs as one segmented control, "Copy and open thread" held at the bottom, the Context column
  *   as a sheet from the top bar, Feed rows with their actions in one row; 44 px targets, no sideways scroll at 390 and
  *   360.
- * - C2, the missing states: 100% used (Sales, Post, Feed, Billing), a free account after its free scan (one locked
- *   card on Post and on Feed), and the reach level on the Feed's Sales card.
+ * - C2, the reach level on the Feed's reply cards. Out of credits and demo mode: ui-v2-usage.spec.ts.
  * - C5, the look: Sales, Feed, Billing and Settings at 1440, 390 and 360 on seeded data, never on "Loading…".
  * Screenshots land in docs/shots/2026-11-20-wave4-shots/.
  */
@@ -61,7 +60,7 @@ async function withThreads(): Promise<E2EUser> {
   const db = admin();
   const user = await founder("wave4");
   // Credits on the ledger: Sales reads the drafts (an unpaid account never sees them).
-  must(await db.from("credit_ledger").insert({ user_id: user.id, delta: 50, reason: "E2E top-up" }), "credits");
+  must(await db.from("credit_ledger").insert({ user_id: user.id, delta: 50_000, reason: "E2E top-up" }), "credits");
   const postedAt = new Date(Date.now() - 4 * 3_600_000).toISOString();
   const rows = [
     { url: "https://www.reddit.com/r/SaaS/comments/w4dm/invoices_on_time/", platform: "reddit", community: "SaaS", title: "How do you get clients to pay invoices on time without being the bad guy?", score: 86,
@@ -73,34 +72,6 @@ async function withThreads(): Promise<E2EUser> {
       reply: "It is common, and it can change.", reach_level: "reply_first", reach: reach({ buyer: false }) },
   ];
   must(await db.from("opportunities").insert(rows.map((r) => ({ ...r, user_id: user.id, posted_at: postedAt, rule: "mention_ok", rule_why: "r/SaaS allows it if you say it is yours" }))), "the threads");
-  return user;
-}
-
-/** A Pro founder at 100% of a 100-credit month. */
-async function atFullUsage(): Promise<E2EUser> {
-  const db = admin();
-  const user = await founder("wave4-full");
-  const product = `prod_e2e_w4_${user.id.slice(0, 8)}`;
-  must(await db.from("billing_catalog").insert({ creem_product_id: product, slug: `e2e-w4-${user.id.slice(0, 8)}`, kind: "plan", plan_id: "starter", credits: 100, price_cents: 6900, interval: "month", on_sale: false }), "the product");
-  must(await db.from("profiles").update({ plan: "starter", timezone: "UTC", credit_balance: 200 }).eq("id", user.id), "the plan");
-  const now = new Date();
-  must(
-    await db.from("creem_subscriptions").insert({
-      subscription_id: `sub_e2e_w4_${user.id}`,
-      customer_id: `cus_e2e_w4_${user.id}`,
-      user_id: user.id,
-      product_id: product,
-      plan: "starter",
-      interval: "month",
-      status: "active",
-      current_period_end: new Date(now.getTime() + 12 * 86_400_000).toISOString(),
-      provider_event_at: now.toISOString(),
-      status_priority: 1,
-      event_id: `evt_e2e_w4_${user.id}`,
-    }),
-    "the subscription",
-  );
-  must(await db.from("credit_ledger").insert({ user_id: user.id, delta: -100, reason: "e2e: a month of scans", ref_kind: "cmo_run", ref_id: randomUUID() }), "the usage");
   return user;
 }
 
@@ -171,35 +142,6 @@ test("C1 + C2: the Feed on a phone, actions in one row, and a reply card's reach
   await expect(page.getByTestId("feed-reach-reason")).toContainText("Reply first ·");
 });
 
-test("C2: at 100% Post, Feed and Billing say what stopped, what still works and when it resets", async ({ page }) => {
-  mkdirSync(OUT, { recursive: true });
-  const user = await atFullUsage();
-  await signIn(page, user);
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const [path, id] of [
-    ["/app/agents/x", "usage-allowance-used"],
-    ["/app/agents/x/calendar", "usage-allowance-used"],
-    ["/app", "usage-allowance-used"],
-  ] as const) {
-    await page.goto(path);
-    const banner = page.getByTestId(id);
-    await expect(banner).toContainText("You used 100% of this month's allowance");
-    await expect(banner).toContainText(/Reading new communities and competitor research stop until \d{1,2} \w+\./);
-    await expect(banner).toContainText("The people already found, your drafts and your posts keep working.");
-    await expect(banner.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/app/billing#billing-plans");
-    await noSideways(page, path);
-  }
-  await page.goto("/app");
-  await page.screenshot({ path: join(OUT, "feed-full-usage-390.png"), fullPage: true });
-  await page.goto("/app/billing");
-  await expect(page.getByTestId("billing-usage").getByRole("meter")).toHaveAttribute("aria-valuenow", "100");
-  await expect(page.getByTestId("billing-usage-full")).toContainText("New scans and competitor research stop until");
-  await expect(page.getByTestId("billing-usage").getByRole("link", { name: "See plans" })).toBeVisible();
-});
-
-// The free account after its free scan (one locked card) is gone: without a plan the app is the paywall (owner, 2026-11-30;
-// e2e/ui-v2-paywall.spec.ts).
-
 test("C5 look: Feed, Billing and Settings at 1440, 390 and 360 on seeded data", async ({ page }) => {
   test.setTimeout(240_000);
   mkdirSync(OUT, { recursive: true });
@@ -208,7 +150,7 @@ test("C5 look: Feed, Billing and Settings at 1440, 390 and 360 on seeded data", 
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const [name, path, ready] of [
     ["feed", "/app", "v2-dashboard"],
-    ["billing", "/app/billing", "billing-plan"],
+    ["billing", "/app/billing", "billing"],
     ["settings", "/app/settings", "settings-delete-account"],
   ] as const) {
     for (const width of [1440, 390, 360]) {

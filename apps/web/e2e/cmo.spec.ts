@@ -18,7 +18,7 @@ test("AI CMO: lập lịch, soạn bài X, duyệt, đánh dấu đã đăng, qu
   const { data: created, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   if (error || !created.user) throw new Error(`Không tạo được user: ${error?.message}`);
   const userId = created.user.id;
-  await admin.from("credit_ledger").insert({ user_id: userId, delta: 50, reason: "E2E top-up" });
+  await admin.from("credit_ledger").insert({ user_id: userId, delta: 50_000, reason: "E2E top-up" });
   const docs = {
     product: { name: "Paylane", category: "SaaS", one_liner: "Invoicing that chases late payments for freelancers.", description: "Reminders on day 3, 7 and 14.", audience: "Freelancers", problems: ["Late payments"], features: ["Reminders"], pricing: "$12/month" },
     strategy: { icp: "Freelancers who invoice 3 to 15 clients a month and hate chasing payments.", pains: ["Late payments", "Awkward follow-ups"], positioning: "Invoicing that follows up for you.", value_props: ["Get paid faster"] },

@@ -5,6 +5,9 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { E2EUser } from "./global-setup";
 import { state } from "./helpers";
 
+/** What the database counts credits in (`lib/billing/credits.ts`). */
+export const UNITS = 1000;
+
 /** The one document that takes a founder past Setup (also seeded by ui-v2-visual.spec.ts for its own founder). */
 export const ONBOARDING_DOCUMENT = {
   kind: "product",
@@ -14,18 +17,20 @@ export const ONBOARDING_DOCUMENT = {
 } as const;
 
 /**
+ * Demo mode (owner, 2026-12-22): a founder who never topped up reads everything and changes nothing. Specs that test
+ * something else give their new founder a top-up first: the account is open (`profiles.plan`) and has `credits`.
+ */
+export async function givePlan(db: SupabaseClient, userId: string, credits = 50): Promise<void> {
+  const open = await db.from("profiles").update({ plan: "starter" }).eq("id", userId);
+  const paid = await db.from("credit_ledger").insert({ user_id: userId, delta: credits * UNITS, reason: "Credits added" });
+  const error = open.error ?? paid.error;
+  if (error) throw new Error(`Could not top the founder up: ${error.message}`);
+}
+
+/**
  * The v2 specs need founders past Setup: `/app` sends a founder with no documents to `/app/setup`. One product
  * document is enough; a second run finds it and inserts nothing.
  */
-/**
- * Hard paywall (owner, 2026-11-30): a founder without a plan sees only the setup tour and then the paywall. Specs that
- * test something else give their new founder a plan first.
- */
-export async function givePlan(db: SupabaseClient, userId: string): Promise<void> {
-  const { error } = await db.from("profiles").update({ plan: "starter" }).eq("id", userId);
-  if (error) throw new Error(`Could not give the founder a plan: ${error.message}`);
-}
-
 export async function ensureOnboarded(): Promise<void> {
   const { url, service, users } = state();
   const admin = createClient(url, service, { auth: { persistSession: false } });
@@ -53,7 +58,7 @@ export async function seedCoreDraft(body: Record<string, unknown> = {}): Promise
   const must = (r: { error: { message: string } | null }, what: string) => {
     if (r.error) throw new Error(`Could not seed ${what}: ${r.error.message}`);
   };
-  must(await db.from("profiles").update({ plan: "starter", timezone: "UTC", credit_balance: 20,
+  must(await db.from("profiles").update({ plan: "starter", timezone: "UTC", credit_balance: 20 * UNITS,
     posting_plan: { text: { x: 1, threads: 1, linkedin: 1, facebook: 0 }, video: { tiktok: 0, instagram: 0, youtube: 0 } } }).eq("id", user.id), "the plan");
   must(await db.from("marketing_documents").insert({ user_id: user.id, kind: "product", version: 1, created_by: "user",
     body: { name: "Ferreto", one_liner: "A customer-finding tool for founders." } }), "a document");

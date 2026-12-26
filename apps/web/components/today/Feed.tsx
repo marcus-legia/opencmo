@@ -765,7 +765,7 @@ export function Feed({ email: address }: { email?: string | null }) {
                 <h2>This week</h2>
                 <span className="text-[12.5px] text-subtle">
                   {drafts.filter((d) => d.column === "scheduled" || d.column === "posted").length} of {drafts.length} approved
-                  <span className={cn(segment, "group/pill relative ml-3 align-middle [&>button]:relative [&[data-pill]>button]:!bg-transparent [&[data-pill]>button]:!shadow-none")} role="group" aria-label="This week" data-testid="week-switch">
+                  <span className={cn(segment, "group/pill relative ml-3 align-middle [&>button]:relative [&[data-pill]>button]:!bg-transparent [&[data-pill]>button]:!shadow-none")} role="group" aria-label="This week" data-demo="ok" data-testid="week-switch">
                     <Pill current={weekView} />
                     <button type="button" aria-pressed={weekView === "list"} onClick={() => setWeekView("list")} data-testid="week-switch-list">
                       List

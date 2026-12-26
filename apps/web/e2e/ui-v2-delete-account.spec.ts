@@ -5,12 +5,11 @@ import { expect, test } from "@playwright/test";
 
 import type { E2EUser } from "./global-setup";
 import { sidewaysOverflow, signIn, state } from "./helpers";
-import { ONBOARDING_DOCUMENT } from "./ui-v2-seed";
+import { ONBOARDING_DOCUMENT, givePlan } from "./ui-v2-seed";
 
 /**
- * Delete my account (wave 4 C3): Settings › Account asks for the email typed back; a founder whose plan still renews is
- * refused with a link to Billing (`account_delete`, pgTAP 348); a free founder is deleted, signed out, and the landing
- * page says so in one line. The sign-in itself is gone afterwards. Screenshots: `test-results/delete-account-*.png`.
+ * Delete my account (wave 4 C3): Settings › Account asks for the email typed back; the founder is deleted, signed
+ * out, and the landing page says so in one line, in demo mode too (it is their data). The sign-in itself is gone afterwards. Screenshots: `test-results/delete-account-*.png`.
  */
 test.skip(process.env.NEXT_PUBLIC_OPENCMO_UI !== "v2", "v2 UI only: run with npm run test:e2e:v2");
 
@@ -30,28 +29,7 @@ async function founder(paid: boolean): Promise<E2EUser> {
   if (created.error) throw new Error(created.error.message);
   user.id = created.data.user!.id;
   must(await db.from("marketing_documents").insert({ user_id: user.id, ...ONBOARDING_DOCUMENT }), "a document");
-  if (paid) {
-    const product = `prod_e2e_del_${user.id.slice(0, 8)}`;
-    must(await db.from("billing_catalog").insert({ creem_product_id: product, slug: `e2e-del-${user.id.slice(0, 8)}`, kind: "plan", plan_id: "starter", credits: 200, price_cents: 6900, interval: "month", on_sale: false }), "the product");
-    must(await db.from("profiles").update({ plan: "starter", timezone: "UTC" }).eq("id", user.id), "the plan");
-    const now = new Date();
-    must(
-      await db.from("creem_subscriptions").insert({
-        subscription_id: `sub_e2e_del_${user.id}`,
-        customer_id: `cus_e2e_del_${user.id}`,
-        user_id: user.id,
-        product_id: product,
-        plan: "starter",
-        interval: "month",
-        status: "active",
-        current_period_end: new Date(now.getTime() + 12 * 86_400_000).toISOString(),
-        provider_event_at: now.toISOString(),
-        status_priority: 1,
-        event_id: `evt_e2e_del_${user.id}`,
-      }),
-      "the subscription",
-    );
-  }
+  if (paid) await givePlan(db, user.id);
   return user;
 }
 
@@ -63,26 +41,17 @@ async function openDelete(page: import("@playwright/test").Page) {
   return card;
 }
 
-test("a plan that still renews is refused, with the way to Billing", async ({ page }) => {
+test("a founder with credits is told they go, and a wrong address deletes nothing", async ({ page }) => {
   const user = await founder(true);
   await signIn(page, user);
   await page.setViewportSize({ width: 390, height: 844 });
   const card = await openDelete(page);
-  // A paying founder cancels from this card (review 2026-11-21): no trip to Billing first.
-  await expect(card.getByRole("button", { name: "Cancel plan" })).toBeVisible();
-  const confirm = card.getByRole("button", { name: "Delete my account" });
-  // A wrong address never reaches the server.
+  await expect(card).toContainText("You lose the credits you have left.");
   await card.getByLabel(/to confirm/).fill("someone-else@test.local");
-  await expect(confirm).toBeDisabled();
-  await card.getByLabel(/to confirm/).fill(user.email);
-  await confirm.click();
-  const refusal = card.getByRole("alert");
-  await expect(refusal).toContainText("Cancel your plan first, on the Billing page.");
-  await expect(refusal.getByRole("link", { name: "Open Billing" })).toHaveAttribute("href", "/app/billing");
+  await expect(card.getByRole("button", { name: "Delete my account" })).toBeDisabled();
   const overflow = await sidewaysOverflow(page);
   expect(overflow.width, `sideways scroll from: ${overflow.culprits.join("; ")}`).toBeLessThanOrEqual(390);
-  await card.screenshot({ path: "test-results/delete-account-refused-390.png" });
-  // Nothing was deleted.
+  await card.screenshot({ path: "test-results/delete-account-390.png" });
   const { data } = await admin().auth.admin.getUserById(user.id);
   expect(data.user?.id).toBe(user.id);
 });
@@ -92,7 +61,6 @@ test("a free account deletes itself: signed out, the landing page says so, the s
   await signIn(page, user);
   await page.setViewportSize({ width: 1440, height: 1000 });
   const card = await openDelete(page);
-  await expect(card.getByRole("button", { name: "Cancel plan" })).toHaveCount(0);
   await card.getByLabel(/to confirm/).fill(user.email.toUpperCase());
   await card.getByRole("button", { name: "Delete my account" }).click();
   await expect(page).toHaveURL(/\/$/);

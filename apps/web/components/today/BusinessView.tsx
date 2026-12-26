@@ -362,7 +362,7 @@ export function BusinessView({ week = null }: { week?: WeekTopics | null }) {
             <span aria-hidden="true">←</span> Your business
           </Link>
         ) : (
-          <div className={cn(lineTabs, "flex-auto border-b-0 @max-[560px]/uip:w-full")}>
+          <div className={cn(lineTabs, "flex-auto border-b-0 @max-[560px]/uip:w-full")} data-demo="ok">
             {BUSINESS_KINDS.map((k) => (
               <button
                 key={k}

@@ -13,8 +13,8 @@ import { SUPPORT_EMAIL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 /**
- * The one place that asks for money (owner, 2026-12-23): demo mode's See plans, an action that needs credits, and Add
- * credits on Billing all open it. Four one-time amounts from the catalogue, the smallest chosen, and how long it lasts
+ * The one place that asks for money (owner, 2026-12-23): demo mode's bar, an action that needs credits, and Billing all
+ * open it. Four one-time amounts from the catalogue, the smallest chosen, and how long it lasts
  * at this account's own pace, never a made-up one.
  */
 export function AddCredits({ open, onClose, action }: { open: boolean; onClose: () => void; action?: string }) {

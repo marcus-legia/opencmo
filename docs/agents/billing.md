@@ -4,17 +4,30 @@ Owner decisions of 2026-11-04 and after. Creem's own docs are in `docs/creem-llm
 
 - **Creem is the only payment provider (merchant of record).** Polar was removed on 2026-11-05: code, tables and env. Do
   not bring it back.
-- **Payment model: a subscription plus one-time credit packs.** No usage-based (pay-as-you-go) billing, and no Creem
-  meters, credit wallets or auto-refill. Our credit ledger is the only balance. Creem only collects money and reports
-  that it was paid.
-- **Packs are sold only to paid users,** and a pack's credit costs more than a plan's.
+- **Payment model: credits, pay as you go (owner, 2026-12-23).** No subscription, no plan, no trial and no automatic
+  top-up. One-time top-ups of $10, $20, $50 and $100; 1 credit is $1 and does not expire. No Creem meters, credit
+  wallets or auto-refill: our credit ledger is the only balance, and Creem only collects money and reports that it was
+  paid. Subscriptions sold before the change still work.
+- **1 credit is 1000 units in the database.** Every column, RPC and `capabilities.json` holds units; only
+  `lib/billing/credits.ts` turns them into what a person reads.
+- **What each piece of work costs is `work_prices`** (data). `price_list()` is what Billing and the landing page show:
+  the Email agent as a day's total, never a price per person or per email. Never write "$10 a month" or "pay only for
+  what you use": connected accounts are charged by the day.
+- **Demo mode (owner, 2026-12-22).** An account that never topped up keeps what its one setup made, reads all of it, and
+  changes nothing. `withApi` refuses its writes with a 402 (`demo: "allowed"` only to get in, pay and leave) and the
+  RPCs a browser can call check `cmo_require_paid`. In the app a press opens Add credits; what only changes the view
+  carries `data-demo="ok"`. After the first top-up an account never returns to the demo, at any balance; only a full
+  refund closes it.
+- **Connected accounts are paid from a reserve.** Three days of each are kept aside, so a scheduled post still goes out.
+  At zero, new work stops and what was approved still goes out; accounts nobody pays for are disconnected
+  (`account_fees_run`, in the cleanup cron).
+- **Unused credits are refunded within 7 days** of a top-up.
 - **Prices are tested in production.**
   - Price and credits per product live in the billing catalogue (data), not in code or copy.
   - Pages read displayed prices from the catalogue. Never hardcode a price on the landing page or in docs.
-  - A price test adds a new Creem product. It never deletes a product id someone still holds, because their renewals
-    would stop getting credits.
-- **Credits are granted once per payment.** Subscriptions grant on `subscription.paid`, keyed by transaction. Packs
-  grant on `checkout.completed`, keyed by order. A refund or dispute takes back the credits of that payment.
+  - `node scripts/creem-catalog.mjs` creates the four top-ups in Creem and puts them on sale. It never deletes a product
+    id someone paid for.
+- **Credits are granted once per payment.** Top-ups grant on `checkout.completed`, keyed by order. A refund or dispute takes back the credits of that payment.
 - **Every image or video generation prompt goes through the Creem Moderation API**, and only through it (no check of
   our own on prompts, D8). This is a Creem requirement for AI generation products: without it the account can be
   suspended.
