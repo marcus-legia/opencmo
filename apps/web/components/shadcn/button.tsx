@@ -9,6 +9,8 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        /* The Email agent's one main action: answer, send, open what is ready. One per screen. */
+        brand: "bg-brand text-brand-foreground shadow-xs hover:bg-brand-hover hover:text-brand-foreground",
         destructive:
           "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40",
         outline:

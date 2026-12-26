@@ -1,18 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Icon } from "@/components/icons";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/shadcn/card";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import {
@@ -22,10 +15,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { Separator } from "@/components/shadcn/separator";
 import { Textarea } from "@/components/shadcn/textarea";
-import { Count, useListMotion } from "@/components/today/motion";
-import { cn } from "@/lib/utils";
+import { useListMotion } from "@/components/today/motion";
 import {
   ALL_PEOPLE,
   NOT_FIT_LABEL,
@@ -43,7 +34,10 @@ import {
 } from "@/lib/outreach/view";
 import { unclearWarning } from "@/lib/outreach/numbers";
 
+import { cn } from "@/lib/utils";
+
 import { ConfirmSent } from "./ConfirmSent";
+import { DESK_ACTIONS, Desk, DeskEmpty, DeskHeader, DeskRow, DeskTabs, SHEET, SHEET_FIELD, SHEET_LINE } from "./Desk";
 
 export type PersonAction =
   | { action: "skip" }
@@ -80,6 +74,11 @@ export function PeopleList({
 }) {
   const [filter, setFilter] = useState<PeopleFilter>(ALL_PEOPLE);
   const [openId, setOpenId] = useState<string | null>(null);
+  // The Feed links to one person (`?person=`).
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get("person");
+    if (asked) setOpenId(asked);
+  }, []);
   // Rows glide when a decision moves them; another filter is another list, shown at once. New people ring once.
   const listRef = useListMotion<HTMLUListElement>({
     scope: `${filter.tab}|${filter.zone}|${filter.label}`,
@@ -98,52 +97,36 @@ export function PeopleList({
   const unclear = unclearWarning(view.numbers["30"]);
 
   return (
-    <div className="flex max-w-[860px] min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       {unclear ? (
         <p
-          className="rounded-md border border-destructive/40 px-3 py-2 text-sm"
+          className="m-0 rounded-md border border-destructive/40 bg-destructive-wash px-3 py-2 text-sm"
           role="status"
           data-testid="unclear-warning"
         >
           {unclear}
         </p>
       ) : null}
-      <div
-        className="flex flex-wrap items-end justify-between gap-3"
-        data-testid="people-filters"
-      >
-        <div
-          role="tablist"
-          aria-label="Which people"
-          className="inline-flex h-9 max-w-full items-center overflow-x-auto rounded-lg bg-muted p-[3px] [scrollbar-width:none]"
-        >
-          {PEOPLE_TABS.map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              role="tab"
-              aria-selected={filter.tab === tab}
-              data-testid={`people-tab-${tab}`}
-              onClick={() => setFilter({ ...filter, tab })}
-              className={cn(
-                "inline-flex h-full items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground",
-                "hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-                filter.tab === tab && "bg-background text-foreground shadow-sm",
-              )}
-            >
-              {PEOPLE_TAB_LABEL[tab]}
-              <Count value={view.counts[tab]} className="font-mono text-xs" />
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-2">
+      <Desk
+        head={
+          <>
+            <DeskTabs
+              label="Which people"
+              testId="people-tab"
+              current={filter.tab}
+              choose={(tab) => setFilter({ ...filter, tab })}
+              tabs={PEOPLE_TABS.map((tab) => ({ id: tab, label: PEOPLE_TAB_LABEL[tab], count: view.counts[tab] }))}
+            />
+            {/* A short list needs no filters. */}
+            {view.people.length > 8 || filter.zone !== "all" || filter.label !== "all" ? (
+        <div className="flex gap-1 px-2 py-2 max-sm:w-full" data-testid="people-filters">
           <Select
             value={filter.zone}
             onValueChange={(zone) => setFilter({ ...filter, zone })}
           >
             <SelectTrigger
               size="sm"
-              className="w-[180px]"
+              className="w-[150px] max-sm:w-auto max-sm:flex-auto"
               aria-label="Zone"
               data-testid="people-zone"
             >
@@ -167,7 +150,7 @@ export function PeopleList({
             >
               <SelectTrigger
                 size="sm"
-                className="w-[140px]"
+                className="w-[120px] max-sm:w-auto max-sm:flex-auto"
                 aria-label="Label"
                 data-testid="people-label"
               >
@@ -181,9 +164,31 @@ export function PeopleList({
             </Select>
           )}
         </div>
-      </div>
-
-      {open ? (
+            ) : null}
+          </>
+        }
+        list={
+          rows.length > 1 ? (
+            <ul ref={listRef} className="relative m-0 flex list-none flex-col p-0 [&>li+li]:border-t" data-testid="people-rows">
+              {rows.map(({ n, person: p }) => (
+                <li key={p.id} data-motion={p.id}>
+                  <DeskRow
+                    n={n}
+                    name={p.name || p.site}
+                    site={p.site}
+                    line={p.state === "set_aside" ? (p.fitReason ?? "") : (p.why ?? p.about ?? p.draft?.subject ?? p.email ?? "")}
+                    mark={p.label === "unclear" ? <LabelBadge label="unclear" /> : null}
+                    open={open?.person.id === p.id}
+                    onOpen={() => setOpenId(p.id)}
+                    testId="people-row"
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : null
+        }
+      >
+        {open ? (
         <PersonCard
           key={`${open.person.id}:${open.person.draft?.subject ?? ""}:${open.person.draft?.body ?? ""}`}
           n={open.n}
@@ -200,50 +205,10 @@ export function PeopleList({
           act={act}
           connectGmail={connectGmail}
         />
-      ) : (
-        <Card>
-          <CardContent
-            className="py-8 text-center text-sm text-muted-foreground"
-            data-testid="people-empty"
-          >
-            {emptyLine(filter, view)}
-          </CardContent>
-        </Card>
-      )}
-
-      {rows.length > 1 ? (
-        <Card className="py-2" data-testid="people-rows">
-          <ul ref={listRef} className="relative flex list-none flex-col p-0">
-            {rows.map(({ n, person: p }) => (
-              <li key={p.id} data-motion={p.id}>
-                <button
-                  type="button"
-                  onClick={() => setOpenId(p.id)}
-                  aria-current={open?.person.id === p.id ? "true" : undefined}
-                  data-testid="people-row"
-                  className={cn(
-                    "flex w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-muted/60 focus-visible:bg-muted focus-visible:outline-none",
-                    open?.person.id === p.id && "bg-muted",
-                  )}
-                >
-                  <span className="w-8 shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
-                    #{n}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate font-medium">
-                    {p.name || p.site}
-                  </span>
-                  <span className="hidden max-w-[45%] min-w-0 truncate text-muted-foreground sm:block">
-                    {p.state === "set_aside"
-                      ? (p.fitReason ?? "")
-                      : (p.about ?? p.draft?.subject ?? p.email ?? "")}
-                  </span>
-                  {p.label ? <LabelBadge label={p.label} /> : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ) : null}
+        ) : (
+          <DeskEmpty testId="people-empty">{emptyLine(filter, view)}</DeskEmpty>
+        )}
+      </Desk>
     </div>
   );
 }
@@ -312,79 +277,9 @@ function PersonCard({
     p.draft !== null &&
     (subject.trim() !== p.draft.subject || body.trim() !== p.draft.body);
 
-  return (
-    <Card data-testid="person-card">
-      <CardHeader>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-xs text-muted-foreground tabular-nums">
-            #{n}
-          </span>
-          <CardTitle className="[overflow-wrap:anywhere]">
-            {p.personName
-              ? `${p.personName}, ${p.name || p.site}`
-              : p.name || p.site}
-          </CardTitle>
-        </div>
-        <CardDescription className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <a
-            href={`https://${p.site}`}
-            target="_blank"
-            rel="noopener noreferrer nofollow"
-            className="underline-offset-2 hover:underline"
-          >
-            {p.site}
-          </a>
-          {p.zone ? (
-            <Badge variant="outline" className="text-muted-foreground">
-              {p.zone}
-            </Badge>
-          ) : null}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {p.about || p.why ? (
-          <dl
-            className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-lg bg-muted/50 px-3.5 py-3 text-sm max-sm:grid-cols-1 max-sm:gap-y-0.5"
-            data-testid="person-look"
-          >
-            {p.about ? (
-              <>
-                <dt className="text-muted-foreground">What they do</dt>
-                <dd className="m-0 max-sm:mb-1.5">{p.about}</dd>
-              </>
-            ) : null}
-            {p.why ? (
-              <>
-                <dt className="text-muted-foreground">Why them</dt>
-                <dd className="m-0">{p.why}</dd>
-              </>
-            ) : null}
-          </dl>
-        ) : null}
-
-        {siteNotUsed(p) ? (
-          <p
-            className="rounded-lg bg-muted/50 px-3.5 py-3 text-sm"
-            data-testid="person-general"
-          >
-            Ferreto found nothing to use on their website, so this email is
-            general and it could not tell if they fit. Look at their site
-            before you send it.
-          </p>
-        ) : null}
-
-        {p.state === "set_aside" ? (
-          <div className="flex flex-col gap-0.5 text-sm" data-testid="set-aside-reason">
-            <p className="font-medium">Ferreto set them aside</p>
-            <p className="text-muted-foreground">
-              {p.fitReason ?? "Their website shows they are not a fit."}
-            </p>
-          </div>
-        ) : null}
-
-        {p.email ? (
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-muted-foreground">To</span>
+  const address = p.email ? (
+          <div className={cn(SHEET_LINE, "py-1.5")}>
+            <span className="w-14 shrink-0 text-muted-foreground">To</span>
             <span
               className="font-medium [overflow-wrap:anywhere]"
               data-testid="person-email"
@@ -426,86 +321,146 @@ function PersonCard({
               </div>
             ) : null}
           </div>
+        ) : null;
+
+  return (
+    <article data-testid="person-card" aria-label={p.name || p.site}>
+      <DeskHeader
+        n={n}
+        name={p.name || p.site}
+        site={p.site}
+        title={p.personName ? `${p.personName}, ${p.name || p.site}` : p.name || p.site}
+      >
+        <a
+          href={`https://${p.site}`}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          className="underline-offset-2 hover:underline"
+        >
+          {p.site}
+        </a>
+        {p.zone ? (
+          <>
+            <span aria-hidden="true">·</span>
+            <span>{p.zone}</span>
+          </>
+        ) : null}
+      </DeskHeader>
+      <div className="flex flex-col gap-4 px-6 pt-4 pb-6 max-sm:px-4">
+        {/* The reason comes before the email: it is what the founder checks first. */}
+        {p.about || p.why ? (
+          <dl className="m-0 flex flex-col gap-3" data-testid="person-look">
+            {p.about ? (
+              <div>
+                <dt className="sr-only">What they do</dt>
+                <dd className="m-0 text-sm text-pretty">{p.about}</dd>
+              </div>
+            ) : null}
+            {p.why ? (
+              <div className="rounded-lg bg-primary-wash px-4 py-3">
+                <dt className="text-[13px] font-medium text-primary-text">Why them</dt>
+                <dd className="m-0 mt-0.5 text-base leading-snug text-pretty">{p.why}</dd>
+              </div>
+            ) : null}
+          </dl>
+        ) : null}
+
+        {siteNotUsed(p) ? (
+          <p className="rounded-lg bg-muted/50 px-4 py-3 text-sm text-pretty" data-testid="person-general">
+            Ferreto found nothing to use on their website, so this email is
+            general and it could not tell if they fit. Look at their site
+            before you send it.
+          </p>
+        ) : null}
+
+        {p.state === "set_aside" ? (
+          <div className="flex flex-col gap-0.5 text-sm" data-testid="set-aside-reason">
+            <p className="font-medium">Ferreto set them aside</p>
+            <p className="text-muted-foreground">
+              {p.fitReason ?? "Their website shows they are not a fit."}
+            </p>
+          </div>
         ) : null}
 
         {waiting ? (
-          p.draft ? (
-            <div className="flex flex-col gap-3" data-testid="person-draft">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`subject-${p.id}`}>Subject</Label>
-                <Input
-                  id={`subject-${p.id}`}
-                  maxLength={150}
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  data-testid="draft-subject"
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`body-${p.id}`}>Email</Label>
-                <Textarea
-                  id={`body-${p.id}`}
-                  maxLength={5000}
-                  rows={10}
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  data-testid="draft-body"
-                />
-              </div>
-              <pre
-                className="font-sans text-sm whitespace-pre-wrap text-muted-foreground"
-                data-testid="draft-tail"
-              >
-                {mail.tail}
-              </pre>
-              {changed ? (
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    disabled={busy || !subject.trim() || !body.trim()}
-                    onClick={() =>
-                      act(p.id, {
-                        action: "edit",
-                        subject: subject.trim(),
-                        body: body.trim(),
-                      })
-                    }
-                    data-testid="draft-save"
-                  >
-                    Save changes
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => {
-                      setSubject(p.draft!.subject);
-                      setBody(p.draft!.body);
-                    }}
-                  >
-                    Undo
-                  </Button>
+          <div className={SHEET}>
+            {address}
+            {p.draft ? (
+              <div data-testid="person-draft">
+                <div className={SHEET_LINE}>
+                  <Label htmlFor={`subject-${p.id}`} className="w-14 shrink-0 font-normal text-muted-foreground">
+                    Subject
+                  </Label>
+                  <Input
+                    id={`subject-${p.id}`}
+                    maxLength={150}
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    className={cn(SHEET_FIELD, "h-11 w-auto flex-1 font-semibold")}
+                    data-testid="draft-subject"
+                  />
                 </div>
-              ) : null}
-            </div>
-          ) : (
-            <div
-              className="flex items-center justify-between gap-3 rounded-md border border-dashed px-3 py-6 text-sm text-muted-foreground"
-              data-testid="draft-pending"
-            >
-              <span>{drafting ? "Writing this email…" : "No email yet."}</span>
-              {drafting ? null : (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => act(p.id, { action: "redo" })}
-                >
-                  Write it
-                </Button>
-              )}
-            </div>
-          )
+                <div className="px-4 pt-3 pb-4">
+                  <Label htmlFor={`body-${p.id}`} className="sr-only">
+                    Email
+                  </Label>
+                  <Textarea
+                    id={`body-${p.id}`}
+                    maxLength={5000}
+                    rows={6}
+                    value={body}
+                    onChange={(e) => setBody(e.target.value)}
+                    className={cn(SHEET_FIELD, "resize-none py-0 leading-relaxed md:text-[15px]")}
+                    data-testid="draft-body"
+                  />
+                  <pre className="m-0 mt-4 font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-muted-foreground" data-testid="draft-tail">
+                    {mail.tail}
+                  </pre>
+                  {changed ? (
+                    <div className="mt-4 flex gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy || !subject.trim() || !body.trim()}
+                        onClick={() =>
+                          act(p.id, {
+                            action: "edit",
+                            subject: subject.trim(),
+                            body: body.trim(),
+                          })
+                        }
+                        data-testid="draft-save"
+                      >
+                        Save changes
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => {
+                          setSubject(p.draft!.subject);
+                          setBody(p.draft!.body);
+                        }}
+                      >
+                        Undo
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-3 px-4 py-8 text-sm text-muted-foreground" data-testid="draft-pending">
+                <span>{drafting ? "Writing this email…" : "No email yet."}</span>
+                {drafting ? null : (
+                  <Button variant="outline" size="sm" disabled={busy} onClick={() => act(p.id, { action: "redo" })}>
+                    Write it
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        ) : p.email ? (
+          <div className="overflow-hidden rounded-lg border [&>div]:border-b-0">{address}</div>
         ) : null}
 
         {p.state === "not_fit" && p.notFitReason ? (
@@ -514,8 +469,10 @@ function PersonCard({
           </p>
         ) : null}
 
-        <Separator />
+      </div>
 
+      {p.state === "dropped" ? null : (
+      <div className={DESK_ACTIONS}>
         {waiting && p.unconfirmed ? (
           <ConfirmSent
             email={p.email}
@@ -578,7 +535,7 @@ function PersonCard({
             ) : null}
             {!mail.mailbox || mail.mailbox.disconnected ? (
               <Button
-                size="sm"
+                variant="brand"
                 disabled={busy}
                 onClick={connectGmail}
                 data-testid="person-connect"
@@ -588,7 +545,8 @@ function PersonCard({
               </Button>
             ) : (
               <Button
-                size="sm"
+                variant="brand"
+                className="px-6"
                 disabled={
                   busy ||
                   !p.draft ||
@@ -612,7 +570,7 @@ function PersonCard({
             )}
             <Button
               variant="outline"
-              size="sm"
+              
               disabled={busy}
               onClick={() => act(p.id, { action: "skip" })}
               data-testid="person-skip"
@@ -621,12 +579,12 @@ function PersonCard({
             </Button>
             <Button
               variant="outline"
-              size="sm"
+              
               disabled={busy}
               onClick={() => setAsking(true)}
               data-testid="person-not-fit"
             >
-              <Icon name="x" size={16} /> Not a fit
+              Not a fit
             </Button>
             {p.draft ? (
               <Button
@@ -637,7 +595,7 @@ function PersonCard({
                 onClick={() => act(p.id, { action: "redo" })}
                 data-testid="draft-redo"
               >
-                <Icon name="refresh-cw" size={16} /> Write it again
+                <Icon name="refresh-cw" size={16} /> <span className="max-sm:sr-only">Write it again</span>
               </Button>
             ) : null}
             {mail.mailbox && !mail.mailbox.disconnected ? (
@@ -679,7 +637,8 @@ function PersonCard({
             ) : null}
           </div>
         ) : null}
-      </CardContent>
-    </Card>
+      </div>
+      )}
+    </article>
   );
 }
