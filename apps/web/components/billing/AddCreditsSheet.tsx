@@ -8,7 +8,7 @@ import { Icon } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/shadcn/button";
 import { RadioGroup, RadioGroupItem } from "@/components/shadcn/radio-group";
 import { Sheet, SheetClose, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/shadcn/sheet";
-import { dailyUse, daysOf, paceText, priceText, type TopUpOffer } from "@/lib/billing/credits";
+import { agentDayLabel, dailyUse, daysOf, paceText, priceText, type TopUpOffer } from "@/lib/billing/credits";
 import { SUPPORT_EMAIL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
@@ -98,7 +98,7 @@ function Pace({ offer, credits, dollars }: { offer: TopUpOffer; credits: number;
   const lines = [
     post ? { what: "A post", cost: priceText(post) } : null,
     account ? { what: "A connected account", cost: `${priceText(account)} a day` } : null,
-    wallet.radarPerDay && person ? { what: "The Email agent, a full day", cost: priceText(person * wallet.radarPerDay) } : null,
+    wallet.radarPerDay && person ? { what: agentDayLabel(wallet.radarPerDay), cost: priceText(person * wallet.radarPerDay) } : null,
   ].filter((line): line is { what: string; cost: string } => line !== null);
   return (
     <div className="flex flex-col gap-4">

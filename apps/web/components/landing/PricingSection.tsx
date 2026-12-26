@@ -1,4 +1,4 @@
-import { priceText, type WorkPrice } from "@/lib/billing/credits";
+import { agentDayLabel, priceText, type WorkPrice } from "@/lib/billing/credits";
 import { TEXT_MAX } from "@/lib/cmo/posting-plan";
 import { DEFAULT_SETTINGS } from "@/lib/outreach/view";
 
@@ -17,7 +17,8 @@ const LOGOS = { x: SOCIAL.x.d, threads: SOCIAL.threads.d, linkedin: SOCIAL.linke
  * is the database's. Prices are never shown for one business or one email: Creem does not allow selling lists of people.
  */
 export function PricingSection({ from, prices }: { from: number; prices: WorkPrice[] }) {
-  const lines = SHOWN.flatMap((kind) => prices.find((p) => p.kind === kind) ?? []);
+  const lines = SHOWN.flatMap((kind) => prices.find((p) => p.kind === kind) ?? [])
+    .map((p) => (p.kind === "email_agent_day" ? { ...p, label: agentDayLabel(DEFAULT_SETTINGS.perDay) } : p));
   const link = prices.find((p) => p.kind === "x_link");
   return (
     <section id="pricing" aria-labelledby="pricing-title">
