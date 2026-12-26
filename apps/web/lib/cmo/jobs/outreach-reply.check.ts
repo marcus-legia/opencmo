@@ -82,6 +82,16 @@ for (const ask of ["What's the best email for the invite?", "Which email should 
 for (const fine of ["I will send the invite to this email.", "Who is the right person, and what is the best email for them?", "I can share your email with my designer.", "I read your email twice."])
   assert.equal(slip(fine, meeting), null, fine);
 assert.equal(slip(`${bad} What is the best email for you?`, meeting)!.split("\n").length, 3, "every mistake is told at once");
+// A booking link nobody asked for, beside the day and time, is one more blank that locks Send.
+const both = "Hi Ana,\n\n[add the day and time] works for me. Here is [add your booking link or call details] if you'd rather send the invite that way.\n\nTalk soon.";
+assert.match(slip(both, meeting)!, /booking link/);
+assert.equal(cleanAnswer(both, meeting, facts), "Hi Ana,\n\n[add the day and time] works for me.\n\nTalk soon.");
+const wantsLink = target({ turns: [{ who: "them", text: "Tuesday works. Can you send a booking link?" }] });
+assert.equal(slip(both, wantsLink), null);
+assert.equal(cleanAnswer(both, wantsLink, facts), both);
+assert.equal(slip("Pick a slot here: [add your booking link].", meeting), null, "on its own it is the one next step");
+const oneSentence = "[add the day and time] works, or use [add your booking link].";
+assert.equal(cleanAnswer(oneSentence, meeting, facts), oneSentence, "the day and time is never lost with it");
 assert.equal(slip("It is $1,200.", target()), null, "they asked what it costs");
 assert.equal(cleanAnswer("It is $69 a month.", meeting, facts), "It is $69 a month.");
 assert.equal(cleanAnswer("It is $49 a month.", meeting, facts), "It is [add your price] a month.");
