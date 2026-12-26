@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 
 import { emailSender, SUPPORT_EMAIL, unsubscribeUrl, type EmailSender } from "./email";
+import { accessRequest } from "./early-access";
 import { cardTitle } from "@/lib/cmo/digest";
 
 import { digestDue, sendDigestEmail } from "./send";
@@ -37,6 +38,13 @@ async function main() {
   assert.equal(sent.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
   assert.equal(sent.reply_to, SUPPORT_EMAIL);
   assert.ok(!JSON.stringify(sent).includes("re_secret"), "the key is never in the body");
+  // A request for early access: to us, answered by "Reply", with nothing a stranger typed read as HTML. It is not a
+  // mailing, so it has no unsubscribe headers.
+  await resend.send(accessRequest("ana@agency.example", "agency.example\n<img src=x>"));
+  const asked = JSON.parse(String(seen[1]!.init.body)) as { headers?: Record<string, string>; reply_to: string; to: unknown; subject: string; html: string };
+  assert.equal(String(asked.to), SUPPORT_EMAIL);
+  assert.equal(asked.reply_to, "ana@agency.example");
+  assert.ok(!asked.headers?.["List-Unsubscribe"] && !asked.html.includes("<img") && !asked.subject.includes("\n"));
   const refusing = emailSender({ RESEND_API_KEY: "re_x", OPENCMO_EMAIL_LIVE: "1" }, (async () => new Response("{}", { status: 422 })) as typeof fetch)!;
   await assert.rejects(refusing.send({ to: "f@example.com", subject: "S", text: "T", html: "H", unsubscribeUrl: url }), /refused it \(422\)/);
 

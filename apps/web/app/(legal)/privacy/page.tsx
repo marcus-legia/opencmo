@@ -16,6 +16,7 @@ export default function PrivacyPage() {
           body: (
             <ul>
               <li><strong>Account data</strong>: your email address, name and profile picture from the sign-in you choose, and sign-in records.</li>
+              <li><strong>Early access requests</strong>: the email address and website you send from our home page, used only to answer you and set up your access.</li>
               <li><strong>Business information</strong>: the website you enter, the documents Ferreto writes from it, and the edits you make to them.</li>
               <li><strong>Your content</strong>: drafts, posts, replies you edit or mark as sent, and any files you upload.</li>
               <li><strong>Connected accounts</strong>: access tokens for social accounts you choose to connect, used only to publish what you approve or set to post on autopilot, and to read how those posts did.</li>

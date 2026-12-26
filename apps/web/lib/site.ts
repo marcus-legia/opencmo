@@ -32,7 +32,7 @@ export function blogUrl(path = "/"): string {
 }
 
 export const SITE_DESCRIPTION =
-  "Ferreto is the all-in-one sales and marketing platform for B2B SaaS founders: one AI agent finds buyers and writes the cold emails, and five write your posts for X, Threads, LinkedIn, Facebook and Reddit. You approve and send.";
+  "Ferreto finds local businesses that could use your agency's work and writes each one a first email about something on their own site. You read it and send it from your own Gmail.";
 
 /** Email hỗ trợ — phải TRÙNG email khai với bên thanh toán (Creem đối chiếu khi duyệt). */
 export const SUPPORT_EMAIL = "support@ferreto.io";
