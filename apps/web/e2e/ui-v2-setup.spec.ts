@@ -65,7 +65,8 @@ for (const width of [1280, 390]) {
     await page.goto("/app/agents/x");
     await expect(bar).toBeVisible();
     await page.goto("/app");
-    await expect(page.getByTestId("approval-queue")).toBeVisible();
+    // Inside <main>: while the page streams, a second copy of the feed can sit outside it for a moment.
+    await expect(page.getByRole("main").getByTestId("approval-queue")).toBeVisible();
     const overflow = await sidewaysOverflow(page);
     expect(overflow.width, overflow.culprits.join("; ")).toBeLessThanOrEqual(width);
     await page.screenshot({ path: `test-results/setup-feed-${width}-${theme}.png` });
