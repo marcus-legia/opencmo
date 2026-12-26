@@ -19,7 +19,7 @@ test("the Google button asks OAuth for the right callback", async ({ page }) => 
   await expect(page.getByRole("textbox")).toHaveCount(0);
   // The website comes back as a host, in the heading and the line under it.
   await expect(page.getByRole("heading", { level: 1 })).toContainText("acme.example");
-  await expect(page.getByTestId("login-site")).toHaveText("We'll scan acme.example after you sign in.");
+  await expect(page.getByTestId("login-site")).toHaveText("We'll read acme.example after you sign in.");
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect.poll(() => authorize?.searchParams.get("provider")).toBe("google");
   const back = new URL(authorize!.searchParams.get("redirect_to")!);
@@ -33,8 +33,8 @@ test("the Google button asks OAuth for the right callback", async ({ page }) => 
 test("login: landing design, no horizontal scroll at 390px, legal links", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/login");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("sales and marketing");
-  await expect(page.getByText("3-day free trial. Cancel anytime.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("your next clients");
+  await expect(page.getByText("See your own results before you pay. No card needed.")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Legal" }).getByRole("link", { name: "Privacy" })).toHaveAttribute("href", /\/privacy$/);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -54,12 +54,16 @@ test("callback: cancelled at Google or no code goes back to /login with a senten
 });
 
 test("a free account sees its deletion date in the app", async ({ page }, testInfo) => {
+  test.skip(process.env.NEXT_PUBLIC_OPENCMO_UI === "v2", "the banner is the classic shell's; ui-v2-usage checks the demo bar");
+  // The notice starts 30 days before; this account is new, so its date is a year away.
+  const date = new Date(Date.now() + 20 * 86_400_000).toISOString();
+  await page.route("**/api/v1/account/retention", (route) => route.fulfill({ json: { paid: false, delete_after: date } }));
   await signIn(page, state().users.a);
   await page.goto("/app/settings");
   const banner = page.getByTestId("retention-banner");
-  await expect(banner).toContainText("Free accounts are deleted 30 days after sign-up");
+  await expect(banner).toContainText("Accounts that never add credits are deleted 12 months after sign-up");
   await expect(banner).toContainText("days left");
-  await expect(banner.getByRole("link", { name: "See plans" })).toHaveAttribute("href", /billing/);
+  await expect(banner.getByRole("link", { name: "Add credits" })).toHaveAttribute("href", /billing/);
   await page.setViewportSize({ width: 390, height: 800 });
   await page.screenshot({ path: testInfo.outputPath("retention-390.png") });
 });

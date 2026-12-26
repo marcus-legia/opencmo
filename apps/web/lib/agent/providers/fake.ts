@@ -749,6 +749,8 @@ function cmoScript(history: StoredMessage[]): unknown[] {
   }
   const site = /\bread\b/.test(lower) ? /\b([a-z0-9-]+\.[a-z]{2,}(?:\.[a-z]{2,})?)\b/.exec(lower)?.[1] : undefined;
   if (site) return [text("Reading the site."), use("read_site", { url: site })];
+  // Priced: the turn stops at a confirm card before anything runs.
+  if (/research/.test(lower) && /competitor/.test(lower)) return [text("Asking before I start."), use("create_task", { agent: "research", brief: ask.trim().slice(0, 300), when: "now" })];
   if (/research/.test(lower)) return [text("Looking at Reddit first."), use("search_reddit", { query: "late invoices" })];
   if (/\b(editor|captions)\b/.test(lower)) return [text("Finding your video."), use("list_projects", {})];
   if (/reddit/.test(lower)) return [text("Scanning Reddit for people who need this."), use("create_task", { agent: "sales", brief: "People who struggle with the problem we solve", when: "now" })];

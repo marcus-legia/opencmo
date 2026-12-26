@@ -13,7 +13,7 @@ insert into auth.users (id, email) values
 insert into public.jobs (id, user_id, source_url, duration_seconds, status) values
   ('e1981000-0000-4000-8000-00000000000a', 'e1980000-0000-4000-8000-00000000000a', 'https://a', 600, 'done');
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1980000-0000-4000-8000-00000000000a', 50, 'test grant');
+  ('e1980000-0000-4000-8000-00000000000a', 6250, 'test grant');
 
 create temp table t_gen (name text primary key, id uuid) on commit drop;
 grant all on t_gen to authenticated;
@@ -33,7 +33,7 @@ begin
   select * into v_task from public.claim_next_task(array['generate'], 300) where payload->>'generation_id' = v_id::text;
   return public.complete_generation(v_task.id, v_task.attempt_id,
     'e1980000-0000-4000-8000-00000000000a/e1981000-0000-4000-8000-00000000000a/gen-' || v_task.attempt_id || '.png',
-    'keyframe.png', null, 1080, 1920, 1, null, p_quality);
+    'keyframe.png', null, 1080, 1920, 125, null, p_quality);
 end;
 $$;
 create function pg_temp.quality(p_name text) returns jsonb language sql as $$

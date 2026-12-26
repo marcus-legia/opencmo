@@ -1,7 +1,8 @@
 import { rpcOrThrow, withApi } from "@/lib/api/handler";
-import { parsePlanUsage, type PlanUsage } from "@/lib/billing/usage";
+import { parseWallet, withDays, type Wallet } from "@/lib/billing/credits";
 import { cmoPending } from "@/lib/cmo/pending";
 import { postPlanAsks } from "@/lib/cmo/plan-asks";
+import { postsPerDay } from "@/lib/cmo/read-posting-plan";
 
 export const dynamic = "force-dynamic";
 
@@ -20,8 +21,8 @@ type AccountSummary = {
   job_hold_credits: number;
   /** Việc CMO chờ duyệt; null khi không đếm được. Shell làm mới nó cùng credit. */
   cmo_pending: number | null;
-  /** The fair-use bar (wave 2). An unreadable row reads as free: the RPC still refuses a paused scan on its own. */
-  usage: PlanUsage;
+  /** Balance, reserve and what the account runs; null when it could not be read, and the shell keeps what it had. */
+  wallet: Wallet | null;
   /** Post > Plan still waits on the founder's two answers: the shell shows one reminder a day. */
   post_plan_asks: boolean;
 };
@@ -30,11 +31,12 @@ type AccountSummary = {
  * Account summary đọc một snapshot database gồm credit, plan và quota UTC.
  */
 export const GET = withApi({}, async ({ supabase }) => {
-  const [summary, pending, usage, asks] = await Promise.all([
-    rpcOrThrow<Omit<AccountSummary, "cmo_pending" | "usage" | "post_plan_asks">>(supabase, "account_summary", {}),
+  const [summary, pending, wallet, asks, posts] = await Promise.all([
+    rpcOrThrow<Omit<AccountSummary, "cmo_pending" | "wallet" | "post_plan_asks">>(supabase, "account_summary", {}),
     cmoPending(supabase),
-    supabase.rpc("plan_usage"),
+    supabase.rpc("my_credits"),
     postPlanAsks(supabase),
+    postsPerDay(supabase).catch(() => null),
   ]);
-  return { ...summary, cmo_pending: pending, usage: parsePlanUsage(usage.data), post_plan_asks: asks } satisfies AccountSummary;
+  return { ...summary, cmo_pending: pending, wallet: withDays(parseWallet(wallet.data), posts), post_plan_asks: asks } satisfies AccountSummary;
 });

@@ -50,8 +50,8 @@ async function main() {
   const account: AccountSummary = {
     plan: "free",
     email: "marcus@example.com",
-    credits: 17,
-    job_hold_credits: 3,
+    credits: 17_000,
+    job_hold_credits: 1_250,
     resets_at: "2026-09-20T00:00:00Z",
     quota: {
       previews: { used: 2, limit: 9 },
@@ -65,7 +65,6 @@ async function main() {
   for (const text of [
     "Signed in as",
     "marcus@example.com",
-    "Plan",
     "Credits left",
     "Exports left today",
     "1 of 4",

@@ -1,5 +1,6 @@
 "use client";
 
+import { UNITS_PER_CREDIT } from "@/lib/billing/credits";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
@@ -78,7 +79,7 @@ export function SettingsScreen({ mcpEndpoint, paid, editor = false }: { mcpEndpo
             </div>
           </section>
           {/* Today's account, API keys and connected apps: kept whole so nothing the old page did is lost. */}
-          <AccountPanel paid={paid} editor={editor} />
+          <AccountPanel editor={editor} />
           {/* The MCP server's tools are all the editor's (packages/mcp-server): with the editor off in production, a key
               would connect to nothing the founder can use (E2E 2026-11-22). */}
           {editor ? (
@@ -189,7 +190,7 @@ function AutopilotField({ initial, accounts, live }: { initial: Autopilot; accou
 }
 
 function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boolean> }) {
-  const [budget, setBudget] = useState(String(data.weeklyCreditBudget));
+  const [budget, setBudget] = useState(String(data.weeklyCreditBudget / UNITS_PER_CREDIT));
   const [zoneChoice, setZoneChoice] = useState(data.timezoneAuto ? AUTO : data.timezone);
   const [savedChoice, setSavedChoice] = useState(zoneChoice);
   const [device] = useState(deviceZone);
@@ -201,7 +202,7 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
   const [pausedAt, setPausedAt] = useState(data.cmo.pausedAt);
   const zoneList = useMemo(() => zones(data.timezone), [data.timezone]);
   const savesForReal = live.weeklyCreditBudget && live.timezone;
-  const budgetNumber = Number(budget);
+  const budgetNumber = Math.round(Number(budget) * UNITS_PER_CREDIT);
   const budgetOk = budget.trim() !== "" && Number.isInteger(budgetNumber) && budgetNumber >= BUDGET_MIN && budgetNumber <= BUDGET_MAX;
   const dirty = budgetNumber !== data.weeklyCreditBudget || zoneChoice !== savedChoice;
 
@@ -242,21 +243,21 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
                 <input
                   id="budget"
                   className={cn(inputClassName, "w-auto min-w-[120px] max-w-full flex-none self-start font-mono tabular-nums")}
-                  inputMode="numeric"
+                  inputMode="decimal"
                   value={budget}
                   aria-invalid={!budgetOk}
                   aria-describedby="budget-note"
                   onChange={(e) => {
-                    setBudget(e.target.value.replace(/[^0-9]/g, ""));
+                    setBudget(e.target.value.replace(/[^0-9.]/g, ""));
                     setSaved(false);
                   }}
                 />
                 <span id="budget-note" className="text-[13px]">
-                  credits a week, out of your plan&apos;s monthly allowance
+                  credits a week, the most Ferreto spends on planning and posts
                 </span>
               </span>
             </label>
-            {!budgetOk && <span className="text-[12px] text-destructive">Use a whole number from {BUDGET_MIN} to {BUDGET_MAX.toLocaleString("en-US")}.</span>}
+            {!budgetOk && <span className="text-[12px] text-destructive">Use a number from {BUDGET_MIN} to {(BUDGET_MAX / UNITS_PER_CREDIT).toLocaleString("en-US")}.</span>}
             <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-foreground" htmlFor="timezone">
               Your time zone
               <select
@@ -314,7 +315,7 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
   );
 }
 
-function AccountPanel({ paid, editor }: { paid: boolean; editor: boolean }) {
+function AccountPanel({ editor }: { editor: boolean }) {
   const [account, setAccount] = useState<AccountSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -330,7 +331,7 @@ function AccountPanel({ paid, editor }: { paid: boolean; editor: boolean }) {
     <Panel id="settings-account"
       title="Account"
       actions={
-        <form action="/auth/signout" method="post">
+        <form action="/auth/signout" method="post" data-demo="ok">
           <Button type="submit" compact variant="secondary">
             Sign out
           </Button>
@@ -359,7 +360,7 @@ function AccountPanel({ paid, editor }: { paid: boolean; editor: boolean }) {
           </span>
         )}
       </div>
-      {account ? <DeleteAccount email={account.email} paid={paid} /> : null}
+      {account ? <DeleteAccount email={account.email} /> : null}
     </Panel>
   );
 }

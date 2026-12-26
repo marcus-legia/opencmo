@@ -13,6 +13,8 @@
  * chờ tab này.
  */
 
+import { AGENT_EXTEND_CREDITS } from "@/lib/agent/limits";
+import { priceLabel } from "@/lib/billing/credits";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -764,7 +766,7 @@ function Turn({
           </div>
           {approvals.length > 1 && approvals.some((request) => (request.card as ApprovalCard).credits) ? (
             <p className="ed2-asst-total" data-testid="assistant-approval-total">
-              Total: {approvals.reduce((sum, request) => sum + ((request.card as ApprovalCard).credits ?? 0), 0)} credits
+              Total: {priceLabel(approvals.reduce((sum, request) => sum + ((request.card as ApprovalCard).credits ?? 0), 0))}
             </p>
           ) : null}
           <div className="ed2-row">
@@ -780,7 +782,7 @@ function Turn({
       {turn.status === "awaiting_continue" && turn.pause_reason === "budget" && !busy ? (
         <div className="ed2-asst-approval" data-testid="assistant-budget">
           <p>
-            This request has used {turn.credits ?? "its"} credits, the most one request spends on its own. Keep going for up to 10 more?
+            This request has used {turn.credits === null ? "its credits" : priceLabel(turn.credits)}, the most one request spends on its own. Keep going for up to {priceLabel(AGENT_EXTEND_CREDITS)} more?
           </p>
           <div className="ed2-row">
             <button type="button" className="ed2-btn ed2-primary" data-testid="assistant-extend" onClick={onExtend}>
@@ -804,7 +806,7 @@ function Turn({
         ) : null}
         {turn.credits !== null && turn.status !== "running" ? (
           <span>
-            {turn.credits} {turn.credits === 1 ? "credit" : "credits"}
+            {priceLabel(turn.credits)}
           </span>
         ) : null}
         {turn.undone ? <span>Undone</span> : null}

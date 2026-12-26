@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { LegalPage } from "@/components/marketing/LegalPage";
 import { SUPPORT_EMAIL } from "@/lib/site";
@@ -15,8 +16,9 @@ export default function AcceptableUsePage() {
           heading: "Ways you may not use Ferreto",
           body: (
             <ul>
-              <li>Spam, bulk messaging, or contacting people who have asked not to be contacted.</li>
-              <li>Sending the direct messages or emails Ferreto drafts in bulk, from a list, or to anyone other than the person whose post Ferreto showed you.</li>
+              <li>Spam, or contacting people who have asked not to be contacted.</li>
+              <li>Sending the direct messages Ferreto drafts in bulk, or to anyone other than the person whose post Ferreto showed you.</li>
+              <li>Emailing people who said no or unsubscribed, hiding who you are in an email, or sending from a mailbox that is not yours. You are responsible for every email you send, as our <Link href="/terms">Terms</Link> explain.</li>
               <li>Fake engagement: automated likes, follows, comments or reviews, or running several or fake accounts.</li>
               <li>Breaking a community’s rules, including posting product mentions where self-promotion is not allowed.</li>
               <li>Pretending to be someone else, or hiding that a product you recommend is yours where the community asks you to say so.</li>

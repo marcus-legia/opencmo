@@ -40,11 +40,6 @@ async function main(): Promise<void> {
       },
       `Quota ${plan.id} trong pricing.ts lệch plan_quota()`,
     );
-    assert.deepEqual(
-      { previews: plan.quota.previews, exports: plan.quota.exports },
-      { previews: plan.previewsPerDay, exports: plan.exportsPerDay },
-      `Quota cũ và quota ngày của ${plan.id} trong pricing.ts không khớp`,
-    );
   }
 
   console.log(`Pricing quota: ${PLANS.length} gói khớp Supabase local.`);

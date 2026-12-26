@@ -7,14 +7,17 @@ test("landing, đăng nhập và các màn workspace giữ bố cục và điề
     await page.setViewportSize({ width, height: 960 });
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    // Two website forms (hero, closing band); the hero's is the one checked. No video-link field: a content downloader
-    // is on the payment provider's prohibited list.
-    await expect(page.locator("#hero-site")).toBeVisible();
+    // Two early-access forms (hero, closing band); the hero's is the one checked. No video-link field: a content
+    // downloader is on the payment provider's prohibited list.
+    await expect(page.locator("#hero-email")).toBeVisible();
     await expect(page.locator(".ln-kicker")).toBeVisible();
     await expect(page.locator(".ln-hero .ln-pill button")).toBeVisible();
     await expect(page.locator("main input[type=url]")).toHaveCount(0);
-    // The hero's 3D scene loads its script by itself: the six desks are built and the Pause button appears.
-    await expect(page.locator(".ln-hero .ln-sign")).toHaveCount(6);
+    // The film loads its script by itself: the five shops are built, the Pause button appears, and a chapter plays.
+    await expect(page.locator(".ln-film .ln-shop")).toHaveCount(5);
+    const chapter = page.locator(".ln-film [data-chapter]").nth(3);
+    await chapter.click();
+    await expect(chapter).toHaveAttribute("aria-current", "step");
     await expect(page.locator(".ln-hero").getByRole("button", { name: "Pause" })).toBeVisible();
     // Bốn trang pháp lý phải tới được từ footer khi chưa đăng nhập.
     for (const name of ["Terms", "Privacy", "Acceptable Use", "Refunds"]) {
@@ -31,10 +34,8 @@ test("landing, đăng nhập và các màn workspace giữ bố cục và điề
     expect(response?.status()).toBe(200);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   }
-  await page.goto("/");
-  await page.locator("#hero-site").fill("example.com");
-  await page.locator(".ln-hero").getByRole("button", { name: "Start with your website" }).click();
-  await expect(page).toHaveURL(/\/login\?site=/);
+  // The landing page asks for early access until launch, so sign-up is reached by its address.
+  await page.goto("/login?site=example.com");
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("login-mobile.png"), fullPage: true });
 
@@ -69,7 +70,7 @@ test("landing, đăng nhập và các màn workspace giữ bố cục và điề
       const activeNavItem = workspaceNav.locator('[aria-current="page"]');
       const expectedLabel =
         name === "library" ? "My projects"
-        : name === "billing" ? "Credits & plan"
+        : name === "billing" ? "Credits"
         : "Settings";
       // Chỉ so nhãn: mục billing kèm số credit, mục projects kèm số việc đang chạy.
       await expect(activeNavItem.locator(".rail-label").first()).toHaveText(expectedLabel);
@@ -110,7 +111,7 @@ test("đổi tab trong workspace không tải lại trang", async ({ page }) => 
   const steps: [string, RegExp][] = [
     ["My projects", /\/app\/projects$/],
     ["Settings", /\/app\/settings$/],
-    ["Credits & plan", /\/app\/billing$/],
+    ["Credits", /\/app\/billing$/],
     ["Dashboard", /\/app$/],
   ];
   for (const [label, url] of steps) {

@@ -43,11 +43,29 @@ export async function connectUrl(deps: AccountsDeps, platform: PublishPlatform, 
   return (await deps.adapter.connectLink(profile, platform, back.toString())).url;
 }
 
+/** The account a connect made: from Zernio's v2 connection when the return names one, else the return's `accountId`. */
+export async function connectedAccount(
+  adapter: Pick<PublishAdapter, "connection">,
+  profile: string,
+  query: URLSearchParams,
+): Promise<string | null> {
+  const connectionId = query.get("connectionId");
+  if (connectionId) {
+    if (!/^[A-Za-z0-9_-]{1,200}$/.test(connectionId)) return null;
+    const c = await adapter.connection(connectionId);
+    if (c.status !== "connected" || c.profileId !== profile) return null;
+    return c.accountIds[0] ?? null;
+  }
+  return query.get("accountId");
+}
+
 export type Finished = { kind: "connected"; platform: PublishPlatform; handle: string } | { kind: "refused"; message: string };
 
 /**
- * Back from Zernio. Zernio adds `connected`, `accountId` on success and `error` on failure; its error text
- * is not shown (it is the browser's query string), only our own sentence.
+ * Back from Zernio. API v2 adds `connectionId` (and `accountId`; the fake only `accountId`) on success and `error` on
+ * failure; its error text is not shown (it is the browser's query string), only our own sentence. A connection is read
+ * back from Zernio and must be on this founder's profile; either way the account must be in Zernio's list of that
+ * profile. The browser's word alone never picks the account.
  */
 export async function finishConnect(deps: AccountsDeps, query: URLSearchParams): Promise<Finished> {
   const platform = query.get("platform") as PublishPlatform | null;
@@ -56,8 +74,8 @@ export async function finishConnect(deps: AccountsDeps, query: URLSearchParams):
     return { kind: "refused", message: "That connect link is not valid. Start again from the Connect button." };
   }
   if (query.get("error")) return { kind: "refused", message: `${label} was not connected. Try again, and allow access when asked.` };
-  const accountId = query.get("accountId");
   const profile = await deps.store.profileId(deps.userId);
+  const accountId = profile ? await connectedAccount(deps.adapter, profile, query) : null;
   if (!accountId || !profile) return { kind: "refused", message: `${label} was not connected. Start again from the Connect button.` };
   const account = (await deps.adapter.accounts(profile)).find((a) => a.zernioAccountId === accountId && a.platform === platform);
   if (!account) return { kind: "refused", message: `${label} was not connected. Start again from the Connect button.` };

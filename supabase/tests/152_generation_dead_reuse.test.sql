@@ -9,7 +9,7 @@ select plan(5);
 insert into auth.users (id, email) values ('e1520000-0000-4000-8000-0000000000aa', 'dead-a@test.local');
 insert into public.jobs (id, user_id, source_url, duration_seconds, status) values
   ('e1521000-0000-4000-8000-0000000000aa', 'e1520000-0000-4000-8000-0000000000aa', 'https://a', 600, 'done');
-insert into public.credit_ledger(user_id, delta, reason) values ('e1520000-0000-4000-8000-0000000000aa', 10, 'test grant');
+insert into public.credit_ledger(user_id, delta, reason) values ('e1520000-0000-4000-8000-0000000000aa', 1250, 'test grant');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e1520000-0000-4000-8000-0000000000aa"}';

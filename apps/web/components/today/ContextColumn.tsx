@@ -93,11 +93,12 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
         </button>
       </div>
 
-      {/* Your business and Library side by side. */}
-      <div className="grid grid-cols-2 gap-2">
+      {/* Your business and Library: two quiet rows, so the centre keeps the eye. */}
+      <div className="flex flex-col gap-0.5">
         <button
           type="button"
-          className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md border bg-transparent px-2.5 py-2 text-left text-foreground no-underline [font:inherit] hover:bg-accent focus-visible:shadow-[var(--focus)] focus-visible:outline-none aria-[current=page]:border-primary max-sm:min-h-11 [&>svg]:size-4 [&>svg]:flex-none [&>svg]:fill-none [&>svg]:stroke-current [&>svg]:text-muted-foreground [&>svg]:[stroke-width:1.8] [&>svg]:[stroke-linecap:round] [&>svg]:[stroke-linejoin:round] [&>span]:flex [&>span]:min-w-0 [&>span]:flex-col [&>span]:leading-[1.25] [&_b]:text-[13px] [&_b]:font-semibold"
+          className="flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md border-0 bg-transparent px-1.5 py-1.5 text-left text-foreground no-underline [font:inherit] hover:bg-accent focus-visible:shadow-[var(--focus)] focus-visible:outline-none aria-[current=page]:bg-muted max-sm:min-h-11 [&>svg]:size-4 [&>svg]:flex-none [&>svg]:fill-none [&>svg]:stroke-current [&>svg]:text-muted-foreground [&>svg]:[stroke-width:1.8] [&>svg]:[stroke-linecap:round] [&>svg]:[stroke-linejoin:round] [&>span:not([title])]:flex [&>span:not([title])]:min-w-0 [&>span:not([title])]:flex-auto [&>span:not([title])]:items-baseline [&>span:not([title])]:justify-between [&>span:not([title])]:gap-2 [&_b]:text-sm [&_b]:font-medium"
+          data-demo="ok"
           onClick={() => router.push(`/app/business${missing ? `?d=${missing}` : ""}`)}
           data-testid="context-documents"
           title={missing ? "Your business: one document still to write" : `Your business: ${docCount} documents every step reads`}
@@ -112,7 +113,7 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
           </span>
           {DOC_ROWS.some((row) => (DOCUMENT_KINDS as readonly string[]).includes(row.id) && isToday(ws.documents[row.id as DocumentKind]?.at)) ? <span className="relative inline-block size-1.5 rounded-full bg-success after:absolute after:-inset-[3px] after:animate-live after:rounded-full after:bg-success after:opacity-35 after:content-[''] motion-reduce:after:animate-none" title="Updated today" style={{ marginLeft: "auto" }}></span> : null}
         </button>
-        <a href="/app/library" className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md border bg-transparent px-2.5 py-2 text-left text-foreground no-underline [font:inherit] hover:bg-accent focus-visible:shadow-[var(--focus)] focus-visible:outline-none aria-[current=page]:border-primary max-sm:min-h-11 [&>svg]:size-4 [&>svg]:flex-none [&>svg]:fill-none [&>svg]:stroke-current [&>svg]:text-muted-foreground [&>svg]:[stroke-width:1.8] [&>svg]:[stroke-linecap:round] [&>svg]:[stroke-linejoin:round] [&>span]:flex [&>span]:min-w-0 [&>span]:flex-col [&>span]:leading-[1.25] [&_b]:text-[13px] [&_b]:font-semibold" data-testid="context-library" aria-current={pathname === "/app/library" ? "page" : undefined} title="Library: post ideas and templates">
+        <a href="/app/library" className="flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md border-0 bg-transparent px-1.5 py-1.5 text-left text-foreground no-underline [font:inherit] hover:bg-accent focus-visible:shadow-[var(--focus)] focus-visible:outline-none aria-[current=page]:bg-muted max-sm:min-h-11 [&>svg]:size-4 [&>svg]:flex-none [&>svg]:fill-none [&>svg]:stroke-current [&>svg]:text-muted-foreground [&>svg]:[stroke-width:1.8] [&>svg]:[stroke-linecap:round] [&>svg]:[stroke-linejoin:round] [&>span:not([title])]:flex [&>span:not([title])]:min-w-0 [&>span:not([title])]:flex-auto [&>span:not([title])]:items-baseline [&>span:not([title])]:justify-between [&>span:not([title])]:gap-2 [&_b]:text-sm [&_b]:font-medium" data-testid="context-library" aria-current={pathname === "/app/library" ? "page" : undefined} title="Library: post ideas and templates">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14ZM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
           </svg>
@@ -125,6 +126,7 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
 
       {/* The week: its goal and how far along it is. The funnel above it (found, replied, answered back, signed up)
           went with the Sales scan on 2026-12-18: nothing counts those steps now. */}
+      {goal && goal.total > 0 ? (
       <div className="mt-4 border-t pt-3" data-testid="context-week">
         <div className="mb-2 flex items-center justify-between px-1 [&>h2]:m-0 [&>h2]:text-[13px] [&>h2]:font-semibold [&>h2]:tracking-[-0.1px] [&>h2]:text-foreground [&_a]:inline-flex [&_a]:items-center [&_a]:gap-1 [&_a]:rounded-sm [&_a]:text-xs [&_a]:text-muted-foreground [&_a]:no-underline [&_a:hover]:text-foreground [&_a:focus-visible]:shadow-[var(--focus)] [&_a:focus-visible]:outline-none max-sm:[&_a]:min-h-11">
           <h2>This week</h2>
@@ -134,27 +136,22 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
             </svg>
           </a>
         </div>
-        <div className="mb-2 flex items-center gap-2 px-1 pt-2 text-xs text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground [&_b]:tabular-nums" title={goal?.text ? `Goal: ${goal.text}` : "No goal yet. It comes with the week's plan."}>
+        <div className="mb-2 flex items-center gap-2 px-1 pt-2 text-xs text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground [&_b]:tabular-nums" title={goal.text ? `Goal: ${goal.text}` : undefined}>
           <svg viewBox="0 0 24 24" aria-hidden="true" style={{ width: "14px", height: "14px", flex: "0 0 auto", ...ICON }}>
             <circle cx="12" cy="12" r="9" />
             <circle cx="12" cy="12" r="5" />
             <circle cx="12" cy="12" r="1" />
           </svg>
-          {goal && goal.total > 0 ? (
-            <>
-              <span className={meter} aria-hidden="true">
-                <span style={{ width: `${Math.max(pct, 3)}%` }}></span>
-              </span>
-              <b>
-                {goal.done}/{goal.total}
-              </b>
-              <span className="sr-only">of this week's goal done</span>
-            </>
-          ) : (
-            <span>No goal yet</span>
-          )}
+          <span className={meter} aria-hidden="true">
+            <span style={{ width: `${Math.max(pct, 3)}%` }}></span>
+          </span>
+          <b>
+            {goal.done}/{goal.total}
+          </b>
+          <span className="sr-only">of this week's goal done</span>
         </div>
       </div>
+      ) : null}
 
       <div className="mt-4 border-t pt-3" data-testid="context-competitors">
         <div className="mb-2 flex items-center justify-between px-1 [&>h2]:m-0 [&>h2]:text-[13px] [&>h2]:font-semibold [&>h2]:tracking-[-0.1px] [&>h2]:text-foreground [&_a]:inline-flex [&_a]:items-center [&_a]:gap-1 [&_a]:rounded-sm [&_a]:text-xs [&_a]:text-muted-foreground [&_a]:no-underline [&_a:hover]:text-foreground [&_a:focus-visible]:shadow-[var(--focus)] [&_a:focus-visible]:outline-none max-sm:[&_a]:min-h-11">
@@ -171,11 +168,11 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
           </a>
         </div>
         <ul className="m-0 flex list-none flex-col p-0">
-          <li className="flex min-h-[30px] min-w-0 items-center gap-2 rounded-sm p-1 text-[13.5px] text-foreground">
+          {rivals.length ? <li className="flex min-h-[30px] min-w-0 items-center gap-2 rounded-sm p-1 text-[13.5px] text-foreground">
             <CompanyLogo name={name} site={ws.site} size={20} />
             <span className="min-w-0 flex-auto truncate font-semibold">{name}</span>
             <span className="flex-none text-xs text-subtle">You</span>
-          </li>
+          </li> : null}
           {rivals.slice(0, 8).map((c) => (
             <li key={c.key} className="flex min-h-[30px] min-w-0 items-center gap-2 rounded-sm p-1 text-[13.5px] text-foreground">
               <CompanyLogo name={c.name} site={c.site} size={20} />

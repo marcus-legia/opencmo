@@ -1,14 +1,10 @@
 /**
- * Hằng số credit dùng chung — KHÔNG `server-only`.
- *
- * Tách khỏi `lib/pricing.ts` vì file đó được khoá bằng `server-only`. Hai con số dưới đây thì màn tạo job cần
- * để biết có nên hiện tường mua gói hay không, và màn đó là client component.
- *
- * Không có gì bí mật ở đây: chúng là luật tính tiền mà người dùng phải thấy.
+ * The editor's prices that both the browser and the server need, in thousandths of a credit (`lib/billing/credits.ts`).
+ * Each must equal its SQL function.
  */
 
-/** 1 credit = 1 phút video nguồn. Xem VISION.md §4. */
-export const CREDITS_PER_MINUTE = 1;
+/** A minute of uploaded video. SQL settles a job at this. */
+export const CREDITS_PER_MINUTE = 125;
 
-/** Giữ tạm lúc tạo job — phải TRÙNG `job_hold_credits()` trong SQL. */
-export const JOB_HOLD_CREDITS = 10;
+/** Held when a job is made: `job_hold_credits()` in SQL. */
+export const JOB_HOLD_CREDITS = 1250;

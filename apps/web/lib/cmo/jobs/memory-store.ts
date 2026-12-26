@@ -8,7 +8,7 @@ import type { LibrarySaveItem, LibraryTopTheme } from "../library";
 import { personKey, reachLevel, type ReachCheck, type ReachLevel } from "../reach";
 import type { VideoSource } from "../writer/types";
 import { latestPerTopic } from "./context";
-import { isoDay, type CmoStore, type DraftRating, type CompetitorInsight, type ConnectedAccountRow, type ReplyOutcomeDue, type MetricRow, type ZernioPostRow, type NicheVideoInsight, type SalesSettings, type SubredditRule, type Documents, type Goal, type ItemRow, type Lesson, type MemoryEvent, type Opportunity, type PostSource, type QueuedRun, type Step, type VoiceNoteRow, type WeekResults } from "./types";
+import { isoDay, type CmoStore, type DraftRating, type CompetitorInsight, type ConnectedAccountRow, type ReplyOutcomeDue, type MetricRow, type ZernioPostRow, type NicheVideoInsight, type SalesSettings, type SubredditRule, type OutreachZone, type OutreachPlaceName, type OutreachDraftTarget, type OutreachLook, OutreachReplyTarget, type Documents, type Goal, type ItemRow, type Lesson, type MemoryEvent, type Opportunity, type PostSource, type QueuedRun, type Step, type VoiceNoteRow, type WeekResults } from "./types";
 import type { ReviewPost, WeeklyReview } from "../weekly-review";
 import type { AccountMetricRow } from "./metrics-source";
 import { chosenChannels, defaultPostingPlan, type PostingPlan } from "../posting-plan";
@@ -46,6 +46,21 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
   /** URLs of cards the founder already decided (replied or dismissed): no reply is written for them. */
   const decided = new Set<string>();
   const rules = new Map<string, SubredditRule>();
+  /** Cold outreach: the founder's site, and the zones Ferreto wrote (`edited`: the founder's own list, never rewritten). */
+  const outreach: {
+    site: string | null; timezone: string | null; edited: boolean; zones: OutreachZone[]; location: string | null; started: number;
+    places?: { scope: OutreachPlaceName[]; office: OutreachPlaceName | null } | null;
+    /** Spec 04: people waiting for a first email, the drafts saved (by person id), ids the founder edited, runs queued. */
+    waiting: OutreachDraftTarget[]; drafts: Map<string, { subject: string; body: string }>; edited_drafts: Set<string>; queued: string[];
+    /** What each card says, and the run of the free look (null: none). */
+    looks: Map<string, OutreachLook>; preview: string | null;
+    /** Replies that wait for an answer (by reply id), and the answers saved. */
+    replies: Map<string, OutreachReplyTarget>; answers: Map<string, string>;
+  } = {
+    site: null, timezone: null, edited: false, zones: [], location: null, started: 0,
+    waiting: [], drafts: new Map(), edited_drafts: new Set(), queued: [], looks: new Map(), preview: null,
+    replies: new Map(), answers: new Map(),
+  };
   const salesSettings: SalesSettings = { excluded: [], pairs: [], platforms: [...SALES_PLATFORMS], cadence: "mwf" };
   const mentions = { used: 0 };
   /** The account's plan (`cmo_paid`); checks flip it to run a free scan. */
@@ -215,6 +230,36 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
       rules.set(rule.subreddit.toLowerCase(), { ...rule, subreddit: rule.subreddit.toLowerCase(), read_at: new Date().toISOString() });
     },
     salesSettings: async () => salesSettings,
+    outreachSource: async () => ({ site: outreach.site, timezone: outreach.timezone }),
+    async saveOutreachZones(_u, zones, location, places) {
+      if (!outreach.edited) {
+        outreach.zones = zones;
+        outreach.location ??= location;
+        outreach.places = places ?? null;
+      }
+      outreach.started += 1;
+      return { saved: !outreach.edited, started: true };
+    },
+    outreachDraftTargets: async (_u, limit, person) =>
+      outreach.waiting.filter((p) => !outreach.drafts.has(p.id) && (!person || p.id === person)).slice(0, limit),
+    outreachPreviewTask: async () => outreach.preview,
+    async saveOutreachDraft(_u, personId, subject, body, look) {
+      if (outreach.edited_drafts.has(personId) || !outreach.waiting.some((p) => p.id === personId)) return false;
+      outreach.drafts.set(personId, { subject, body });
+      outreach.looks.set(personId, look);
+      return true;
+    },
+    outreachReplyTarget: async (_u, id) => outreach.replies.get(id) ?? null,
+    async saveOutreachReply(_u, id, body) {
+      if (!outreach.replies.has(id)) return false;
+      outreach.answers.set(id, body);
+      return true;
+    },
+    async queueOutreachDrafts(_u, after) {
+      if (!outreach.waiting.some((p) => !outreach.drafts.has(p.id))) return false;
+      outreach.queued.push(after);
+      return true;
+    },
     paid: async () => account.paid,
     agentFlags: async () => ({ paused: posting.paused ?? [], ownPosts: posting.ownPosts ?? [] }),
     recentMentions: async () => mentions.used,
@@ -428,5 +473,5 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
     runs.push(run);
     return run;
   };
-  return { store, posting, runs, items, opps, library, people, decided, rules, salesSettings, mentions, account, insights, niche, metrics, reviewPosts, reviews, ingredients, settings, zernio, replies, lessons, goals, results, enqueue, voice, videos, captions, variants, ratings, ratingRules };
+  return { store, posting, runs, items, opps, library, people, decided, rules, outreach, salesSettings, mentions, account, insights, niche, metrics, reviewPosts, reviews, ingredients, settings, zernio, replies, lessons, goals, results, enqueue, voice, videos, captions, variants, ratings, ratingRules };
 }

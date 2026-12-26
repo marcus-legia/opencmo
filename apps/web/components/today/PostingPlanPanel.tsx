@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { isPlanRequired, PlanSheet } from "@/components/billing/PlanSheet";
+import { AddCredits } from "@/components/billing/AddCredits";
+import { isPlanRequired } from "@/lib/plan-required";
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
-import { parsePlanUsage } from "@/lib/billing/usage";
+import { useOptionalShellState } from "@/components/shell-v2/ShellState";
+import { priceLabel, priceText } from "@/lib/billing/credits";
 import { TEXT_MAX, TEXT_PLATFORMS, connectedOnly, dayTargets, daysText, monthlyCredits, type PostingPlan } from "@/lib/cmo/posting-plan";
 import { CONNECTABLE_PLATFORMS } from "@/lib/departments/publish/types";
 import type { ScheduleScreen } from "@/lib/screens/schedule";
@@ -47,22 +49,6 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
     }
   }, [initialKey]);
 
-  // The plan's monthly allowance, for the credit estimate (A3). Only a live plan reads it; a sample plan shows none.
-  const [allowance, setAllowance] = useState<number | null>(null);
-  useEffect(() => {
-    if (!live) return;
-    let alive = true;
-    api<{ usage?: unknown }>("/account")
-      .then((account) => {
-        const usage = parsePlanUsage(account.usage);
-        if (alive) setAllowance(usage.plan === "pro" && usage.allowance > 0 ? usage.allowance : null);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [live]);
-
   const connected = (id: string) => accounts.some((a) => a.platform === id && a.status === "connected");
   const accountId = (id: string) => accounts.find((a) => a.platform === id && a.status === "connected")?.id ?? null;
   const [busy, setBusy] = useState<string | null>(null);
@@ -73,6 +59,7 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
   const [pendingConnect, setPendingConnect] = useState(false);
   // Connecting needs a plan (Zernio bills each account by the day): a free founder gets the plan sheet, not an error.
   const [planSheet, setPlanSheet] = useState(false);
+  const accountDay = useOptionalShellState()?.wallet.prices.account_day ?? 0;
   useEffect(() => {
     if (!pendingConnect) return;
     const back = () => {
@@ -234,14 +221,7 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
       </div>
       <div className="grid gap-1 [&_p]:text-xs [&_p]:leading-normal [&_p]:text-muted-foreground" data-testid="posting-plan-credits">
         {credits > 0 ? (
-          <p>
-            Posts use about {credits} credits a month.{allowance !== null ? ` Your plan includes ${allowance}.` : null}
-            {allowance !== null && credits > allowance ? (
-              <span className="text-warning" data-testid="posting-plan-over">
-                {" "}That is more than your plan includes, so some drafts would wait until it resets.
-              </span>
-            ) : null}
-          </p>
+          <p>These posts use about {priceLabel(credits)} a month{accountDay ? `, plus ${priceText(accountDay)} a day for each connected account` : ""}.</p>
         ) : null}
       </div>
       {confirmOff ? (
@@ -265,7 +245,7 @@ export function PostingPlanPanel({ initial, accounts, live, onSaved }: { initial
           {error}
         </p>
       ) : null}
-      <PlanSheet open={planSheet} onClose={() => setPlanSheet(false)} action="connect an account" />
+      <AddCredits open={planSheet} onClose={() => setPlanSheet(false)} action="connect an account" />
     </section>
   );
 }
@@ -299,6 +279,7 @@ function Row({
   onDisconnect?: () => void;
   onChange: (n: number) => void;
 }) {
+  const dayPrice = useOptionalShellState()?.wallet.prices.account_day;
   const unit = per === "day" ? "posts a day" : "videos a week";
   const off = value === 0;
   return (
@@ -322,7 +303,7 @@ function Row({
             Not connected, so nothing is written for it.{" "}
             {onConnect ? (
               <button type="button" className="pp-link cursor-pointer border-0 bg-transparent p-0 text-primary-text underline underline-offset-2 outline-none hover:enabled:text-foreground disabled:cursor-default disabled:opacity-55 focus-visible:rounded-[3px] focus-visible:ring-[3px] focus-visible:ring-ring/50" disabled={busy} onClick={onConnect}>
-                {busy ? "Opening…" : "Connect"}
+                {busy ? "Opening…" : dayPrice ? `Connect, ${priceLabel(dayPrice)} a day` : "Connect"}
               </button>
             ) : (
               <Link href="/app/settings#settings-connected-accounts">Settings</Link>

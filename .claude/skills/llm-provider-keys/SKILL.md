@@ -11,7 +11,8 @@ retired key left set (`RETIRED_KEYS` in `packages/engine/opencmo/deploy_env.py`)
 
 ## Rules
 
-- Roles: Sonnet for the editor Assistant, CMO chat and every agent that writes or plans (`tier: "draft"`); Haiku for
+- Roles: Sonnet for the editor Assistant, CMO chat and every agent that writes (`tier: "draft"`); Opus for the planner
+  and the hook writer (owner, 2026-12-22, a `model` of their own in the registry); Haiku for
   small tasks (`tier: "check"`: checker, captions, writer, shorts, moderation). One agent moves with
   `CMO_AGENT_<ID>_MODEL` (a Claude id) and can run on its own key with `CMO_AGENT_<ID>_API_KEY`.
 - Do not add another provider, an OpenAI-compatible endpoint or a "fallback vendor" without the owner asking for it.

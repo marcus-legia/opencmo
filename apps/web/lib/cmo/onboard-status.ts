@@ -1,7 +1,6 @@
 /**
- * What Setup shows while onboarding runs (CMO review 3, 3.2): the run's real steps, then the free Sales scan (free-scan
- * plan, A4), the first plan and the first drafts, which are runs of their own. Pure types and wording, shared by the
- * route and the screen.
+ * What the Feed shows while a new account is being set up (owner, 2026-12-22): the run's real steps, then the runs it
+ * started. Pure types and wording, shared by the route and the screen.
  */
 
 export type RunState = "queued" | "running" | "done" | "failed";
@@ -10,93 +9,68 @@ export type StepState = "running" | "done" | "failed";
 export type OnboardingStatus = {
   /** The latest onboarding run, or null before the first one. */
   run: { id: string; status: "running" | "done" | "failed"; error: string | null; steps: { id: string; status: StepState }[]; createdAt: string } | null;
-  /** The free Sales scan, the first week's plan and drafts started after that run; null when none has started. */
+  /** Started after that run: who to email, the community read, the week's plan, its first draft, the Reddit draft. Null when not started. */
+  email: RunState | null;
   scan: RunState | null;
-  /** Threads the scan found, once it is done. */
-  scanCards: number | null;
   plan: RunState | null;
   draft: RunState | null;
-  answers: { xHandle: string | null; platforms: string[] | null; heardFrom: string | null; sellsTo?: string | null };
-  /** The Product document's X handle, to prefill the question once the CMO found it. */
-  suggestedHandle: string | null;
+  reddit: RunState | null;
 };
 
 export type SetupStep = { id: string; label: string; state: "waiting" | StepState };
 
-const LABELS: Record<string, string> = {
-  site: "Reading your website",
-  product: "Writing your Product document",
-  strategy: "Writing your Strategy",
-  competitors: "Writing your Competitors",
-  post_plan: "Writing your Post plan",
-  brand: "Writing your Brand",
-  research: "Reading what people ask in your field",
-  pillars: "Planning what to post about",
-  scan: "Finding people who describe the problem",
-  plan: "Planning your week",
-  draft: "Drafting today's posts",
-};
+/** The steps the run reports itself (`cmo_onboard_step`), in the order they are kept. */
+export const SETUP_ORDER = ["site", "product", "strategy", "competitors", "post_plan", "brand", "research", "pillars"] as const;
 
-export const SETUP_ORDER = ["site", "product", "strategy", "competitors", "post_plan", "brand", "research", "pillars", "scan", "plan", "draft"] as const;
+/** Several of the run's steps make one line a founder can follow. */
+const FROM_RUN: { id: string; label: string; of: readonly string[] }[] = [
+  { id: "site", label: "Reading your website", of: ["site"] },
+  { id: "documents", label: "Writing down your business", of: ["product", "strategy", "competitors", "post_plan", "brand"] },
+  { id: "pillars", label: "Planning what to post about", of: ["research", "pillars"] },
+];
+const AFTER: { id: "email" | "scan" | "plan" | "draft" | "reddit"; label: string }[] = [
+  { id: "email", label: "Working out who to email" },
+  { id: "scan", label: "Reading a community on Reddit" },
+  { id: "plan", label: "Planning your week" },
+  { id: "draft", label: "Writing your first post" },
+  { id: "reddit", label: "Writing a Reddit post" },
+];
 
-const runStep = (state: RunState | null): SetupStep["state"] => (state === "done" ? "done" : state === "failed" ? "failed" : state === "running" || state === "queued" ? "running" : "waiting");
+const runStep = (state: RunState | null): SetupStep["state"] => (state === null ? "waiting" : state === "queued" ? "running" : state);
 
-/** The steps Setup lists, each in its real state. The scan's step shows only when the run queued one. */
+/** The lines of the setup card, each in its real state. The Reddit lines show only once their run exists. */
 export function setupSteps(status: OnboardingStatus): SetupStep[] {
-  const fromRun = new Map((status.run?.steps ?? []).map((step) => [step.id, step.status]));
-  return SETUP_ORDER.filter((id) => id !== "scan" || status.scan !== null).map((id) => {
-    const state: SetupStep["state"] = id === "scan" ? runStep(status.scan) : id === "plan" ? runStep(status.plan) : id === "draft" ? runStep(status.draft) : (fromRun.get(id) ?? "waiting");
-    return { id, label: LABELS[id]!, state };
-  });
+  const states = new Map((status.run?.steps ?? []).map((step) => [step.id, step.status]));
+  const over = status.run?.status === "done";
+  return [
+    ...FROM_RUN.map(({ id, label, of }) => {
+      const seen = of.map((step) => states.get(step));
+      const state: SetupStep["state"] = over || seen.every((s) => s === "done") ? "done" : seen.includes("failed") ? "failed" : seen.some(Boolean) ? "running" : "waiting";
+      return { id, label, state };
+    }),
+    ...AFTER.filter(({ id }) => (id !== "scan" && id !== "reddit") || status[id] !== null).map(({ id, label }) => ({ id, label, state: runStep(status[id]) })),
+  ];
 }
 
-/** How long Setup waits for the first plan and drafts after the documents are saved. */
-export const SETUP_MAX_WAIT_MS = 120_000;
+/** A run older than this is not setup any more: a job that never ends must not keep the card up for ever. */
+export const SETUP_MAX_MS = 15 * 60_000;
 
-/**
- * Whether Setup is done and goes to the Dashboard: the drafts ended, or the documents are saved and no plan followed
- * (an account that cannot plan: the documents are still worth reading). `settledMs`: time since the run ended.
- */
-export function setupFinished(status: OnboardingStatus, settledMs: number): boolean {
-  if (!status.run || status.run.status === "running") return false;
-  if (status.run.status === "failed") return false;
-  // The documents are saved; whatever is still on its way (a slow sweep, a plan still running)
-  // shows on the Dashboard. Setup never keeps the founder longer than this.
-  if (settledMs > SETUP_MAX_WAIT_MS) return true;
-  // With the free scan, the people asking are what Setup leads to: it ends with the scan; the week's plan and drafts
-  // keep going and wait in the feed.
-  if (status.scan !== null) return status.scan === "done" || status.scan === "failed";
-  if (status.draft === "done" || status.draft === "failed") return true;
-  if (status.plan === "failed") return true;
-  // The draft is queued when the plan is done (`cmo_runs_first_draft`); give the sweep a moment before leaving.
-  return status.plan === null ? settledMs > 15_000 : status.plan === "done" && status.draft === null && settledMs > 60_000;
+/** Whether setup still works, by `now`. After the documents, that is until none of the runs it started is waiting. */
+export function setupWorking(status: OnboardingStatus, now: number): boolean {
+  const { run } = status;
+  if (!run || run.status === "failed") return false;
+  if (now - Date.parse(run.createdAt) > SETUP_MAX_MS) return false;
+  if (run.status === "running") return true;
+  const live = (state: RunState | null) => state === "queued" || state === "running";
+  return AFTER.some(({ id }) => live(status[id]));
 }
 
 /**
- * Where Setup goes when it ends: the Feed. It led to Sales while the free scan ran, but the scan was deleted on
- * 2026-12-18 and the Feed is where the agent cards and the first drafts are.
+ * One job ends and the next is not seen running yet: its row comes a moment later, or the page has not read it. For
+ * this long after the last work seen, setup is still going on as far as the founder is concerned.
  */
-export function setupDestination(_status: OnboardingStatus): "/app" {
-  return "/app";
-}
+export const HAND_OVER_MS = 20_000;
 
-export const HEARD_FROM = [
-  { id: "search", label: "Google or another search" },
-  { id: "ai_assistant", label: "ChatGPT, Claude or another AI" },
-  { id: "x", label: "X" },
-  { id: "reddit", label: "Reddit" },
-  { id: "linkedin", label: "LinkedIn" },
-  { id: "youtube", label: "YouTube" },
-  { id: "friend", label: "A friend" },
-  { id: "newsletter", label: "A newsletter" },
-  { id: "product_hunt", label: "Product Hunt" },
-  { id: "hacker_news", label: "Hacker News" },
-  { id: "threads", label: "Threads" },
-  { id: "other", label: "Other" },
-] as const;
-
-export const POST_PLATFORMS = [
-  { id: "x", label: "X" },
-  { id: "threads", label: "Threads" },
-  { id: "linkedin", label: "LinkedIn" },
-] as const;
+/** Whether the pause since `busyAt` (null: no work seen yet) is such a hand-over. Not when every line has ended. */
+export const handingOver = (steps: { state: SetupStep["state"] }[], busyAt: number | null, now: number): boolean =>
+  busyAt !== null && now - busyAt < HAND_OVER_MS && steps.some((s) => s.state === "waiting");

@@ -20,7 +20,7 @@ insert into public.jobs (id, user_id, source_url, duration_seconds, status) valu
 insert into public.clips (id, job_id, idx, start_seconds, end_seconds, source_start, source_end) values
   ('e1812000-0000-4000-8000-00000000000a', 'e1811000-0000-4000-8000-00000000000a', 0, 1, 20, 1, 20);
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1810000-0000-4000-8000-00000000000a', 50, 'test grant');
+  ('e1810000-0000-4000-8000-00000000000a', 6250, 'test grant');
 
 -- ------------------------------------------------------------------ grants
 select is(has_function_privilege('authenticated', 'public.agent_record_usage(uuid, text, integer, integer, integer, integer)', 'execute'), false, 'agent_record_usage is not callable by users');
@@ -53,13 +53,13 @@ select throws_ok($$ select public.agent_record_tool((select id from t), 'x', 'se
 reset role;
 set local role service_role;
 select is(public.agent_record_usage_for('e1810000-0000-4000-8000-00000000000a', (select id from t), 'claude-opus-5', 10000, 2000, 0, 0),
-  2, 'the running model call is recorded');
+  250, 'the running model call is recorded');
 select is(public.agent_append_for('e1810000-0000-4000-8000-00000000000a', (select id from t), 'assistant', '[{"type":"text","text":"Done."}]'),
   2, 'and its message');
 select is((select credits from public.agent_finish_turn_for('e1810000-0000-4000-8000-00000000000a', (select id from t), 'done', null)),
-  2, 'the turn settles with that call charged');
+  250, 'the turn settles with that call charged');
 reset role;
-select is(public.credit_balance('e1810000-0000-4000-8000-00000000000a'), 48, 'the balance pays for it');
+select is(public.credit_balance('e1810000-0000-4000-8000-00000000000a'), 6000, 'the balance pays for it');
 
 -- --------------------------------------------------------------------- caps
 set local role authenticated;

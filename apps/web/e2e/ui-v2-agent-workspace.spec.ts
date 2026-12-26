@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { signIn, state } from "./helpers";
 import { ensureOnboarded, givePlan, seedCoreDraft } from "./ui-v2-seed";
@@ -9,11 +9,17 @@ import { ensureOnboarded, givePlan, seedCoreDraft } from "./ui-v2-seed";
  */
 test.skip(process.env.NEXT_PUBLIC_OPENCMO_UI !== "v2", "v2 UI only: run with npm run test:e2e:v2");
 
+/** The app streams its frame before a page can say it does not exist, so the answer is this page with status 200. */
+async function expectNoPage(page: Page, path: string) {
+  await page.goto(path);
+  await expect(page.getByRole("heading", { level: 1, name: "This page isn’t here." }), path).toBeVisible();
+}
+
 test.beforeAll(async () => {
   await ensureOnboarded();
 });
 
-test("every channel has its tabs, and Reddit has one more", async ({ page }) => {
+test("every channel has its tabs, and Reddit has Rules in place of Numbers", async ({ page }) => {
   const { users, url, service } = state();
   const { createClient } = await import("@supabase/supabase-js");
   await givePlan(createClient(url, service, { auth: { persistSession: false } }), users.a.id);
@@ -26,7 +32,7 @@ test("every channel has its tabs, and Reddit has one more", async ({ page }) => 
   await expect(page.getByTestId("agent-tab-rules")).toHaveCount(0);
 
   await page.goto("/app/agents/reddit");
-  await expect(page.getByTestId("agent-tabs").getByRole("link")).toHaveCount(6);
+  await expect(page.getByTestId("agent-tabs").getByRole("link")).toHaveCount(5);
   await expect(page.getByTestId("agent-tab-rules")).toBeVisible();
 });
 
@@ -34,10 +40,9 @@ test("a channel we do not have, and a tab we do not have, are not pages", async 
   const { users } = state();
   await signIn(page, users.a);
 
-  // Review Focus 1: these must 404, not render an empty frame.
+  // Review Focus 1: these are the not-found page, not an empty frame.
   for (const path of ["/app/agents/tiktok", "/app/agents/x/nope"]) {
-    const response = await page.goto(path);
-    expect(response?.status(), path).toBe(404);
+    await expectNoPage(page, path);
   }
 });
 
@@ -104,10 +109,10 @@ test("calendar and numbers tabs stay on their channel", async ({ page }) => {
   await page.goto("/app/agents/facebook/numbers");
   await expect(page.getByTestId("analytics-empty")).toBeVisible();
 
-  // Reddit has no Numbers (owner, 2026-12-20): its API is closed. No tab, and the address 404s.
+  // Reddit has no Numbers (owner, 2026-12-20): its API is closed. No tab, and no page at the address.
   await page.goto("/app/agents/reddit");
   await expect(page.getByTestId("agent-tab-numbers")).toHaveCount(0);
-  expect((await page.goto("/app/agents/reddit/numbers"))?.status()).toBe(404);
+  await expectNoPage(page, "/app/agents/reddit/numbers");
 });
 
 test("the control panel sits beside every tab but Settings", async ({ page }) => {
@@ -130,7 +135,7 @@ test("rules is Reddit's tab, settings keeps only the switches", async ({ page })
   await expect(page.getByTestId("agent-tab-rules")).toHaveAttribute("aria-current", "page");
 
   // Review Focus 3: no other channel has communities, so no other channel has the page.
-  expect((await page.goto("/app/agents/x/rules"))?.status()).toBe(404);
+  await expectNoPage(page, "/app/agents/x/rules");
 
   await page.goto("/app/agents/x/settings");
   for (const id of ["agent-active", "agent-cadence", "agent-own-posts", "agent-account"]) {

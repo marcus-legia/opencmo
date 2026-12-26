@@ -66,7 +66,8 @@ export type MediaType = "video/mp4" | "image/png";
 export type MediaUpload =
   | { state: "none" }
   | { state: "running"; startedAt: string }
-  | { state: "done"; publicUrl: string; contentType: MediaType }
+  /** `uploadId`: Zernio's (API v2), confirmed before the post names the file; null for an upload made under v1. */
+  | { state: "done"; publicUrl: string; contentType: MediaType; uploadId?: string | null }
   | { state: "failed"; error: string };
 
 export type PublishStatusUpdate =
@@ -263,6 +264,15 @@ export async function runPublishPost(deps: PublishPostDeps, slotId: string): Pro
         throw error;
       }
       return { kind: "waiting", text: `Uploading the ${what}` };
+    }
+    if (upload.uploadId) {
+      // Zernio v2 serves the file only once the upload is confirmed; a confirm already done answers the same.
+      try {
+        await deps.adapter.completeMedia(upload.uploadId);
+      } catch (error) {
+        if (error instanceof PublishError) return settle({ status: "failed", error: error.info() }, "failed");
+        throw error;
+      }
     }
     mediaUrl = upload.publicUrl;
     mediaType = upload.contentType;

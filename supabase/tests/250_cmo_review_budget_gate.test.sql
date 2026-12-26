@@ -8,16 +8,16 @@ set search_path to public, extensions;
 select plan(8);
 
 insert into auth.users (id, email) values ('e2500000-0000-4000-8000-00000000000a', 'b31@test.local');
-update public.profiles set weekly_credit_budget = 8, credit_balance = 100 where id = 'e2500000-0000-4000-8000-00000000000a';
+update public.profiles set weekly_credit_budget = 1000, credit_balance = 12500 where id = 'e2500000-0000-4000-8000-00000000000a';
 select public.work_order_week_root('e2500000-0000-4000-8000-00000000000a');
 select is((select budget_credits from public.work_orders where user_id = 'e2500000-0000-4000-8000-00000000000a' and parent_id is null),
-  8, 'the week has an 8 credit budget');
+  1000, 'the week has an 8 credit budget');
 
 -- A brain-started sales scan (5) fits; two more do not.
 select lives_ok($$ select public.cmo_enqueue('e2500000-0000-4000-8000-00000000000a', 'sales_scan', '{"source":"schedule","brief":"a"}') $$,
   'a scan within the budget starts');
 select throws_ok($$ select public.cmo_enqueue('e2500000-0000-4000-8000-00000000000a', 'sales_scan', '{"source":"event","brief":"b"}') $$,
-  'P0001', 'This week''s credit budget (8 credits) is used up. Raise it in Settings, or ask your CMO for this yourself.',
+  'P0001', 'This week''s credit budget (1.00 credits) is used up. Raise it in Settings, or ask your CMO for this yourself.',
   'a second one, with the first still holding, would pass it');
 select is((select count(*)::int from public.credit_ledger where user_id = 'e2500000-0000-4000-8000-00000000000a' and ref_kind = 'cmo_run'),
   1, 'nothing was held for the refused run');
@@ -26,7 +26,7 @@ select lives_ok($$ select public.cmo_enqueue('e2500000-0000-4000-8000-0000000000
 
 -- The cost ceiling: max(10, 40 % of 25) = 10 credits of brain work in an hour.
 insert into auth.users (id, email) values ('e2500000-0000-4000-8000-00000000000b', 'b32@test.local');
-update public.profiles set weekly_credit_budget = 25, credit_balance = 100 where id = 'e2500000-0000-4000-8000-00000000000b';
+update public.profiles set weekly_credit_budget = 3125, credit_balance = 12500 where id = 'e2500000-0000-4000-8000-00000000000b';
 select public.work_order_week_root('e2500000-0000-4000-8000-00000000000b');
 select public.cmo_enqueue('e2500000-0000-4000-8000-00000000000b', 'sales_scan', '{"source":"schedule","brief":"a"}');
 select public.cmo_enqueue('e2500000-0000-4000-8000-00000000000b', 'competitor_research', '{"source":"schedule"}');

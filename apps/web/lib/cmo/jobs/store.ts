@@ -339,6 +339,91 @@ export function supabaseStore(admin: BaseClient): CmoStore {
     saveNudge: (userId, runId, id, text) => rpc<boolean>("cmo_save_nudge", { p_user: userId, p_run: runId, p_id: id, p_text: text }),
     markAnsweredBack: (userId, id) => rpc<boolean>("cmo_mark_answered_back", { p_user: userId, p_id: id }),
     nudgesDue: (userId, limit = 10) => rpc<NudgeDue[]>("cmo_nudges_due", { p_user: userId, p_limit: limit }).then((rows) => rows ?? []),
+    async outreachSource(userId) {
+      const [{ data: run, error: runError }, { data: profile, error: profileError }] = await Promise.all([
+        admin.from("cmo_runs").select("input").eq("user_id", userId).eq("kind", "onboard").order("created_at", { ascending: false }).limit(1).maybeSingle<{ input: { site?: unknown } | null }>(),
+        admin.from("profiles").select("timezone").eq("id", userId).maybeSingle<{ timezone: string | null }>(),
+      ]);
+      if (runError || profileError) throw new Error(`outreach source: ${(runError ?? profileError)!.message}`);
+      const site = typeof run?.input?.site === "string" && run.input.site.trim() ? run.input.site.trim() : null;
+      return { site, timezone: profile?.timezone ?? null };
+    },
+    async saveOutreachZones(userId, zones, location, places) {
+      // Spec 08 §3: the model names places; the biggest match in a country the radar searches becomes the id.
+      const scope = places?.scope.length ? await rpc<string[]>("geo_resolve", { p_items: places.scope }) : [];
+      const office = places?.office ? await rpc<string[]>("geo_resolve", { p_items: [places.office] }) : [];
+      const saved = await rpc<boolean>("outreach_zones_from_ferreto", {
+        p_user: userId,
+        p_zones: zones,
+        p_location: location,
+        p_scope: scope ?? [],
+        p_home: (office ?? []).find((id) => id.split("-").length === 3) ?? null,
+      });
+      const task = await rpc<string | null>("outreach_radar_start", { p_user: userId, p_any_hour: true });
+      // No plan yet: three people for the paywall, once per account.
+      const look = task ? null : await rpc<string | null>("outreach_radar_preview", { p_user: userId });
+      return { saved: saved === true, started: Boolean(task ?? look) };
+    },
+    async outreachDraftTargets(userId, limit, person, task) {
+      let query = admin
+        .from("outreach_people")
+        .select("id, name, site, signal, person_name, email, outreach_zones(who)")
+        .eq("user_id", userId)
+        .is("draft_at", null)
+        .in("state", ["waiting", "unchecked"])
+        .order("created_at", { ascending: false })
+        .limit(limit);
+      if (person) query = query.eq("id", person);
+      if (task) query = query.eq("task_id", task);
+      const { data, error } = await query;
+      if (error) throw new Error(`outreach_people: ${error.message}`);
+      type Row = { id: string; name: string; site: string; signal: string; person_name: string | null; email: string; outreach_zones: { who: string } | null };
+      return ((data ?? []) as unknown as Row[]).map((r) => ({
+        id: r.id, name: r.name, site: r.site, signal: r.signal, personName: r.person_name, email: r.email, zone: r.outreach_zones?.who ?? null,
+      }));
+    },
+    outreachPreviewTask: (userId) => rpc<string | null>("outreach_preview_task", { p_user: userId }).then((id) => id ?? null),
+    saveOutreachDraft: (userId, personId, subject, body, look) =>
+      rpc<boolean>("outreach_draft_save", {
+        p_user: userId, p_person: personId, p_subject: subject, p_body: body,
+        p_about: look.about, p_why: look.why, p_fit: look.fit, p_fit_reason: look.fitReason,
+      }).then((ok) => ok === true),
+    queueOutreachDrafts: (userId, after) =>
+      rpc<boolean>("outreach_drafts_start", { p_user: userId, p_input: { after } }).then((ok) => ok === true),
+    async outreachReplyTarget(userId, replyId) {
+      type Reply = { id: string; person_id: string | null; body: string | null; received_at: string | null };
+      const { data: reply, error } = await admin
+        .from("outreach_inbox")
+        .select("id, person_id, body, received_at")
+        .eq("id", replyId)
+        .eq("user_id", userId)
+        .eq("kind", "reply")
+        .maybeSingle<Reply>();
+      if (error) throw new Error(`outreach_inbox: ${error.message}`);
+      if (!reply?.person_id || !reply.body?.trim()) return null;
+      const [person, sent, inbox] = await Promise.all([
+        admin.from("outreach_people").select("name, site, person_name, about, state").eq("id", reply.person_id).eq("user_id", userId)
+          .maybeSingle<{ name: string; site: string; person_name: string | null; about: string | null; state: string }>(),
+        admin.from("outreach_messages").select("body, sent_at").eq("person_id", reply.person_id).eq("status", "sent").order("sent_at", { ascending: false }).limit(10),
+        admin.from("outreach_inbox").select("id, person_id, body, received_at").eq("person_id", reply.person_id).eq("event", "reply").eq("status", "done").eq("kind", "reply")
+          .order("received_at", { ascending: false }).limit(10),
+      ]);
+      const failed = person.error ?? sent.error ?? inbox.error;
+      if (failed) throw new Error(`outreach conversation: ${failed.message}`);
+      const p = person.data;
+      const replies = (inbox.data ?? []) as Reply[];
+      if (!p || !["replied", "not_now"].includes(p.state) || replies[0]?.id !== reply.id) return null;
+      const turns = [
+        ...((sent.data ?? []) as { body: string; sent_at: string | null }[]).map((m) => ({ who: "founder" as const, text: m.body, at: m.sent_at ?? "" })),
+        ...replies.map((r) => ({ who: "them" as const, text: r.body ?? "", at: r.received_at ?? "" })),
+      ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+      // What is being answered is always last, even beside an answer the founder sent since.
+      const last = { who: "them" as const, text: reply.body };
+      const before = turns.filter((t) => !(t.who === "them" && t.at === (reply.received_at ?? "")));
+      return { name: p.name, site: p.site, personName: p.person_name, about: p.about, turns: [...before.map(({ who, text }) => ({ who, text })), last] };
+    },
+    saveOutreachReply: (userId, replyId, body) =>
+      rpc<boolean>("outreach_reply_draft_save", { p_user: userId, p_reply: replyId, p_body: body }).then((ok) => ok === true),
     async subredditRule(subreddit) {
       const { data, error } = await admin
         .from("subreddit_rules")

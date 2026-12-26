@@ -18,7 +18,7 @@ select ok(not has_table_privilege('anon', 'public.post_variants', 'select'), 'an
 insert into auth.users (id, email) values
   ('e3020000-0000-4000-8000-00000000000a', 'variant-a@test.local'),
   ('e3020000-0000-4000-8000-00000000000b', 'variant-b@test.local');
-update public.profiles set plan = 'starter', credit_balance = 10, timezone = 'UTC' where id::text like 'e3020000-%';
+update public.profiles set plan = 'starter', credit_balance = 1250, timezone = 'UTC' where id::text like 'e3020000-%';
 
 insert into public.work_orders (id, user_id, week, kind, title, brief, department, status)
 values ('e3021000-0000-4000-8000-00000000000a', 'e3020000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
@@ -53,7 +53,7 @@ select is((select count(distinct result->>'run_id')::int from t_run), 1, 'a seco
 select is((select kind || ' ' || status from public.cmo_runs where id = (select (result->>'run_id')::uuid from t_run limit 1)),
   'repurpose_post queued', 'one rewrite is queued');
 select is((select -sum(delta)::int from public.credit_ledger where user_id = 'e3020000-0000-4000-8000-00000000000a'
-  and ref_kind = 'cmo_run' and ref_id = (select (result->>'run_id')::uuid from t_run limit 1)), 1, 'one credit is held, once');
+  and ref_kind = 'cmo_run' and ref_id = (select (result->>'run_id')::uuid from t_run limit 1)), 125, 'one credit is held, once');
 
 -- The runner saves the rewrite.
 select throws_ok($$ select public.cmo_save_variant('e3020000-0000-4000-8000-00000000000a', (select (result->>'run_id')::uuid from t_run limit 1),

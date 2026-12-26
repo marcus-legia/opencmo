@@ -11,8 +11,8 @@ insert into auth.users (id, email) values
   ('e1130000-0000-4000-8000-00000000000a', 'sales-a@test.local'),
   ('e1130000-0000-4000-8000-00000000000b', 'sales-b@test.local');
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1130000-0000-4000-8000-00000000000a', 50, 'test grant'),
-  ('e1130000-0000-4000-8000-00000000000b', 50, 'test grant');
+  ('e1130000-0000-4000-8000-00000000000a', 6250, 'test grant'),
+  ('e1130000-0000-4000-8000-00000000000b', 6250, 'test grant');
 create temp table bal as select public.credit_balance('e1130000-0000-4000-8000-00000000000a') as v;
 grant select on bal to authenticated, service_role;
 
@@ -29,8 +29,8 @@ select throws_ok($$ insert into public.opportunities (user_id, url, title, score
 
 create temp table r1 as select * from public.enqueue_cmo_run('sales_scan', '{}');
 grant select on r1 to authenticated, service_role;
-select is((select credits from r1), 5, 'quét Reddit giữ 5 credit');
-select is(public.credit_balance('e1130000-0000-4000-8000-00000000000a'), (select v from bal) - 5, 'số dư trừ 5');
+select is((select credits from r1), 625, 'quét Reddit giữ 5 credit');
+select is(public.credit_balance('e1130000-0000-4000-8000-00000000000a'), (select v from bal) - 625, 'số dư trừ 5');
 
 reset role;
 set local role service_role;
@@ -55,14 +55,14 @@ select is((select priority from public.opportunities where title = 'Invoicing to
 select is((select status from public.content_items where department = 'sales'), 'published', 'mục Reddit tới hạn coi như đã làm');
 
 select ok(public.complete_cmo_run((select id from r1), 1, true, '{"cards":2}'), 'lượt quét xong');
-select is(public.credit_balance('e1130000-0000-4000-8000-00000000000a'), (select v from bal) - 5, 'lượt có thẻ không hoàn credit');
+select is(public.credit_balance('e1130000-0000-4000-8000-00000000000a'), (select v from bal) - 625, 'lượt có thẻ không hoàn credit');
 
 -- Lượt quét rỗng: xong nhưng hoàn credit.
 create temp table r2 as select * from public.enqueue_cmo_run_for('e1130000-0000-4000-8000-00000000000a', 'sales_scan', '{}');
 select is((public.claim_cmo_run((select id from r2))).attempt, 1, 'nhận lượt quét thứ hai');
 select ok(public.complete_cmo_run((select id from r2), 1, true, '{"cards":0,"refund":true}'), 'lượt rỗng xong');
 select is((select status from public.cmo_runs where id = (select id from r2)), 'done', 'lượt rỗng vẫn là done');
-select is(public.credit_balance('e1130000-0000-4000-8000-00000000000a'), (select v from bal) - 5, 'lượt rỗng được hoàn 5 credit');
+select is(public.credit_balance('e1130000-0000-4000-8000-00000000000a'), (select v from bal) - 625, 'lượt rỗng được hoàn 5 credit');
 
 -- ------------------------------------------------------------ người dùng quyết
 reset role;

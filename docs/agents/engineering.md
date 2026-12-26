@@ -87,7 +87,8 @@ packages/skills/       style skills: markdown + frontmatter → generated index;
 apps/web/               Next.js app; app/api/v1 = API (reads under RLS, writes via RPC)
   lib/agent/            the editor assistant (tools = editor-core ops)
   lib/generate/         AI media generation
-  lib/cmo/              Sales, Post and the job engine
+  lib/cmo/              the Email and Post agents' jobs, and the job engine
+  lib/outreach/         the Email agent's screens, Gmail (through Zernio), replies and numbers
   lib/mcp/              MCP server (API keys → short-lived user JWT under RLS)
   app/api/webhooks/     inbound webhooks: payments (Creem) and Zernio, each → one atomic RPC
   lib/supabase/admin.ts service role — only webhooks, crons, CMO runner, MCP key lookup, Assistant ledger, caption translation refunds, health probe (`lib/ops/health.ts`)

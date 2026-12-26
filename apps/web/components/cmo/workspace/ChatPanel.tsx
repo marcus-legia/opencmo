@@ -9,12 +9,14 @@
  * disabled and says why.
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { readStream } from "@/components/clipping/agent-stream";
-import { PlanSheet, isPlanRequired } from "@/components/billing/PlanSheet";
+import { AddCredits } from "@/components/billing/AddCredits";
+import { isPlanRequired } from "@/lib/plan-required";
 import { useLive } from "@/components/clipping/useLive";
 import { Markdown } from "@/components/editor/assistant/Markdown";
 import { Icon } from "@/components/icons";
@@ -33,7 +35,8 @@ const MUTED = "text-[12.5px] leading-normal text-subtle";
 const NOTE = "flex items-center gap-2.5 rounded-sm border border-dashed px-3 py-1.5 text-[13px] text-muted-foreground [&>p]:m-0 [&>p]:inline-flex [&>p]:flex-1 [&>p]:items-center [&>p]:gap-1.5";
 
 
-const SUGGESTIONS = ["Plan my week", "Draft a post for X about what we shipped", "What should I post today?", "Who is my ideal customer?"];
+/** Email first (owner, 2026-12-26). Each is work the chat can do from the founder's documents alone: it does not see the Email agent's people. */
+const SUGGESTIONS = ["Which kinds of businesses should I email first?", "Someone asked what I charge. Help me answer.", "Write a follow-up for someone who went quiet", "Plan my posts for the week"];
 
 /** A decision the founder confirms in the chat (plan 2026-11-02-cmo-chat-decisions): one line per change. */
 type ConfirmCard = { id: string; name: string; changes: string[]; credits?: number };
@@ -351,7 +354,7 @@ export function ChatPanel({
       } catch (error) {
         // The free first run is over (CMO review 3, 3.1): the chat answers with the plan sheet, not an error.
         if (isPlanRequired(error)) {
-          append("What Ferreto found and wrote for free stays here. Pick a plan to keep asking Ferreto.");
+          append("What Ferreto found and wrote for free stays here. Add credits to keep asking Ferreto.");
           setPlanSheet(true);
         } else append(error instanceof ApiError ? error.message : "Connection lost. Check your internet and try again.");
       } finally {
@@ -456,7 +459,7 @@ export function ChatPanel({
 
   return (
     <section className="grid min-h-0 min-w-0 flex-auto grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto_auto] font-ui" aria-labelledby="cmo-chat-title">
-      <PlanSheet open={planSheet} onClose={() => setPlanSheet(false)} action="keep asking Ferreto" />
+      <AddCredits open={planSheet} onClose={() => setPlanSheet(false)} action="keep asking Ferreto" />
       <header className="flex h-11 min-h-11 items-center gap-1 border-b bg-transparent px-2">
         <span className="inline-flex h-7 min-w-0 flex-1 items-center px-2.5 text-foreground">
           <h2 id="cmo-chat-title" className="m-0 truncate font-ui text-[13.5px] font-medium tracking-normal text-foreground">{title ?? "Ask Ferreto"}</h2>
@@ -589,7 +592,7 @@ export function ChatPanel({
                 ))}
               </ul>
               {/* Scans and research are included work (wave 2: one fair-use bar, no price per click). */}
-              {card.credits && card.name !== "create_task" ? <p className={MUTED}>{card.credits} {card.credits === 1 ? "credit" : "credits"}</p> : null}
+              {card.credits && card.name !== "create_task" ? <p className={MUTED}>{priceLabel(card.credits)}</p> : null}
             </div>
           ))}
           <div className="flex flex-wrap gap-2">
@@ -607,7 +610,7 @@ export function ChatPanel({
         <div className="mx-3 mb-2.5 flex flex-wrap items-center gap-2.5 rounded-lg border-l-2 border-input bg-muted px-3 py-2.5 text-[13px] [&>p]:m-0">
           <p>This answer used the credits held for it.</p>
           <button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} disabled={busy} onClick={() => void stream(session.id, "continue", { extend: true }, null)}>
-            Continue for {extend} credits
+            Continue for {priceLabel(extend)}
           </button>
         </div>
       ) : null}

@@ -39,7 +39,7 @@ async function founder(db: SupabaseClient): Promise<{ user: E2EUser; me: Supabas
   const created = await db.auth.admin.createUser({ email: user.email, password: user.password, email_confirm: true });
   expect(created.error).toBeNull();
   user.id = created.data.user!.id;
-  await db.from("profiles").update({ credit_balance: 500, plan: "creator" }).eq("id", user.id);
+  await db.from("profiles").update({ credit_balance: 500_000, plan: "creator" }).eq("id", user.id);
   const doc = await db
     .from("marketing_documents")
     .insert({ user_id: user.id, kind: "product", version: 1, created_by: "user", body: { name: "Ferreto", one_liner: "A customer-finding tool for founders." } });

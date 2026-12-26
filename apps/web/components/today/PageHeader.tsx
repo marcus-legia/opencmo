@@ -38,7 +38,7 @@ export function PageHeader({ title, status, platforms, primary, actions, childre
       <div className="flex min-w-0 items-start gap-3 max-sm:items-center">
         <div className="flex min-w-0 flex-auto flex-col gap-0.5">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Title className="m-0 font-sans text-[22px] leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] text-foreground max-sm:text-lg" id={id}>
+            <Title className="m-0 font-sans text-2xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] text-foreground max-sm:text-xl" id={id}>
               {title}
             </Title>
             {platforms?.length ? (

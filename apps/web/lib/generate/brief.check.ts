@@ -137,7 +137,7 @@ async function main(): Promise<void> {
     assert.ok(typeof ok !== "string", String(ok));
     assert.equal(ok.spec.startImage, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/j/still.png");
     assert.equal(ok.spec.resolution, "720p");
-    assert.equal(ok.credits, 10, "720p nhân hệ số 2");
+    assert.equal(ok.credits, 1250, "720p nhân hệ số 2");
     assert.equal((ok.op as { start_frame?: string }).start_frame, "AI/still.png");
     const broll = await prepareGeneration({ kind: "video", ...brief, model: "fal-seedance", start_image: "AI/still.png", length: 2.5, muted: true }, locate, lookup);
     assert.ok(typeof broll !== "string", String(broll));

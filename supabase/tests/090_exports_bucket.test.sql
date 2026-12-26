@@ -9,6 +9,8 @@ select no_plan();
 insert into auth.users (id, email) values
   ('f0000000-0000-4000-8000-00000000000a', 'export-a@test.local'),
   ('f0000000-0000-4000-8000-00000000000b', 'export-b@test.local');
+-- Stored files and exports are for accounts that added credits (20270226020000).
+update public.profiles set plan = 'starter' where id in ('f0000000-0000-4000-8000-00000000000a', 'f0000000-0000-4000-8000-00000000000b');
 
 insert into public.jobs (id, user_id, source_url, duration_seconds, status) values
   ('f0100000-0000-4000-8000-00000000000a', 'f0000000-0000-4000-8000-00000000000a', 'https://a', 60, 'done'),

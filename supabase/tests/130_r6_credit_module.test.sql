@@ -14,7 +14,7 @@ insert into public.clips (id, job_id, idx, hook, start_seconds, end_seconds, sou
   ('e1302000-0000-4000-8000-00000000000a', 'e1301000-0000-4000-8000-00000000000a', 0, 'Hook', 0, 30, 0, 30);
 insert into public.media_assets (id, user_id, job_id, storage_path, name, duration, status) values
   ('e1303000-0000-4000-8000-00000000000a', 'e1300000-0000-4000-8000-00000000000a', 'e1301000-0000-4000-8000-00000000000a', 'media/a/broll.mp4', 'broll.mp4', 150, 'ready');
-insert into public.credit_ledger (user_id, delta, reason) values ('e1300000-0000-4000-8000-00000000000a', 30, 'test grant');
+insert into public.credit_ledger (user_id, delta, reason) values ('e1300000-0000-4000-8000-00000000000a', 3750, 'test grant');
 
 -- ---------------------------------------------------------------- quyền + luật một cửa
 select ok(not has_function_privilege('authenticated', 'public.credit_hold(uuid,text,uuid,integer,text,uuid)', 'execute'),
@@ -25,24 +25,25 @@ select is(
   (select array_agg(p.proname::text order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.prosrc ilike '%insert into public.credit_ledger%'),
   -- creem_subscription_trial (20270211010000): the trial's credits in and out, from the subscription the webhook writes.
-  array['credit_hold', 'credit_settle', 'creem_subscription_trial', 'grant_annual_credits', 'process_creem_event'],
+  -- credit_short_take (20270227070000): the rest of a refund or dispute, once running work gives its credits back.
+  array['account_fee_take', 'credit_hold', 'credit_settle', 'credit_short_take', 'creem_subscription_trial', 'grant_annual_credits', 'process_creem_event'],
   'only the credit module and the payment webhook write to the ledger'
 );
 select throws_ok(
-  $$ insert into public.credit_ledger (user_id, delta, reason, ref_kind) values ('e1300000-0000-4000-8000-00000000000a', 1, 'x', 'job') $$,
+  $$ insert into public.credit_ledger (user_id, delta, reason, ref_kind) values ('e1300000-0000-4000-8000-00000000000a', 125, 'x', 'job') $$,
   '23514', null, 'ref_kind không có ref_id bị chặn'
 );
 
 -- ---------------------------------------------------------------- hold / settle / refund
 -- Job clip đang chạy: giữ 10 như `create_job`.
-select is(public.credit_hold('e1300000-0000-4000-8000-00000000000a', 'job', 'e1301000-0000-4000-8000-00000000000a', 10, 'Hold for new job', 'e1301000-0000-4000-8000-00000000000a'),
-  10, 'giữ 10');
-select is(public.credit_held('job', 'e1301000-0000-4000-8000-00000000000a'), 10, 'đang giữ 10');
+select is(public.credit_hold('e1300000-0000-4000-8000-00000000000a', 'job', 'e1301000-0000-4000-8000-00000000000a', 1250, 'Hold for new job', 'e1301000-0000-4000-8000-00000000000a'),
+  1250, 'giữ 10');
+select is(public.credit_held('job', 'e1301000-0000-4000-8000-00000000000a'), 1250, 'đang giữ 10');
 select is(public.credit_hold('e1300000-0000-4000-8000-00000000000a', 'job', 'e1301000-0000-4000-8000-00000000000a', 0, 'noop'),
   0, 'giữ 0 không ghi dòng');
 select throws_ok(
-  $$ select public.credit_hold('e1300000-0000-4000-8000-00000000000a', 'job', 'e1301000-0000-4000-8000-00000000000a', 1000, 'too much') $$,
-  'P0001', 'Not enough credits: 1000 needed, 20 left. Top up on the Credits page.', 'thiếu tiền: lỗi tiếng Anh, không ghi gì'
+  $$ select public.credit_hold('e1300000-0000-4000-8000-00000000000a', 'job', 'e1301000-0000-4000-8000-00000000000a', 125000, 'too much') $$,
+  'P0402', 'Not enough credits: 125.00 needed, 2.50 left. Add credits to keep going.', 'thiếu tiền: lỗi tiếng Anh, không ghi gì'
 );
 
 -- ---------------------------------------------------------------- generation + phụ đề cùng project
@@ -56,11 +57,11 @@ create temporary table cap as
   select public.request_media_captions('e1302000-0000-4000-8000-00000000000a', 'e1303000-0000-4000-8000-00000000000a') as v;
 reset role;
 
-select is(public.credit_held('generation', (select (r->'generation'->>'id')::uuid from g)), 3, 'generation giữ 3 dưới ref của nó');
-select is(public.credit_held('captions', (select (v->>'task_id')::uuid from cap)), 3, 'phụ đề giữ 3 dưới ref của task');
-select is(public.job_credits_spent('e1301000-0000-4000-8000-00000000000a'), 10,
+select is(public.credit_held('generation', (select (r->'generation'->>'id')::uuid from g)), 375, 'generation giữ 3 dưới ref của nó');
+select is(public.credit_held('captions', (select (v->>'task_id')::uuid from cap)), 375, 'phụ đề giữ 3 dưới ref của task');
+select is(public.job_credits_spent('e1301000-0000-4000-8000-00000000000a'), 1250,
   'tiền của job clip không còn lẫn generation/phụ đề cùng project');
-select is(public.credit_balance('e1300000-0000-4000-8000-00000000000a'), 14, '30 − 10 − 3 − 3');
+select is(public.credit_balance('e1300000-0000-4000-8000-00000000000a'), 1750, '30 − 10 − 3 − 3');
 
 -- Huỷ khi đang chạy: hoàn job (10, giữ lại 1 như cũ), rồi trigger của task hoàn generation (3)
 -- và phụ đề (3) — mỗi khoản đúng một lần. Trước R6: refund_job hoàn 16 rồi trigger hoàn thêm 6.
@@ -68,12 +69,12 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"e1300000-0000-4000-8000-00000000000a"}';
 select is((public.cancel_job('e1301000-0000-4000-8000-00000000000a')).status::text, 'cancelled', 'huỷ project');
 reset role;
-select is(public.credit_balance('e1300000-0000-4000-8000-00000000000a'), 29, '30 − 1 (huỷ khi đang chạy): không hoàn hai lần');
+select is(public.credit_balance('e1300000-0000-4000-8000-00000000000a'), 3625, '30 − 1 (huỷ khi đang chạy): không hoàn hai lần');
 select is(public.credit_held('generation', (select (r->'generation'->>'id')::uuid from g)), 0, 'generation hoàn đủ một lần');
 select is(public.credit_held('captions', (select (v->>'task_id')::uuid from cap)), 0, 'phụ đề hoàn đủ một lần');
 -- Review R5 (20270102030000): the 1-credit fee is its own ref kind, so a Retry's hold never absorbs it.
 select is(public.credit_held('job', 'e1301000-0000-4000-8000-00000000000a'), 0, 'the job hold is fully refunded');
-select is(public.credit_held('job_fee', 'e1301000-0000-4000-8000-00000000000a'), 1, 'and the cancel fee is 1 credit on its own ref');
+select is(public.credit_held('job_fee', 'e1301000-0000-4000-8000-00000000000a'), 125, 'and the cancel fee is 1 credit on its own ref');
 select is(public.credit_refund('e1300000-0000-4000-8000-00000000000a', 'generation', (select (r->'generation'->>'id')::uuid from g), 'again'),
   0, 'hoàn lần hai ghi 0');
 select is(
@@ -85,14 +86,14 @@ select is(
 -- ---------------------------------------------------------------- settle hai chiều
 insert into public.jobs (id, user_id, source_url, duration_seconds, status) values
   ('e1301100-0000-4000-8000-00000000000a', 'e1300000-0000-4000-8000-00000000000a', 'storage://e1300000-0000-4000-8000-00000000000a/b.mp4', 600, 'running');
-select public.credit_hold('e1300000-0000-4000-8000-00000000000a', 'job', 'e1301100-0000-4000-8000-00000000000a', 10, 'Hold for new job', 'e1301100-0000-4000-8000-00000000000a');
-select is(public.credit_settle('e1300000-0000-4000-8000-00000000000a', 'job', 'e1301100-0000-4000-8000-00000000000a', 4, 'Adjusted to real video length'),
-  6, 'settle thấp hơn số giữ: hoàn phần thừa');
-select is(public.credit_settle('e1300000-0000-4000-8000-00000000000a', 'job', 'e1301100-0000-4000-8000-00000000000a', 7, 'Adjusted to real video length'),
-  -3, 'settle cao hơn: thu thêm');
+select public.credit_hold('e1300000-0000-4000-8000-00000000000a', 'job', 'e1301100-0000-4000-8000-00000000000a', 1250, 'Hold for new job', 'e1301100-0000-4000-8000-00000000000a');
+select is(public.credit_settle('e1300000-0000-4000-8000-00000000000a', 'job', 'e1301100-0000-4000-8000-00000000000a', 500, 'Adjusted to real video length'),
+  750, 'settle thấp hơn số giữ: hoàn phần thừa');
+select is(public.credit_settle('e1300000-0000-4000-8000-00000000000a', 'job', 'e1301100-0000-4000-8000-00000000000a', 875, 'Adjusted to real video length'),
+  -375, 'settle cao hơn: thu thêm');
 select throws_ok(
-  $$ select public.credit_settle('e1300000-0000-4000-8000-00000000000a', 'job', 'e1301100-0000-4000-8000-00000000000a', 500, 'x') $$,
-  'P0001', null, 'thu thêm quá số dư bị chặn'
+  $$ select public.credit_settle('e1300000-0000-4000-8000-00000000000a', 'job', 'e1301100-0000-4000-8000-00000000000a', 62500, 'x') $$,
+  'P0402', null, 'thu thêm quá số dư bị chặn'
 );
 
 -- ---------------------------------------------------------------- CMO: ref = run

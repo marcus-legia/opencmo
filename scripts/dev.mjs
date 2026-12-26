@@ -132,6 +132,18 @@ const motionEnv = {
   OPENCMO_MOTION_ASSET_ORIGIN: engineEnv.OPENCMO_MOTION_ASSET_ORIGIN ?? process.env.OPENCMO_MOTION_ASSET_ORIGIN ?? supabase.API_URL,
 };
 
+// The Add credits sheet reads what is on sale from the database, and a fresh local one sells nothing. Placeholder
+// products, so the amounts show; `node scripts/creem-catalog.mjs` puts Creem's test products in for a real checkout.
+const service = { apikey: supabase.SERVICE_ROLE_KEY, Authorization: `Bearer ${supabase.SERVICE_ROLE_KEY}`, "content-type": "application/json" };
+const onSale = await fetch(`${supabase.API_URL}/rest/v1/billing_catalog?on_sale=is.true&kind=eq.pack&select=slug`, { headers: service }).then((r) => r.json()).catch(() => null);
+if (Array.isArray(onSale) && !onSale.length) {
+  for (const dollars of [10, 20, 50, 100]) {
+    await fetch(`${supabase.API_URL}/rest/v1/rpc/billing_catalog_put_topup`, {
+      method: "POST", headers: service, body: JSON.stringify({ p_product_id: `prod_localtopup${dollars}`, p_dollars: dollars }),
+    });
+  }
+}
+
 // 127.0.0.1 chứ không phải localhost: trên máy có IPv6, `localhost` giải ra ::1
 // còn Supabase local lắng nghe trên 127.0.0.1, và magic link quay về sai host.
 // `detached` cho mỗi tiến trình con tự làm trưởng nhóm, để lúc dừng còn giết

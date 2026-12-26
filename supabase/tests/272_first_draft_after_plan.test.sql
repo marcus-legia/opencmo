@@ -12,8 +12,8 @@ insert into auth.users (id, email) values
   ('e2720000-0000-4000-8000-00000000000a', 'fd-a@test.local'),
   ('e2720000-0000-4000-8000-00000000000b', 'fd-b@test.local');
 insert into public.credit_ledger (user_id, delta, reason) values
-  ('e2720000-0000-4000-8000-00000000000a', 100, 'test grant'),
-  ('e2720000-0000-4000-8000-00000000000b', 100, 'test grant');
+  ('e2720000-0000-4000-8000-00000000000a', 12500, 'test grant'),
+  ('e2720000-0000-4000-8000-00000000000b', 12500, 'test grant');
 
 create temp table t (name text primary key, id uuid) on commit drop;
 insert into t select 'onboarding', id from public.cmo_enqueue('e2720000-0000-4000-8000-00000000000a', 'plan_week', '{"source":"onboarding"}');

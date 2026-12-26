@@ -33,9 +33,9 @@ def _healthy() -> dict[str, dict[str, str | None]]:
     for feature in env.FEATURES:
         for entry in feature.keys:
             name = entry.split("|")[0]
-            seen[VERCEL][name] = env.fingerprint(name, f"value of {name}")
+            seen[feature.place][name] = env.fingerprint(name, f"value of {name}")
         if feature.gate:
-            seen[VERCEL][feature.gate[0]] = feature.gate[1]
+            seen[feature.place][feature.gate[0]] = feature.gate[1]
     return seen
 
 
@@ -239,3 +239,19 @@ def test_vercel_reads_the_feature_keys_and_their_gates():
     for name in ("ZERNIO_API_KEY", "OPENCMO_PUBLISH_LIVE", "RESEND_API_KEY", "VAPID_PRIVATE_KEY", "SCRAPE_CREATORS_API_KEY", "CREEM_WEBHOOK_SECRET"):
         assert name in keys
     assert "ZERNIO_API_KEY" not in env.keys_to_read(WORKER)
+
+
+def test_outreach_keys_live_on_the_worker():
+    seen = _healthy()
+    assert "LURK_API_KEY" in env.keys_to_read(env.WORKER) and "LURK_API_KEY" not in env.keys_to_read(VERCEL)
+    for name in ("LURK_API_KEY", "REOON_API_KEY"):
+        seen[env.WORKER][name] = None
+    problems, notes = env.check(seen)
+    assert problems == []
+    assert f"Outreach radar (Lurk) is off: set LURK_API_KEY on {env.WORKER}" in notes
+    assert f"Outreach email check (Reoon) is off: set REOON_API_KEY on {env.WORKER}" in notes
+
+
+def test_gmail_sending_waits_for_its_switch():
+    assert "OPENCMO_MAIL_LIVE" in env.keys_to_read(VERCEL)
+    assert "OPENCMO_MAIL_LIVE" not in env.keys_to_read(WORKER)

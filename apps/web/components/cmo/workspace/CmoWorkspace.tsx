@@ -15,7 +15,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
-import { PlanSheet, isPlanRequired } from "@/components/billing/PlanSheet";
+import { AddCredits } from "@/components/billing/AddCredits";
+import { isPlanRequired } from "@/lib/plan-required";
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { Icon, type IconName } from "@/components/icons";
 import { Toast } from "@/components/clipping/ui";
@@ -310,7 +311,7 @@ export function CmoWorkspace({ initial }: { initial: Workspace }) {
 
       <DocumentSheet view={doc} ws={ws} actions={actions} onOpen={openDoc} onClose={closeDoc} onSaved={docSaved} />
       <Toast message={toast} onDone={() => setToast(null)} />
-      <PlanSheet open={planSheet} onClose={() => setPlanSheet(false)} action={planAction} />
+      <AddCredits open={planSheet} onClose={() => setPlanSheet(false)} action={planAction} />
     </div>
   );
 }

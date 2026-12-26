@@ -46,10 +46,10 @@ def test_catalog_python_doc_dung_file_hop_dong():
 
 
 @pytest.mark.parametrize(("model", "spec", "credits"), [
-    ("fake-image", {"prompt": "x", "aspectRatio": "1:1"}, 1),
-    ("fake-video", {"prompt": "x", "aspectRatio": "9:16", "duration": 5}, 5),
-    ("fake-voice", {"prompt": "a" * 1001, "voice": "Test A"}, 2),
-    ("fake-audio", {"prompt": "rain", "duration": 3}, 3),
+    ("fake-image", {"prompt": "x", "aspectRatio": "1:1"}, 125),
+    ("fake-video", {"prompt": "x", "aspectRatio": "9:16", "duration": 5}, 625),
+    ("fake-voice", {"prompt": "a" * 1001, "voice": "Test A"}, 250),
+    ("fake-audio", {"prompt": "rain", "duration": 3}, 375),
 ])
 def test_gia_cung_cong_thuc_voi_sql(model, spec, credits):
     assert price_of(get_model(model), spec) == credits
@@ -186,7 +186,7 @@ def test_sinh_anh_tai_len_media_va_chot(monkeypatch):
     assert store.completed["name"] == "a red fox in snow.png"
     assert (store.completed["width"], store.completed["height"]) == (1024, 1024)
     assert store.completed["duration"] is None, "ảnh không có thời lượng"
-    assert store.completed["credits"] == 1
+    assert store.completed["credits"] == 125
     assert store.sent == [("task-1", "attempt-1")], "the paid request is marked sent before the provider runs"
 
 

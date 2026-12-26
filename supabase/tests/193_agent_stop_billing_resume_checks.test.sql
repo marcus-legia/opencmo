@@ -24,7 +24,7 @@ insert into public.jobs (id, user_id, source_url, duration_seconds, status) valu
   ('e1931000-0000-4000-8000-00000000000a', 'e1930000-0000-4000-8000-00000000000a', 'storage://e1930000-0000-4000-8000-00000000000a/a.mp4', 600, 'done');
 insert into public.clips (id, job_id, idx, start_seconds, end_seconds, source_start, source_end) values
   ('e1932000-0000-4000-8000-00000000000a', 'e1931000-0000-4000-8000-00000000000a', 0, 1, 20, 1, 20);
-insert into public.credit_ledger(user_id, delta, reason) values ('e1930000-0000-4000-8000-00000000000a', 50, 'test grant');
+insert into public.credit_ledger(user_id, delta, reason) values ('e1930000-0000-4000-8000-00000000000a', 6250, 'test grant');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e1930000-0000-4000-8000-00000000000a"}';
@@ -49,7 +49,7 @@ select is((select count(*)::int from public.credit_ledger where user_id = auth.u
   'one ledger row for it');
 
 reset role;
-insert into public.credit_ledger(user_id, delta, reason) values ('e1930000-0000-4000-8000-00000000000a', 50, 'test grant');
+insert into public.credit_ledger(user_id, delta, reason) values ('e1930000-0000-4000-8000-00000000000a', 6250, 'test grant');
 set local role authenticated;
 
 -- A resume names its pause: answers from an older pause (another tab) are refused.

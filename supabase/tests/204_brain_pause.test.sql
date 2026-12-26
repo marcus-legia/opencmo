@@ -10,7 +10,7 @@ select plan(22);
 insert into auth.users (id, email) values
   ('e2040000-0000-4000-8000-00000000000a', 'b2@test.local'),
   ('e2040000-0000-4000-8000-00000000000b', 'b2-other@test.local');
-insert into public.credit_ledger (user_id, delta, reason) values ('e2040000-0000-4000-8000-00000000000a', 50, 'test grant');
+insert into public.credit_ledger (user_id, delta, reason) values ('e2040000-0000-4000-8000-00000000000a', 6250, 'test grant');
 update public.profiles set plan = 'starter' where id = 'e2040000-0000-4000-8000-00000000000a';
 
 create temp table t (name text primary key, id uuid) on commit drop;
@@ -60,9 +60,9 @@ select lives_ok($$ select public.cmo_enqueue('e2040000-0000-4000-8000-0000000000
 
 -- One replan per stuck order.
 insert into t select 'root', (public.work_order_create('e2040000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
-  null, 'plan_week', 'Week', '{}', 10)).id;
+  null, 'plan_week', 'Week', '{}', 1250)).id;
 insert into t select 'o', (public.work_order_create('e2040000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
-  pg_temp.id('root'), 'post_draft', 'Cut by words', '{}', 1)).id;
+  pg_temp.id('root'), 'post_draft', 'Cut by words', '{}', 125)).id;
 select public.work_order_move(pg_temp.id('o'), 'running');
 select is((public.work_order_mark_replanned(pg_temp.id('o'), 'Running for 3 hours')).status, 'failed', 'a stuck running order fails first');
 select is((select error->>'code' from public.work_orders where id = pg_temp.id('o')), 'stuck', 'with the reason the replan reads');
@@ -71,7 +71,7 @@ select throws_ok($$ select public.work_order_mark_replanned(pg_temp.id('o'), 'ag
 select ok(exists (select 1 from public.work_order_events where order_id = pg_temp.id('o') and kind = 'note'), 'the log says the Planner was asked');
 -- A stuck order that never started (review item 4): failed, marked, and never picked again.
 insert into t select 'q', (public.work_order_create('e2040000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
-  pg_temp.id('root'), 'post_draft', 'Ask for B-roll', '{}', 1, now() - interval '2 days')).id;
+  pg_temp.id('root'), 'post_draft', 'Ask for B-roll', '{}', 125, now() - interval '2 days')).id;
 select is((public.work_order_mark_replanned(pg_temp.id('q'), 'A day past its due time')).status, 'failed', 'a stuck queued order fails before its replan');
 select ok((select brief ? 'replanned_at' from public.work_orders where id = pg_temp.id('q')), 'and is marked replanned');
 select throws_ok($$ select public.work_order_mark_replanned(pg_temp.id('q'), 'again') $$, 'P0001',

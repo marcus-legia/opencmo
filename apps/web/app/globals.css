@@ -63,6 +63,11 @@
   /* Solid tinted fills for status chips: an alpha tint over a grey card falls below AA contrast. */
   --color-primary-wash: var(--accent-wash);
   --color-primary-text: var(--accent-text);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-foreground: var(--brand-ink);
+  --color-brand-wash: var(--brand-wash);
+  --color-brand-text: var(--brand-text);
   --color-success-wash: var(--ok-wash);
   --color-warning-wash: var(--warn-wash);
   --color-destructive-wash: var(--danger-wash);
@@ -83,6 +88,65 @@
     100% {
       transform: scale(2);
       opacity: 0;
+    }
+  }
+}
+
+/* The Email agent at work (components/outreach/WorkScene.tsx): boards standing in space. Transforms and opacity only, so
+   the browser draws them without laying the page out again. Each one ends where the element stands without it, so
+   reduced motion shows the finished picture. */
+@theme {
+  --animate-board-in: board-in 0.7s cubic-bezier(0.22, 0.8, 0.24, 1);
+  --animate-board-sway: board-sway 7s ease-in-out infinite alternate;
+  --animate-scan: scan 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+  --animate-ink: ink 0.9s cubic-bezier(0.3, 0, 0.2, 1) backwards;
+  --animate-ink-loop: ink-loop 3.2s cubic-bezier(0.3, 0, 0.2, 1) infinite;
+  --animate-turn-over: turn-over 0.95s cubic-bezier(0.3, 0.1, 0.2, 1) 0.35s backwards;
+  @keyframes board-in {
+    from {
+      opacity: 0;
+      transform: rotateY(-75deg) translateZ(-40px);
+    }
+  }
+  @keyframes board-sway {
+    from {
+      transform: rotateY(-16deg) rotateX(7deg);
+    }
+    to {
+      transform: rotateY(-7deg) rotateX(3deg);
+    }
+  }
+  @keyframes scan {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes ink {
+    from {
+      opacity: 0;
+      transform: translateY(8px) rotateX(-50deg);
+    }
+  }
+  @keyframes ink-loop {
+    0% {
+      transform: scaleX(0);
+    }
+    40%,
+    85% {
+      transform: scaleX(1);
+      opacity: 1;
+    }
+    100% {
+      transform: scaleX(1);
+      opacity: 0;
+    }
+  }
+  @keyframes turn-over {
+    from {
+      transform: rotateY(180deg);
     }
   }
 }

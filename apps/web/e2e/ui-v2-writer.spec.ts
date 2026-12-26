@@ -296,7 +296,7 @@ test("an approved Threads draft with no Threads account opens nothing and gets n
   // With its accounts read (a founder with a plan), a post with no account to post to reads plain "Approve": it is
   // scheduled only once Threads is connected (20270206040000, 20270206090000).
   await card.getByRole("button", { name: /^Approve$/ }).click();
-  await expect(page.getByText(/Approved\. Nothing goes out on Threads until you connect it on the Post page/)).toBeVisible();
+  await expect(page.getByText(/Approved\. Nothing goes out on Threads until you connect it in Settings/)).toBeVisible();
   expect(popups).toHaveLength(0);
   await expect.poll(async () => (await db.from("content_items").select("status, final_text").eq("id", threads.itemId).single()).data).toEqual({ status: "approved", final_text: threadsText });
   await expect.poll(async () => (await db.from("cmo_draft_outcomes").select("platform").eq("item_id", threads.itemId).single()).data?.platform).toBe("threads");

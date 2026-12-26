@@ -34,7 +34,7 @@ const FAKE_RULE: Record<string, string> = {
 export const MAX_RULES = 5;
 export const RULE_MAX = 199;
 
-export const SYSTEM = `You help a solo founder teach their AI marketing assistant how to write their posts.
+export const SYSTEM = `You help the owner of a small business, often a small agency ("the founder" below), teach their AI marketing assistant how to write their posts.
 The founder rated a few drafts: thumbs up or down, sometimes a reason and a short note. Write the rules every later draft should follow.
 
 Rules for the rules:

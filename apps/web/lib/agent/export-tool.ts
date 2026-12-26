@@ -74,7 +74,7 @@ export async function exportCard(supabase: SupabaseClient, clipId: string, prepa
         frame === prepared.current ? `Export ${NAMES[frame]} at ${plan.resolution}p` : `Export a ${NAMES[frame]} copy at ${plan.resolution}p. Your project stays as it is.`,
       ),
       ...(prepared.selection ? [`Only ${prepared.selection.start.toFixed(1)}–${prepared.selection.end.toFixed(1)} s of the timeline.`] : []),
-      `Uses ${count} of your ${plan.perDay} exports a day on the ${plan.name} plan. No credits.`,
+      `Uses ${count} of your ${plan.perDay} exports a day. No credits.`,
     ],
     credits: 0,
   };

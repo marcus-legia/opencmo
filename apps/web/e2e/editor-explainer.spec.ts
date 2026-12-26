@@ -47,7 +47,7 @@ test("New edit: /explain → storyboard → go → the one card → approve → 
   // The one card comes before any code or render: the storyboard, its pictures and the price.
   await expect(page.getByTestId("assistant-approval")).toBeVisible({ timeout: 120_000 });
   await expect(page.locator(".ed2-asst-list img")).toHaveCount(0);
-  await expect(page.getByTestId("assistant-approval")).toContainText(/Explainer “.+” · \d+s · 16:9 · paper, playful · voice .+ · up to \d+ credits/);
+  await expect(page.getByTestId("assistant-approval")).toContainText(/Explainer “.+” · \d+s · 16:9 · paper, playful · voice .+ · up to [\d.]+ credits?/);
   await expect(page.getByTestId("assistant-approval")).toContainText("Beat 1 · Voice:");
   await expect(page.getByTestId("assistant-approval")).toContainText("Picture: a drawn syringe slides in from the left");
   await page.screenshot({ path: testInfo.outputPath("01-explainer-card.png") });

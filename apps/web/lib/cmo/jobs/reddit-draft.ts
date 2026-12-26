@@ -41,7 +41,7 @@ export const RedditDraftSchema = z.object({
   rationale: z.string().describe("One sentence: why this community, and why now"),
 });
 
-export const REDDIT_SYSTEM = `You write one Reddit post for a solo founder, for one community, from their marketing documents.
+export const REDDIT_SYSTEM = `You write one Reddit post for the owner of a small business, often a small agency ("the founder" below), for one community, from their marketing documents.
 
 ${skillText("post")}
 

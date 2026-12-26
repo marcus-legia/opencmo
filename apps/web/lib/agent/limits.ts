@@ -6,21 +6,21 @@
 /** Model mặc định cho agent (spec AI Studio §6.3, spec agent-editor §3.6). */
 export const AGENT_MODEL = "claude-sonnet-5-5";
 
-/** Giữ trước mỗi lượt — phải TRÙNG `agent_hold_credits()` trong SQL. */
-export const AGENT_HOLD_CREDITS = 5;
+/** In thousandths of a credit, like every amount below. Giữ trước mỗi lượt — phải TRÙNG `agent_hold_credits()` trong SQL. */
+export const AGENT_HOLD_CREDITS = 300;
 
 /** Mỗi lần người dùng gia hạn — phải TRÙNG `agent_extend_credits()` trong SQL. */
-export const AGENT_EXTEND_CREDITS = 10;
+export const AGENT_EXTEND_CREDITS = 500;
 
 /**
  * The hold of a turn that previewed an explainer (`preview_explainer`; the name dates from the 3D
  * scenes, removed 2026-10-24) — must EQUAL `agent_3d_hold_credits()` in SQL. Measured 01/10: Gemini Pro
  * spent 5 credits in ~3 previews; the loop raises the hold to this before it asks the user.
  */
-export const AGENT_3D_HOLD_CREDITS = 20;
+export const AGENT_3D_HOLD_CREDITS = 2500;
 
 /** Trần phần giữ một lượt tự gia hạn tới — phải TRÙNG `agent_auto_hold_cap()` trong SQL. */
-export const AGENT_AUTO_HOLD_CAP = 60;
+export const AGENT_AUTO_HOLD_CAP = 7500;
 
 /**
  * Longest a single HTTP request may run (the turn itself has no time limit). It stays far enough

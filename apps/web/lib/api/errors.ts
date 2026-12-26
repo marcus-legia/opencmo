@@ -11,7 +11,7 @@
  * hoặc tên bảng. Danh sách dưới đây là các mã ta cố ý đặt trong migration.
  */
 
-import { PLAN_REQUIRED } from "../plan-offer";
+import { PLAN_REQUIRED } from "../plan-required";
 
 export { PLAN_REQUIRED };
 

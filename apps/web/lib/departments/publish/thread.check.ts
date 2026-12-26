@@ -24,10 +24,10 @@ async function main() {
   // Zernio: one post with threadItems, item 0 the root; media only on the root.
   const slot: PublishSlot = { id: "00000000-0000-4000-8000-0000000000b1", platform: "x", zernioAccountId: "acc-x", idempotencyKey: "slot:1", publishAt: "2026-11-02T09:00:00Z", fields: { platform: "x" } } as PublishSlot;
   const bodyOut = postBody({ ...deliverable, media: [{ url: "https://media.zernio.com/a.png", contentType: "image/png" }] }, slot) as {
-    platforms: { platformSpecificData: { threadItems: { content: string; mediaItems?: unknown[] }[] } }[];
+    platforms: { platformOptions: { threadItems: { content: string; mediaItems?: unknown[] }[] } }[];
     mediaItems?: unknown;
   };
-  const items = bodyOut.platforms[0]!.platformSpecificData.threadItems;
+  const items = bodyOut.platforms[0]!.platformOptions.threadItems;
   assert.deepEqual(items.map((i) => i.content), good);
   assert.ok(items[0]!.mediaItems && !items[1]!.mediaItems, "media on the root post only");
   assert.equal(bodyOut.mediaItems, undefined, "not twice at the top level");

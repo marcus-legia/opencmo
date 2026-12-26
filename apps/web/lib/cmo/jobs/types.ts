@@ -33,8 +33,34 @@ export type CmoJobKind =
   | "compose_check"
   /** The Reddit agent (2026-12-17): one post for one community, written against that community's rules. */
   | "reddit_draft"
-  | "reddit_scan";
-export const CMO_JOB_KINDS: CmoJobKind[] = ["plan_week", "post_draft", "competitor_research", "pull_metrics", "summarize_memory", "review_week", "refresh_ingredients", "write_caption", "publish_post", "distill_ratings", "repurpose_post", "compose_check", "reddit_draft", "reddit_scan"];
+  | "reddit_scan"
+  /** Cold outreach spec 01 §2: the founder's website read once into the radar's zones (free; the radar has no model). */
+  | "outreach_zones"
+  | "outreach_draft"
+  /** Someone wrote back: the answer, drafted for the founder (2026-12-26). */
+  | "outreach_reply";
+/** One person the radar found who waits for a first email (cold outreach spec 04). */
+export type OutreachDraftTarget = { id: string; name: string; site: string; signal: string; personName: string | null; email: string; zone: string | null };
+
+/** One reply to answer: the whole exchange, oldest first, ending with it. */
+export type OutreachReplyTarget = {
+  name: string;
+  site: string;
+  personName: string | null;
+  about: string | null;
+  turns: { who: "founder" | "them"; text: string }[];
+};
+
+/** What the person's card says, from their own website (2026-12-25). `fit` null: not sure, or the site was not read. */
+export type OutreachLook = { about: string | null; why: string | null; fit: "yes" | "no" | null; fitReason: string | null };
+
+/** One kind of customer the outreach radar searches for (cold outreach spec 01 §2, `outreach_zones`). */
+/** Cold outreach spec 08: a kind of customer and the ways the radar searches for it (`source` is one of `ZONE_SOURCES`). */
+export type OutreachZone = { who: string; why: string; plans: { source: string; query: string }[]; location: string | null };
+/** A place as the model names it; `geo_resolve` turns it into an id. */
+export type OutreachPlaceName = { country: string; region: string; city: string };
+
+export const CMO_JOB_KINDS: CmoJobKind[] = ["plan_week", "post_draft", "competitor_research", "pull_metrics", "summarize_memory", "review_week", "refresh_ingredients", "write_caption", "publish_post", "distill_ratings", "repurpose_post", "compose_check", "reddit_draft", "reddit_scan", "outreach_zones", "outreach_draft", "outreach_reply"];
 
 /** What a weekly goal counts. Only things the product can measure itself. */
 export type GoalMetric = "posts" | "replies" | "views";
@@ -447,6 +473,33 @@ export interface CmoStore {
   markOpportunitySkip(userId: string, runId: string, id: string, why: string): Promise<boolean>;
   /** P5 R1: a subreddit's cached verdict (any age; the scan decides what is fresh), and saving a new one. */
   subredditRule(subreddit: string): Promise<SubredditRule | null>;
+  /** Cold outreach: the site the founder onboarded with (newest `onboard` run) and their time zone. */
+  outreachSource(userId: string): Promise<{ site: string | null; timezone: string | null }>;
+  /**
+   * Cold outreach: writes the zones read from the site (`outreach_zones_from_ferreto`; false once the founder edited
+   * theirs) and starts the first radar run now (`outreach_radar_start`, any hour), or the one free look at three people
+   * for an account without a plan (`outreach_radar_preview`).
+   */
+  saveOutreachZones(
+    userId: string,
+    zones: OutreachZone[],
+    location: string | null,
+    places?: { scope: OutreachPlaceName[]; office: OutreachPlaceName | null },
+  ): Promise<{ saved: boolean; started: boolean }>;
+  /**
+   * Cold outreach spec 04: people waiting without a first email, newest first (`person`: only that one, for "write it
+   * again"); saving one draft (`outreach_draft_save`: false when the founder decided or edited first); and queueing the
+   * next run when people are left (`outreach_drafts_start`).
+   */
+  outreachDraftTargets(userId: string, limit: number, person?: string, task?: string): Promise<OutreachDraftTarget[]>;
+  /** The radar run of the free look before the paywall: without a plan, only its people are written to. */
+  outreachPreviewTask(userId: string): Promise<string | null>;
+  saveOutreachDraft(userId: string, personId: string, subject: string, body: string, look: OutreachLook): Promise<boolean>;
+  queueOutreachDrafts(userId: string, after: string): Promise<boolean>;
+  /** A reply that waits for an answer; null when the conversation closed or they wrote again since. */
+  outreachReplyTarget(userId: string, replyId: string): Promise<OutreachReplyTarget | null>;
+  /** `outreach_reply_draft_save`: false when the conversation moved on meanwhile. */
+  saveOutreachReply(userId: string, replyId: string, body: string): Promise<boolean>;
   saveSubredditRule(rule: Omit<SubredditRule, "read_at">): Promise<void>;
   salesSettings(userId: string): Promise<SalesSettings>;
   /** The account has a plan or credits left (SQL `cmo_paid`): a free scan of an unpaid account writes no drafts. */

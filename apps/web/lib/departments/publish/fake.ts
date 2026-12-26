@@ -120,6 +120,10 @@ export function createFakePublishAdapter(options: FakeOptions = {}): PublishAdap
     async connectLink(zernioProfileId, platform, returnUrl) {
       return connect(zernioProfileId, platform, returnUrl);
     },
+    // The fake's return names the account itself (as v1 did), so there is no connection to read.
+    async connection() {
+      return { profileId: null, platform: null, status: null, accountIds: [] };
+    },
     async accounts(zernioProfileId) {
       return [...state().accounts.values()]
         .filter((a) => a.zernioProfileId === zernioProfileId)
@@ -145,8 +149,9 @@ export function createFakePublishAdapter(options: FakeOptions = {}): PublishAdap
     },
     async presignMedia(file) {
       const key = id("fake_media", file.filename, String(file.bytes));
-      return { uploadUrl: `${uploadBase}/upload/${key}`, publicUrl: `https://media.example.com/${key}`, expiresInSeconds: 3600 };
+      return { uploadUrl: `${uploadBase}/upload/${key}`, publicUrl: `https://media.example.com/${key}`, expiresInSeconds: 3600, uploadId: key };
     },
+    async completeMedia() {},
     async publish(deliverable, slot) {
       return post(PublishDeliverableSchema.parse(deliverable), PublishSlotSchema.parse(slot), confirm);
     },

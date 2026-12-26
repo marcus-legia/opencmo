@@ -100,7 +100,7 @@ async function runOrder(admin: SupabaseClient, order: Order): Promise<void> {
       await rpcOrThrow(ctx.supabase, "studio_order_hold", { p_order_id: order.id });
     } catch (error) {
       if (error instanceof ApiError && /Not enough credits/.test(error.message)) {
-        return move(admin, order.id, "failed", "", { code: "needs_credits", message: "Top up credits so the video team can work." });
+        return move(admin, order.id, "failed", "", { code: "needs_credits", message: "Add credits so the video team can work." });
       }
       throw error;
     }

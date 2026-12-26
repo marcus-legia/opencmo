@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { AllowanceBanner, FreeLockedCard, useUsageState } from "@/components/billing/UsageNotice";
 import { ApprovalCard } from "@/components/cards/ApprovalCard";
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { fillChat } from "@/components/dashboard/TodayBlock";
@@ -128,7 +127,6 @@ function SourceList({ sources }: { sources: readonly Source[] }) {
 export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
   const [state, reload] = useScreen("writer");
   const [dash, reloadCards] = useScreen("dashboard");
-  const usageState = useUsageState();
   const { focusChat, toast } = useShellState();
   const [showing, setShowing] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -241,7 +239,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
 
   function write() {
     focusChat();
-    const prompt = channel ? `Write a ${PLATFORM_LABEL[channel]} post` : askPrompt.prompt;
+    const prompt = channel ? `Write ${channel === "x" ? "an" : "a"} ${PLATFORM_LABEL[channel]} post` : askPrompt.prompt;
     fillChat(`${prompt}${ask.trim() ? `: ${ask.trim()}` : "."}`);
     setAsk("");
   }
@@ -405,8 +403,6 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
         />
         )}
 
-        <AllowanceBanner state={usageState} />
-        <FreeLockedCard state={usageState} where="post" />
 
         <form
           className="mb-6"

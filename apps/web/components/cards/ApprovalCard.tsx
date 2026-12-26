@@ -6,6 +6,7 @@
  * (`lib/screens/approval-card.ts`) in the Dashboard queue (collapsible) and on `/app/inbox/[id]`.
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -98,7 +99,7 @@ export function postWhen(proposed: NonNullable<Extract<Card["body"], { kind: "po
   return proposed.mode === "publish"
     ? `Goes out ${when} on ${where}${proposed.handle ? ` (${proposed.handle})` : ""}, your time.`
     // No account: nothing is scheduled until one is connected (20270206040000, 20270206090000).
-    : `No ${where} account is connected, so nothing goes out at ${when}. Connect ${where} on the Post page and it is scheduled, or post it yourself.`;
+    : `No ${where} account is connected, so nothing goes out at ${when}. Connect ${where} in Settings and it is scheduled, or post it yourself.`;
 }
 
 /**
@@ -450,7 +451,7 @@ export function ApprovalCard({
   })();
 
   // The price card shows its price large in the body; `meta` already names the account and time.
-  const foot = [card.priceCredits !== null && card.kind !== "price" ? `${card.priceCredits} credits` : null, card.meta || null].filter(Boolean).join(" · ");
+  const foot = [card.priceCredits !== null && card.kind !== "price" ? priceLabel(card.priceCredits) : null, card.meta || null].filter(Boolean).join(" · ");
   const decided = decidedNote(card);
   /** The time picker's zone: a schedule card's, or a post card's that carries its time. */
   const pickerZone = card.body.kind === "schedule" ? card.body.timezone : proposed?.timezone ?? null;

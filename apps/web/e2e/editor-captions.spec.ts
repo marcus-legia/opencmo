@@ -8,7 +8,7 @@ import { uploadToEditor, showAssistant, signIn, state } from "./helpers";
 
 /**
  * E4-e: captions for a library video (e2e worker: real ffmpeg, fake speech-to-text) → a new
- * captions layer for 1 credit (the file has no free automatic transcript); translation (fake AI)
+ * captions layer for 0.13 credits (125 units) (the file has no free automatic transcript); translation (fake AI)
  * → a second layer; Censor on.
  */
 
@@ -24,7 +24,7 @@ test("library video captions, translation and censor", async ({ page }, testInfo
   await signIn(page, state().users.a);
   await openEditor(page);
 
-  // B-roll có tiếng, 20 s → 1 credit.
+  // B-roll có tiếng, 20 s → 125 units, shown as 0.13 credits.
   const file = testInfo.outputPath("no-auto-talking.mp4");
   execFileSync("ffmpeg", [
     "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x180:r=15:d=20", "-f", "lavfi", "-i", "sine=f=330:d=20",
@@ -38,14 +38,14 @@ test("library video captions, translation and censor", async ({ page }, testInfo
   // Video thư viện là `rect` tô bằng paint video: thanh `ed2-bar-broll`, không phải thanh video của clip.
   await page.locator(".ed2-bar-broll").first().click();
   const generate = page.getByTestId("generate-captions");
-  await expect(generate).toHaveText(/Generate captions \(1 credit\)/);
+  await expect(generate).toHaveText(/Generate captions \(0\.13 credits\)/);
   await expect(generate).toBeEnabled({ timeout: 120_000 });
   const before = await balance(page);
   const requested = page.waitForResponse((r) => r.url().endsWith("/api/v1/editor/captions") && r.request().method() === "POST" && r.ok());
   await generate.click();
-  // The fixture worker skips this file's free automatic transcript, so the paid path runs: 1 credit.
+  // The fixture worker skips this file's free automatic transcript, so the paid path runs: 125 units.
   const { credits } = (await (await requested).json()) as { credits: number };
-  expect(credits).toBe(1);
+  expect(credits).toBe(125);
   await expect(page.getByText("Captions · no-auto-talking.mp4").first()).toBeVisible({ timeout: 120_000 });
   await expect.poll(() => balance(page), { timeout: 30_000 }).toBe(before - credits);
   await page.screenshot({ path: testInfo.outputPath("01-captions.png") });
@@ -73,7 +73,7 @@ test("library video captions, translation and censor", async ({ page }, testInfo
   await page.getByLabel("Message the assistant").fill("caption the b-roll");
   await page.getByTestId("assistant-send").click();
   await expect(page.getByTestId("assistant-approval")).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByTestId("assistant-approval")).toContainText("1 credit");
+  await expect(page.getByTestId("assistant-approval")).toContainText("0.13 credits");
   await page.screenshot({ path: testInfo.outputPath("03-agent-approval.png") });
   await page.getByTestId("assistant-approve").click();
   await expect(page.getByTestId("assistant-reply").last()).toContainText("new captions layer", { timeout: 180_000 });
@@ -85,6 +85,6 @@ test("library video captions, translation and censor", async ({ page }, testInfo
   const { url, service } = state();
   const admin = createClient(url, service, { auth: { persistSession: false } });
   const { data: rows } = await admin.from("credit_ledger").select("delta").eq("user_id", state().users.a.id).eq("reason", "Captions");
-  expect((rows ?? []).map((row) => row.delta)).toEqual([-1, -1]);
+  expect((rows ?? []).map((row) => row.delta)).toEqual([-125, -125]);
   expect(await balance(page)).toBeLessThan(beforeAgent);
 });

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { isPlanRequired } from "@/components/billing/PlanSheet";
+import { isPlanRequired } from "@/lib/plan-required";
 import { api, jsonBody } from "@/components/clipping/api";
 import { Button } from "@/components/shadcn/button";
 import { Card } from "@/components/shadcn/card";
@@ -30,7 +30,7 @@ export function ConfirmBusiness({ site, initial, note, error, onConfirm, onCance
         }}
       >
         <div>
-          <h2 className="m-0 text-lg font-semibold">Does this look right?</h2>
+          <h2 className="m-0 text-xl font-semibold tracking-tight">Does this look right?</h2>
           <p className="m-0 mt-1 text-sm text-muted-foreground">From {host(site)}</p>
         </div>
         <div className="flex flex-col gap-1">

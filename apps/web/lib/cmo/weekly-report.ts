@@ -1,37 +1,39 @@
 /**
- * The weekly report (wave 3 B8; redesign plan, "Emails"): on Mondays it replaces that day's morning email. It counts
- * people and conversations, not posts and views: found, replied, answered back, signed up over the last 7 days, where
- * the answers came from, the problem people raised most (the Library), and the posts that went out. A template, no
- * model call; every number is a count of the founder's own rows, so nothing in it is invented.
+ * The weekly report (wave 3 B8; gone over 2026-12-26): on Mondays it replaces that day's morning email. What the Email
+ * agent's week came to (first emails sent, people who wrote back, customers won and what the founder said they are
+ * worth), then what waits today, then the posts. A template, no model call; every number is a count of the founder's own
+ * rows, so nothing in it is invented.
  *
- * `lib/notify/send.ts` emails it on Mondays; the counts follow `my_funnel` (SQL) so the email and Analytics agree.
+ * `lib/notify/send.ts` emails it on Mondays; the Email agent's counts come from `outreach_week_for` (SQL).
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { emailLayout, escapeHtml, item, link, paragraph, sectionTitle, stats, button, EMAIL } from "@/lib/notify/layout";
+import { EMAIL, button, emailLayout, escapeHtml, item, paragraph, sectionTitle, stats } from "@/lib/notify/layout";
+import { moneyList, readMoney, type Money } from "@/lib/outreach/numbers";
+import { EMPTY_TODO, readTodo, todoIsNews, todoLines, type OutreachTodo } from "@/lib/outreach/todo";
+
+import { emailWork, platformName } from "./digest";
 import { reviewLines, WeeklyReviewSchema, type ReviewLine } from "./weekly-review";
-import { PLATFORM_LABEL, SALES_PLATFORMS, type SalesPlatform } from "./social/conversations";
 
 export const WEEK_DAYS = 7;
 /** Posts named in the email; the rest are counted. */
 export const WEEKLY_POSTS = 3;
 
-export type FunnelCounts = { found: number; replied: number; answeredBack: number; signedUp: number };
-export type SourceCounts = FunnelCounts & { platform: SalesPlatform };
+/** The Email agent's week. `earned`: one sum per currency, only amounts the founder typed. */
+export type WeekCounts = { sent: number; replied: number; won: number; earned: Money[] };
 
 export type WeeklyInput = {
   appUrl: string;
   /** The founder's local date, already formatted ("Monday 23 Nov"). */
   dateLabel: string;
-  total: FunnelCounts;
-  bySource: SourceCounts[];
-  /** The Library theme with the most conversations saved this week. */
-  topTheme: { name: string; count: number } | null;
+  week: WeekCounts;
   /** The Sunday review as lines (`reviewLines`); missing when none ran. */
   review?: ReviewLine[];
   /** Posts published this week, newest first. */
   posts: { title: string; where: string }[];
+  /** What waits in the Email agent: this report replaces Monday's morning email. */
+  outreach?: OutreachTodo;
   /** "every weekday at 08:00" (`digestScheduleLabel`). */
   schedule: string;
   unsubscribeUrl?: string;
@@ -42,86 +44,58 @@ export type Weekly = {
   preview: string;
   text: string;
   html: string;
-  /** Nothing found, replied or posted this week: logged as skipped, not sent. */
+  /** Nothing sent, answered, won or posted this week: logged as skipped, not sent. */
   empty: boolean;
-  summary: { found: number; replied: number; answeredBack: number; signedUp: number; posts: number };
+  summary: { sent: number; replied: number; won: number; posts: number };
 };
 
-type PersonRow = { platform: string | null; created_at: string; replied_at: string | null; status_at: string | null; person_status: string | null };
+const count = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
-const ANSWERED = new Set(["answered_back", "talking", "signed_up", "customer"]);
-const SIGNED = new Set(["signed_up", "customer"]);
-
-/** The funnel of `my_funnel`, from the founder's opportunities: what happened since `since`, per source and in all. */
-export function countFunnel(rows: PersonRow[], since: Date): { total: FunnelCounts; bySource: SourceCounts[] } {
-  const after = (iso: string | null) => iso !== null && Date.parse(iso) > since.getTime();
-  const empty = (): FunnelCounts => ({ found: 0, replied: 0, answeredBack: 0, signedUp: 0 });
-  const total = empty();
-  const per = new Map<SalesPlatform, FunnelCounts>();
-  for (const row of rows) {
-    const platform = (SALES_PLATFORMS as readonly string[]).includes(row.platform ?? "") ? (row.platform as SalesPlatform) : "reddit";
-    const c = per.get(platform) ?? empty();
-    const add = (key: keyof FunnelCounts, yes: boolean) => {
-      if (!yes) return;
-      c[key] += 1;
-      total[key] += 1;
-    };
-    add("found", after(row.created_at));
-    add("replied", after(row.replied_at));
-    add("answeredBack", after(row.status_at) && ANSWERED.has(row.person_status ?? ""));
-    add("signedUp", after(row.status_at) && SIGNED.has(row.person_status ?? ""));
-    per.set(platform, c);
-  }
-  const bySource = SALES_PLATFORMS.flatMap((platform) => {
-    const c = per.get(platform);
-    return c && (c.found || c.replied || c.answeredBack || c.signedUp) ? [{ platform, ...c }] : [];
-  });
-  return { total, bySource };
+/** `outreach_week_for`'s jsonb, made safe to use: anything missing is zero. */
+export function readWeek(raw: unknown): WeekCounts {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return {
+    sent: count(r.sent),
+    replied: count(r.replied),
+    won: count(r.won),
+    earned: (Array.isArray(r.earned) ? r.earned : []).flatMap((e: { cents?: unknown; currency?: unknown } | null) => readMoney(e?.cents, e?.currency) ?? []),
+  };
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** One plain line on where the week's answers came from; null when there is nothing to say yet. */
-export function whatWorked(bySource: SourceCounts[]): string | null {
-  const best = [...bySource].sort((a, b) => b.answeredBack - a.answeredBack || b.replied - a.replied)[0];
-  if (!best) return null;
-  const where = PLATFORM_LABEL[best.platform];
-  if (best.answeredBack > 0) return `Your replies on ${where} got the most answers: ${plural(best.answeredBack, "person", "people")} answered back.`;
-  if (best.replied > 0) return `You replied most on ${where}. Nobody has answered back yet.`;
-  return `Most of the people found were on ${where}. You have not replied to them yet.`;
-}
-
 export function buildWeekly(input: WeeklyInput): Weekly {
   const base = input.appUrl.replace(/\/$/, "");
-  const { total } = input;
-  const empty = total.found === 0 && total.replied === 0 && total.answeredBack === 0 && total.signedUp === 0 && input.posts.length === 0;
-  const subject = (
-    total.found || total.replied
-      ? `Your week: ${plural(total.found, "person", "people")} found, ${total.replied} replied, ${total.answeredBack} answered back`
-      : input.posts.length
-        ? `Your week: ${plural(input.posts.length, "post", "posts")} went out`
-        : "Your week"
-  ).slice(0, 150);
-  const worked = whatWorked(input.bySource);
-  const theme = input.topTheme ? `People talked most about ${input.topTheme.name.toLowerCase()} (${plural(input.topTheme.count, "conversation", "conversations")}).` : null;
+  const { week } = input;
+  const todo = input.outreach ?? EMPTY_TODO;
+  // A founder who only posts gets no row of zeros.
+  const outreach = week.sent + week.replied + week.won > 0;
+  const empty = !todoIsNews(todo) && !outreach && input.posts.length === 0;
+  const happened = [
+    ...(week.won ? [`${plural(week.won, "customer", "customers")} won`] : []),
+    ...(week.replied ? [`${plural(week.replied, "person", "people")} wrote back`] : []),
+    ...(week.sent ? [`${plural(week.sent, "first email", "first emails")} sent`] : []),
+    ...(input.posts.length ? [`${plural(input.posts.length, "post", "posts")} out`] : []),
+  ];
+  const subject = (happened.length ? `Your week: ${happened.slice(0, 2).join(", ")}` : todoIsNews(todo) ? todoLines(todo)[0]!.title : "Your week").slice(0, 150);
+  const title = happened.length ? "Your week" : subject;
+  const work = emailWork(todo, base, title);
+  const earned = week.earned.length ? `The customers you won this week are worth ${moneyList(week.earned)}, by the amounts you entered.` : null;
   const review = input.review ?? [];
   const reviewed = review.map((l) => `${l.label}: ${l.text}`);
-  const preview = (worked ?? theme ?? reviewed[0] ?? subject).slice(0, 160);
-  // Conversations come from the Email agent now, and many founders have none: no row of zeros for them.
-  const people = total.found + total.replied + total.answeredBack + total.signedUp > 0;
+  const preview = (earned ?? happened.slice(2).join(", ") ?? "").slice(0, 160) || (reviewed[0] ?? input.dateLabel).slice(0, 160);
   const posts = input.posts.slice(0, WEEKLY_POSTS);
   const more = input.posts.length - posts.length;
 
   const rows: [string, number][] = [
-    ["Found", total.found],
-    ["You replied", total.replied],
-    ["Answered back", total.answeredBack],
-    ["Signed up", total.signedUp],
+    ["First emails", week.sent],
+    ["Wrote back", week.replied],
+    ["Customers won", week.won],
   ];
   const settingsUrl = `${base}/app/settings#notifications`;
   const stopUrl = input.unsubscribeUrl ?? settingsUrl;
   const footer = [
-    "Every number here counts your own conversations and posts from the last 7 days.",
+    "The numbers cover the last 7 days.",
     // A founder who chose Monday emails only gets this report as that email: no morning email to promise them.
     input.schedule.startsWith("every Monday")
       ? "You chose one email a week, so this report is the only one, every Monday."
@@ -131,51 +105,47 @@ export function buildWeekly(input: WeeklyInput): Weekly {
   const text = [
     preview,
     "",
-    ...(reviewed.length ? ["YOUR POSTS", ...reviewed.map((l) => `- ${l}`)] : []),
-    ...(people ? [...(reviewed.length ? [""] : []), "THIS WEEK", ...rows.map(([label, n]) => `- ${label}: ${n}`)] : []),
-    ...(worked ? ["", "WHAT WORKED", worked] : []),
-    ...(theme ? ["", "WHAT PEOPLE SAID MOST", theme, `${base}/app/library`] : []),
-    ...(posts.length ? ["", "POSTS THAT WENT OUT", ...posts.map((p) => `- ${p.where}: ${p.title}`), ...(more > 0 ? [`and ${more} more`] : [])] : []),
-    "",
+    ...(outreach ? ["THIS WEEK", ...rows.map(([label, n]) => `- ${label}: ${n}`), ...(earned ? [earned] : []), ""] : []),
+    ...work.text,
+    ...(reviewed.length ? ["YOUR POSTS", ...reviewed.map((l) => `- ${l}`), ""] : []),
+    ...(posts.length ? ["POSTS THAT WENT OUT", ...posts.map((p) => `- ${p.where}: ${p.title}`), ...(more > 0 ? [`and ${more} more`] : []), ""] : []),
     `Open Ferreto: ${base}/app`,
     "--",
     ...footer,
     `Change when it comes: ${settingsUrl}`,
     `Stop these emails: ${stopUrl}`,
+    `Questions: ${SUPPORT}`,
   ].join("\n");
 
   const html = emailLayout({
     preview,
-    eyebrow: "Weekly report",
-    title: subject,
-    subtitle: input.dateLabel,
+    title,
+    date: input.dateLabel,
     body: [
-      reviewed.length ? sectionTitle("Your posts") + review.map((l) => paragraph(`<b>${escapeHtml(l.label)}</b> ${escapeHtml(l.text)}`, { margin: "0 0 6px" })).join("") : "",
-      people ? sectionTitle("This week") + stats(rows) : "",
-      worked ? sectionTitle("What worked") + paragraph(escapeHtml(worked), { margin: "0" }) : "",
-      theme ? sectionTitle("What people said most") + paragraph(link(`${base}/app/library`, theme, EMAIL.ink), { margin: "0" }) : "",
+      outreach ? stats(rows) : "",
+      earned ? paragraph(escapeHtml(earned), { margin: "14px 0 0" }) : "",
+      work.button && outreach && todo.replies ? sectionTitle("Waiting for your answer") : "",
+      work.html,
+      reviewed.length ? sectionTitle("How your posts did") + review.map((l) => paragraph(`<b>${escapeHtml(l.label)}</b> ${escapeHtml(l.text)}`, { margin: "0 0 6px" })).join("") : "",
       posts.length
         ? sectionTitle("Posts that went out") +
-          posts.map((p, i) => item({ first: i === 0, meta: p.where, title: p.title, href: `${base}/app` })).join("") +
+          posts.map((p, i) => item({ first: i === 0, title: p.title, href: `${base}/app`, note: p.where })).join("") +
           (more > 0 ? paragraph(`and ${more} more`, { muted: true, margin: "4px 0 0" }) : "")
         : "",
-      button(`${base}/app`, "Open Ferreto"),
+      work.button ? "" : button(`${base}/app`, "Open Ferreto", { color: EMAIL.blue }),
     ].join(""),
     footer,
     links: [
       { href: settingsUrl, label: "Change when it comes" },
       { href: stopUrl, label: "Stop these emails" },
+      { href: `mailto:${SUPPORT}`, label: SUPPORT },
     ],
   });
-  return {
-    subject,
-    preview,
-    text,
-    html,
-    empty,
-    summary: { found: total.found, replied: total.replied, answeredBack: total.answeredBack, signedUp: total.signedUp, posts: input.posts.length },
-  };
+  return { subject, preview, text, html, empty, summary: { sent: week.sent, replied: week.replied, won: week.won, posts: input.posts.length } };
 }
+
+// The same address `lib/notify/email.ts` sends from; kept here so this module stays importable by pure checks.
+const SUPPORT = "support@ferreto.io";
 
 function check<T>(r: { data: T | null; error: { message: string } | null }, what: string): T {
   if (r.error) throw new Error(`weekly ${what}: ${r.error.message}`);
@@ -193,36 +163,25 @@ export async function loadWeeklyInput(
   const iso = since.toISOString();
   // A day more than the week: Monday evening in the Americas is already Tuesday in UTC, a day past the review's Monday.
   const reviewedSince = new Date(since.getTime() - 86_400_000).toISOString().slice(0, 10);
-  const [people, entries, posts, reviews] = await Promise.all([
-    db.from("opportunities").select("platform, created_at, replied_at, status_at, person_status").eq("user_id", userId)
-      .or(`created_at.gt.${iso},replied_at.gt.${iso},status_at.gt.${iso}`).limit(2000),
-    db.from("library_entries").select("theme_id").eq("user_id", userId).gt("created_at", iso).limit(2000),
+  const [week, posts, reviews, outreach] = await Promise.all([
+    db.rpc("outreach_week_for", { p_user: userId, p_since: iso }),
     db.from("content_items").select("idea, platform, final_text, published_at").eq("user_id", userId).eq("department", "post")
       .eq("status", "published").gt("published_at", iso).order("published_at", { ascending: false }).limit(20),
     db.from("weekly_reviews").select("body").eq("user_id", userId).gte("week", reviewedSince).order("week", { ascending: false }).limit(1),
+    db.rpc("outreach_todo_for", { p_user: userId, p_since: iso }),
   ]);
+  if (outreach.error) console.warn("[weekly] outreach not read", outreach.error.message);
   const review = WeeklyReviewSchema.safeParse((check(reviews, "review") as { body: unknown }[])[0]?.body);
-  const { total, bySource } = countFunnel(check(people, "opportunities") as PersonRow[], since);
-  const counts = new Map<string, number>();
-  for (const e of check(entries, "library") as { theme_id: string | null }[]) if (e.theme_id) counts.set(e.theme_id, (counts.get(e.theme_id) ?? 0) + 1);
-  const [topId, topCount] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
-  let topTheme: WeeklyInput["topTheme"] = null;
-  if (topId) {
-    const t = await db.from("library_themes").select("name").eq("user_id", userId).eq("id", topId).maybeSingle<{ name: string }>();
-    if (t.error) throw new Error(`weekly themes: ${t.error.message}`);
-    if (t.data?.name) topTheme = { name: t.data.name.slice(0, 80), count: topCount };
-  }
   return {
     appUrl: opts.appUrl,
     dateLabel: opts.dateLabel,
-    total,
-    bySource,
-    topTheme,
+    week: readWeek(check(week, "outreach")),
     ...(review.success ? { review: reviewLines(review.data) } : {}),
     posts: (check(posts, "posts") as { idea: string; platform: string; final_text: string | null }[]).map((p) => ({
       title: (p.final_text ?? p.idea).replace(/\s+/g, " ").trim().slice(0, 120),
-      where: p.platform.toUpperCase() === "X" ? "X" : p.platform,
+      where: platformName(p.platform) ?? p.platform,
     })),
+    outreach: readTodo(outreach.data),
     schedule: opts.schedule ?? "every weekday",
     ...(opts.unsubscribeUrl ? { unsubscribeUrl: opts.unsubscribeUrl } : {}),
   };

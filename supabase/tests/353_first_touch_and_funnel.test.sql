@@ -37,7 +37,7 @@ reset role;
 select lives_ok($$ update public.profiles set heard_from = 'product_hunt' where id = 'e3530000-0000-4000-8000-00000000000a' $$, 'heard_from takes Product Hunt');
 
 -- The old free account has run its free scan and found one person; the purge picks it (retention ran out).
-update public.profiles set retention_from = now() - interval '40 days', heard_from = 'hacker_news', first_touch = '{"ref":"hn"}'
+update public.profiles set retention_from = now() - interval '13 months', heard_from = 'hacker_news', first_touch = '{"ref":"hn"}'
 where id = 'e3530000-0000-4000-8000-00000000000b';
 insert into public.cmo_runs (user_id, kind, status, credits, output) values
   ('e3530000-0000-4000-8000-00000000000b', 'sales_scan', 'done', 0, '{"free":true}');

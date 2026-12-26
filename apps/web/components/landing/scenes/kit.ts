@@ -1,14 +1,10 @@
+import { chapterAt, chapterEnd, type Film } from "../film-chapters";
 import { SOCIAL, type SocialKey } from "../icons";
 import { gsap, prefersReducedMotion } from "../motion";
 
 /**
- * What the home page's three CSS 3D scenes share. x is right, y is towards the viewer, z is up; the camera is a scale
- * and a tilt on `.ln-cam`. A scene as built is its finished state: motion only replays the story that leads to it, so
- * with reduced motion the finished picture stays.
+ * What the home page's CSS 3D film is built from. In its town x is right, y is towards the viewer and z is up.
  */
-
-/** Below this stage width a scene uses its phone layout. The same number is in landing-home.css's container queries. */
-export const WIDE = 700;
 
 export function make(parent: Element, cls: string, css = "", html = ""): HTMLDivElement {
   const el = document.createElement("div");
@@ -32,68 +28,38 @@ export function box(parent: Element, w: number, d: number, h: number, color: str
   return { el, front: side("ln-fr", w, 0, d / 2) };
 }
 
-/** An icon of the page's sprite (`IconSprite`). */
-export const icon = (id: string): string => `<svg><use href="#ln-i-${id}"/></svg>`;
-export const MAIL = icon("mail");
-export const logo = (k: SocialKey): string => `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${SOCIAL[k].d}"/></svg>`;
+/** A network's logo on its colour. */
+export const tile = (k: SocialKey): string => `<i class="ln-tile" style="background:${SOCIAL[k].color}"><svg viewBox="0 0 24 24"><path d="${SOCIAL[k].d}"/></svg></i>`;
 
-export type Robot = { root: HTMLDivElement; who: HTMLDivElement; head: HTMLDivElement; eyes: Element[] };
-
-/** A small robot in a ferret mask; with a `sign` it sits behind a desk that carries it. */
-export function robot(parent: Element, color: string, sign?: string): Robot {
+/** Ferreto's small robot in a ferret mask. */
+export function robot(parent: Element): { root: HTMLDivElement; head: HTMLDivElement } {
   const root = make(parent, "ln-bot");
-  if (sign) make(root, "ln-shade", "transform:translateZ(1px)");
-  const who = make(root, "ln-who");
-  box(make(who, "ln-body", "transform:translate3d(0,-26px,0)"), 38, 26, 58, "#efe6d8");
-  const head = make(make(who, "ln-neck", "transform:translate3d(0,-26px,58px)"), "ln-head3d");
+  box(make(root, "ln-body"), 38, 26, 44, "#efe6d8", 8);
+  const head = make(make(root, "ln-neck", "transform:translateZ(44px)"), "ln-head3d");
   const skull = box(head, 64, 44, 46, "#efe6d8", 12);
   make(skull.front, "ln-mask", "", "<i></i><i></i>");
   make(skull.front, "ln-nose");
   for (const x of [-29, 12]) make(head, "ln-ear", `left:${x}px;top:-17px;transform-origin:50% 100%;transform:translateZ(45px) rotateX(-90deg)`);
-  if (sign) make(box(root, 92, 34, 46, color).front, "ln-sign", "", sign);
-  return { root, who, head, eyes: [...head.querySelectorAll("i")] };
+  return { root, head };
 }
 
-export type LowSet = { tilt: HTMLDivElement; sway: HTMLDivElement; floor: HTMLDivElement[] };
-
-/** The floor of a scene whose camera sits low, so things standing on it face the viewer and can be read. */
-export function lowSet(cam: Element): LowSet {
-  const tilt = make(cam, "ln-tilt");
-  const sway = make(tilt, "ln-sway");
-  const floor = [-14, -7, 0].map((z) => make(sway, z ? "ln-plate" : "ln-plate ln-top", `transform:translateZ(${z}px)`));
-  return { tilt, sway, floor };
-}
-
-export function setFloor(set: LowSet, w: number, back: number, front: number): void {
-  for (const plate of set.floor) Object.assign(plate.style, { width: `${w}px`, left: `${-w / 2}px`, top: `${-back}px`, height: `${back + front}px` });
-}
-
-/** Stands a flat panel on the floor by its bottom edge. */
-export function stand(el: HTMLElement, x: number, y: number, z: number): void {
-  const w = el.offsetWidth;
-  const h = el.offsetHeight;
-  Object.assign(el.style, { left: `${-w / 2}px`, top: `${-h}px`, transformOrigin: "50% 100%", transform: `translate3d(${x}px,${y}px,${z}px) rotateX(-90deg)` });
-}
-
-type Playable = { paused(value: boolean): unknown } | undefined;
-
-/** One mounted scene: its elements, whether it moves, and everything it must undo when the page is left. */
+/** The mounted film: its elements, whether it moves by itself, and everything it must undo when the page is left. */
 export class Stage {
   readonly stage: HTMLElement;
-  readonly cam: HTMLElement;
   readonly moves = !prefersReducedMotion();
   private readonly listeners = new AbortController();
   private readonly observers: { disconnect(): void }[] = [];
-  private paused = false;
+  private paused = !this.moves;
   private visible = false;
-  private playing: () => Playable[] = () => [];
-  private button: HTMLButtonElement;
+  private film: gsap.core.Timeline | undefined;
+  private readonly bar: HTMLButtonElement[];
+  private readonly button: HTMLButtonElement;
 
-  constructor(readonly root: HTMLElement) {
+  constructor(readonly root: HTMLElement, private readonly plan: Film) {
     this.stage = this.find("stage");
-    this.cam = this.find("cam");
     this.button = this.find<HTMLButtonElement>("pause");
-    this.cam.replaceChildren();
+    this.bar = [...root.querySelectorAll<HTMLButtonElement>("[data-chapter]")];
+    this.stage.replaceChildren();
   }
 
   /** The element marked `data-<name>` in the page's markup. */
@@ -111,9 +77,30 @@ export class Stage {
     el.addEventListener(type, run, { signal: this.listeners.signal });
   }
 
-  /** The animations run only while the stage is on screen and not paused by its button. */
-  play(playing: () => Playable[]): void {
-    this.playing = playing;
+  /** Shows on the bar how far the film is. */
+  progress(t: number): void {
+    const now = chapterAt(this.plan, t);
+    this.bar.forEach((button, i) => {
+      const from = this.plan.chapters[i]!.at;
+      button.style.setProperty("--done", String(gsap.utils.clamp(0, 1, (t - from) / (chapterEnd(this.plan, i) - from))));
+      if (i === now) button.setAttribute("aria-current", "step");
+      else button.removeAttribute("aria-current");
+    });
+  }
+
+  /**
+   * The film runs only while the stage is on screen and not paused by its button; the bar jumps to a chapter. Without
+   * motion it stands on the end of chapter `still`, and the bar turns its pages. `draw` puts on screen what the tweens
+   * do not. Call `swap` with the new film when the layout needs another cut.
+   */
+  play(film: gsap.core.Timeline, draw: () => void, still: number): void {
+    this.film = film;
+    const go = (i: number) => {
+      this.film?.time(this.moves ? this.plan.chapters[i]!.at + 0.01 : chapterEnd(this.plan, i) - 0.9);
+      draw();
+    };
+    go(this.moves ? 0 : still);
+    this.bar.forEach((button, i) => this.on(button, "click", () => go(i)));
     this.button.hidden = false;
     this.on(this.button, "click", () => this.setPaused(!this.paused));
     const watch = new IntersectionObserver((entries) => {
@@ -122,53 +109,37 @@ export class Stage {
     });
     watch.observe(this.stage);
     this.observers.push(watch);
+    this.setPaused(this.paused);
+  }
+
+  /** Another cut of the same film goes on from the same second. */
+  swap(film: gsap.core.Timeline, time: number): void {
+    this.film = film;
+    film.time(time);
     this.sync();
   }
 
   setPaused(paused: boolean): void {
     this.paused = paused;
-    this.button.textContent = paused ? "Play" : "Pause";
+    this.button.setAttribute("aria-label", paused ? "Play" : "Pause");
     this.sync();
   }
 
-  /** Applies the paused state to the current animations; call it after replacing one. */
-  sync(): void {
-    for (const animation of this.playing()) animation?.paused(this.paused || !this.visible);
+  private sync(): void {
+    this.film?.paused(this.paused || !this.visible);
   }
 
   onResize(run: () => void): void {
-    let was = this.width;
-    const watch = new ResizeObserver(() => {
-      if (this.width === was) return;
-      was = this.width;
-      run();
-      this.sync();
-    });
+    const watch = new ResizeObserver(run);
     watch.observe(this.stage);
     this.observers.push(watch);
   }
 
-  /** The camera drifts from side to side, and leans a little towards a mouse pointer. */
-  camera(tilt: HTMLElement, sway: HTMLElement, from: number, to: number, seconds: number, turn: number, nod: number): gsap.core.Tween {
-    const z = gsap.quickTo(tilt, "rotationZ", { duration: 0.8 });
-    const x = gsap.quickTo(tilt, "rotationX", { duration: 0.8 });
-    this.on(this.stage, "pointermove", (e) => {
-      if (e.pointerType !== "mouse") return;
-      const r = this.stage.getBoundingClientRect();
-      z(((e.clientX - r.left) / r.width - 0.5) * -turn);
-      x(((e.clientY - r.top) / r.height - 0.5) * -nod);
-    });
-    this.on(this.stage, "pointerleave", () => { z(0); x(0); });
-    return gsap.fromTo(sway, { rotationZ: from }, { rotationZ: to, duration: seconds, repeat: -1, yoyo: true, ease: "sine.inOut" });
-  }
-
-  /** Call after killing the scene's timelines. */
+  /** Call after killing the film. */
   dispose(): void {
     this.listeners.abort();
     for (const observer of this.observers) observer.disconnect();
-    gsap.killTweensOf(this.cam.querySelectorAll("*"));
-    this.cam.replaceChildren();
+    this.stage.replaceChildren();
     this.button.hidden = true;
-    this.button.textContent = "Pause";
   }
 }

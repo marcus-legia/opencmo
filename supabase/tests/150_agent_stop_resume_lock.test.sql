@@ -18,7 +18,7 @@ insert into public.jobs (id, user_id, source_url, duration_seconds, status) valu
   ('e1510000-0000-4000-8000-00000000000a', 'e1500000-0000-4000-8000-00000000000a', 'https://a', 600, 'done');
 insert into public.clips (id, job_id, idx, start_seconds, end_seconds, source_start, source_end) values
   ('e1520000-0000-4000-8000-00000000000a', 'e1510000-0000-4000-8000-00000000000a', 0, 1, 20, 1, 20);
-insert into public.credit_ledger(user_id, delta, reason) values ('e1500000-0000-4000-8000-00000000000a', 20, 'test grant');
+insert into public.credit_ledger(user_id, delta, reason) values ('e1500000-0000-4000-8000-00000000000a', 2500, 'test grant');
 
 -- The race itself needs two connections; pin that both functions take the locks that serialise it.
 select ok(pg_get_functiondef('public.agent_stop(uuid)'::regprocedure) ~* 'agent_sessions where id = p_session_id for update',

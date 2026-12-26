@@ -84,7 +84,9 @@ def as_user(user: str, query: str) -> str:
 @pytest.fixture
 def user():
     uid = str(uuid.uuid4())
-    sql(f"insert into auth.users (id, email) values ('{uid}', '{uid}@test.local');")
+    sql(f"insert into auth.users (id, email) values ('{uid}', '{uid}@test.local');"
+        # Exports need an account that added credits (demo mode, 20270226020000).
+        f" insert into public.credit_ledger (user_id, delta, reason) values ('{uid}', 10000, 'Test top-up');")
     yield uid
     sql(f"delete from auth.users where id = '{uid}';")
 
@@ -210,7 +212,8 @@ def test_global_request_race_does_not_return_another_users_task(clip):
     request = str(uuid.uuid4())
     task = str(uuid.uuid4())
     marker = str(uuid.uuid4())
-    sql(f"insert into auth.users(id,email) values ('{other}', '{other}@test.local');")
+    sql(f"insert into auth.users(id,email) values ('{other}', '{other}@test.local');"
+        f" insert into public.credit_ledger (user_id, delta, reason) values ('{other}', 10000, 'Test top-up');")
     ready = threading.Event()
 
     def hold_collision():

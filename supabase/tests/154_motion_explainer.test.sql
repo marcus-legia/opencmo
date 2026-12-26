@@ -22,8 +22,8 @@ insert into public.jobs (id, user_id, source_url, duration_seconds, status) valu
   ('e1541000-0000-4000-8000-00000000000a', 'e1540000-0000-4000-8000-00000000000a', 'https://a', 600, 'done'),
   ('e1541000-0000-4000-8000-00000000000b', 'e1540000-0000-4000-8000-00000000000b', 'https://b', 600, 'done');
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1540000-0000-4000-8000-00000000000a', 100, 'test grant'),
-  ('e1540000-0000-4000-8000-00000000000b', 100, 'test grant');
+  ('e1540000-0000-4000-8000-00000000000a', 12500, 'test grant'),
+  ('e1540000-0000-4000-8000-00000000000b', 12500, 'test grant');
 
 create temp table t_spec (name text primary key, spec jsonb) on commit drop;
 grant all on t_spec to authenticated;
@@ -56,16 +56,16 @@ $$;
 
 -- The price: 1 credit per started 10 s + 5 per started 1,000 narration characters.
 select is(public.ai_price((select m from public.ai_models m where id = 'motion-explainer'),
-  (select spec from t_spec where name = 'ok')), 2 + 5, '20 s, short narration: 2 + 5');
+  (select spec from t_spec where name = 'ok')), 250 + 625, '20 s, short narration: 2 + 5');
 select is(public.ai_price((select m from public.ai_models m where id = 'motion-explainer'),
-  pg_temp.spec_with('{duration}', '25')), 3 + 5, '25 s: 3 + 5');
+  pg_temp.spec_with('{duration}', '25')), 375 + 625, '25 s: 3 + 5');
 select is(public.ai_price((select m from public.ai_models m where id = 'motion-explainer'),
   pg_temp.spec_with('{scene,beats}', (select jsonb_agg(jsonb_build_object('say', '  ' || repeat('y', 200) || ' ')) from generate_series(1, 6)))),
-  2 + 10, 'narration of 6×200 characters + 5 spaces = 1205: two voice units');
+  250 + 1250, 'narration of 6×200 characters + 5 spaces = 1205: two voice units');
 
 select is(
   (pg_temp.create_with((select spec from t_spec where name = 'ok'))->'generation'->>'credits_reserved')::int,
-  7, 'a valid explainer is created and holds its price'
+  875, 'a valid explainer is created and holds its price'
 );
 select is((select kind from public.generations where model = 'motion-explainer'), 'video', 'it is a video');
 

@@ -5,6 +5,8 @@ import { BUCKETS, SOURCES_BUCKET, type Bucket } from "@/lib/storage";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { publishAdapter } from "@/lib/departments/publish/adapter";
 import { disconnectLapsed } from "@/lib/departments/publish/lapsed";
+import { mailAdapter } from "@/lib/outreach/mail";
+import { disconnectLapsedMailboxes } from "@/lib/outreach/sending";
 import {
   sweepOrphanPages,
   type CleanupQueueEntry,
@@ -48,21 +50,20 @@ async function run(request: NextRequest) {
   const { data: startedAt, error: startError } = await supabase.rpc("cleanup_started_at");
   if (startError) return NextResponse.json({ error: "Cleanup failed." }, { status: 500 });
 
-  // Posting accounts of founders whose plan lapsed (20270206070000): Zernio bills each one by the day. Before the
+  // Posting accounts the credits no longer cover (20270206070000, 20270226010000): Zernio bills each one by the day. Before the
   // purge below, which deletes the user: `social_accounts.user_id` cascades, so a founder who asked to delete their
   // account and has no plan would lose the row before anything disconnected it at Zernio, and it would bill there
   // with nothing left here to find it by. Before the file sweep too, which can use up the time budget; a failure here
   // is logged and the next daily run tries again.
+  // Yesterday's connected accounts are charged first: one whose credits do not cover the day is what lapses.
+  const { error: feesError } = await supabase.rpc("account_fees_run");
+  if (feesError) console.error("[cleanup] account days not charged", feesError.code);
   await disconnectLapsedAccounts(supabase);
+  await disconnectLapsedGmail(supabase);
 
   // Tài khoản chưa từng trả tiền quá 30 ngày (migration 20261108090000): RPC đưa file của họ vào
   // hàng đợi, ở đây xoá user — cascade xoá hàng DB; vòng dưới xoá file ngay lượt này.
   const accounts = await purgeUnpaidAccounts(supabase);
-
-  // An annual plan's monthly credits. Before the file sweep, which can use up the time budget. A failure here must not
-  // stop the cleanup: the next daily run catches up, and the key per month keeps it from granting twice.
-  const { error: annualError } = await supabase.rpc("grant_annual_credits");
-  if (annualError) console.error("[cleanup] annual credit grants failed", annualError.code);
 
   let removed = 0;
   let failed = 0;
@@ -175,13 +176,29 @@ async function disconnectLapsedAccounts(supabase: ReturnType<typeof createAdminC
         }));
       },
       async drop(userId, id) {
-        const { error } = await supabase.rpc("social_account_drop", { p_user: userId, p_id: id });
-        if (error) throw new Error(`social_account_drop: ${error.code}`);
+        const { error } = await supabase.rpc("social_account_release", { p_user: userId, p_id: id });
+        if (error) throw new Error(`social_account_release: ${error.code}`);
       },
     });
     if (dropped || failed) console.info(`[cleanup] lapsed posting accounts: ${dropped} disconnected, ${failed} failed`);
   } catch (error) {
     console.error("[cleanup] lapsed posting accounts not read", error instanceof Error ? error.message : error);
+  }
+}
+
+/** Gmail mailboxes the credits no longer cover (cold outreach spec 05): billed at Zernio like posting accounts. */
+async function disconnectLapsedGmail(supabase: ReturnType<typeof createAdminClient>): Promise<void> {
+  let mail;
+  try {
+    mail = mailAdapter();
+  } catch {
+    return; // Sending is not set up here: nothing was ever connected at Zernio.
+  }
+  try {
+    const { dropped, failed } = await disconnectLapsedMailboxes(supabase, mail);
+    if (dropped || failed) console.info(`[cleanup] lapsed Gmail mailboxes: ${dropped} disconnected, ${failed} failed`);
+  } catch (error) {
+    console.error("[cleanup] lapsed Gmail mailboxes not read", error instanceof Error ? error.message : error);
   }
 }
 

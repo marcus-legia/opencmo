@@ -60,14 +60,14 @@ select is_empty(
 );
 
 -- email_unsubscribe is the email footer's unsubscribe link, so a signed-out reader must reach it. It is safe for
--- anon: it changes only the row whose unsubscribe_token (a random, unique uuid) matches, only turns the digest
+-- anon: it changes only the row whose unsubscribe_token (a random, unique uuid) matches, only turns the digest or the reply alerts
 -- off, and returns true whether or not a row matched, so it neither reveals nor touches anyone else's settings.
 select is_empty(
   $$
   select p.oid::regprocedure::text
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute')
-    and p.oid <> 'public.email_unsubscribe(uuid)'::regprocedure
+    and p.oid <> 'public.email_unsubscribe(uuid,text)'::regprocedure
   order by 1
   $$,
   'no security definer function is callable by anon except email_unsubscribe'

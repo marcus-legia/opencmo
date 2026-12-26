@@ -7,10 +7,12 @@
 import assert from "node:assert/strict";
 
 import { emailSender, SUPPORT_EMAIL, unsubscribeUrl, type EmailSender } from "./email";
+import { accessRequest } from "./early-access";
 import { cardTitle } from "@/lib/cmo/digest";
 
 import { digestDue, sendDigestEmail } from "./send";
-import { buildWeekly, countFunnel, loadWeeklyInput, whatWorked } from "@/lib/cmo/weekly-report";
+import { buildWeekly, loadWeeklyInput, readWeek } from "@/lib/cmo/weekly-report";
+import { emailLogLine } from "../screens/settings";
 import { strongLine } from "./strong-match";
 
 async function main() {
@@ -37,8 +39,26 @@ async function main() {
   assert.equal(sent.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
   assert.equal(sent.reply_to, SUPPORT_EMAIL);
   assert.ok(!JSON.stringify(sent).includes("re_secret"), "the key is never in the body");
+  // A request for early access: to us, answered by "Reply", with nothing a stranger typed read as HTML. It is not a
+  // mailing, so it has no unsubscribe headers.
+  await resend.send(accessRequest("ana@agency.example", "agency.example\n<img src=x>"));
+  const asked = JSON.parse(String(seen[1]!.init.body)) as { headers?: Record<string, string>; reply_to: string; to: unknown; subject: string; html: string };
+  assert.equal(String(asked.to), SUPPORT_EMAIL);
+  assert.equal(asked.reply_to, "ana@agency.example");
+  assert.ok(!asked.headers?.["List-Unsubscribe"] && !asked.html.includes("<img src=x") && !asked.subject.includes("\n"));
   const refusing = emailSender({ RESEND_API_KEY: "re_x", OPENCMO_EMAIL_LIVE: "1" }, (async () => new Response("{}", { status: 422 })) as typeof fetch)!;
   await assert.rejects(refusing.send({ to: "f@example.com", subject: "S", text: "T", html: "H", unsubscribeUrl: url }), /refused it \(422\)/);
+
+  // A busy second is waited out, once; a key used for an earlier try means that one went out.
+  let tries = 0;
+  const busy = emailSender({ RESEND_API_KEY: "re_x", OPENCMO_EMAIL_LIVE: "1" }, (async (_url: unknown, init?: RequestInit) => {
+    assert.equal((init!.headers as Record<string, string>)["Idempotency-Key"], "k-1");
+    return (tries += 1) === 1 ? new Response("{}", { status: 429 }) : new Response(JSON.stringify({ id: "e2" }), { status: 200 });
+  }) as typeof fetch)!;
+  assert.deepEqual(await busy.send({ to: "f@example.com", subject: "S", text: "T", html: "H", idempotencyKey: "k-1" }), { id: "e2" });
+  const used = emailSender({ RESEND_API_KEY: "re_x", OPENCMO_EMAIL_LIVE: "1" }, (async () => new Response(JSON.stringify({ name: "invalid_idempotent_request" }), { status: 409 })) as typeof fetch)!;
+  assert.deepEqual(await used.send({ to: "f@example.com", subject: "S", text: "T", html: "H", idempotencyKey: "k-1" }), { id: "already-sent" });
+  assert.equal(unsubscribeUrl("https://ferreto.io", "t", "replies"), "https://ferreto.io/unsubscribe?token=t&list=replies");
 
   // The digest goes out at its hour, or up to two hours later when today's has not (a failed send is retried then).
   const due = (hour: number, digest_hour: number | null, digest_days: "weekdays" | "daily" | "monday" | "off" = "daily", weekday = 3) =>
@@ -69,6 +89,7 @@ async function main() {
         calls.push([name, args]);
         if (name === "notify_settings_for") return { data: { unsubscribe_token: "tok", email_digest: true }, error: null };
         if (name === "email_log_claim") return { data: [{ log_id: "log-1", approval_ids: ["c-1"] }], error: null };
+        if (name === "outreach_week_for") return { data: rows.week?.[0] ?? null, error: null };
         if (name === "email_log_skip") return { data: "log-skip", error: null };
         return { data: null, error: null };
       },
@@ -90,7 +111,7 @@ async function main() {
   assert.equal(ok.outcome, "sent");
   const claimArgs = ok.calls.find(([n]) => n === "email_log_claim")![1];
   assert.equal(claimArgs.p_subject, "1 post waits for you");
-  assert.deepEqual(claimArgs.p_summary, { people: 0, followUps: 0, posts: 1 }, "the log keeps subject and summary");
+  assert.deepEqual(claimArgs.p_summary, { replies: 0, emails: 0, followUps: 0, posts: 1 }, "the log keeps subject and summary");
 
   const failing: EmailSender = { name: "local", send: async () => { throw new Error("mail down"); } };
   const failed = await run(dueToday, failing);
@@ -104,21 +125,18 @@ async function main() {
   assert.equal(quietWeek.outcome, "skipped", "a week with nothing in it is not sent");
   assert.equal(quietWeek.calls.find(([n]) => n === "email_log_skip")![1].p_kind, "weekly");
   const week = await run([], counting, monday, {
-    opportunities: [
-      { platform: "reddit", created_at: "2026-10-30T09:00:00Z", replied_at: "2026-10-31T09:00:00Z", status_at: "2026-11-01T09:00:00Z", person_status: "answered_back" },
-      { platform: "hn", created_at: "2026-10-29T09:00:00Z", replied_at: null, status_at: null, person_status: "found" },
-    ],
+    week: [{ sent: 12, replied: 2, won: 0, earned: [] }],
   });
   assert.equal(week.outcome, "sent");
   const weekly = week.calls.find(([n]) => n === "email_log_claim")![1];
   assert.equal(weekly.p_kind, "weekly");
-  assert.equal(weekly.p_subject, "Your week: 2 people found, 1 replied, 1 answered back");
+  assert.equal(weekly.p_subject, "Your week: 2 people wrote back, 12 first emails sent");
   assert.ok(!week.calls.some(([n, a]) => n === "email_log_claim" && a.p_kind === "digest"), "no morning email beside it");
 
   // The week a review is filed under is a local Monday: an email sent on Monday evening in Los Angeles goes out on
   // Tuesday in UTC and still finds it, and not the one before.
   const from: string[] = [];
-  const recorder = { from: (name: string) => {
+  const recorder = { rpc: async () => ({ data: null, error: null }), from: (name: string) => {
     const q: Record<string, unknown> = {};
     for (const m of ["select", "eq", "gt", "order", "limit", "or"]) q[m] = () => q;
     q.gte = (_column: string, value: string) => (name === "weekly_reviews" && from.push(value), q);
@@ -128,32 +146,30 @@ async function main() {
   await loadWeeklyInput(recorder as never, "u-1", { appUrl: "https://ferreto.io", dateLabel: "Monday 2 Nov", now: new Date("2026-11-03T01:05:00Z") });
   assert.ok(from[0]! <= "2026-10-26" && from[0]! > "2026-10-19", `reviews from ${from[0]}`);
 
-  // The report itself: counts as `my_funnel` counts, where the answers came from, nothing invented.
-  const since = new Date("2026-10-26T08:00:00Z");
-  const counted = countFunnel([
-    { platform: "reddit", created_at: "2026-10-30T00:00:00Z", replied_at: "2026-10-31T00:00:00Z", status_at: "2026-11-01T00:00:00Z", person_status: "signed_up" },
-    { platform: "reddit", created_at: "2026-10-01T00:00:00Z", replied_at: "2026-10-28T00:00:00Z", status_at: null, person_status: "replied" },
-    { platform: "threads", created_at: "2026-10-27T00:00:00Z", replied_at: null, status_at: null, person_status: "found" },
-  ], since);
-  assert.deepEqual(counted.total, { found: 2, replied: 2, answeredBack: 1, signedUp: 1 }, "found this week, replied this week (an older find too), signed up counts as answered");
-  assert.deepEqual(counted.bySource.map((x) => x.platform), ["reddit", "threads"]);
-  assert.equal(whatWorked(counted.bySource), "Your replies on Reddit got the most answers: 1 person answered back.");
-  assert.equal(whatWorked([]), null);
-  const report = buildWeekly({ appUrl: "https://ferreto.io", dateLabel: "Monday 2 Nov", schedule: "every weekday at 08:00", ...counted, topTheme: { name: "Chasing late invoices", count: 4 }, posts: [{ title: "Reminders on day 3, 7 and 14", where: "X" }] });
+  // The report itself: the Email agent's week, amounts per currency as the founder typed them, nothing invented.
+  assert.deepEqual(readWeek(null), { sent: 0, replied: 0, won: 0, earned: [] });
+  const week7 = readWeek({ sent: 42, replied: 5, won: 1, earned: [{ currency: "USD", cents: 420_000 }, { currency: "XYZ", cents: 5 }] });
+  const given = { appUrl: "https://ferreto.io", dateLabel: "Monday 2 Nov", schedule: "every weekday at 08:00" };
+  const report = buildWeekly({ ...given, week: week7, posts: [{ title: "Reminders on day 3, 7 and 14", where: "X" }] });
   assert.ok(!report.empty);
-  assert.ok(report.text.includes("- Found: 2") && report.text.includes("- Signed up: 1"));
-  assert.ok(report.text.includes("People talked most about chasing late invoices (4 conversations)."));
+  assert.equal(report.subject, "Your week: 1 customer won, 5 people wrote back");
+  assert.ok(report.text.includes("- First emails: 42") && report.text.includes("- Customers won: 1"));
+  assert.ok(report.text.includes("are worth $4,200, by the amounts you entered."));
   assert.ok(report.text.includes("- X: Reminders on day 3, 7 and 14"));
-  assert.ok(!/in your voice|every day/i.test(report.text), "no copy the rules forbid");
-  assert.ok(report.html.includes("Answered back") && !report.html.includes("<script"), "html escapes what it shows");
-  assert.equal(buildWeekly({ appUrl: "https://ferreto.io", dateLabel: "d", schedule: "s", total: { found: 0, replied: 0, answeredBack: 0, signedUp: 0 }, bySource: [], topTheme: null, posts: [] }).empty, true);
+  const zero = readWeek(null);
+  assert.equal(buildWeekly({ ...given, week: zero, posts: [] }).empty, true);
 
-  // The Monday email leads with the Sunday review; with no conversations it does not draw a row of zeros.
-  const zero = { found: 0, replied: 0, answeredBack: 0, signedUp: 0 };
-  const postsOnly = buildWeekly({ appUrl: "https://ferreto.io", dateLabel: "d", schedule: "s", total: zero, bySource: [], topTheme: null, posts: [{ title: "T", where: "X" }], review: [{ label: "Best post", text: "“A <b>” · X · 2.4× your usual" }] });
-  assert.ok(postsOnly.text.includes("- Best post: “A <b>” · X · 2.4× your usual") && !postsOnly.text.includes("Found: 0"));
-  assert.ok(postsOnly.html.includes("A &lt;b&gt;") && !postsOnly.html.includes("Answered back"));
+  // A founder who only posts: the Sunday review, and no row of zeros.
+  const postsOnly = buildWeekly({ ...given, week: zero, posts: [{ title: "T", where: "X" }], review: [{ label: "Best post", text: "“A <b>” · X · 2.4× your usual" }] });
+  assert.ok(postsOnly.text.includes("- Best post: “A <b>” · X · 2.4× your usual") && !postsOnly.text.includes("First emails"));
+  assert.ok(postsOnly.html.includes("A &lt;b&gt;") && !postsOnly.html.includes("Wrote back"));
   assert.equal(postsOnly.preview, "Best post: “A <b>” · X · 2.4× your usual");
+
+  // The log in Settings, for emails of today and of before the Email agent.
+  assert.equal(emailLogLine({ replies: 1, emails: 6, followUps: 0, posts: 2 }), "1 reply · 6 emails to read · 2 posts");
+  assert.equal(emailLogLine({ people: 3, followUps: 1, posts: 0 }), "3 people asking · 1 follow-up");
+  assert.equal(emailLogLine({ posts: 0, note: "Nothing new" }), "Nothing new");
+  assert.equal(emailLogLine({ posts: 0 }), null);
 
   // The strong-match push's line (the service worker shows it).
   assert.equal(strongLine({ platform: "reddit", community: "freelance" }), "Strong match on r/freelance, posted in the last day. Reply while it is fresh.");

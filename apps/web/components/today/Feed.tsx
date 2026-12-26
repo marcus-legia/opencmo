@@ -9,14 +9,13 @@
  * what is planned, scheduled and posted. Rows open the real approval card, so every decision keeps its own actions.
  */
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Children, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { AllowanceBanner, FreeLockedCard, useUsageState } from "@/components/billing/UsageNotice";
-import { ConnectSheet } from "@/components/billing/ConnectSheet";
-import { PlanSheet } from "@/components/billing/PlanSheet";
+import { AddCredits } from "@/components/billing/AddCredits";
 import { ApprovalCard, type DecideHandler } from "@/components/cards/ApprovalCard";
 import { RatingSheet } from "@/components/cards/RatingSheet";
 import { fillChat } from "@/components/dashboard/TodayBlock";
@@ -41,13 +40,19 @@ import { CalendarView } from "./CalendarView";
 import { useHeldFirst } from "./live";
 import { Count, Pill, useListMotion } from "./motion";
 import { PageHeader } from "./PageHeader";
+import { SetupProgress } from "./SetupProgress";
 import { dayLabel, draftsLeftOver, draftsThisWeek } from "./week";
 
+import { Icon } from "@/components/icons";
+import { EmailToday, useEmailToday } from "@/components/outreach/EmailToday";
 import { buttonVariants } from "@/components/shadcn/button";
 import { chip, icon, iconSm, segment, surface } from "@/components/shadcn/classes";
 import { cn } from "@/lib/utils";
 import { ALWAYS_OWN } from "@/lib/cmo/posting-plan";
 import { MID_COLUMN } from "./frame";
+
+/** Asked once, after the first payment: its code stays out of the Feed's first load. */
+const ConnectSheet = dynamic(() => import("@/components/billing/ConnectSheet").then((m) => m.ConnectSheet), { ssr: false });
 
 type Draft = WriterScreen["drafts"][number];
 
@@ -64,6 +69,12 @@ function cadenceLine(a: AgentCard): string {
   }
   const n = a.perDay ?? 0;
   return `${n === 0 ? "No posts planned" : n === 1 ? "1 post a day" : `${n} posts a day`}${own}`;
+}
+
+/** The same, short enough for a tile. */
+function tileLine(a: AgentCard): string {
+  const n = (a.channel === "reddit" ? a.perWeekPerSub : a.perDay) ?? 0;
+  return n === 0 ? "No posts" : a.channel === "reddit" ? `${n} a week` : `${n} a day`;
 }
 
 type Step = "planned" | "waiting" | "making" | "scheduled" | "posted";
@@ -213,10 +224,11 @@ function Row({
           className={cn(
             "inline-flex items-center gap-1.5 text-[12.5px] text-subtle tabular-nums",
             inRow && "max-sm:ml-[38px] max-sm:min-w-0 max-sm:flex-[1_1_0] max-sm:overflow-hidden max-sm:text-ellipsis max-sm:whitespace-nowrap",
-            testId === "week-row" && "shrink-0 whitespace-nowrap max-sm:hidden",
+            testId === "week-row" ? "shrink-0 whitespace-nowrap max-sm:hidden" : "sm:min-w-0 sm:shrink-[99999]",
           )}
         >
-          {meta}
+          {/* The title says what happened, so a long note gives way first. */}
+          {typeof meta === "string" ? <span className="min-w-0 max-sm:truncate sm:line-clamp-2">{meta}</span> : meta}
         </span>
       ) : null}
     </>
@@ -320,6 +332,20 @@ const ICON_SPARK = (
   </svg>
 );
 
+/** Rows on their way: quiet bars where the words will be. */
+function Waiting({ rows }: { rows: number }) {
+  return (
+    <div aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className={cn(ROW, "animate-pulse motion-reduce:animate-none")}>
+          <span className="size-7 shrink-0 rounded-[7px] bg-muted" />
+          <span className="h-3 rounded-full bg-muted" style={{ width: `${62 - i * 11}%` }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Rows a section shows before "Show more": the feed stays one screen tall. */
 const BOX_ROWS = 5;
 
@@ -345,11 +371,10 @@ function Box({ children, testId, keep = false, scope = "" }: { children: ReactNo
   );
 }
 
-export function Feed({ email }: { email?: string | null }) {
+export function Feed({ email: address }: { email?: string | null }) {
   const { state, decideCard, reload, planSheet, closePlanSheet } = useDashboard();
   const [week, reloadWeek] = useScreen("schedule");
   const [writer, reloadWriter] = useScreen("writer");
-  const usageState = useUsageState();
   const { focusChat, openLogs, workVersion } = useShellState();
   const { userId } = useShellAccount();
   const search = useSearchParams();
@@ -382,6 +407,9 @@ export function Feed({ email }: { email?: string | null }) {
   }, [reload]);
   // `?connect=1`: back from buying a plan, connect the accounts you post from (owner 2026-11-24). Once: closing drops it.
   const connecting = search.get("connect") === "1";
+  // Kept once opened, so closing still slides it out.
+  const askedConnect = useRef(false);
+  if (connecting) askedConnect.current = true;
   const closeConnect = useCallback(() => {
     const url = new URL(window.location.href);
     url.searchParams.delete("connect");
@@ -424,6 +452,8 @@ export function Feed({ email }: { email?: string | null }) {
   }, [queueRef, logRef, reloadSide]);
   // A slot that changes on its own (published, missed, moved from the Calendar in another tab).
   useLive("schedule_slots", userId ? `user_id=eq.${userId}` : null, reloadSide, Boolean(userId) && Boolean(live?.queue), false, "feed");
+  const email = useEmailToday(data);
+  const [settingUp, setSettingUp] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 60_000);
@@ -432,27 +462,32 @@ export function Feed({ email }: { email?: string | null }) {
 
   const counts = useMemo(() => {
     const waiting = data?.queue.filter((c) => c.status === "waiting").length ?? 0;
+    // People to answer in the Email agent wait on the founder as much as a card does.
+    const toAnswer = data?.today.email?.toAnswer ?? 0;
     return {
       // A week without a plan still has its calendar: count what Writer lists for this week too.
       planned: Math.max(data?.week.deliverables.total ?? 0, data?.week.itemsThisWeek ?? 0),
       waiting,
+      toAnswer,
       making: data?.team.nodes.filter((n) => n.state === "working").length ?? 0,
       scheduled: slots.filter((s) => s.status === "scheduled").length,
       posted: slots.filter((s) => s.status === "posted").length,
     };
   }, [data, slots]);
 
-  // One icon per step, with its word always next to it (redesign 2026-11-28: a chip never cuts its status).
-  const steps: { id: Step; label: string; d: string }[] = [
-    { id: "planned", label: "planned", d: "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" },
-    { id: "waiting", label: "waiting on you", d: "M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0" },
-    { id: "making", label: "being made", d: "m12 3-1.9 5.8L4 12l6.1 3.2L12 21l1.9-5.8L20 12l-6.1-3.2Z" },
-    { id: "scheduled", label: "scheduled", d: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3 2" },
-    { id: "posted", label: "posted", d: "m22 2-7 20-4-9-9-4ZM22 2 11 13" },
+  const steps: { id: Step; label: string }[] = [
+    { id: "waiting", label: "waiting on you" },
+    { id: "planned", label: "planned" },
+    { id: "making", label: "being made" },
+    { id: "scheduled", label: "scheduled" },
+    { id: "posted", label: "posted" },
   ];
 
   const cards = (data?.queue ?? []).filter((c) => c.status === "waiting" && !later.has(c.id));
-  const todayRows = data?.today.rows ?? [];
+  // The Email card above the posts already shows what waits in the Email agent, so its rows stay out of this list.
+  const allRows = data?.today.rows ?? [];
+  const todayRows = email.failed ? allRows : allRows.filter((row) => row.reason !== "email");
+  const inEmailCard = allRows.length - todayRows.length;
   const inToday = new Set(todayRows.flatMap((r) => (r.action.type === "card" ? [r.action.approvalId] : [])));
   // Today's rows first (in their order), then every other card that waits: one list, as on the artboard.
   type Item = { type: "card"; card: Card } | { type: "row"; row: TodayRowData };
@@ -501,7 +536,7 @@ export function Feed({ email }: { email?: string | null }) {
             </span>
             {d.column === "waiting" ? (
               d.approvalId && queued.has(d.approvalId) ? (
-                <button type="button" className={ROW_DO} onClick={() => review(d.approvalId!)}>
+                <button type="button" className={ROW_DO} aria-expanded={false} onClick={() => review(d.approvalId!)}>
                   Review
                 </button>
               ) : (
@@ -524,10 +559,9 @@ export function Feed({ email }: { email?: string | null }) {
   );
 
   const done = data?.today.done ?? 0;
-  const total = Math.max(data?.today.total ?? 0, done);
-  const progress = total > 0 ? `${Math.round((done / total) * 100)}%` : "0%";
-  const name = firstName(email);
-  const needs = counts.waiting;
+  const total = Math.max((data?.today.total ?? 0) - inEmailCard, done);
+  const name = firstName(address);
+  const needs = counts.waiting + counts.toAnswer;
   const held = data?.week.heldCards ?? 0;
 
   const slotRows = (wanted: "scheduled" | "posted") =>
@@ -553,13 +587,14 @@ export function Feed({ email }: { email?: string | null }) {
   const postedRows = slotRows("posted");
   const working = data?.team.nodes.filter((n) => n.state === "working") ?? [];
   const agents = data?.agents ?? [];
+  const emailReady = data?.today.email?.ready ?? 0;
   const agentsWaiting = agents.reduce((n, a) => n + a.waiting, 0);
   const agentsActive = agents.filter((a) => a.state === "active").length;
 
   return (
     <>
-      <PlanSheet open={planSheet} onClose={closePlanSheet} />
-      <ConnectSheet open={connecting} onClose={closeConnect} />
+      <AddCredits open={planSheet} onClose={closePlanSheet} />
+      {askedConnect.current && <ConnectSheet open={connecting} onClose={closeConnect} />}
       <RatingSheet open={rating} onClose={closeRating} />
 
       <main className={MID_COLUMN} data-testid="v2-dashboard">
@@ -572,12 +607,14 @@ export function Feed({ email }: { email?: string | null }) {
                 : needs === 0
                   ? held > 0
                     ? `Nothing in the queue today. ${held} ${held === 1 ? "card is" : "cards are"} held until tomorrow.`
-                    : "Nothing waits on you."
+                    : emailReady > 0
+                      ? `${emailReady} ${emailReady === 1 ? "email is" : "emails are"} ready to send.`
+                      : "Nothing waits on you."
                   : `${needs} ${needs === 1 ? "item needs" : "items need"} your attention today.`
             }
             actions={
               <>
-                <button type="button" className={buttonVariants({ variant: "ghost", size: "icon" })} aria-label="Refresh" title="Refresh" onClick={() => void reload()}>
+                <button type="button" className={buttonVariants({ variant: "ghost", size: "icon" })} aria-label="Refresh" title="Refresh" data-demo="ok" onClick={() => void reload()}>
                   <svg className={icon} viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
                     <path d="M21 3v5h-5" />
@@ -588,6 +625,8 @@ export function Feed({ email }: { email?: string | null }) {
               </>
             }
           />
+
+          <SetupProgress view={email.view} work={email.work} onShown={setSettingUp} />
 
           {state.status === "error" ? (
             <div className={EMPTY_BOX} role="alert">
@@ -601,44 +640,45 @@ export function Feed({ email }: { email?: string | null }) {
             </div>
           ) : null}
 
-          {/* The five channel agents (owner, 2026-12-17): what each is set to and what waits. Read only — every
-              switch is on the agent's own page, so a card is a link, never a control. They lead the feed (owner,
-              2026-12-19: "ở trang feed, mấy agent phải nằm đầu tiên rồi mới tới mấy draft dưới") and stay put
-              whatever the flow filter is set to. */}
+          {/* The Email agent leads the page (owner, 2026-12-26); posts come with it, below. */}
+          {email.failed ? null : <EmailToday view={email.view} work={email.work} settingUp={settingUp} />}
+
+          {/* The five channel agents (owner, 2026-12-17): what each is set to and what waits. Read only: every switch is
+              on the agent's own page, so a tile is a link, never a control. One slim row above the drafts (owner,
+              2026-12-19: the agents come first, then their drafts); on a phone, the marks with their names. */}
           {agents.length ? (
             <>
               <div className={SEC}>
-                <h2>Agents</h2>
+                <h2>Posts</h2>
                 <span className="text-[12.5px] text-subtle" data-testid="feed-agents-count">
                   {agentsWaiting} {agentsWaiting === 1 ? "draft waits" : "drafts wait"} · {agentsActive} of {agents.length} active
                 </span>
               </div>
-              {/* One frame, never cards that wrap 4 + 1: a line each on a phone, five even columns where they fit. */}
-              <div className="@container/agents mb-6">
-                <div className="grid overflow-hidden rounded-lg border bg-card @min-[700px]/agents:grid-cols-5" data-testid="feed-agents">
+              <div className="@container/agents mb-4">
+                <div className="grid grid-cols-5 overflow-hidden rounded-lg border bg-card" data-testid="feed-agents">
                   {agents.map((a) => (
                     <Link
                       key={a.channel}
-                      className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b px-3.5 py-3 text-foreground no-underline outline-none transition-colors last:border-b-0 hover:bg-accent focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] @min-[700px]/agents:grid-cols-[auto_minmax(0,1fr)] @min-[700px]/agents:content-start @min-[700px]/agents:gap-y-3 @min-[700px]/agents:border-r @min-[700px]/agents:border-b-0 @min-[700px]/agents:py-4 @min-[700px]/agents:last:border-r-0"
+                      className="flex min-w-0 flex-col items-center gap-1.5 px-1 py-3 text-foreground no-underline transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] @min-[640px]/agents:flex-row @min-[640px]/agents:gap-2.5 @min-[640px]/agents:border-l @min-[640px]/agents:px-3 @min-[640px]/agents:first:border-l-0"
                       href={`/app/agents/${a.channel}`}
+                      title={a.state === "active" ? [a.account, cadenceLine(a)].filter(Boolean).join(" · ") : undefined}
                       data-state={a.state}
                       data-testid={`feed-agent-${a.channel}`}
                     >
-                      <PlatformBadge platform={a.channel} size={32} label={PLATFORM_LABEL[a.channel]} dim={a.state !== "active"} />
-                      <span className="flex min-w-0 flex-col @min-[700px]/agents:order-3 @min-[700px]/agents:col-span-2">
-                        <span className="truncate text-sm font-medium">{a.account ?? PLATFORM_LABEL[a.channel]}</span>
-                        <span className={cn("text-xs text-muted-foreground @max-[700px]/agents:truncate", a.state !== "active" && "text-warning")}>
-                          {a.state === "off" ? (a.channel === "facebook" ? "Needs a Page" : "Not connected") : a.state === "paused" ? "Paused" : cadenceLine(a)}
-                        </span>
-                      </span>
-                      <span className="text-right text-xs whitespace-nowrap text-muted-foreground @min-[700px]/agents:order-2">
+                      <span className="relative inline-flex">
+                        <PlatformBadge platform={a.channel} size={28} label={PLATFORM_LABEL[a.channel]} dim={a.state !== "active"} />
                         {a.waiting ? (
-                          <>
-                            <Count value={a.waiting} className="text-lg leading-none font-semibold text-primary-text" /> {a.waiting === 1 ? "draft" : "drafts"}
-                          </>
-                        ) : (
-                          "No drafts"
-                        )}
+                          <span className="absolute -top-1.5 -right-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-xs leading-none font-semibold text-primary-foreground ring-2 ring-card" title={`${a.waiting} ${a.waiting === 1 ? "draft" : "drafts"}`}>
+                            <Count value={a.waiting} />
+                            <span className="sr-only">{a.waiting === 1 ? " draft" : " drafts"}</span>
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="flex max-w-full min-w-0 flex-col max-@min-[640px]/agents:text-center">
+                        <span className="truncate text-xs font-medium @min-[640px]/agents:text-[13px]">{PLATFORM_LABEL[a.channel]}</span>
+                        <span className={cn("truncate text-xs text-muted-foreground @max-[640px]/agents:sr-only", a.state !== "active" && "text-subtle")}>
+                          {a.state === "off" ? (a.channel === "facebook" ? "Needs a Page" : "Connect") : a.state === "paused" ? "Paused" : tileLine(a)}
+                        </span>
                       </span>
                     </Link>
                   ))}
@@ -647,35 +687,34 @@ export function Feed({ email }: { email?: string | null }) {
             </>
           ) : null}
 
-          <AllowanceBanner state={usageState} />
-          <FreeLockedCard state={usageState} where="feed" />
-          <div className="mb-6 flex flex-wrap gap-2 max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:py-0.5 max-sm:[scrollbar-width:none]" role="group" aria-label="This week's workflow">
-            {steps.map((s) => (
-              <button key={s.id} type="button" className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border bg-card py-1 pr-3 pl-2.5 text-sm leading-[1.3] transition-colors flex-none whitespace-nowrap text-muted-foreground [font-family:inherit] outline-none hover:border-input hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-primary-wash aria-pressed:text-primary-text pointer-coarse:min-h-11 max-sm:pr-2.5 max-sm:pl-2 [&_svg]:size-[15px] [&_svg]:flex-none [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-width:1.8] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&_b]:font-semibold [&_b]:text-foreground aria-pressed:[&_b]:text-inherit" aria-pressed={step === s.id} onClick={() => setStep(s.id)} data-testid={`flow-${s.id}`}>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d={s.d} />
-                </svg>
-                <b>
-                  <Count value={counts[s.id]} />
-                </b>
-                <span className="fd-step-label">{s.label}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className={SEC}>
-            <h2>{step === "waiting" ? "Today" : steps.find((s) => s.id === step)!.label.replace(/^./, (c) => c.toUpperCase())}</h2>
-            {step === "waiting" ? (
-              <span className="text-[12.5px] text-subtle" data-testid="today-count">
-                <span className="mr-2 inline-block h-1 w-14 overflow-hidden rounded-[4px] bg-input align-middle [&>i]:block [&>i]:h-full [&>i]:bg-success [&>i]:transition-[width] [&>i]:duration-500" aria-hidden="true">
-                  <i style={{ width: progress }}></i>
-                </span>
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <h2 className="sr-only">{step === "waiting" ? "Today" : steps.find((s) => s.id === step)!.label.replace(/^./, (c) => c.toUpperCase())}</h2>
+            <div className="-ml-2 flex min-w-0 gap-0.5 max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-2 max-sm:[scrollbar-width:none]" role="group" aria-label="This week's workflow" data-demo="ok">
+              {steps.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className="inline-flex h-8 flex-none items-center gap-1 rounded-md border-0 bg-transparent px-2 text-[13px] whitespace-nowrap text-muted-foreground transition-colors [font-family:inherit] outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:bg-primary-wash aria-pressed:font-medium aria-pressed:text-primary-text pointer-coarse:min-h-11 [&_b]:font-semibold"
+                  aria-pressed={step === s.id}
+                  onClick={() => setStep(s.id)}
+                  data-testid={`flow-${s.id}`}
+                >
+                  <b>
+                    <Count value={counts[s.id]} />
+                  </b>
+                  <span>{s.label}</span>
+                </button>
+              ))}
+            </div>
+            {step === "waiting" && total > 0 ? (
+              <span className="text-[12.5px] whitespace-nowrap text-subtle max-sm:sr-only" data-testid="today-count">
                 {done} of {total} done
               </span>
             ) : null}
           </div>
 
           <Box testId="approval-queue" keep={openBeyond} scope={step}>
+            {state.status === "loading" ? <Waiting rows={3} /> : null}
             {step === "waiting" && data && live ? (
               ordered.length === 0 ? (
                 <div className={EMPTY_BOX}>
@@ -687,7 +726,7 @@ export function Feed({ email }: { email?: string | null }) {
                         {" "}They are in this week's list below.
                       </span>
                     ) : (
-                      <>Nothing waits on you. Tomorrow&apos;s post is written overnight.</>
+                      <>No posts wait on you. Tomorrow&apos;s post is written overnight.</>
                     )}
                   </div>
                 </div>
@@ -704,7 +743,7 @@ export function Feed({ email }: { email?: string | null }) {
                       sample={!live.queue}
                     />
                   ) : (
-                    <Row key={item.row.id} motionId={item.row.id} icon={ICON_SPARK} kind={item.row.department === "brain" ? "Ferreto" : item.row.department.charAt(0).toUpperCase() + item.row.department.slice(1)} title={item.row.title} meta={item.row.detail ?? undefined} actions={<TodayAction row={item.row} onAsk={focusChat} />} />
+                    <Row key={item.row.id} motionId={item.row.id} icon={item.row.reason === "email" ? <Icon name="mail" size={15} /> : ICON_SPARK} kind={item.row.reason === "email" ? "Email" : item.row.department === "brain" ? "Ferreto" : item.row.department.charAt(0).toUpperCase() + item.row.department.slice(1)} title={item.row.title} meta={item.row.reason === "email" && item.row.detail ? <span className="block max-w-[320px] min-w-0 truncate max-sm:max-w-full" title={item.row.detail}>{item.row.detail}</span> : (item.row.detail ?? undefined)} actions={<TodayAction row={item.row} onAsk={focusChat} />} />
                   ),
                 )
               )
@@ -734,7 +773,7 @@ export function Feed({ email }: { email?: string | null }) {
                 <h2>This week</h2>
                 <span className="text-[12.5px] text-subtle">
                   {drafts.filter((d) => d.column === "scheduled" || d.column === "posted").length} of {drafts.length} approved
-                  <span className={cn(segment, "group/pill relative ml-3 align-middle [&>button]:relative [&[data-pill]>button]:!bg-transparent [&[data-pill]>button]:!shadow-none")} role="group" aria-label="This week" data-testid="week-switch">
+                  <span className={cn(segment, "group/pill relative ml-3 align-middle [&>button]:relative [&[data-pill]>button]:!bg-transparent [&[data-pill]>button]:!shadow-none")} role="group" aria-label="This week" data-demo="ok" data-testid="week-switch">
                     <Pill current={weekView} />
                     <button type="button" aria-pressed={weekView === "list"} onClick={() => setWeekView("list")} data-testid="week-switch-list">
                       List

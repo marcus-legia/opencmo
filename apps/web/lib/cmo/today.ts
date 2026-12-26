@@ -13,6 +13,8 @@ import { localDay } from "@/lib/time-zone";
 
 import type { Department } from "@/lib/screens/common";
 
+import { todoLines, type OutreachTodo } from "@/lib/outreach/todo";
+
 import { STRONG_MATCH } from "./match";
 
 /** At most this many rows; the rest are counted as "N more waiting". */
@@ -30,7 +32,7 @@ export const FOLLOW_UPS_MAX = 2;
 export const TODAY_PLATFORMS = ["x", "threads", "linkedin", "facebook", "tiktok", "youtube", "instagram"] as const;
 export type TodayPlatform = (typeof TODAY_PLATFORMS)[number];
 
-export const TODAY_REASONS = ["hot_lead", "follow_up", "failed_post", "silent", "expiring", "setup", "first_run", "waiting"] as const;
+export const TODAY_REASONS = ["hot_lead", "follow_up", "failed_post", "silent", "expiring", "setup", "first_run", "waiting", "email"] as const;
 export type TodayReason = (typeof TODAY_REASONS)[number];
 
 export type TodayAction =
@@ -62,6 +64,8 @@ export type Today = {
   total: number;
   /** Open rows cut from the list: "N more waiting". */
   more: number;
+  /** The Email agent's tile on the Feed: people to answer (or write to again) and emails ready to send. */
+  email?: { toAnswer: number; ready: number };
 };
 
 /** A waiting card, as much of it as Today needs. */
@@ -116,6 +120,8 @@ export type TodayInput = {
   needsAccount: TodayPlatform[];
   /** People in Following up who need the founder (wave 3); unset reads as none. */
   followUps?: TodayFollowUp[];
+  /** What waits in the Email agent (2026-12-25); unset: it could not be read. */
+  outreach?: OutreachTodo;
   firstRun: {
     /** The strategy document exists and the founder has not decided a card yet. */
     readStrategy: boolean;
@@ -215,9 +221,11 @@ const byAge = (a: TodayCard, b: TodayCard) => a.raisedAt.localeCompare(b.raisedA
  * The day's list. People first (wave 3, item 4), then posts (plan §3, 1.1):
  *   0a. hot leads: a reply card that is a Strong match or on a thread under a day old, best first (at most 3);
  *   0b. follow-ups: someone answered the founder back, or a nudge waits (at most 2);
+ *   0c. someone wrote back to a cold email, or "not now" has come round (2026-12-25);
  *   1. a failed post whose Retry card still waits;
  *   2. Critical silence (7+ days);
  *   3. a card that expires today;
+ *   3b. follow-ups and first emails ready to send;
  *   4. setup that blocks tomorrow's post (only with publishing configured);
  *   5. first-run rows;
  *   6. High silence (2+ days);
@@ -242,6 +250,26 @@ export function buildToday(input: TodayInput): Today {
 
   // The hot leads and the follow-ups came from the Sales scan's reply cards and the people it found. Both went
   // with it on 2026-12-18: nothing raises a reply card now, so neither row can be built.
+
+  const work = input.outreach ? todoLines(input.outreach) : [];
+  const emailRows = (urgent: boolean) => {
+    for (const line of work) {
+      if ((line.id === "replies" || line.id === "back") !== urgent) continue;
+      push({
+        id: `email:${line.id}`,
+        reason: "email",
+        level: urgent ? "high" : "normal",
+        title: line.title,
+        detail: line.detail,
+        department: "sales",
+        platform: null,
+        action: { type: "link", href: line.href, label: line.label },
+      });
+    }
+  };
+
+  // 0c. A person waiting for an answer comes before any post.
+  emailRows(true);
 
   // 1. Failed posts with a Retry card.
   for (const slot of [...input.failedSlots].sort((a, b) => a.at.localeCompare(b.at))) {
@@ -287,6 +315,9 @@ export function buildToday(input: TodayInput): Today {
     .sort((a, b) => (a.expiresAt ?? "").localeCompare(b.expiresAt ?? ""))) {
     push(cardRow(card, "expiring", "Decide it today, or it expires."), card.id);
   }
+
+  // 3b. Emails to look at.
+  emailRows(false);
 
   // 4. Setup that blocks tomorrow's post.
   for (const platform of [...new Set(input.needsAccount)].sort()) {
@@ -346,7 +377,7 @@ export function buildToday(input: TodayInput): Today {
 
   const rows = ranked.slice(0, TODAY_MAX_ROWS);
   const done = Math.max(0, Math.trunc(input.decidedToday));
-  return { rows, done, total: done + ranked.length, more: ranked.length - rows.length };
+  return { rows, done, total: done + ranked.length, more: ranked.length - rows.length, ...(input.outreach ? { email: { toAnswer: input.outreach.replies + input.outreach.back, ready: input.outreach.ready } } : {}) };
 }
 
 /** "2 of 7 done today", or null when there is nothing to count. */

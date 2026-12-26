@@ -6,6 +6,7 @@
  * undoes as one step.
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import { useState } from "react";
 
 import { editSeconds } from "@opencmo/editor-core";
@@ -81,7 +82,7 @@ export function EditVideoPanel({
         {!valid && allowed.length ? <span className="ed2-error">Pick {Math.min(...allowed)} to {Math.max(...allowed)} seconds.</span> : null}
         <span className="ed2-grow" />
         <span className="ed2-muted" data-testid="edit-video-price">
-          {price === null ? "" : `${price} ${price === 1 ? "credit" : "credits"}`}
+          {price === null ? "" : priceLabel(price)}
         </span>
         <button type="button" className="ed2-btn ed2-primary" data-testid="edit-video-submit" disabled={!prompt.trim() || !valid || busy || !model} onClick={submit}>
           Edit video

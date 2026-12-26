@@ -36,6 +36,9 @@ insert into expected values
     ('best_slots', 'authenticated', 'SELECT'),
     ('billing_catalog', 'anon', 'SELECT'),
     ('billing_catalog', 'authenticated', 'SELECT'),
+    -- Pay as you go: the price list, public like the catalogue.
+    ('work_prices', 'anon', 'SELECT'),
+    ('work_prices', 'authenticated', 'SELECT'),
     ('brand_kits', 'authenticated', 'SELECT'),
     ('clips', 'authenticated', 'SELECT'),
     ('cmo_corrections', 'authenticated', 'SELECT'),
@@ -68,6 +71,15 @@ insert into expected values
     ('media_transcripts', 'authenticated', 'SELECT'),
     ('notify_settings', 'authenticated', 'SELECT'),
     ('opportunities', 'authenticated', 'SELECT'),
+    ('outreach_people', 'authenticated', 'SELECT'),
+    ('outreach_settings', 'authenticated', 'SELECT'),
+    ('outreach_zones', 'authenticated', 'SELECT'),
+    ('outreach_blocks', 'authenticated', 'SELECT'),
+    ('outreach_mailboxes', 'authenticated', 'SELECT'),
+    ('outreach_messages', 'authenticated', 'SELECT'),
+    ('outreach_inbox', 'authenticated', 'SELECT'),
+    ('outreach_coverage', 'authenticated', 'SELECT'),  -- 2026-12-24: the radar's coverage book, read-only (spec 08)
+    ('geo_places', 'authenticated', 'SELECT'),  -- 2026-12-24: GeoNames places for the Radar tab's picker
     ('page_captures', 'authenticated', 'SELECT'),
     ('post_metrics', 'authenticated', 'SELECT'),
     ('post_variants', 'authenticated', 'SELECT'),
@@ -119,8 +131,8 @@ select is(
 
 select is(
   (select count(*)::int from actual where grantee = 'anon'),
-  1,
-  'anon reads one table: the billing catalogue (landing prices, lib/ops/health.ts probe)'
+  2,
+  'anon reads two tables: the billing catalogue and the price list (landing prices, lib/ops/health.ts probe)'
 );
 
 -- Default privileges of the role that runs our migrations: a new table or sequence starts with nothing for them.

@@ -19,6 +19,7 @@ insert into allowed values
   ('account_retention()'),
   ('account_summary()'),
   ('agent_3d_hold_credits()'),
+  ('account_connect_check()'),  -- pay as you go: asked before Connect opens
   ('agent_auto_extend(uuid)'),
   ('agent_auto_hold_cap()'),
   ('agent_begin_turn(uuid,text,jsonb)'),
@@ -50,6 +51,8 @@ insert into allowed values
   ('capture_create(text)'),
   ('capture_daily_limit()'),
   ('charge_caption_translation(uuid,numeric)'),
+  ('text_has_link(text)'),
+  ('topup_check()'),
   ('check_transcript_body(text)'),
   ('checkpoint_editor_project(uuid,text,text,integer)'),
   ('cmo_add_item(text,text,date,text,jsonb)'),
@@ -75,7 +78,7 @@ insert into allowed values
   ('billing_switch_target(text)'),  -- wave 2 A7: own subscription only, read-only; the route calls Creem
   ('my_email_log(integer)'),  -- wave 2 A4: the founder's own email log, read-only
   ('my_autopilot_due()'),  -- review of #238: the founder's autopilot posts due soon, for the service worker
-  ('plan_usage()'),  -- wave 2 A2: the founder's own fair-use bar, read-only
+  -- wave 2 A2: the founder's own fair-use bar, read-only
   ('post_video_start(uuid,uuid)'),
   ('post_video_wanted(uuid)'),
   ('cmo_job_daily_limit(text)'),
@@ -108,7 +111,7 @@ insert into allowed values
   ('document_hash(editor_projects)'),
   ('editor_document_hash(jsonb)'),
   ('editor_document_shape_ok(jsonb)'),
-  ('email_unsubscribe(uuid)'),
+  ('email_unsubscribe(uuid,text)'),
   ('enqueue_cmo_run(text,jsonb)'),
   ('finish_cmo_run(uuid,boolean,text)'),
   ('generation_active_limit()'),
@@ -127,7 +130,10 @@ insert into allowed values
   ('competitor_add(text,text,text,text,text,text)'),  -- wave 3 A6
   ('competitor_remove(uuid)'),  -- wave 3 A6
   ('my_funnel(integer)'),  -- wave 3 A5
-  ('my_usage_state()'),  -- wave 4 A1: the founder's own usage state, read-only
+  ('my_credit_history(integer)'),  -- pay as you go: where the founder's own credits went, read-only
+  ('price_list()'),  -- pay as you go: the public price list
+  ('my_payments()'),  -- Billing: the founder's own payments and automatic top-up, read-only
+  ('my_credits()'),  -- pay as you go: the founder's own balance and what it covers, read-only
   ('my_trial_end()'),  -- hard paywall (20270211010000): the founder's own trial end, read-only
   ('setup_finish()'),  -- hard paywall: records the end of the founder's own setup tour
   ('trial_credits()'),  -- hard paywall: a constant (60), no data
@@ -165,7 +171,35 @@ insert into allowed values
   ('revoke_api_key(uuid)'),
   ('save_autopilot(text[],smallint)'),
   ('composer_schedule(text,text,jsonb,timestamp with time zone,uuid)'),  -- 2026-12-20: schedule what the founder wrote in the Composer; 2026-12-21: and the draft it replaces
-  ('set_agent_flags(text,boolean,boolean)'),  -- 2026-12-17: pause one channel's agent, or let it write its own posts
+  ('set_agent_flags(text,boolean,boolean)'),
+  ('outreach_settings_set(boolean,integer,text,jsonb)'),  -- 2026-12-24: the Radar tab's switch, emails a day, place and places
+  ('outreach_sources()'),  -- 2026-12-24: the ways the radar can search (cold outreach spec 08)
+  ('geo_places_search(text,integer)'),  -- 2026-12-24: the place picker on the Radar tab
+  ('outreach_zones_save(jsonb)'),
+  ('outreach_person_decide(uuid,text,text)'),  -- 2026-12-22: skip, not a fit or back (cold outreach spec 03)
+  ('outreach_person_use_email(uuid,text)'),  -- 2026-12-22: write to a backup address the radar found
+  ('outreach_drafts_request()'),  -- 2026-12-22: the Drafts tab asks for first emails (cold outreach spec 04)
+  ('outreach_draft_edit(uuid,text,text)'),  -- 2026-12-22: the founder edits a first email
+  ('outreach_draft_redo(uuid)'),  -- 2026-12-22: write a first email again
+  ('outreach_mailbox_remove(text)'),  -- 2026-12-22: the founder disconnects their Gmail (cold outreach spec 05)
+  ('outreach_signature_set(text)'),  -- 2026-12-22: the signature under every email
+  ('outreach_block_set(text,boolean)'),  -- 2026-12-22: the founder's own block list
+  ('outreach_send_begin(uuid,text,text)'),  -- 2026-12-22: Send: every rule checked before Zernio is called
+  ('outreach_send_today()'),  -- 2026-12-22: the founder's sent-today and cap  -- 2026-12-22: the founder edits their outreach zones  -- 2026-12-17: pause one channel's agent, or let it write its own posts
+  ('outreach_sending_resume()'),  -- 2026-12-26: start cold emails again before a stop is over
+  ('outreach_reply_begin(uuid,text,text,uuid)'),  -- 2026-12-24: send a follow-up or an answer in the thread (cold outreach spec 06)
+  ('outreach_person_close(uuid)'),  -- 2026-12-24: Done, or Stop following up
+  ('outreach_send_settle(uuid,boolean)'),  -- 2026-12-25: the founder says if an unconfirmed email is in their Sent folder
+  ('outreach_open()'),  -- 2026-12-25: whether row security shows a founder the people found (a plan is needed)
+  ('outreach_address_set(text)'),  -- 2026-12-25: the postal address under every cold email
+  ('outreach_reply_alerts_set(boolean)'),  -- 2026-12-25: an email when someone writes back, on or off
+  ('outreach_person_later(uuid,date)'),  -- 2026-12-25: Not now, with the day they come back
+  ('outreach_person_won(uuid,bigint,text)'),  -- 2026-12-26: Won, with what the customer is worth
+  ('outreach_reply_draft_redo(uuid)'),  -- 2026-12-26: draft the answer to a reply again
+  ('outreach_person_reopen(uuid)'),  -- 2026-12-25: undo Won, Done or Not now
+  ('outreach_todo()'),  -- 2026-12-25: what waits on the founder in the Email agent, for the Feed
+  ('outreach_demo_people()'),  -- demo mode: the free look's people, the address masked
+  ('outreach_numbers(integer)'),  -- 2026-12-24: the Email agent's Numbers tab (cold outreach spec 07)
   ('set_autopilot_paused(boolean)'),
   ('save_brand_kit(uuid,text,jsonb)'),
   ('save_cmo_settings(integer,text,smallint,text)'),
@@ -185,6 +219,7 @@ insert into allowed values
   ('schedule_mark_posted(uuid)'),
   ('send_feedback(text,text,text,text,uuid)'),
   ('set_default_brand_kit(uuid)'),
+  ('set_auto_topup(boolean,integer,integer,integer)'),  -- the founder's own yes to automatic top-ups
   ('set_project_pinned(uuid,boolean)'),
   ('social_account_remove(uuid)'),
   ('short_batch_create(uuid,text,uuid,jsonb)'),

@@ -22,7 +22,7 @@ insert into public.jobs (id, user_id, source_url, duration_seconds, status) valu
 insert into public.clips (id, job_id, idx, start_seconds, end_seconds, source_start, source_end) values
   ('e1092000-0000-4000-8000-00000000000a', 'e1091000-0000-4000-8000-00000000000a', 0, 1, 20, 1, 20);
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1090000-0000-4000-8000-00000000000a', 30, 'test grant');
+  ('e1090000-0000-4000-8000-00000000000a', 3750, 'test grant');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e1090000-0000-4000-8000-00000000000a"}';
@@ -31,20 +31,20 @@ create temporary table s as select * from public.agent_open_session('e1092000-00
 grant select on s to authenticated;
 create temporary table t1 as select * from public.agent_begin_turn((select id from s), 'Make it 3D', '[{"text":"x"}]');
 grant select on t1 to authenticated;
-select is(public.credit_balance('e1090000-0000-4000-8000-00000000000a'), 25, 'giữ 5 credit khi bắt đầu');
+select is(public.credit_balance('e1090000-0000-4000-8000-00000000000a'), 3450, 'giữ 5 credit khi bắt đầu');
 
-select is(public.agent_raise_hold_3d((select id from t1)), 5, 'chưa preview_3d: không nâng');
-select is(public.credit_balance('e1090000-0000-4000-8000-00000000000a'), 25, 'không trừ thêm');
+select is(public.agent_raise_hold_3d((select id from t1)), 300, 'chưa preview_3d: không nâng');
+select is(public.credit_balance('e1090000-0000-4000-8000-00000000000a'), 3450, 'không trừ thêm');
 
 select lives_ok(
   $$ select public.agent_record_tool_for(auth.uid(), (select id from t1), 'p_0', 'preview_3d', '{"code":"return () => {};"}', 'done',
        '{"summary":"Previewed the 3D scene"}', null) $$,
   'ghi một lần preview_3d'
 );
-select is(public.agent_raise_hold_3d((select id from t1)), 20, 'đã preview_3d: nâng lên 20');
-select is(public.credit_balance('e1090000-0000-4000-8000-00000000000a'), 10, 'giữ thêm 15 trong sổ credit');
-select is(public.agent_raise_hold_3d((select id from t1)), 20, 'gọi lần hai không giữ thêm');
-select is(public.credit_balance('e1090000-0000-4000-8000-00000000000a'), 10, 'số dư không đổi');
+select is(public.agent_raise_hold_3d((select id from t1)), 2500, 'đã preview_3d: nâng lên 20');
+select is(public.credit_balance('e1090000-0000-4000-8000-00000000000a'), 1250, 'giữ thêm 15 trong sổ credit');
+select is(public.agent_raise_hold_3d((select id from t1)), 2500, 'gọi lần hai không giữ thêm');
+select is(public.credit_balance('e1090000-0000-4000-8000-00000000000a'), 1250, 'số dư không đổi');
 
 -- Người khác không nâng được lượt của A.
 set local request.jwt.claims = '{"sub":"e1090000-0000-4000-8000-00000000000b"}';

@@ -6,7 +6,6 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent } from "react";
 
-import { AllowanceBanner, FreeLockedCard, useUsageState } from "@/components/billing/UsageNotice";
 import { ApprovalCard } from "@/components/cards/ApprovalCard";
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { Skeleton } from "@/components/clipping/Skeleton";
@@ -21,7 +20,6 @@ import { useLiveWork } from "./live";
 import { Pill, useListMotion } from "./motion";
 import { PageHeader } from "./PageHeader";
 import { planSummary } from "./plan-summary";
-import { SamplePosts } from "./SamplePosts";
 import { useDecide } from "./useDecide";
 import { PlatformMark, hasLogo } from "./platform-logos";
 
@@ -185,7 +183,6 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
   const params = useSearchParams();
   const asked = params.get("from");
   const range: "week" | "month" = params.get("range") === "month" ? "month" : "week";
-  const usageState = useUsageState();
   const askedWeek = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : null;
   const [from, setFrom] = useState<string | null>(askedWeek);
   // A link to another week while the Calendar is open (the component stays mounted) moves it there too.
@@ -328,7 +325,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
       <Frame className={cn("flex min-w-0 flex-auto flex-col gap-4", !channel && !embedded && "px-6 pt-6 pb-10 max-sm:px-4 max-sm:pt-4 max-sm:pb-8")}>
         {/* On a channel's page the lit tab says Calendar and the head how many wait: the week itself is the title. */}
         <PageHeader title={channel ? (span ?? "Calendar") : "Calendar"} level={channel || embedded ? "h2" : "h1"} status={channel ? (data && data.timezone !== localZone() ? `Times in ${data.timezone}` : null) : status} className="mb-0 max-sm:mb-0">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3" data-demo="ok">
             <div className="flex flex-wrap items-center gap-1 [&>nav]:flex-none">
               <RangeSwitch current={range} from={from} />
               <button type="button" className={buttonVariants({ variant: "outline", size: "icon-sm" })} aria-label={range === "month" ? "Previous month" : "Previous week"} onClick={() => step(-1)}>
@@ -366,10 +363,6 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
           </div>
         </PageHeader>
 
-        <AllowanceBanner state={usageState} />
-        <FreeLockedCard state={usageState} where="post" />
-        {/* A free account cannot connect, so nothing is written for it: fixed samples show what Post makes instead. */}
-        {live && usageState?.plan === "free" && data && !data.accounts.some((a) => a.status === "connected") ? <SamplePosts /> : null}
 
         {state.status === "error" ? <p className="text-sm leading-normal text-muted-foreground">{state.message}</p> : null}
 
@@ -421,6 +414,7 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
                             <button
                               key={e.id}
                               type="button"
+                              data-demo="ok"
                               // A fill says who it is with: the accent waits on the founder, plain is settled, dashed is not written yet.
                               className="flex w-full min-w-0 cursor-pointer flex-col gap-1 rounded-md border bg-background px-2.5 py-2 text-left text-inherit outline-none transition-[background-color,border-color,opacity] hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70 aria-pressed:border-primary aria-pressed:shadow-[0_0_0_1px_var(--accent)] data-[ghost=planned]:border-dashed data-[ghost=planned]:border-input data-[ghost=planned]:bg-transparent data-[tone=accent]:border-transparent data-[tone=accent]:bg-primary-wash data-[tone=danger]:border-transparent data-[tone=danger]:bg-destructive-wash data-[tone=warn]:border-transparent data-[tone=warn]:bg-warning-wash [&[draggable=true]]:cursor-grab"
                               data-motion={e.id.replace(/^draft-/, "")}
@@ -596,7 +590,7 @@ const SlotSheet = dynamic(loadSlotSheet, { ssr: false });
  */
 function WeekStrip({ days, today, slots, dayOf }: { days: string[]; today: string; slots: Slot[]; dayOf: (s: Slot) => string }) {
   return (
-    <div className="mb-3 grid grid-cols-7 gap-1 @min-[760px]/cal:hidden" role="group" aria-label="Days of this week" data-testid="calendar-strip">
+    <div className="mb-3 grid grid-cols-7 gap-1 @min-[760px]/cal:hidden" role="group" aria-label="Days of this week" data-demo="ok" data-testid="calendar-strip">
       {days.map((key) => {
         const posts = slots.filter((s) => dayOf(s) === key);
         return (

@@ -28,7 +28,7 @@ insert into public.jobs (id, user_id, source_url, duration_seconds, status) valu
 insert into public.clips (id, job_id, idx, start_seconds, end_seconds, source_start, source_end) values
   ('e1032000-0000-4000-8000-00000000000a', 'e1031000-0000-4000-8000-00000000000a', 0, 1, 20, 1, 20);
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1030000-0000-4000-8000-00000000000a', 16, 'test grant');
+  ('e1030000-0000-4000-8000-00000000000a', 2000, 'test grant');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e1030000-0000-4000-8000-00000000000a"}';
@@ -39,7 +39,7 @@ grant select on s to authenticated;
 -- ================================================================ câu hỏi
 create temporary table t1 as select * from public.agent_begin_turn((select id from s), 'Pick a style', '[{"text":"x"}]');
 grant select on t1 to authenticated;
-select is(public.credit_balance('e1030000-0000-4000-8000-00000000000a'), 11, 'giữ 5 credit khi bắt đầu');
+select is(public.credit_balance('e1030000-0000-4000-8000-00000000000a'), 1700, 'giữ 5 credit khi bắt đầu');
 select lives_ok(
   $$ select public.agent_record_tool_for(auth.uid(), (select id from t1), 'q_0', 'ask_user', '{"question":"Which?"}', 'pending',
        '{"question":{"question":"Which?","options":["A","B"],"multi":false}}') $$,
@@ -83,12 +83,15 @@ select throws_ok(
   'P0001', 'Approve more credits to let the assistant continue.', 'hết phần giữ thì resume thường bị chặn'
 );
 select is((select status from public.agent_extend_hold((select id from s))), 'running', 'gia hạn rồi chạy tiếp');
-select is((select hold_credits from public.agent_turns where id = (select id from t1)), 15, 'phần giữ tăng 10');
-select is(public.credit_balance('e1030000-0000-4000-8000-00000000000a'), 1, 'trừ thêm 10 khỏi số dư');
+select is((select hold_credits from public.agent_turns where id = (select id from t1)), 800, 'phần giữ tăng 10');
+select is(public.credit_balance('e1030000-0000-4000-8000-00000000000a'), 1200, 'trừ thêm 10 khỏi số dư');
 select lives_ok($$ select public.agent_pause_turn((select id from t1), 'budget') $$, 'hết phần giữ lần hai');
+reset role;
+insert into public.credit_ledger(user_id, delta, reason) values ('e1030000-0000-4000-8000-00000000000a', -1000, 'test spend');
+set local role authenticated;
 select throws_ok(
   $$ select public.agent_extend_hold((select id from s)) $$,
-  'P0001', 'Not enough credits: 10 needed, 1 left. Top up on the Credits page.', 'thiếu credit thì không gia hạn'
+  'P0402', 'Not enough credits: 0.50 needed, 0.20 left. Add credits to keep going.', 'thiếu credit thì không gia hạn'
 );
 
 -- người khác không gia hạn
@@ -104,7 +107,7 @@ select lives_ok($$ select public.agent_stop((select id from s)) $$, 'Stop khi ch
 select is((select status from public.agent_turns where id = (select id from t1)), 'stopped', 'lượt dừng');
 select is((select pause_reason from public.agent_turns where id = (select id from t1)), null, 'lý do xoá khi chốt');
 select is((select credits from public.agent_turns where id = (select id from t1)), 0, 'không usage thì không tính');
-select is(public.credit_balance('e1030000-0000-4000-8000-00000000000a'), 16, 'hoàn toàn bộ 15 đã giữ');
+select is(public.credit_balance('e1030000-0000-4000-8000-00000000000a'), 1000, 'hoàn toàn bộ 15 đã giữ');
 select is(
   (select status from public.agent_tool_calls where turn_id = (select id from t1) and tool_use_id = 'q_0'),
   'failed', 'câu hỏi đang chờ thành failed'

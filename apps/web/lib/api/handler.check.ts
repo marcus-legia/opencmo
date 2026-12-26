@@ -25,7 +25,7 @@ const SIGNED_IN: FakeUser = { id: "user-1", email: "a@test.local" };
 
 /** `down`: Supabase Auth does not answer, for the JWT check (`claims`) or for the lookup a write makes (`user`). */
 function fakeClient(
-  { user = SIGNED_IN, rateLimit = true, down }: { user?: FakeUser; rateLimit?: boolean; down?: "claims" | "user" } = {},
+  { user = SIGNED_IN, rateLimit = true, paid = true, down }: { user?: FakeUser; rateLimit?: boolean; paid?: boolean; down?: "claims" | "user" } = {},
 ): SupabaseClient {
   const outage = { name: "AuthRetryableFetchError", message: "fetch failed", status: 0 };
   return {
@@ -48,6 +48,8 @@ function fakeClient(
     rpc: async (name: string) =>
       name === "rate_limit_hit"
         ? { data: rateLimit, error: null }
+        : name === "cmo_require_paid" && !paid
+        ? { data: null, error: { code: "P0402", message: "Add credits to use it." } }
         : { data: null, error: null },
     // Client thật có vài chục phương thức; `handleApi` chỉ chạm hai cái trên.
   } as unknown as SupabaseClient;
@@ -269,6 +271,29 @@ async function main(): Promise<void> {
     const error = apiErrorFromPostgrest({ code: "P0402", message: "Pick a plan to keep going. Your first plan and drafts stay here." });
     assert.equal(error.status, 402);
     assert.deepEqual(error.detail, { code: "plan_required", message: "Pick a plan to keep going. Your first plan and drafts stay here." });
+  });
+
+  await check("demo mode: a write answers 402 before the handler runs, a read and an allowed write go through", async () => {
+    const client = fakeClient({ paid: false });
+    let ran = 0;
+    const work = async () => ({ ran: ++ran });
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      const res = await handleApi({}, work, request(method), client);
+      assert.equal(res.status, 402, method);
+      assert.equal((await res.json()).detail.code, "plan_required");
+    }
+    assert.equal(ran, 0);
+    assert.equal((await handleApi({}, work, request("GET"), client)).status, 200);
+    assert.equal((await handleApi({ demo: "allowed" }, work, request("POST"), client)).status, 200);
+  });
+
+  await check("demo mode: only getting in, paying and leaving are open", async () => {
+    const root = join(process.cwd(), "app", "api", "v1");
+    const open = readdirSync(root, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith("route.ts") && readFileSync(join(root, file), "utf8").includes('demo: "allowed"'))
+      .map((file) => file.replace(/\/route\.ts$/, ""))
+      .sort();
+    assert.deepEqual(open, ["account/delete", "billing/checkout", "cmo/onboarding", "cmo/onboarding/scan"]);
   });
 
   await check("chỉ đúng câu quota SQL thành 429", async () => {

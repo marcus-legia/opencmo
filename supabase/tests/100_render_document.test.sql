@@ -18,6 +18,8 @@ select ok(
 insert into auth.users (id, email) values
   ('f2000000-0000-4000-8000-00000000000a', 'render-doc-a@test.local'),
   ('f2000000-0000-4000-8000-00000000000b', 'render-doc-b@test.local');
+-- Stored files and exports are for accounts that added credits (20270226020000).
+update public.profiles set plan = 'starter' where id in ('f2000000-0000-4000-8000-00000000000a', 'f2000000-0000-4000-8000-00000000000b');
 
 insert into public.jobs (id, user_id, source_url, duration_seconds, status, watermark) values
   ('f2100000-0000-4000-8000-00000000000a', 'f2000000-0000-4000-8000-00000000000a', 'https://a', 60, 'done', true),

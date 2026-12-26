@@ -8,7 +8,10 @@
 
 import { useEffect, useState } from "react";
 
-import { isPlanRequired, PlanSheet } from "@/components/billing/PlanSheet";
+import { useOptionalShellState } from "@/components/shell-v2/ShellState";
+import { priceLabel } from "@/lib/billing/credits";
+import { AddCredits } from "@/components/billing/AddCredits";
+import { isPlanRequired } from "@/lib/plan-required";
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { Button } from "@/components/ui";
 
@@ -67,6 +70,9 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
   const [confirming, setConfirming] = useState<string | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [planSheet, setPlanSheet] = useState(false);
+  const shell = useOptionalShellState();
+  const demo = shell?.demo ?? false;
+  const dayPrice = shell?.wallet.prices.account_day;
 
   useEffect(() => setAccounts(given), [given]);
   useEffect(() => {
@@ -77,7 +83,7 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
   }, []);
   // An account connected at Zernio whose callback never saved it shows up here without connecting again.
   useEffect(() => {
-    if (!live) return;
+    if (!live || demo) return;
     let gone = false;
     void api<{ saved: { id: string; platform: Platform; handle: string; avatarUrl: string | null }[] }>("/accounts/sync", jsonBody({}))
       .then(({ saved }) => {
@@ -96,7 +102,7 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
     return () => {
       gone = true;
     };
-  }, [live]);
+  }, [live, demo]);
 
   async function connect(account: Account) {
     if (!live || busy) return;
@@ -139,6 +145,7 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
           {note.text}
         </p>
       ) : null}
+      {dayPrice ? <p className="border-b px-5 py-3 text-[13px] text-muted-foreground">Each connected account uses {priceLabel(dayPrice)} a day.</p> : null}
       {accounts.length === 0 ? (
         <p className="px-[18px] py-4 text-muted-foreground">No platforms to connect yet.</p>
       ) : (
@@ -148,15 +155,17 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
             // Meta's API posts only to a Page the founder manages (D9): the button and the line say so.
             const action = a.platform === "facebook" ? "Facebook Page" : name;
             const waiting = busy === a.id;
+            // Its note needs the full width on a phone: the button goes under it.
+            const long = a.platform === "facebook" && a.status === "not_connected";
             return (
-              <div key={a.id} className={cx("flex min-h-[58px] items-center justify-between gap-3 border-b px-5 py-3.5", a.status === "reconnect" && "bg-destructive-wash")} data-testid="settings-account" data-platform={a.platform}>
-                <span className="flex min-w-0 items-center gap-2.5 [overflow-wrap:anywhere] [&_img]:flex-none [&_img]:rounded-full">
+              <div key={a.id} className={cx("flex min-h-[58px] items-center justify-between gap-3 border-b px-5 py-3.5", long && "max-[480px]:flex-wrap", a.status === "reconnect" && "bg-destructive-wash")} data-testid="settings-account" data-platform={a.platform}>
+                <span className={cx("flex min-w-0 items-center gap-2.5 [overflow-wrap:anywhere] [&_img]:flex-none [&_img]:rounded-full", long && "max-[480px]:basis-full")}>
                   <AccountPicture platform={a.platform} avatarUrl={a.avatarUrl} />
                   <span>
                     <b>{name}</b>
                     {a.handle ? ` · ${a.handle}` : ""}
                     {a.status === "reconnect" ? <span className="text-[12.5px] text-destructive block">Stopped working: connect it again</span> : null}
-                    {a.platform === "facebook" && a.status === "not_connected" ? (
+                    {long ? (
                       <span className="text-[13px] text-muted-foreground block">{FACEBOOK_NOTE}</span>
                     ) : null}
                   </span>
@@ -201,7 +210,7 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
       {confirming ? (
         <p className="px-[18px] py-4 text-[13px] text-muted-foreground">Disconnecting removes Ferreto's access to the account. Nothing is posted to it after that.</p>
       ) : null}
-      <PlanSheet open={planSheet} onClose={() => setPlanSheet(false)} action="connect an account" />
+      <AddCredits open={planSheet} onClose={() => setPlanSheet(false)} action="connect an account" />
     </Panel>
   );
 }

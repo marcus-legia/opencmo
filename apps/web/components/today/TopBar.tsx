@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { buttonVariants } from "@/components/shadcn/button";
 import { prefetchScreen, useScreen } from "@/components/screens/useScreen";
+import { CreditsChip } from "@/components/billing/CreditsChip";
 import { useOptionalShellState } from "@/components/shell-v2/ShellState";
-import type { PlanUsage } from "@/lib/billing/usage";
 import type { ScreenName } from "@/lib/screens/registry";
 import type { Autopilot } from "@/lib/screens/settings";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,7 @@ import { publishAutopilot, useAutopilotChanges } from "./autopilot";
 
 import { CompanyLogo } from "./company-logo";
 import { siteLabel, useWorkspace } from "./workspace";
+import { Icon } from "@/components/icons";
 import { iconSm } from "@/components/shadcn/classes";
 
 /** The bar's buttons: shadcn's small outline button. */
@@ -120,37 +122,16 @@ const LogsIcon = () => (
   </svg>
 );
 
-/**
- * The fair-use chip (wave 2): the plan and how much of this period's allowance is used, never a credit balance. Free
- * accounts get the way to the plans. On a phone the plan's name goes; the link keeps the whole sentence for readers.
- */
-function UsageChip({ usage }: { usage: PlanUsage }) {
-  if (usage.plan !== "pro") {
-    return (
-      // The bar's one filled button, in the accent, not a grey pill (owner, 2026-11-23: "I can't see the Upgrade button anywhere").
-      <Link href="/app/billing#billing-plans" className={cn(buttonVariants({ size: "sm" }), "shrink-0 font-semibold whitespace-nowrap [&_svg]:size-3.5 max-sm:min-h-11")} aria-label="Free plan: upgrade" data-testid="usage-chip">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M12 19V5M5 12l7-7 7 7" />
-        </svg>
-        <span className="max-sm:sr-only">Free · </span>
-        <span>Upgrade</span>
-      </Link>
-    );
-  }
+/** People who wrote back and wait for an answer, on the Email view's link. */
+function ToAnswer() {
+  const [dash] = useScreen("dashboard");
+  const n = dash.status === "ready" ? (dash.data.today.email?.toAnswer ?? 0) : 0;
+  if (n === 0) return null;
   return (
-    <Link
-      href="/app/billing"
-      className={cn(pill, "group/usage shrink-0 gap-2 whitespace-nowrap text-muted-foreground no-underline")}
-      aria-label={`Pro plan: ${usage.percent}% of this month's allowance used`}
-      data-testid="usage-chip"
-      data-paused={usage.paused ? "" : undefined}
-    >
-      <span className="inline-block h-1 w-9 overflow-hidden rounded-xs bg-border max-sm:hidden [&>span]:block [&>span]:h-full [&>span]:bg-primary group-data-[paused]/usage:[&>span]:bg-destructive" aria-hidden="true">
-        <span style={{ width: `${usage.percent}%` }} />
-      </span>
-      <span className="max-sm:sr-only">Pro · </span>
-      <span>{usage.percent}% used</span>
-    </Link>
+    <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand px-1 text-xs leading-none font-semibold text-brand-foreground tabular-nums" data-testid="view-email-count">
+      {n}
+      <span className="sr-only"> to answer</span>
+    </span>
   );
 }
 
@@ -185,9 +166,7 @@ function Avatar({ email, editor }: { email: string | null; editor: boolean }) {
         {editor ? <a href="/app/studio" target="_blank" rel="noopener">Editor ↗</a> : null}
         <Link href="/app/settings">Settings</Link>
         <Link href="/app/billing">Billing</Link>
-        {/* The setup tour again: the business, what to post, where Sales looks (hard paywall, owner 2026-11-30). */}
-        <Link href="/app/setup?again=1" data-testid="setup-again">Set up again</Link>
-        <form action="/auth/signout" method="post">
+        <form action="/auth/signout" method="post" data-demo="ok">
           <button type="submit">Sign out</button>
         </form>
       </div>
@@ -208,7 +187,6 @@ const MORE = (
 
 export function TopBar({
   variant,
-  usage,
   email,
   logsOpen,
   onLogs,
@@ -218,7 +196,6 @@ export function TopBar({
   editor = false,
 }: {
   variant: TopVariant;
-  usage: PlanUsage;
   email: string | null;
   /** Show the "Editor" link: false while the editor is off in production (`lib/editor-flag.ts`). */
   editor?: boolean;
@@ -232,8 +209,9 @@ export function TopBar({
   // Feed and Analytics share one bar (owner, 2026-11-10; Post folded into the agent pages 2026-12-19): the business and its accounts on the left, the three
   // views in the middle as links (prefetched, so a switch is instant), credits, Logs and the chat on the right. On the
   // feed the chat is a column, so its button is not needed there.
+  const onEmail = (usePathname() ?? "").startsWith("/app/agents/email");
   if (variant.kind === "home" || variant.kind === "views") {
-    const current = variant.kind === "home" ? "feed" : variant.current;
+    const current = onEmail ? "email" : variant.kind === "home" ? "feed" : variant.current;
     const views = [
       {
         id: "feed",
@@ -245,6 +223,13 @@ export function TopBar({
             <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
           </svg>
         ),
+      },
+      // The Email agent is the product's main work (owner, 2026-12-26), so it is a view of its own, one press from anywhere.
+      {
+        id: "email",
+        label: "Email",
+        href: "/app/agents/email",
+        icon: <Icon name="mail" size={14} />,
       },
       {
         id: "analytics",
@@ -269,12 +254,13 @@ export function TopBar({
             <Link key={v.id} href={v.href} aria-current={current === v.id ? "page" : undefined} onMouseEnter={readAhead(v.id)} onFocus={readAhead(v.id)}>
               {v.icon}
               {v.label}
+              {v.id === "email" ? <ToAnswer /> : null}
             </Link>
           ))}
         </nav>
         <div className="flex-auto max-sm:hidden" />
         <AutopilotSwitch />
-        <UsageChip usage={usage} />
+        <CreditsChip />
         {onContext ? (
           <button type="button" className={cn(pill, "hidden max-sm:inline-flex")} aria-expanded={contextOpen} aria-controls="td-context" onClick={onContext}>
             <svg className={iconSm} viewBox="0 0 24 24" aria-hidden="true">
@@ -284,7 +270,7 @@ export function TopBar({
             <span className="max-sm:sr-only">Context</span>
           </button>
         ) : null}
-        <button type="button" className={pill} aria-pressed={logsOpen} onClick={onLogs}>
+        <button type="button" className={pill} aria-pressed={logsOpen} data-demo="ok" onClick={onLogs}>
           <LogsIcon />
           <span className="max-sm:sr-only">Logs</span>
         </button>
@@ -309,9 +295,9 @@ export function TopBar({
         </span>
       ))}
       <div className="flex-auto" />
-      {variant.credits ? <UsageChip usage={usage} /> : null}
+      {variant.credits ? <CreditsChip /> : null}
       {variant.logs ? (
-        <button type="button" className={pill} aria-pressed={logsOpen} onClick={onLogs}>
+        <button type="button" className={pill} aria-pressed={logsOpen} data-demo="ok" onClick={onLogs}>
           <LogsIcon />
           <span className="max-sm:sr-only">Logs</span>
         </button>
@@ -324,7 +310,7 @@ export function TopBar({
         </Link>
       ) : null}
       {variant.chat ? (
-        <button type="button" className={pill} onClick={onChat}>
+        <button type="button" className={pill} data-demo="ok" onClick={onChat}>
           <ChatIcon />
           <span className="max-sm:sr-only">Chat</span>
         </button>

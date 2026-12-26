@@ -120,6 +120,6 @@ console.log("studio adapter: access, brief, cards, render ids, finishVideo match
 
 // cmo-review B3.4: a price past what the video's order has left says so on the card; one that fits says nothing more.
 assert.equal(withBudgetNote("8 shots · 40 s", 0), "8 shots · 40 s");
-assert.equal(withBudgetNote("8 shots · 40 s", 12), "8 shots · 40 s · 12 credits past this video's budget");
-assert.equal(withBudgetNote("", 5), "5 credits past this video's budget");
+assert.equal(withBudgetNote("8 shots · 40 s", 1500), "8 shots · 40 s · 1.50 credits past this video's budget");
+assert.equal(withBudgetNote("", 500), "0.50 credits past this video's budget");
 assert.ok(withBudgetNote("x".repeat(300), 5).length <= 200);

@@ -66,7 +66,7 @@ async function sendClaimed(admin: SupabaseClient, sender: EmailSender, c: Claim,
 
 export type Founder = { id: string; email: string | null; timezone: string; digest_hour: number | null; digest_days: DigestDays };
 
-/** When this founder's last morning email went out: people found after it are new. Null before the first. */
+/** When this founder's last morning email went out: emails written after it are new. Null before the first. */
 async function lastDigestAt(admin: SupabaseClient, userId: string): Promise<string | null> {
   const { data, error } = await admin.from("email_log").select("sent_at").eq("user_id", userId).eq("kind", "digest").eq("status", "sent").order("sent_at", { ascending: false }).limit(1).maybeSingle<{ sent_at: string | null }>();
   if (error) throw new Error(`email_log: ${error.message}`);
@@ -88,7 +88,7 @@ export async function sendDigestEmail(admin: SupabaseClient, sender: EmailSender
   const clock = localClock(opts.now, founder.timezone);
   const url = unsubscribeUrl(opts.appUrl, notify.unsubscribe_token);
   // Wave 3 B8: on Mondays the weekly report replaces the morning email.
-  if (clock.weekday === 1) return sendWeekly(admin, sender, founder, { ...opts, dateLabel: clock.dateLabel, unsubscribeUrl: url });
+  if (clock.weekday === 1) return sendWeekly(admin, sender, founder, { ...opts, dateLabel: clock.dateLabel, day: clock.day, unsubscribeUrl: url });
   const input = await loadDigestInput(admin, founder.id, {
     appUrl: opts.appUrl,
     dateLabel: clock.dateLabel,
@@ -109,22 +109,23 @@ export async function sendDigestEmail(admin: SupabaseClient, sender: EmailSender
     // Null: the day already has a row (sent, skipped or claimed).
     return data ? "skipped" : "none";
   }
-  // `email_log_claim` keeps at most 50 ids, the oldest first: send the ones the email is about first, so a founder
-  // with a long queue never gets an email that lost its newest people (review of #238).
-  const ids = [...new Set([...input.people.map((p) => p.approvalId), ...(input.posts.firstId ? [input.posts.firstId] : []), ...input.waiting.map((w) => w.id)])].slice(0, 50);
+  // `email_log_claim` keeps at most 50 ids, the oldest first: the post the email is about goes first, so a founder
+  // with a long queue never gets an email that lost it (review of #238).
+  const ids = [...new Set([...(input.posts.firstId ? [input.posts.firstId] : []), ...input.waiting.map((w) => w.id)])].slice(0, 50);
   const c = await claim(admin, founder.id, "digest", ids, { subject: draft.subject, summary: draft.summary });
   if (!c) return "none";
   const ok = await sendClaimed(admin, sender, c, async () => {
     // Only the cards the claim kept (still waiting, the founder's own).
     const kept = new Set(c.approval_ids);
-    const digest = buildDigest({ ...input, people: input.people.filter((p) => kept.has(p.approvalId)), posts: input.posts.firstId && !kept.has(input.posts.firstId) ? { ...input.posts, firstId: null } : input.posts });
-    return sender.send({ to: founder.email!, subject: digest.subject, text: digest.text, html: digest.html, unsubscribeUrl: url });
+    const posts = { ...input.posts, list: input.posts.list?.filter((p) => kept.has(p.id)) };
+    const digest = buildDigest({ ...input, posts: posts.firstId && !kept.has(posts.firstId) ? { ...posts, firstId: null } : posts });
+    return sender.send({ to: founder.email!, subject: digest.subject, text: digest.text, html: digest.html, unsubscribeUrl: url, idempotencyKey: `digest/${founder.id}/${clock.day}` });
   });
   return ok ? "sent" : "none";
 }
 
 /** What a skipped Monday's log row says. */
-export const WEEKLY_SKIPPED_NOTE = "Nothing this week: no one found, no reply and no post";
+export const WEEKLY_SKIPPED_NOTE = "Nothing this week: no email sent, no reply and no post";
 
 /**
  * The weekly report for one founder (wave 3 B8), in place of Monday's morning email: claimed as `weekly` (one a local
@@ -134,7 +135,7 @@ async function sendWeekly(
   admin: SupabaseClient,
   sender: EmailSender,
   founder: Founder,
-  opts: { appUrl: string; now: Date; dateLabel: string; unsubscribeUrl: string },
+  opts: { appUrl: string; now: Date; dateLabel: string; day: string; unsubscribeUrl: string },
 ): Promise<DigestOutcome> {
   const input = await loadWeeklyInput(admin, founder.id, {
     appUrl: opts.appUrl,
@@ -152,7 +153,7 @@ async function sendWeekly(
   const c = await claim(admin, founder.id, "weekly", [], { subject: report.subject, summary: report.summary });
   if (!c) return "none";
   const ok = await sendClaimed(admin, sender, c, () =>
-    sender.send({ to: founder.email!, subject: report.subject, text: report.text, html: report.html, unsubscribeUrl: opts.unsubscribeUrl }),
+    sender.send({ to: founder.email!, subject: report.subject, text: report.text, html: report.html, unsubscribeUrl: opts.unsubscribeUrl, idempotencyKey: `weekly/${founder.id}/${opts.day}` }),
   );
   return ok ? "sent" : "none";
 }

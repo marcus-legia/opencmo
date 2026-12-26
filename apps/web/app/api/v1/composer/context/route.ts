@@ -42,7 +42,7 @@ export const GET = withApi({ rateLimit: { bucket: "composer", limit: 120, window
     // paid account only, 30 a day (security review 2026-11-25). A cached sub is free for everyone.
     const cached = await cachedSubreddit(ctx, subreddit);
     const paid = !(await supabase.rpc("cmo_require_paid", { p_user: user.id })).error;
-    if (!cached && !paid) throw new ApiError(402, "Pick a plan to read a new community's rules.");
+    if (!cached && !paid) throw new ApiError(402, "Add credits to read a new community's rules.");
     searchPosts = paid && Boolean(account.username);
     if (paid && (!cached || searchPosts)) {
       const { data: allowed, error: limited } = await supabase.rpc("rate_limit_hit", { p_bucket: "composer-read", p_limit: 30, p_window_seconds: 86400 });

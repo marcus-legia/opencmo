@@ -3,26 +3,27 @@ import type { Metadata } from "next";
 import { FirstTouch } from "@/components/FirstTouch";
 import { BRAND, FAQS } from "@/components/landing/data";
 import { DeletedNotice } from "@/components/landing/DeletedNotice";
-import { ClosingFooter, EmailSection, FaqSection, Hero, IconSprite, LandingNav, PostsSection } from "@/components/landing/LandingSections";
+import { AfterSection, ClosingFooter, FaqSection, Hero, HowSection, IconSprite, LandingNav, PostsSection } from "@/components/landing/LandingSections";
+import { MoneySection } from "@/components/landing/MoneySection";
 import { PricingSection } from "@/components/landing/PricingSection";
 import { JsonLd } from "@/components/seo/JsonLd";
-import { offerPrices, plansOnSale, type SellablePlan } from "@/lib/billing-catalog";
+import type { TopUp } from "@/lib/billing/credits";
+import { priceList, topUpsOnSale } from "@/lib/billing-catalog";
 import { SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/site";
 import { currentUser } from "@/lib/supabase/user";
 import "@/styles/landing-home.css";
 
-// About 155 characters, built from the keywords with the most searches (research note 13).
-const DESCRIPTION = "The all-in-one sales and marketing platform for B2B SaaS: an email finder that writes the cold email, and a social media scheduler with the posts written.";
+const DESCRIPTION = "An email finder for agencies: Ferreto finds local businesses that need your work and writes each cold email. Comes with a social media scheduler.";
 
 export const metadata: Metadata = {
-  title: { absolute: `${BRAND}: All-in-One Sales and Marketing Platform for B2B SaaS` },
+  title: { absolute: `Email Finder and AI Email Writer for Agencies | ${BRAND}` },
   description: DESCRIPTION,
   alternates: { canonical: "/" },
 };
 
 // Ai/cái gì/giá bao nhiêu — ba thứ máy trả lời câu hỏi cần để nhắc tới Ferreto
 // đúng. `offers` và FAQ đọc cùng nguồn với trang: giá và câu trả lời không lệch nhau.
-function landingLd(plans: SellablePlan[]) {
+function landingLd(topUps: TopUp[]) {
   return [
     {
       "@context": "https://schema.org",
@@ -48,14 +49,7 @@ function landingLd(plans: SellablePlan[]) {
       description: DESCRIPTION,
       applicationCategory: "BusinessApplication",
       operatingSystem: "Web",
-      offers: plans.filter((plan) => plan.slug).map((plan) => ({
-        "@type": "Offer",
-        name: plan.name,
-        price: plan.billedPrice,
-        priceCurrency: "USD",
-        category: "subscription",
-        priceSpecification: { "@type": "UnitPriceSpecification", price: plan.billedPrice, priceCurrency: "USD", unitCode: plan.interval === "year" ? "ANN" : "MON", billingDuration: plan.interval === "quarter" ? 3 : 1 },
-      })),
+      offers: topUps.map((t) => ({ "@type": "Offer", name: `$${t.dollars} of credits`, price: t.dollars, priceCurrency: "USD" })),
     },
     {
       "@context": "https://schema.org",
@@ -67,33 +61,33 @@ function landingLd(plans: SellablePlan[]) {
 
 export default async function LandingPage() {
   const user = await currentUser();
-  const [prices, plans] = await Promise.all([offerPrices(), plansOnSale()]);
-  // Where the website forms go: `site` travels through sign-in to onboarding, which reads it.
-  const action = user ? "/app" : "/login";
+  const [topUps, prices] = await Promise.all([topUpsOnSale(), priceList()]);
 
   return (
     <div className="ln" id="top">
       <IconSprite />
       <FirstTouch />
-      <JsonLd data={landingLd(plans)} />
+      <JsonLd data={landingLd(topUps)} />
       <DeletedNotice />
       <LandingNav user={!!user} />
       <main>
-        <Hero action={action} />
-        <EmailSection />
+        <Hero />
+        <HowSection />
+        <AfterSection />
+        <MoneySection prices={prices} />
         <PostsSection />
         {/* No catalogue row, no price (cmo-review-2 S2.7): the section waits for the catalogue rather than guess. */}
-        {prices ? (
-          <PricingSection prices={prices} action={action} />
+        {topUps[0] ? (
+          <PricingSection from={topUps[0].dollars} prices={prices} />
         ) : (
           <section id="pricing" aria-labelledby="pricing-title"><div className="ln-wrap ln-head">
-            <h2 id="pricing-title">One plan, all six agents</h2>
-            <p className="ln-lede">Start with 3 days free. You see the plans and their prices after you sign in, before you add a card.</p>
+            <h2 id="pricing-title">No subscription.</h2>
+            <p className="ln-lede">You add credits when you need them. We tell you the amounts before you add a card.</p>
           </div></section>
         )}
         <FaqSection />
       </main>
-      <ClosingFooter action={action} />
+      <ClosingFooter />
     </div>
   );
 }

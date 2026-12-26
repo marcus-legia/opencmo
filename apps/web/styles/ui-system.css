@@ -17,7 +17,10 @@
   --bg: #f7f6f3; --panel: #ffffff; --raised: #f1efeb; --hover: #ebe8e3;
   --line: #e7e3dc; --line-2: #d8d2c8;
   --text: #191816; --muted: #625b52; --subtle: #736c62;
-  --accent: #3b4cca; --accent-hover: #2f3fb0; --accent-ink: #ffffff; --accent-wash: #e9ebfa; --accent-text: #3241b8;
+  /* The landing page's blue and its orange (2026-12-26), so the app reads as the same product. The orange is kept for
+     the Email agent: its mark and the one button that answers or sends an email. */
+  --accent: #2557d6; --accent-hover: #1d46b0; --accent-ink: #ffffff; --accent-wash: #e6ecfb; --accent-text: #1e4abb;
+  --brand: #d63d11; --brand-hover: #b93308; --brand-ink: #ffffff; --brand-wash: #fcf0ea; --brand-text: #b5320c;
   --ok: #16744c; --ok-wash: #e3f3ec;
   --warn: #8f5a0e; --warn-wash: #f8eedc;
   --danger: #b4362c; --danger-wash: #f9e6e3;
@@ -36,6 +39,7 @@ html[data-theme="dark"] .k {
   --line: #2a2825; --line-2: #36332f;
   --text: #f2efe9; --muted: #a59e93; --subtle: #8a847b;
   --accent: #8b97ff; --accent-hover: #a8b1ff; --accent-ink: #0e1024; --accent-wash: #22264a; --accent-text: #a3adff;
+  --brand: #d63d11; --brand-hover: #e5511f; --brand-ink: #ffffff; --brand-wash: #2c1c15; --brand-text: #ff9a76;
   --ok: #4cc497; --ok-wash: #173328;
   --warn: #e7a948; --warn-wash: #3a2c14;
   --danger: #f08a7e; --danger-wash: #3d1c18;

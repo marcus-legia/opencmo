@@ -166,7 +166,7 @@ describe('add_voiceover', () => {
 		expect(AGENT_OP_INPUTS.sync_voiceover).toBeUndefined();
 		const model = aiModel('elevenlabs-voice')!;
 		const plan = await planVoiceover(SOURCE, { op: 'add_voiceover', text: 'a'.repeat(1500), voice: 'Aria', mode: 'replace' }, memoryContext());
-		expect(priceOf(model, specSchema(model).parse(plan.spec))).toBe(10);
+		expect(priceOf(model, specSchema(model).parse(plan.spec))).toBe(1250);
 	});
 
 	it('voiceTranscript ngắt dòng theo câu và tối đa 12 từ', () => {

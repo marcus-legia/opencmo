@@ -11,6 +11,7 @@
  * Rail chỉ liệt kê thứ đã chạy được — không có mục "Soon" (luật sản phẩm 1).
  */
 
+import { creditsText } from "@/lib/billing/credits";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -46,7 +47,7 @@ const VIDEO: NavEntry[] = [
 ];
 
 const FOOT: NavEntry[] = [
-  { view: "billing", label: "Credits & plan", icon: "zap" },
+  { view: "billing", label: "Credits", icon: "zap" },
   { view: "settings", label: "Settings", icon: "settings" },
 ];
 
@@ -201,7 +202,6 @@ export function WorkspaceShell({
     });
   }
 
-  const planName = plan ? plan[0].toUpperCase() + plan.slice(1) : "Free";
   const isFree = (plan ?? "free") === "free";
 
   // Marketing plan là sheet trên Dashboard, nên mở nó vẫn sáng Dashboard.
@@ -248,8 +248,8 @@ export function WorkspaceShell({
           </span>
         )}
         {entry.view === "billing" && credits !== null && credits !== undefined && (
-          <span className="rail-label rail-count" aria-label={`${credits} credits left`}>
-            {credits}
+          <span className="rail-label rail-count" aria-label={`${creditsText(credits)} credits left`}>
+            {creditsText(credits)}
           </span>
         )}
       </Link>
@@ -284,7 +284,7 @@ export function WorkspaceShell({
             </span>
             <span className="rail-label rail-account-text">
               <b>{email ?? "Signed in"}</b>
-              <small>{planName} plan</small>
+              <small>{isFree ? "Demo mode" : creditsText(credits ?? 0) + " credits"}</small>
             </span>
           </summary>
           <div className="account-menu" role="menu">
@@ -292,7 +292,7 @@ export function WorkspaceShell({
               Settings
             </Link>
             <Link role="menuitem" href={hrefFor("billing")} onClick={() => accountMenu.current?.removeAttribute("open")}>
-              {isFree ? "Upgrade plan" : "Credits & plan"}
+              {isFree ? "Add credits" : "Credits"}
             </Link>
             <form action="/auth/signout" method="post">
               <button type="submit" role="menuitem">Sign out</button>
@@ -314,9 +314,9 @@ export function WorkspaceShell({
         <header className="topbar">
           {isFree && !bannerHidden && (
             <p className="plan-banner">
-              <b>You are on the Free plan — clips carry a watermark.</b>
+              <b>Demo mode: clips carry a watermark.</b>
               <Link className="secondary-button" href={hrefFor("billing")}>
-                Upgrade
+                Add credits
               </Link>
               <button
                 type="button"
@@ -342,11 +342,11 @@ export function WorkspaceShell({
               <Link
                 className="credit-chip"
                 href={hrefFor("billing")}
-                aria-label={`${credits} credits left`}
-                title="1 credit = 1 minute of source video"
+                aria-label={`${creditsText(credits)} credits left`}
+                title="1 credit is $1 of work"
               >
                 <Icon name="zap" size={15} />
-                <b>{credits}</b>
+                <b>{creditsText(credits)}</b>
               </Link>
             )}
             {/* Chỉ mời nạp khi thật sự sắp hết — còn nhiều thì chip credit (bấm

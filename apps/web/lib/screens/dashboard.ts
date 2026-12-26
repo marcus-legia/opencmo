@@ -36,6 +36,7 @@ export const TodaySchema = z.object({
   done: z.number().int().min(0),
   total: z.number().int().min(0),
   more: z.number().int().min(0),
+  email: z.object({ toAnswer: z.number().int().min(0), ready: z.number().int().min(0) }).optional(),
 });
 export type TodayData = z.infer<typeof TodaySchema>;
 

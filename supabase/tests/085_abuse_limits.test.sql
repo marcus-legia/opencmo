@@ -18,9 +18,9 @@ insert into auth.users (id, email) values
   ('e5000000-0000-4000-8000-000000000003', 'abuse-c@test.local');
 
 insert into public.credit_ledger (user_id, delta, reason) values
-  ('e5000000-0000-4000-8000-000000000001', 500, 'Test top-up'),
-  ('e5000000-0000-4000-8000-000000000002', 500, 'Test top-up'),
-  ('e5000000-0000-4000-8000-000000000003', 500, 'Test top-up');
+  ('e5000000-0000-4000-8000-000000000001', 62500, 'Test top-up'),
+  ('e5000000-0000-4000-8000-000000000002', 62500, 'Test top-up'),
+  ('e5000000-0000-4000-8000-000000000003', 62500, 'Test top-up');
 
 -- Dọn hàng đợi mà không cần vai postgres: client không có policy UPDATE trên
 -- `jobs`, mọi ghi đi qua RPC — kể cả trong test.
@@ -196,7 +196,7 @@ select is(
 
 select is(
   (select balance from cancel_probe where label = 'running'),
-  -1, 'huỷ job đang chạy giữ lại đúng 1 credit'
+  -125, 'huỷ job đang chạy giữ lại đúng 1 credit'
 );
 
 -- Hai vế được ghi thành hai dòng ledger riêng để đối soát đọc được cả hai.

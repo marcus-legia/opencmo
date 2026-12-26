@@ -1,6 +1,7 @@
-import { parsePlanUsage, type PlanUsage } from "@/lib/billing/usage";
+import { parseWallet, UNKNOWN_WALLET, withDays, type Wallet } from "@/lib/billing/credits";
 import { cmoPending } from "@/lib/cmo/pending";
 import { postPlanAsks } from "@/lib/cmo/plan-asks";
+import { postsPerDay } from "@/lib/cmo/read-posting-plan";
 import type { createServerClient } from "@/lib/supabase/server";
 import type { SignedInUser } from "@/lib/supabase/user";
 
@@ -14,10 +15,8 @@ export type ShellAccount = {
   userId: string | null;
   /** Việc CMO đang chờ duyệt — dòng phụ "N waiting" của Dashboard trên rail. */
   pending: number | null;
-  /** The fair-use bar on the v2 top bar (wave 2): a percentage, not a balance. */
-  usage: PlanUsage;
-  /** When the founder finished the setup tour (hard paywall, owner 2026-11-30); null before. */
-  setupDoneAt: string | null;
+  /** Credits left, and whether any were ever added: false is demo mode. */
+  wallet: Wallet;
   /** The time zone everything runs on, and whether the founder chose it themselves (`TimezoneSync`). */
   timezone: { saved: string; chosen: boolean };
   /**
@@ -43,13 +42,14 @@ export async function shellAccount(
   supabase: ServerClient,
   user: SignedInUser,
 ): Promise<ShellAccount> {
-  const [{ data: balance }, { data: profile }, pending, { data: usage }, planAsks] = await Promise.all([
+  const [{ data: balance }, { data: profile }, pending, { data: wallet }, planAsks, posts] = await Promise.all([
     supabase.rpc("credit_balance", { p_user_id: user.id }),
-    supabase.from("profiles").select("plan, setup_done_at, timezone, timezone_source").eq("id", user.id)
-      .maybeSingle<{ plan: string; setup_done_at: string | null; timezone: string; timezone_source: string }>(),
+    supabase.from("profiles").select("plan, timezone, timezone_source").eq("id", user.id)
+      .maybeSingle<{ plan: string; timezone: string; timezone_source: string }>(),
     cmoPending(supabase),
-    supabase.rpc("plan_usage"),
+    supabase.rpc("my_credits"),
     postPlanAsks(supabase),
+    postsPerDay(supabase).catch(() => null),
   ]);
 
   return {
@@ -58,8 +58,7 @@ export async function shellAccount(
     email: user.email ?? null,
     userId: user.id,
     pending,
-    usage: parsePlanUsage(usage),
-    setupDoneAt: profile?.setup_done_at ?? null,
+    wallet: withDays(parseWallet(wallet), posts) ?? UNKNOWN_WALLET,
     // A profile that could not be read is left alone: `chosen` stops the sync.
     timezone: { saved: profile?.timezone ?? "UTC", chosen: !profile || profile.timezone_source === "founder" },
     planAsks,

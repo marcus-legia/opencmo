@@ -10,12 +10,13 @@ import { aiModel, priceOf, specSchema, type AiModel } from './generate';
 const model = (id: string) => aiModel(id) as AiModel;
 const UID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 
+// Prices are thousandths of a credit (1 credit is $1): 1250 is $1.25.
 describe('giá theo độ phân giải', () => {
 	it('nhân hệ số rồi làm tròn lên; thiếu = 1', () => {
-		expect(priceOf(model('fal-seedance'), { prompt: 'x', aspectRatio: '9:16', duration: 5, resolution: '720p' })).toBe(10);
-		expect(priceOf(model('fal-seedance'), { prompt: 'x', aspectRatio: '9:16', duration: 10, resolution: '480p' })).toBe(10);
-		expect(priceOf(model('fal-seedance'), { prompt: 'x', aspectRatio: '9:16', duration: 5 })).toBe(5);
-		expect(priceOf(model('fal-kling'), { prompt: 'x', aspectRatio: '9:16', duration: 5 })).toBe(30);
+		expect(priceOf(model('fal-seedance'), { prompt: 'x', aspectRatio: '9:16', duration: 5, resolution: '720p' })).toBe(1250);
+		expect(priceOf(model('fal-seedance'), { prompt: 'x', aspectRatio: '9:16', duration: 10, resolution: '480p' })).toBe(1250);
+		expect(priceOf(model('fal-seedance'), { prompt: 'x', aspectRatio: '9:16', duration: 5 })).toBe(625);
+		expect(priceOf(model('fal-kling'), { prompt: 'x', aspectRatio: '9:16', duration: 5 })).toBe(3750);
 	});
 });
 
@@ -85,7 +86,7 @@ describe('sửa video (G2, video-to-video)', () => {
 		expect(specSchema(edit).safeParse({ ...ok, sourceVideo: undefined }).success).toBe(false);
 		expect(specSchema(edit).safeParse({ ...ok, duration: 11 }).success).toBe(false);
 		expect(specSchema(edit).safeParse({ ...ok, sourceVideo: '../x.mp4' }).success).toBe(false);
-		expect(priceOf(edit, ok)).toBe(24);
+		expect(priceOf(edit, ok)).toBe(3000);
 		// Model sinh thường không nhận video nguồn.
 		expect(specSchema(model('fal-kling')).safeParse({ prompt: 'x', aspectRatio: '9:16', duration: 5, sourceVideo: `${UID}/j/clip.mp4` }).success).toBe(false);
 	});

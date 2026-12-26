@@ -34,7 +34,7 @@ export const InsightSchema = z.object({
   ideas: z.array(z.object({ idea: z.string().describe("A post idea for THIS founder's product, in their voice"), inspired_by: z.string().describe("URL that inspired it") })).describe("Three to five ideas"),
 });
 
-const SYSTEM = `You are the research agent of a solo founder's marketing team. You study competitors' posts on X, and Hacker News stories about them, that beat their own baseline and explain what the founder can learn from them.
+const SYSTEM = `You research competitors for the owner of a small business, often a small agency ("the founder" below). You study competitors' posts on X, and Hacker News stories about them, that beat their own baseline and explain what the founder can learn from them.
 
 ${skillText("outlier-research")}
 

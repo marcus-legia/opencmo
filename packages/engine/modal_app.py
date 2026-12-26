@@ -266,6 +266,9 @@ fal_secret = modal.Secret.from_name("fal-secret")
 motion_secret = modal.Secret.from_name("opencmo-motion")
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+# httpx logs every request URL at INFO, and some services take their key in the query string (Reoon): never in a log.
+for _quiet in ("httpx", "httpcore"):
+    logging.getLogger(_quiet).setLevel(logging.WARNING)
 log = logging.getLogger("opencmo.worker")
 
 
@@ -667,15 +670,28 @@ def _dispatch_cmo() -> None:
 def cmo_schedule() -> None:
     """Enqueue the AI CMO loops due now (every hour at :05; the first of the day right after the calendar's day starts).
 
-    Only enqueues; `sweep()` dispatches the runs.
+    Then the outreach radar: each founder's daily run, from 06:00 their time (cold outreach spec 01 §3). One RPC; a
+    run already queued or done today is never queued again, so a retry of this function is safe. Only enqueues;
+    `sweep()` dispatches the runs.
     """
     from opencmo.worker import cmo_dispatch
+
+    radar_error = None
+    store = _store()
+    try:
+        log.info("Outreach radar: %s runs queued", store.outreach_radar_enqueue_due())
+    except Exception as exc:  # noqa: BLE001 - re-raised below, after the CMO loops
+        radar_error = exc
+    finally:
+        store.close()
 
     web = cmo_dispatch.web_config(dict(os.environ))
     if web is None:
         log.error("OPENCMO_WEB_URL or CRON_SECRET missing: the AI CMO schedule did not run")
-        return
-    log.info("AI CMO schedule: %s", cmo_dispatch.call_cron(*web, "/api/cron/cmo"))
+    else:
+        log.info("AI CMO schedule: %s", cmo_dispatch.call_cron(*web, "/api/cron/cmo"))
+    if radar_error is not None:
+        raise radar_error
 
 
 @app.function(secrets=[secret], schedule=modal.Cron("2 * * * *"), timeout=240)

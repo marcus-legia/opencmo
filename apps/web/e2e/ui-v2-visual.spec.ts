@@ -54,7 +54,7 @@ test.beforeAll(async () => {
     founders[label] = { email, password, id };
     const profile = await db
       .from("profiles")
-      .update({ plan: "creator", credit_balance: 100, timezone: "UTC", cmo_paused_at: NOW.toISOString() })
+      .update({ plan: "creator", credit_balance: 100_000, timezone: "UTC", cmo_paused_at: NOW.toISOString() })
       .eq("id", id);
     if (profile.error) throw new Error(`Could not seed the profile: ${profile.error.message}`);
     if (label === "new") continue;

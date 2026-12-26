@@ -2,6 +2,7 @@
  * What a priced CMO job says before it runs (cmo-review-2 S3.5, S3.6): the same lines on the chat's approval card and
  * with the price from `JOB_PRICES`. Pure, so the browser and the server share it.
  */
+import { priceLabel } from "@/lib/billing/credits";
 import { JOB_PRICES } from "./progress";
 
 export type PriceCard = { changes: string[]; credits: number };
@@ -10,12 +11,12 @@ const clip = (text: string, n: number) => (text.length > n ? `${text.slice(0, n 
 
 /**
  * The cost line on a confirm box (owner test 2026-11-23: "Start the scan" and "Write them" did not say what they use).
- * Runs are included in the plan and count against its monthly allowance; the free scan and 0-credit jobs use none.
+ * The free scan and work whose price is 0 use none.
  */
 export function costLine(credits: number, free = false): string {
-  if (free) return "Free: this scan uses none of your allowance.";
-  if (credits <= 0) return "Included: uses none of your allowance.";
-  return `Uses ${credits} ${credits === 1 ? "credit" : "credits"} of your monthly allowance.`;
+  if (free) return "Free: this scan uses no credits.";
+  if (credits <= 0) return "Uses no credits.";
+  return `Uses ${priceLabel(credits)}.`;
 }
 
 export function researchCard(brief: string, handles: string[] = []): PriceCard {

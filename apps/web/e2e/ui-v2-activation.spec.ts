@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 
-import { finishTour, openFeedCard, showAssistant, signIn, state } from "./helpers";
+import { openFeedCard, showAssistant, signIn, state } from "./helpers";
 
 /**
  * cmo-review-2 S2 and CMO review 3, 3.1 (the free first run, the first week within minutes, the rail, `/video` hidden, "I posted it"), on the local
@@ -20,14 +20,14 @@ async function founder(credits: number) {
   const password = "e2e-s2-password";
   const { data, error } = await admin().auth.admin.createUser({ email, password, email_confirm: true });
   if (error || !data.user) throw new Error(`could not create the founder: ${error?.message}`);
-  if (credits) await admin().from("credit_ledger").insert({ user_id: data.user.id, delta: credits, reason: "E2E top-up" });
+  if (credits) await admin().from("credit_ledger").insert({ user_id: data.user.id, delta: credits * 1000, reason: "E2E top-up" });
   return { email, password, id: data.user.id };
 }
 
 const post = (page: Page, path: string, data: unknown) =>
   page.request.post(path, { data, headers: { origin: new URL(page.url() || "http://127.0.0.1:3100").origin } });
 
-test("the sample run: website → documents and drafts with no payment, the tour, then the paywall with most of it locked", async ({ page }) => {
+test("demo mode: website → documents and drafts with no payment, every button leads to Add credits", async ({ page }) => {
   test.setTimeout(240_000);
   const user = await founder(0);
   await signIn(page, user);
@@ -35,12 +35,10 @@ test("the sample run: website → documents and drafts with no payment, the tour
   // CMO review 3, 3.1: a new account goes to Setup, not Billing.
   await page.goto("/app?site=paylane.test");
   await expect(page).toHaveURL(/\/app\/setup\?site=paylane\.test/);
-  // `?site=` starts reading at once (free-scan B4); the founder confirms who they are, then the tour and
-  // the paywall.
+  // `?site=` starts reading at once; the founder confirms who they are, and the Feed opens.
   await page.getByTestId("confirm-business").getByRole("button", { name: "Confirm" }).click();
-  await expect(page.getByTestId("setup-progress")).toBeVisible();
-  await finishTour(page);
-  await expect(page.getByTestId("paywall")).toBeVisible();
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(page.getByTestId("demo-bar")).toBeVisible();
 
   // The week is planned and the first draft waits on the feed. With no account connected the week holds no posts
   // (#288) and, since Reddit left the week plan (2026-12-18), nothing at all, so there is no plan card to wait for.
@@ -66,34 +64,36 @@ test("the sample run: website → documents and drafts with no payment, the tour
   expect(again.status()).toBe(402);
   expect(((await again.json()) as { detail: { code: string } }).detail.code).toBe("plan_required");
 
-  // The paywall shows the first post whole and the others as a first line only: the rest never leaves the server.
-  type Shown = { posts: { text: string; locked: boolean }[] };
-  let shown: Shown = { posts: [] };
-  await expect
-    .poll(async () => {
-      const read = await page.request.get("/api/v1/paywall");
-      shown = (await read.json()) as Shown;
-      return shown.posts.length > 0;
-    }, { timeout: 60_000, intervals: [3_000] })
-    .toBe(true);
-  await page.reload();
-  await expect(page.getByTestId("paywall-post")).toHaveCount(1);
-  for (const locked of shown.posts.filter((p) => p.locked)) expect(locked.text.length).toBeLessThanOrEqual(71);
-  // Every page of the app is the paywall until a plan is on.
-  await page.goto("/app/agents/x");
-  await expect(page.getByTestId("paywall")).toBeVisible();
+  // The founder reads the whole draft; approving it asks for credits, and changes nothing.
+  await page.goto("/app");
+  const card = await openFeedCard(page, /\bpost( for \d+ platforms)? · /i);
+  await card.getByRole("button", { name: /^Approve/ }).first().click();
+  const sheet = page.getByTestId("add-credits");
+  await expect(sheet).toBeVisible();
+  for (const dollars of [10, 20, 50, 100]) await expect(sheet.getByTestId(`topup-${dollars}`)).toBeVisible();
+  await page.screenshot({ path: "test-results/demo-add-credits-1440.png" });
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  const { count: approved } = await db.from("approvals").select("id", { count: "exact", head: true }).eq("user_id", user.id).neq("status", "waiting");
+  expect(approved).toBe(0);
+  // The same on a page of its own: the server refuses too, whatever the browser sends.
+  const cardId = await db.from("approvals").select("id").eq("user_id", user.id).eq("status", "waiting").limit(1).single();
+  expect((await post(page, `/api/v1/approvals/${cardId.data!.id}/posted`, {})).status()).toBe(402);
+
+  // The first credits open it in place.
+  await db.from("credit_ledger").insert({ user_id: user.id, delta: 10_000, reason: "Credits added" });
+  await page.goto("/app");
+  await expect(page.getByTestId("credits-chip")).toContainText("10");
+  await expect(page.getByTestId("demo-bar")).toHaveCount(0);
 });
 
-test("unpaid onboarding: two runs ever, then the plan code", async ({ page }) => {
+test("unpaid onboarding: one run ever, then the plan code", async ({ page }) => {
   const user = await founder(0);
   await signIn(page, user);
   await page.goto("/app/setup");
-  // Two earlier runs that did not fail (a typo's site, then the real one): the third is refused before any website is
-  // read. Runs that failed on our side would not count.
-  await admin().from("cmo_runs").insert([
-    { user_id: user.id, kind: "onboard", status: "done", input: { site: "paylane.tset" } },
-    { user_id: user.id, kind: "onboard", status: "done", input: { site: "paylane.test" } },
-  ]);
+  // An earlier run that did not fail: the next is refused before any website is read. A run that failed on our side
+  // would not count.
+  await admin().from("cmo_runs").insert({ user_id: user.id, kind: "onboard", status: "done", input: { site: "paylane.test" } });
   const refused = await post(page, "/api/v1/cmo/onboarding", { site: "paylane.test", business: { name: "Paylane", offer: "Invoice reminders", field: "Invoicing", customers: "Freelancers", area: "" } });
   expect(refused.status()).toBe(402);
   // The scan before it says so too, before it reads the website (review, 2026-12-22).
@@ -110,13 +110,9 @@ test("the first week: website → the week planned and a first draft, then I pos
   await page.goto("/app?site=paylane.test");
   await expect(page).toHaveURL(/\/app\/setup\?site=paylane\.test/);
 
-  // No form: the website from the landing page is read at once, and Setup shows the run.
+  // No form: the website from the landing page is read at once, and the Feed opens on Confirm.
   const started = Date.now();
   await page.getByTestId("confirm-business").getByRole("button", { name: "Confirm" }).click();
-  await expect(page.getByTestId("setup-progress")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Start with your website." })).toHaveCount(0);
-  // A founder with credits walks the same tour, and its end opens the app.
-  await finishTour(page);
   await expect(page).toHaveURL(/\/app$/);
   const { data: onboard } = await admin().from("cmo_runs").select("input").eq("user_id", user.id).eq("kind", "onboard").single();
   expect((onboard!.input as { site?: string }).site).toBe("https://paylane.test/");

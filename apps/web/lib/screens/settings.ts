@@ -9,7 +9,8 @@ import { AccountSchema, CmoStateSchema, iso } from "./common";
 
 /** Bounds of the weekly credit budget; `save_cmo_settings` enforces the same (brain plan W1-1). */
 export const BUDGET_MIN = 0;
-export const BUDGET_MAX = 10_000;
+/** In credit units (1,000 to a credit), as `profiles.weekly_credit_budget` is: 1,250 credits a week. */
+export const BUDGET_MAX = 1_250_000;
 
 /** Where a post may go out without the founder's Approve, and the review windows on offer (`save_autopilot`). */
 export const AUTOPILOT_PLATFORMS = ["x", "threads", "linkedin"] as const;
@@ -27,19 +28,41 @@ export type Autopilot = z.infer<typeof AutopilotSchema>;
 
 export const EmailLogEntrySchema = z.object({
   id: z.string(),
-  kind: z.enum(["digest", "weekly", "push", "expiring"]),
+  kind: z.enum(["digest", "weekly", "push", "expiring", "welcome"]),
   /** The founder's local date the email was for. */
   day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   status: z.enum(["sent", "skipped"]),
   /** Null on a skipped morning. */
   subject: z.string().max(200).nullable(),
-  /** How many people, follow-ups and waiting posts the email named; `note` says why a morning was skipped. */
-  summary: z
-    .object({ people: z.number().int().min(0), followUps: z.number().int().min(0), posts: z.number().int().min(0), note: z.string().max(200).optional() })
-    .nullable(),
+  /** What the email named ("1 reply · 6 emails to read"), or why a morning was skipped (`emailLogLine`). */
+  line: z.string().max(200).nullable(),
   at: iso,
 });
 export type EmailLogEntry = z.infer<typeof EmailLogEntrySchema>;
+
+/** The counts of a logged email, in the order it shows them. `people`: emails from before the Email agent. */
+const LOG_COUNTS: readonly (readonly [string, string, string])[] = [
+  ["won", "customer won", "customers won"],
+  ["replied", "person wrote back", "people wrote back"],
+  ["sent", "email sent", "emails sent"],
+  ["replies", "reply", "replies"],
+  ["emails", "email to read", "emails to read"],
+  ["people", "person asking", "people asking"],
+  ["followUps", "follow-up", "follow-ups"],
+  ["posts", "post", "posts"],
+];
+
+/** `email_log.summary` as one line; what counts zero is left out. */
+export function emailLogLine(summary: unknown): string | null {
+  if (!summary || typeof summary !== "object") return null;
+  const s = summary as Record<string, unknown>;
+  if (typeof s.note === "string" && s.note) return s.note.slice(0, 200);
+  const parts = LOG_COUNTS.flatMap(([key, one, many]) => {
+    const n = s[key];
+    return typeof n === "number" && Number.isFinite(n) && n >= 1 ? [`${Math.floor(n)} ${Math.floor(n) === 1 ? one : many}`] : [];
+  });
+  return parts.length ? parts.join(" · ") : null;
+}
 
 export const SettingsScreenSchema = z.object({
   accounts: z.array(AccountSchema),

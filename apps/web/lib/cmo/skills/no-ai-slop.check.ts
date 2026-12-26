@@ -12,6 +12,7 @@ import { DIRECTOR } from "@/lib/agent/create-video";
 import { WRITER } from "@/lib/agent/motion-guide";
 import { SYSTEM_PROMPT } from "@/lib/agent/prompt";
 import { REPURPOSE_SYSTEM } from "@/lib/cmo/jobs/repurpose-post";
+import { ANSWER_SYSTEM } from "@/lib/cmo/jobs/outreach-reply";
 import { REDDIT_SYSTEM } from "@/lib/cmo/jobs/reddit-draft";
 import { COMPETITORS_SYSTEM } from "@/lib/agent/cmo-competitors";
 import { CAPTION_SYSTEM, YOUTUBE_SYSTEM } from "@/lib/cmo/writer/prompts";
@@ -31,6 +32,7 @@ const prompts: Record<string, string> = {
   "YouTube writer": YOUTUBE_SYSTEM,
   "Repurpose writer": REPURPOSE_SYSTEM,
   "Reddit writer (2026-12-17)": REDDIT_SYSTEM,
+  "Answer to someone who wrote back (2026-12-26)": ANSWER_SYSTEM,
   "Research chat competitor finder (wave 3 B7)": COMPETITORS_SYSTEM,
 };
 for (const [name, prompt] of Object.entries(prompts)) assert.ok(prompt.includes(guide), `${name} carries no-ai-slop`);

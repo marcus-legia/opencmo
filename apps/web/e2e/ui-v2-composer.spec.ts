@@ -35,7 +35,7 @@ test("Reddit: rules before writing, live flags, a confirmed check, Apply, and th
 
   // Charge before running: the button shows the price, then asks once.
   await page.getByTestId("composer-check").click();
-  await expect(page.getByTestId("composer-check-cost")).toContainText("1 credit");
+  await expect(page.getByTestId("composer-check-cost")).toContainText("0.13 credits");
   await page.getByTestId("composer-check-start").click();
   const ai = issues.filter({ hasText: "AI check" });
   await expect(ai).toHaveCount(1);

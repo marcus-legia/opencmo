@@ -11,7 +11,7 @@ import { uploadToEditor, signIn, state } from "./helpers";
  * MCP: an API key made in Settings → an MCP client calls the MCP server (packages/mcp-server, run
  * here as `npm run dev` on port 8787, the same code Modal runs) like Claude Code: list, edit a clip
  * with the Assistant's own tools, generate media in TWO steps (price, then confirm), revoke the key.
- * MCP is part of the paid plans: user A is set to `starter`, user B stays free and gets 403.
+ * MCP needs credits: user A is set to `starter` (topped up), user B stays free and gets 403.
  * The old `/api/mcp` route answers 410.
  */
 
@@ -153,6 +153,6 @@ test("MCP: a free account is refused with the upgrade message", async ({ page })
 
   const refused = await mcp(page, key, "initialize", initialize);
   expect(refused.status).toBe(403);
-  expect(refused.body.error).toEqual({ code: -32003, message: "Ferreto's MCP connection is part of the paid plans. Pick a plan on the Billing page." });
+  expect(refused.body.error).toEqual({ code: -32003, message: "Ferreto's MCP connection needs credits. Add credits on the Billing page." });
   expect((await mcp(page, key, "tools/list")).status).toBe(403);
 });

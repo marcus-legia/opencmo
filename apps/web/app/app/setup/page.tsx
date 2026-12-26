@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Setup" };
 
 export default function SetupPage() {
   requireUiV2();
-  // Setup reads `?site=` and `?paid=` (useSearchParams): its own boundary.
+  // Setup reads `?site=` (useSearchParams): its own boundary.
   return (
     <Suspense fallback={<TodayLoading label="Loading setup" />}>
       <SetupScreen />

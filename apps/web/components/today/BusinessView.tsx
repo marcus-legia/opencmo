@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { PlanSheet } from "@/components/billing/PlanSheet";
+import { AddCredits } from "@/components/billing/AddCredits";
 import { api, jsonBody } from "@/components/clipping/api";
 import { DocumentForm, type Body } from "@/components/cmo/DocumentFields";
 import { useScreen } from "@/components/screens/useScreen";
@@ -362,7 +362,7 @@ export function BusinessView({ week = null }: { week?: WeekTopics | null }) {
             <span aria-hidden="true">←</span> Your business
           </Link>
         ) : (
-          <div className={cn(lineTabs, "flex-auto border-b-0 @max-[560px]/uip:w-full")}>
+          <div className={cn(lineTabs, "flex-auto border-b-0 @max-[560px]/uip:w-full")} data-demo="ok">
             {BUSINESS_KINDS.map((k) => (
               <button
                 key={k}
@@ -464,7 +464,7 @@ export function BusinessView({ week = null }: { week?: WeekTopics | null }) {
         )}
       </article>
       )}
-      <PlanSheet open={planSheet} onClose={() => setPlanSheet(false)} action="read your website again" />
+      <AddCredits open={planSheet} onClose={() => setPlanSheet(false)} action="read your website again" />
     </div>
   );
 }

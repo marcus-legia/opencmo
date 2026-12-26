@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 
+import { buttonVariants } from "@/components/shadcn/button";
+
 /** Asks our API for a Creem URL (checkout or portal) and goes there. The server decides what may be bought. */
-export function BillingButton({ path, product, site, label, className }: { path: string; product?: string; site?: string; label: string; className?: string }) {
+export function BillingButton({ path, product, label, className }: { path: string; product?: string; label: string; className?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -13,7 +15,7 @@ export function BillingButton({ path, product, site, label, className }: { path:
     const response = await fetch(path, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(product ? { product, ...(site ? { site } : {}) } : {}),
+      body: JSON.stringify(product ? { product } : {}),
     }).catch(() => null);
     const data = (await response?.json().catch(() => null)) as { checkout_url?: string; url?: string; detail?: string } | null;
     const url = response?.ok ? (data?.checkout_url ?? data?.url) : undefined;
@@ -27,10 +29,10 @@ export function BillingButton({ path, product, site, label, className }: { path:
 
   return (
     <>
-      <button type="button" className={className ?? "primary-button plan-cta"} onClick={go} disabled={busy}>
+      <button type="button" className={className ?? buttonVariants()} onClick={go} disabled={busy}>
         {busy ? "One moment…" : label}
       </button>
-      {error && <p className="field-error" role="alert">{error}</p>}
+      {error && <p className="m-0 text-sm text-destructive" role="alert">{error}</p>}
     </>
   );
 }

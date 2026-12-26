@@ -1,42 +1,28 @@
 /**
- * The morning email (wave 2, B1; `docs/plans/cmo/2026-11-19-wave2-plan.md` §4): people asking first, then the
- * founder's replies someone answered, then one line for posts. A template, no model call. Links only open things
- * behind login (mail scanners open links), so nothing in it decides.
+ * The morning email (gone over 2026-12-26): what the Email agent has for the founder first, then the posts that wait.
+ * People asking on Reddit and answers to the founder's comments left it with the sales scan (2026-12-18). A template,
+ * no model call. Links only open things behind login (mail scanners open links), so nothing in it decides.
  *
  * `lib/notify/send.ts` emails it. The Dashboard reads `waiting`, `wentOut` and `stuck` from the same loader; the email
- * itself no longer shows what went out or what is stuck (the founder acts on people, not on our job log).
+ * itself does not show what went out or what is stuck (the founder acts on people, not on our job log).
  */
 
-import { emailLayout, escapeHtml, item, link, paragraph, sectionTitle, button, EMAIL } from "@/lib/notify/layout";
+import { EMAIL, button, emailLayout, escapeHtml, item, link, paragraph, replyPanel, sectionTitle } from "@/lib/notify/layout";
 
-import { matchLabel, zoneOrUtc } from "./match";
+import { EMPTY_TODO, readTodo, todoIsNews, todoLines, whoIs, type OutreachTodo, type TodoLine } from "@/lib/outreach/todo";
+
+import { zoneOrUtc } from "./match";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { PLATFORM_LABEL, SALES_PLATFORMS } from "./social/conversations";
-
-/** People rows in the email, strongest first. */
-export const DIGEST_PEOPLE = 3;
-/** Follow-up rows in the email. */
-export const DIGEST_FOLLOW_UPS = 2;
+/** People who wrote back shown with their words; the rest are counted. */
+export const DIGEST_REPLIES = 3;
+/** Posts named in the email; the rest are counted. */
+export const DIGEST_POSTS = 3;
 /** The Sales screen's line between Strong and Good match (`components/today/AgentSales.tsx`). */
 export { STRONG_MATCH } from "./match";
 
-/** A person asking: an open reply card. */
-export type DigestPerson = {
-  approvalId: string;
-  /** The thread's title. */
-  title: string;
-  /** Where: "r/SaaS", "Hacker News". */
-  source: string;
-  score: number;
-  /** Their own words (the Pain or Evidence quote the scan kept), without quote marks. */
-  quote: string | null;
-  /** Found since the last morning email. */
-  isNew: boolean;
-};
-
-/** One of the founder's replies that someone answered (`reply-outcomes`). */
-export type DigestFollowUp = { title: string; source: string; replies: number; url: string };
+/** A post that waits: its first words and where it goes. */
+export type DigestPost = { id: string; title: string; platform: string | null };
 
 export type DigestPosts = {
   /** Post and schedule cards that wait. */
@@ -49,6 +35,8 @@ export type DigestPosts = {
   autopilot: boolean;
   /** Where the autopilot post goes ("X"), for the line. */
   platform: string | null;
+  /** The first of them, the nearest deadline first. */
+  list?: DigestPost[];
 };
 
 export type DigestInput = {
@@ -59,9 +47,9 @@ export type DigestInput = {
   /** The founder's time zone, for times in the email. */
   timezone: string;
   now: Date;
-  people: DigestPerson[];
-  followUps: DigestFollowUp[];
   posts: DigestPosts;
+  /** What waits in the Email agent (2026-12-25): it leads the email. Unset reads as nothing. */
+  outreach?: OutreachTodo;
   /** "every weekday at 08:00" (`digestScheduleLabel`). */
   schedule: string;
   /** The page that asks before unsubscribing; without it the footer points at Settings. */
@@ -76,13 +64,13 @@ export type DigestInput = {
 
 export type Digest = {
   subject: string;
-  /** The inbox preview line: the strongest quote, or what the email is about. */
+  /** The inbox preview line: their words, or what else waits. */
   preview: string;
   text: string;
   html: string;
-  /** No new person, no follow-up and no post due today: the email is not sent. */
+  /** Nobody to answer, no new email to read and no post due today: the email is not sent. */
   empty: boolean;
-  summary: { people: number; followUps: number; posts: number };
+  summary: { replies: number; emails: number; followUps: number; posts: number };
 };
 
 export const DIGEST_DAYS = ["weekdays", "daily", "monday", "off"] as const;
@@ -102,10 +90,48 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export { escapeHtml };
 
 
-/** Sources in the order they first appear, joined for a sentence: "r/SaaS, r/startups and Hacker News". */
-function sourceList(sources: string[]): string {
-  const unique = [...new Set(sources)].slice(0, 3);
-  return unique.length <= 1 ? (unique[0] ?? "") : `${unique.slice(0, -1).join(", ")} and ${unique.at(-1)}`;
+/**
+ * What the Email agent has for the founder, the same in the morning email and the weekly report: each person who wrote
+ * back with their words, then the emails that are ready by name, then the rest. The first thing carries the one button.
+ * A heading that would only repeat the email's `title` is left out.
+ */
+export function emailWork(todo: OutreachTodo, base: string, title = ""): { text: string[]; html: string; button: boolean } {
+  const lines = todoLines(todo);
+  const url = (l: TodoLine) => `${base}${l.href}`;
+  const text: string[] = [];
+  const html: string[] = [];
+  const replied = lines.find((l) => l.id === "replies");
+  const people = todo.people.filter((p) => p.kind === "reply").slice(0, DIGEST_REPLIES);
+  if (replied) {
+    text.push(replied.title.toUpperCase(), ...people.flatMap((p) => [`- ${whoIs(p)}`, ...(p.text ? [`  “${p.text}”`] : [])]), `Answer: ${url(replied)}`, "");
+    const more = todo.replies - people.length;
+    html.push(
+      ...people.map((p, i) => replyPanel({ name: p.name, person: p.person, words: p.text || null, ...(i === people.length - 1 ? { action: { href: url(replied), label: people.length > 1 ? "Answer them" : "Answer" } } : {}) })),
+      people.length === 0 ? button(url(replied), "Answer") : more > 0 ? paragraph(link(url(replied), `and ${more} more`), { margin: "4px 0 0" }) : "",
+    );
+  }
+  const ready = lines.find((l) => l.id === "ready");
+  if (ready) {
+    const more = todo.ready - todo.drafts.length;
+    const label = todo.ready === 1 ? "Read the email" : `Read the ${todo.ready} emails`;
+    text.push(ready.title.toUpperCase(), ...todo.drafts.map((d) => `- ${d.name}: ${d.subject}`), ...(more > 0 && todo.drafts.length ? [`and ${more} more`] : []), `${label}: ${url(ready)}`, "");
+    html.push(
+      ready.title === title ? "" : sectionTitle(ready.title),
+      ...todo.drafts.map((d, i) => item({ first: i === 0, tile: d.name, title: d.name, href: url(ready), note: d.subject })),
+      more > 0 && todo.drafts.length ? paragraph(`and ${more} more`, { muted: true, margin: "0" }) : "",
+      replied ? paragraph(link(url(ready), label), { margin: "12px 0 0" }) : button(url(ready), label, { margin: "18px 0 0" }),
+    );
+  }
+  const rest = lines.filter((l) => l.id === "back" || l.id === "follow_ups");
+  if (rest.length) {
+    text.push("ALSO WAITING", ...rest.flatMap((l) => [`- ${l.title}`, ...(l.detail ? [`  ${l.detail}`] : []), `  ${url(l)}`]), "");
+    html.push(
+      sectionTitle(replied || ready ? "Also waiting" : "Waiting for you"),
+      ...rest.map((l, i) => item({ first: i === 0, title: l.title, href: url(l), note: l.detail })),
+      replied || ready ? "" : button(url(rest[0]!), rest[0]!.label, { margin: "12px 0 0" }),
+    );
+  }
+  return { text, html: html.join(""), button: lines.length > 0 };
 }
 
 function clockIn(iso: string, timezone: string, now: Date): { time: string; today: boolean } {
@@ -120,66 +146,42 @@ function clockIn(iso: string, timezone: string, now: Date): { time: string; toda
 export function buildDigest(input: DigestInput): Digest {
   const base = input.appUrl.replace(/\/$/, "");
   const card = (id: string) => `${base}/app/inbox/${encodeURIComponent(id)}`;
-  const people = [...input.people].sort((a, b) => b.score - a.score).slice(0, DIGEST_PEOPLE);
-  const fresh = input.people.filter((p) => p.isNew);
-  const followUps = input.followUps.slice(0, DIGEST_FOLLOW_UPS);
   const { posts } = input;
   const next = posts.nextAt ? clockIn(posts.nextAt, input.timezone, input.now) : null;
   const postDueToday = posts.waiting > 0 && next?.today === true;
-  const empty = fresh.length === 0 && followUps.length === 0 && !postDueToday;
+  const todo = input.outreach ?? EMPTY_TODO;
+  const news = todoIsNews(todo);
+  const lines = todoLines(todo);
+  const empty = !news && !postDueToday;
 
-  const postsLine =
-    posts.waiting === 0
-      ? null
-      : `${plural(posts.waiting, "post waits", "posts wait")} for you.` +
-        (next
-          ? posts.autopilot
-            ? ` ${posts.platform ? `The ${posts.platform} post` : "The next one"} goes out at ${next.time} unless you edit or skip it.`
-            : ` The next one needs your OK by ${next.time}.`
-          : "");
+  const postsTitle = `${plural(posts.waiting, "post waits", "posts wait")} for you`;
+  const postsNext = !next
+    ? null
+    : posts.autopilot
+      ? `${posts.platform ? `The ${posts.platform} post` : "The next one"} goes out at ${next.time} unless you edit or skip it.`
+      : `The next one needs your OK by ${next.time}.`;
+  const postsLine = posts.waiting === 0 ? null : `${postsTitle}.${postsNext ? ` ${postsNext}` : ""}`;
+  const list = (posts.list ?? []).slice(0, DIGEST_POSTS);
 
-  const subject = (
-    fresh.length
-      ? `${plural(fresh.length, "person is", "people are")} asking on ${sourceList(fresh.map((p) => p.source))}`
-      : followUps.length
-        ? `Someone answered your reply on ${followUps[0]!.source}`
-        : posts.waiting
-          ? `${plural(posts.waiting, "post waits", "posts wait")} for you`
-          : `Nothing new this morning`
-  ).slice(0, 150);
-  const strongest = [...fresh].sort((a, b) => b.score - a.score).find((p) => p.quote) ?? people.find((p) => p.quote);
-  const preview = (strongest?.quote ? `“${strongest.quote}”` : (postsLine ?? input.dateLabel)).slice(0, 160);
+  const subject = (news ? lines[0]!.title : posts.waiting ? postsTitle : "Nothing new this morning").slice(0, 150);
+  const work = emailWork(todo, base, subject);
+  // Their words when someone wrote back, else whose emails are ready, else the posts: never the subject again.
+  const second = lines.slice(1).map((l) => l.title);
+  const preview = (
+    (news ? (lines[0]!.detail ?? (todo.drafts.length ? `For ${todo.drafts.map((d) => d.name).join(", ")}${todo.ready > todo.drafts.length ? " and more" : ""}` : null) ?? second[0]) : null) ??
+    (news ? postsLine : postsNext) ??
+    input.dateLabel
+  ).slice(0, 160);
 
   const settingsUrl = `${base}/app/settings#notifications`;
   const stopUrl = input.unsubscribeUrl ?? settingsUrl;
-  const footerLines = [
-    "Replies are never posted for you. You post them yourself, from your own account.",
-    `You get this email ${input.schedule}.`,
-  ];
+  const footerLines = ["Emails go out only when you press Send.", `You get this email ${input.schedule}, when there is something new.`];
+  const postsHref = posts.firstId ? card(posts.firstId) : `${base}/app`;
 
   const text = [
-    preview,
-    "",
-    ...(people.length
-      ? [
-          "PEOPLE ASKING",
-          ...people.flatMap((p) => [
-            `- ${p.source} · ${matchLabel(p.score)}${p.isNew ? " · new" : ""}`,
-            `  ${p.title}`,
-            ...(p.quote ? [`  “${p.quote}”`] : []),
-            `  ${card(p.approvalId)}`,
-          ]),
-          "",
-        ]
-      : []),
-    ...(followUps.length
-      ? [
-          "FOLLOW UP",
-          ...followUps.flatMap((f) => [`- ${plural(f.replies, "reply", "replies")} to your answer on ${f.source}`, `  ${f.title}`, `  ${f.url}`]),
-          "",
-        ]
-      : []),
-    ...(postsLine ? ["POSTS", `${postsLine} ${posts.firstId ? card(posts.firstId) : `${base}/app`}`, ""] : []),
+    ...(work.button ? [] : [preview, ""]),
+    ...work.text,
+    ...(postsLine ? ["POSTS", postsLine, ...list.map((p) => `- ${p.platform ? `${p.platform}: ` : ""}${p.title}`), postsHref, ""] : []),
     "--",
     ...footerLines,
     `Change when it comes: ${settingsUrl}`,
@@ -187,28 +189,20 @@ export function buildDigest(input: DigestInput): Digest {
     `Questions: ${SUPPORT}`,
   ].join("\n");
 
-  const postsHref = posts.firstId ? card(posts.firstId) : `${base}/app`;
-  // The one button opens the strongest card: the top person, else the follow-up, else the posts.
-  const cta = people.length ? { href: card(people[0]!.approvalId), label: "Open in Ferreto" } : postsLine ? { href: postsHref, label: "Review your posts" } : null;
   const html = emailLayout({
     preview,
-    eyebrow: "Morning email",
     title: subject,
-    subtitle: input.dateLabel,
+    date: input.dateLabel,
     body: [
-      people.length
-        ? sectionTitle("People asking") +
-          people
-            .map((p, i) => item({ first: i === 0, meta: `${p.source} · ${matchLabel(p.score)}`, badge: p.isNew ? "New" : null, title: p.title, href: card(p.approvalId), quote: p.quote }))
-            .join("") +
-          ""
+      work.html,
+      postsLine
+        ? [
+            work.button ? sectionTitle(postsTitle) : "",
+            postsNext ? paragraph(escapeHtml(postsNext), { muted: true }) : "",
+            ...list.map((p, i) => item({ first: i === 0, title: p.title, href: card(p.id), note: p.platform })),
+            work.button ? paragraph(link(postsHref, "Review your posts"), { margin: "8px 0 0" }) : button(postsHref, "Review your posts", { color: EMAIL.blue, margin: "14px 0 0" }),
+          ].join("")
         : "",
-      followUps.length
-        ? sectionTitle("Follow up") +
-          followUps.map((f, i) => item({ first: i === 0, meta: `${plural(f.replies, "reply", "replies")} to your answer on ${f.source}`, title: f.title, href: f.url })).join("")
-        : "",
-      postsLine ? sectionTitle("Posts") + paragraph(link(postsHref, postsLine, EMAIL.ink), { margin: "0" }) : "",
-      cta ? button(cta.href, cta.label) : "",
     ].join(""),
     footer: footerLines,
     links: [
@@ -217,7 +211,7 @@ export function buildDigest(input: DigestInput): Digest {
       { href: `mailto:${SUPPORT}`, label: SUPPORT },
     ],
   });
-  return { subject, preview, text, html, empty, summary: { people: people.length, followUps: followUps.length, posts: posts.waiting } };
+  return { subject, preview, text, html, empty, summary: { replies: todo.replies, emails: todo.ready, followUps: todo.followUps, posts: posts.waiting } };
 }
 
 // The same address `lib/notify/email.ts` sends from; kept here so this module stays importable by pure checks.
@@ -241,95 +235,43 @@ export function cardTitle(snapshot: Record<string, unknown>): string {
   return (pick ?? "A card waits for you").replace(/\s+/g, " ").trim().slice(0, 120);
 }
 
-function platformName(p: unknown): string | null {
+/** A post's first words, without the platform `cardTitle` adds: the email names it beside them. */
+function postTitle(snapshot: Record<string, unknown>): string {
+  return cardTitle({ kind: "post", text: snapshot.text || snapshot.title });
+}
+
+export function platformName(p: unknown): string | null {
   if (typeof p !== "string" || !p) return null;
+  if (p.toLowerCase() === "linkedin") return "LinkedIn";
   return p === "x" ? "X" : p.charAt(0).toUpperCase() + p.slice(1);
-}
-
-/** "r/SaaS" or the platform's name, for a sales thread. */
-function sourceOf(platform: string | null, community: string | null): string {
-  const known = SALES_PLATFORMS.find((p) => p === platform) ?? "reddit";
-  const c = (community ?? "").trim();
-  return (c || PLATFORM_LABEL[known]).slice(0, 60);
-}
-
-/** The thread's own words: Pain first, then Evidence, as the scan stored them (with curly quotes). */
-export function personQuote(parts: unknown): string | null {
-  if (!Array.isArray(parts)) return null;
-  for (const label of ["Pain", "Evidence"]) {
-    const part = parts.find((p) => (p as { label?: unknown })?.label === label) as { evidence?: unknown; score?: unknown } | undefined;
-    const ev = typeof part?.evidence === "string" ? part.evidence.trim() : "";
-    // Only a quote: the scan writes "No clear pain in their words" when it found none.
-    if (!/^[“"]/.test(ev) || (typeof part?.score === "number" && part.score <= 0)) continue;
-    const words = ev.replace(/^[“"]+|[”"]+$/g, "").replace(/\s+/g, " ").trim();
-    if (words) return words.length > 220 ? `${words.slice(0, 217).trimEnd()}...` : words;
-  }
-  return null;
 }
 
 /**
  * Reads one founder's digest content. Works with the founder's session (RLS) or the service role. `since` is when the
- * last morning email went out: people found after it are new, and follow-ups checked after it are shown.
+ * last morning email went out: emails written after it are news.
  */
 export async function loadDigestInput(
   db: SupabaseClient,
   userId: string,
   opts: { appUrl: string; dateLabel: string; now?: Date; timezone?: string; since?: string | null; schedule?: string; unsubscribeUrl?: string; emailOnly?: boolean },
 ): Promise<DigestInput> {
-  // The Dashboard reads only waiting, went out and stuck: `emailOnly: false` skips the email's follow-up and thread reads,
-  // so a failure there never drops the Dashboard's block (review of #238).
+  // The Dashboard reads only waiting, went out and stuck: `emailOnly: false` skips what only the email shows.
   const emailParts = opts.emailOnly !== false;
   const now = opts.now ?? new Date();
   const dayAgo = new Date(now.getTime() - 24 * 3_600_000).toISOString();
   const since = opts.since ?? dayAgo;
-  const [waiting, out, stuck, answered] = await Promise.all([
+  const [waiting, out, stuck, outreach] = await Promise.all([
     db.from("approvals").select("id, kind, department, ref_kind, ref_id, snapshot, expires_at, auto_at, post_at").eq("user_id", userId).eq("status", "waiting").order("created_at").limit(100),
     db.from("content_items").select("idea, platform, final_text").eq("user_id", userId).eq("status", "published").gte("published_at", dayAgo).limit(20),
     db.from("work_orders").select("title, department, error").eq("user_id", userId).eq("status", "failed").gte("updated_at", dayAgo).limit(20),
-    !emailParts
-      ? Promise.resolve({ data: [], error: null })
-      : db
-      .from("cmo_draft_outcomes")
-      .select("item_id, outcome_replies, outcome_url")
-      .eq("user_id", userId)
-      .eq("department", "sales")
-      .eq("outcome_status", "found")
-      .gt("outcome_replies", 0)
-      .gte("outcome_checked_at", since)
-      .order("outcome_checked_at", { ascending: false })
-      .limit(DIGEST_FOLLOW_UPS),
+    // Service role only, as the email is; the Dashboard has its own (`today-input.ts`).
+    emailParts ? db.rpc("outreach_todo_for", { p_user: userId, p_since: since }) : Promise.resolve({ data: null, error: null }),
   ]);
-  for (const r of [waiting, out, stuck, answered]) if (r.error) throw new Error(`digest: ${r.error.message}`);
+  // The Email agent's part never costs the founder the rest of the email.
+  if (outreach.error) console.warn("[digest] outreach not read", outreach.error.message);
+  for (const r of [waiting, out, stuck]) if (r.error) throw new Error(`digest: ${r.error.message}`);
   type Card = { id: string; kind: string; department: string; ref_kind: string; ref_id: string; snapshot: Record<string, unknown>; expires_at: string | null; auto_at: string | null; post_at: string | null };
   const cards = (waiting.data ?? []) as Card[];
-  const replyCards = cards.filter((c) => c.kind === "reply" && c.ref_kind === "opportunity");
-  const outcomes = (answered.data ?? []) as { item_id: string; outcome_replies: number; outcome_url: string | null }[];
-  const threadIds = [...new Set([...replyCards.map((c) => c.ref_id), ...outcomes.map((o) => o.item_id)])];
-  type Thread = { id: string; platform: string | null; community: string | null; title: string; url: string; score: number; score_parts: unknown; created_at: string };
-  let threads = new Map<string, Thread>();
-  if (emailParts && threadIds.length) {
-    const r = await db.from("opportunities").select("id, platform, community, title, url, score, score_parts, created_at").eq("user_id", userId).in("id", threadIds);
-    if (r.error) throw new Error(`digest: ${r.error.message}`);
-    threads = new Map(((r.data ?? []) as Thread[]).map((t) => [t.id, t]));
-  }
-
-  const people = replyCards.flatMap((c): DigestPerson[] => {
-    const t = threads.get(c.ref_id);
-    if (!t) return [];
-    return [{
-      approvalId: c.id,
-      title: t.title.replace(/\s+/g, " ").trim().slice(0, 200) || cardTitle(c.snapshot),
-      source: sourceOf(t.platform, t.community),
-      score: Math.max(0, Math.min(100, Math.round(Number(t.score) || 0))),
-      quote: personQuote(t.score_parts),
-      isNew: Date.parse(t.created_at) > Date.parse(since),
-    }];
-  });
-  const followUps = outcomes.flatMap((o): DigestFollowUp[] => {
-    const t = threads.get(o.item_id);
-    if (!t) return [];
-    return [{ title: t.title.replace(/\s+/g, " ").trim().slice(0, 200), source: sourceOf(t.platform, t.community), replies: o.outcome_replies, url: o.outcome_url || t.url }];
-  });
   // A post's deadline: autopilot's time, the time its card expires, or the time it is set to go out. The nearest leads.
   const postCards = cards
     .filter((c) => c.kind === "post" || c.kind === "schedule")
@@ -343,6 +285,7 @@ export async function loadDigestInput(
     nextAt: first?.at ?? null,
     autopilot: !!first?.c.auto_at && first.at === first.c.auto_at,
     platform: first?.c.auto_at ? platformName(first.c.snapshot.platform) : null,
+    list: postCards.slice(0, DIGEST_POSTS).map(({ c }) => ({ id: c.id, title: postTitle(c.snapshot), platform: platformName(c.snapshot.platform) })),
   };
 
   return {
@@ -350,9 +293,8 @@ export async function loadDigestInput(
     dateLabel: opts.dateLabel,
     timezone: opts.timezone ?? "UTC",
     now,
-    people,
-    followUps,
     posts,
+    outreach: readTodo(outreach.data),
     schedule: opts.schedule ?? "every morning",
     ...(opts.unsubscribeUrl ? { unsubscribeUrl: opts.unsubscribeUrl } : {}),
     waiting: cards.map((r) => ({ id: r.id, title: cardTitle(r.snapshot), department: r.department })),
@@ -368,14 +310,15 @@ export async function loadDigestInput(
   };
 }
 
-/** The founder's local hour, weekday (0 Sunday to 6 Saturday) and date label in their time zone (unknown zone: UTC). */
-export function localClock(now: Date, timezone: string): { hour: number; weekday: number; dateLabel: string } {
+/** The founder's local hour, weekday (0 Sunday to 6 Saturday), date and date label in their time zone (unknown zone: UTC). */
+export function localClock(now: Date, timezone: string): { hour: number; weekday: number; day: string; dateLabel: string } {
   const zone = zoneOrUtc(timezone);
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", hourCycle: "h23" }).format(now));
   const short = new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "short" }).format(now);
   const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(short);
   const dateLabel = new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "long", day: "numeric", month: "short" }).format(now);
-  return { hour, weekday, dateLabel };
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(now);
+  return { hour, weekday, day, dateLabel };
 }
 
 /** Whether the morning email may go out on this local weekday. */
@@ -387,4 +330,4 @@ export function digestDayAllowed(days: DigestDays, weekday: number): boolean {
 }
 
 /** What a skipped morning's log row says. */
-export const DIGEST_SKIPPED_NOTE = "Nothing new: no person, follow-up or post due";
+export const DIGEST_SKIPPED_NOTE = "Nothing new: nobody to answer, no new email to read, no post due";

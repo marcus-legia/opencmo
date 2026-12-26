@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, useId } from "react";
 import { ApiError, api } from "@/components/clipping/api";
 import { useLive } from "@/components/clipping/useLive";
 import { useShellAccount } from "@/components/clipping/web/WebShell";
-import { isPlanRequired } from "@/lib/plan-offer";
+import { isPlanRequired } from "@/lib/plan-required";
 import { decide, decidedMessage, type Decision } from "@/components/cards/decide";
 import { approvedLine } from "@/components/cards/labels";
 import { useShellState } from "@/components/shell-v2/ShellState";

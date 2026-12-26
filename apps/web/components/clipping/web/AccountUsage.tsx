@@ -1,5 +1,6 @@
 "use client";
 
+import { creditsText, priceLabel } from "@/lib/billing/credits";
 import * as React from "react";
 import { useEffect, useState } from "react";
 
@@ -42,19 +43,19 @@ export function AccountUsage({
 
   return (
     <>
-      {emphasizeCredits && <p className="acct-figure">{account.credits}</p>}
+      {emphasizeCredits && <p className="acct-figure">{creditsText(account.credits)}</p>}
       {/* Đổi con số ra thứ người dùng hiểu: bao nhiêu phút video. Sắp hết thì
           nói thẳng, ngay chỗ họ đang nhìn. */}
       {emphasizeCredits && (
         <p className={`acct-hint ${account.credits < account.job_hold_credits * 2 ? "is-low" : ""}`}>
           {account.credits < account.job_hold_credits
-            ? `A new project needs ${account.job_hold_credits} credits. Pick a plan below to keep clipping.`
-            : `Enough for about ${account.credits} ${account.credits === 1 ? "minute" : "minutes"} of video.`}
+            ? `A new project holds ${priceLabel(account.job_hold_credits)}. Add credits to start one.`
+            : `${creditsText(account.credits)} credits left.`}
         </p>
       )}
       {/* With the balance shown elsewhere, the warning still belongs next to the usage. */}
       {hideCredits && !emphasizeCredits && account.credits < account.job_hold_credits ? (
-        <p className="acct-hint is-low">A new job needs {account.job_hold_credits} credits. Buy credits or pick a plan below.</p>
+        <p className="acct-hint is-low">A new job holds {priceLabel(account.job_hold_credits)}. Add credits to start one.</p>
       ) : null}
       <ul className="acct-list">
         {showIdentity && (
