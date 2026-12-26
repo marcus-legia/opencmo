@@ -13,11 +13,12 @@ select public.zernio_profile_save('e3640000-0000-4000-8000-00000000000a', 'prof-
 insert into public.work_orders (id, user_id, week, kind, title, brief, department, status)
 values ('e3641000-0000-4000-8000-00000000000a', 'e3640000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
   'post_draft', 'Posts', '{}', 'writer', 'waiting_founder');
--- Today's Threads post, and yesterday's, both approved with no Threads account.
+-- Today's Threads post, and yesterday's, both approved with no Threads account. The founder's today, not the server's:
+-- from 17:00 UTC it is already tomorrow in Ho Chi Minh City.
 insert into public.content_items (id, user_id, department, platform, day, idea, status, body) values
-  ('e3642000-0000-4000-8000-00000000000a', 'e3640000-0000-4000-8000-00000000000a', 'post', 'threads', current_date, 'Today',
+  ('e3642000-0000-4000-8000-00000000000a', 'e3640000-0000-4000-8000-00000000000a', 'post', 'threads', (now() at time zone 'Asia/Ho_Chi_Minh')::date, 'Today',
    'in_review', '{"text":"Start from the sentence a buyer would write.","targets":["threads"],"proposed":null}'),
-  ('e3642000-0000-4000-8000-00000000000b', 'e3640000-0000-4000-8000-00000000000a', 'post', 'threads', current_date - 1, 'Yesterday',
+  ('e3642000-0000-4000-8000-00000000000b', 'e3640000-0000-4000-8000-00000000000a', 'post', 'threads', (now() at time zone 'Asia/Ho_Chi_Minh')::date - 1, 'Yesterday',
    'in_review', '{"text":"An older post.","targets":["threads"],"proposed":null}');
 insert into public.deliverables (id, user_id, order_id, kind, ref_kind, ref_id, status) values
   ('e3643000-0000-4000-8000-00000000000a', 'e3640000-0000-4000-8000-00000000000a', 'e3641000-0000-4000-8000-00000000000a',
