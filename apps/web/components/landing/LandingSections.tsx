@@ -104,7 +104,7 @@ export function PostsSection() {
     <section id="posts" aria-labelledby="posts-title"><div className="ln-wrap">
       <div className="ln-head">
         <h2 id="posts-title">A <span className="ln-key">social media scheduler</span> with the posts already written</h2>
-        <p className="ln-lede">Five more agents write for your agency&rsquo;s own accounts: one idea, a different post for each network. You approve them, and LinkedIn, X, Threads and Facebook go out at your hours. Reddit posts are yours to paste.</p>
+        <p className="ln-lede">Five more agents write for your agency&rsquo;s own accounts, each at the length people read there. X and Threads share a short post, unless you want one for each. You approve them, and LinkedIn, X, Threads and Facebook go out at your hours. Reddit posts are yours to paste.</p>
       </div>
       <Film name="posts" plan={POSTS_FILM} label="Example film: one idea becomes an X post, a LinkedIn post, a Threads post, a Facebook post and a Reddit post. The agency approves each one, and they fill the week." />
       <p className="ln-fine ln-under">Example posts from a made-up agency.</p>
