@@ -54,6 +54,9 @@ export function mount(root: HTMLElement): () => void {
     return { ...p, el, ok, label: ok.querySelector("b")! };
   });
 
+  // The cursor that opens the idea and approves each post.
+  const cursor = make(front, "ln-hand", "", '<svg viewBox="0 0 24 24"><path d="M5 2l14 11-6.5 1.2L16 21l-3 1.4-3.4-7L5 19z"/></svg>');
+
   gsap.set([week, idea], { transformPerspective: 1500 });
 
   /** How far below the middle everything stands, to leave room for the robot. */
@@ -107,6 +110,15 @@ export function mount(root: HTMLElement): () => void {
       const press = Math.max(0, 1 - Math.abs(t - approvedAt(i)) / 0.14);
       card.ok.style.transform = `scale(${(1 - press * 0.14) * (1 + drops[i]!.k * (wide ? 0.25 : 0.5))})`;
     });
+    // The cursor comes to the button of the card in front, presses, and draws back while the next one turns in.
+    const button = 188 + (wide ? 4 : -8);
+    const next = POSTS.findIndex((_, i) => t < approvedAt(i) + 0.3);
+    const target = t < FAN + 0.2 ? { at: FAN - 0.1, x: 40, y: 40 } : { at: next < 0 ? END : approvedAt(next), x: 22, y: button };
+    const near = gsap.parseEase("power3.out")(gsap.utils.clamp(0, 1, 1 - (target.at - t) / 0.9));
+    const hit = Math.max(0, 1 - Math.abs(t - target.at) / 0.14);
+    const shown = t < FAN + 0.2 ? gsap.utils.clamp(0, 1, (t - FAN + 1.2) * 4) : next < 0 ? 0 : gsap.utils.clamp(0, 1, (t - APPROVE) * 4);
+    cursor.style.opacity = String(shown);
+    cursor.style.transform = `translate(${target.x + (1 - near) * 110}px,${low + target.y - (1 - near) * 70}px) scale(${1 - hit * 0.2})`;
     // The robot stands on top of whatever is in the middle.
     perch.style.transform = `translate3d(0,${low - 182 + (1 - at.fan) * 68 - at.week * (wide ? -18 : 170) - Math.abs(Math.sin(at.hop * Math.PI)) * 20}px,0) rotateX(82deg) rotateZ(${lean.x * 24 + Math.sin(t * 0.9) * 10}deg)`;
     s.progress(t);
