@@ -22,7 +22,7 @@ import { genModel, promptVersion } from "./edit-taxonomy";
 import { fakeAllowed, LlmError } from "./llm";
 import type { JobContext, JobOutput } from "./runner";
 
-export const REPURPOSE_SYSTEM = `You rewrite one post of a solo founder for one other platform. The founder wrote or approved the post in <core_post>; the <platform> block says which platform the rewrite is for: its character limit, how much shows before "more", and its tone.
+export const REPURPOSE_SYSTEM = `You rewrite one post of the owner of a small business, often a small agency ("the founder" below), for one other platform. The founder wrote or approved the post in <core_post>; the <platform> block says which platform the rewrite is for: its character limit, how much shows before "more", and its tone.
 
 ${skillText("post")}
 

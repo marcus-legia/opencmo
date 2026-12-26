@@ -116,7 +116,7 @@ export const PostPlanSchema = z.object({
    */
   pillars: z.array(PillarSchema).optional().describe("Three content pillars, each with the evidence a post is written from"),
   channels: z.array(z.enum(POST_CHANNELS)).describe("Where the founder posts: x, linkedin and/or threads"),
-  rhythm: z.string().describe("A realistic weekly rhythm for a solo founder"),
+  rhythm: z.string().describe("A realistic weekly rhythm for a team of one to five people"),
 });
 
 export const BrandSchema = z.object({

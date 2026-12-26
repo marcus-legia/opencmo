@@ -15,7 +15,7 @@ import { escapeForTag } from "../untrusted";
 import type { JobContext, JobOutput } from "./runner";
 import { isoDay, MEMORY_TOPICS, type ItemRow, type MemoryEvent, type MemoryTopic } from "./types";
 
-const SYSTEM = `You keep the memory of an AI marketing assistant for a solo founder.
+const SYSTEM = `You keep the memory of an AI marketing assistant that works for the owner of a small business, often a small agency ("the founder" below).
 From this week's notes and decisions, write what the assistant should do differently next week.
 Rules:
 - At most one lesson per topic (post, sales, video, research), only for topics with real evidence this week. The weekly review writes the general lesson.
