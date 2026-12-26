@@ -78,6 +78,8 @@ export default async function LoginPage({
         </section>
 
         <aside className="lg-aside" aria-labelledby="login-next">
+          {/* eslint-disable-next-line @next/next/no-img-element -- an SVG gains nothing from the image optimizer. */}
+          <img src="/brand/ferret-on-brand.svg" width={440} height={241} alt="" className="lg-ferret" />
           <p id="login-next" className="lv-eyebrow">What happens next</p>
           <ol className="lg-steps">
             <li>

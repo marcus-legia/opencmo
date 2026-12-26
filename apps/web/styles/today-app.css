@@ -6,8 +6,8 @@
 html[data-ui="v2"] body { margin: 0; background: #f7f6f3; }
 html[data-ui="v2"][data-theme="dark"] body { background: #121110; }
 
-/* The design system sets headings in its display serif for every signed-in page; the canvas inherits Geist from `.k`. */
-html[data-ui="v2"] .k :is(h1, h2, h3, h4) { font-family: Geist, ui-sans-serif, system-ui, sans-serif; }
+/* The design system sets headings in its display serif for every signed-in page; the canvas inherits Inter from `.k`. */
+html[data-ui="v2"] .k :is(h1, h2, h3, h4) { font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
 
 /* The artboards rely on the browser's list markers; the app's base CSS turns them off. */
 html[data-ui="v2"] .k ul { list-style: disc; }
@@ -15,7 +15,7 @@ html[data-ui="v2"] .k ol { list-style: decimal; }
 
 /* ---- the editor's frame (Editor.dc.html): its tokens ---- */
 .k.pg-editor{--bg:#f7f6f3;--panel:#ffffff;--raised:#f1efeb;--hover:#ebe8e3;--line:#e7e3dc;--line-2:#d8d2c8;--text:#191816;--muted:#625b52;--subtle:#736c62;--accent:#3b4cca;--accent-hover:#2f3fb0;--accent-ink:#ffffff;--accent-wash:#e9ebfa;--ok:#1e8a5e;--ok-wash:#e3f3ec;--warn:#a86a12;--warn-wash:#f8eedc;--bad:#b4402f;--bad-wash:#f8e5e1;--top:#ffffff;--stage:#e9e6e0;--clip:#5a6fd6;--clip-2:#2f7d6b;--cap:#a86a12;--music:#7a6a9a;
-font-family:Geist,ui-sans-serif,system-ui,sans-serif;color:var(--text);background:var(--bg);height:100vh;min-height:820px;font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column}
+font-family:Inter,ui-sans-serif,system-ui,sans-serif;color:var(--text);background:var(--bg);height:100vh;min-height:820px;font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column}
 html[data-theme="dark"] .k.pg-editor{--bg:#121110;--panel:#181715;--raised:#201e1c;--hover:#262421;--line:#2a2825;--line-2:#36332f;--text:#f2efe9;--muted:#a59e93;--subtle:#8a847b;--accent:#8b97ff;--accent-hover:#a8b1ff;--accent-ink:#0e1024;--accent-wash:#22264a;--ok:#4cc497;--ok-wash:#173328;--warn:#e7a948;--warn-wash:#3a2c14;--bad:#ef7b6a;--bad-wash:#3a1d18;--top:#0e0d0c;--stage:#0b0a09;--clip:#6b7cf0;--clip-2:#3c9a85;--cap:#c98a2a;--music:#8d7cb3}
 :where(.k.pg-editor) *{box-sizing:border-box}
 :where(.k.pg-editor) button{font:inherit;color:inherit;cursor:pointer}
@@ -26,8 +26,8 @@ html[data-theme="dark"] .k.pg-editor{--bg:#121110;--panel:#181715;--raised:#201e
    Its design-system tokens point at the artboard's; the theme switch and the credits leave its top bar (the app sets
    the theme, Billing shows the credits). Lanes and media colours keep their own. */
 .pg-editor :is(.ed2, [data-clip]) {
-  --ds-font-sans: Geist, ui-sans-serif, system-ui, sans-serif;
-  --ds-font-display: Geist, ui-sans-serif, system-ui, sans-serif;
+  --ds-font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --ds-font-display: Inter, ui-sans-serif, system-ui, sans-serif;
   --ds-font-mono: "Geist Mono", ui-monospace, monospace;
   --ds-bg: var(--bg); --ds-app: var(--bg); --ds-panel: var(--panel); --ds-raised: var(--raised);
   --ds-ink-0: var(--bg); --ds-ink-1: var(--bg); --ds-ink-2: var(--raised); --ds-ink-3: var(--raised); --ds-ink-4: var(--panel); --ds-ink-7: var(--raised); --ds-ink-8: var(--line-2);
@@ -37,7 +37,7 @@ html[data-theme="dark"] .k.pg-editor{--bg:#121110;--panel:#181715;--raised:#201e
   --ds-lapis-900: var(--text); --ds-lapis-700: var(--text); --ds-lapis-500: var(--muted); --ds-lapis-100: var(--raised);
   --ds-marble-50: var(--raised); --ds-marble-100: var(--raised); --ds-gold-500: var(--line-2); --ds-gold-line: var(--line-2); --ds-gold-text: var(--muted);
   --ds-focus: var(--accent); --ds-selected: var(--accent);
-  font-family: Geist, ui-sans-serif, system-ui, sans-serif;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }
 .pg-editor .ed2-top :is(.ed2-theme, .ed2-credits) { display: none; }
 
@@ -49,7 +49,7 @@ html[data-theme="dark"] .k.pg-editor{--bg:#121110;--panel:#181715;--raised:#201e
 .pg-editor .ed2-home { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 13.5px; }
 .pg-editor .ed2-home:hover { background: var(--hover); color: var(--text); }
 .pg-editor .ed2-divider { width: 1px; height: 18px; background: var(--line-2); flex-shrink: 0; }
-.pg-editor .ed2-top .beta-badge { height: 18px; padding: 0 6px; border: 0; border-radius: 4px; background: var(--raised); color: var(--subtle); font: 500 12px Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; display: inline-flex; align-items: center; }
+.pg-editor .ed2-top .beta-badge { height: 18px; padding: 0 6px; border: 0; border-radius: 4px; background: var(--raised); color: var(--subtle); font: 500 12px Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none; display: inline-flex; align-items: center; }
 .pg-editor .ed2-top .ed2-status { font-size: 12.5px; color: var(--subtle); background: transparent; border: 0; padding: 0; gap: 5px; }
 .pg-editor .ed2-top .ed2-status::before { content: "·"; margin-right: 2px; }
 .pg-editor .ed2-top .ed2-status-dot { display: none; }
@@ -71,7 +71,7 @@ html[data-theme="dark"] .k.pg-editor{--bg:#121110;--panel:#181715;--raised:#201e
 .pg-editor .ed2-left-tabs .ed2-tab[aria-selected="true"] { background: var(--raised); color: var(--text); border: 0; }
 
 .pg-editor .ed2-scr { padding: 12px; gap: 10px; }
-.pg-editor .ed2-scr-title { min-width: 0; flex: 1 1 auto; font-size: 14px; font-weight: 600; font-family: Geist, ui-sans-serif, system-ui, sans-serif; }
+.pg-editor .ed2-scr-title { min-width: 0; flex: 1 1 auto; font-size: 14px; font-weight: 600; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
 .pg-editor .ed2-scr-label { font-size: 12.5px; color: var(--subtle); text-transform: none; letter-spacing: 0; font-weight: 400; }
 .pg-editor .ed2-scr-caption { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding: 9px 10px; border: 1px dashed var(--line); border-radius: 8px; }
 .pg-editor .ed2-scr-caption-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

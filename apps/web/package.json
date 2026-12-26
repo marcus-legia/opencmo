@@ -28,7 +28,7 @@
     "check:pricing": "NODE_OPTIONS=--conditions=react-server tsx lib/pricing.check.ts",
     "check:safety": "tsx lib/check-safety.check.ts",
     "check:deploy": "tsx lib/deploy.check.ts",
-    "check:blog": "tsx lib/blog.check.ts",
+    "check:blog": "tsx lib/blog.check.ts && tsx lib/guides.check.ts",
     "test:scenarios": "playwright test -c scenarios/playwright.config.ts"
   },
   "dependencies": {

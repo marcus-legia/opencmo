@@ -25,7 +25,7 @@ export function FooterLinks() {
               <TokenAddress />
             </div>
             <p className="lv-foot-support">
-              <span className="lv-mono-eyebrow">Questions or billing</span>
+              <span className="lv-eyebrow">Questions or billing</span>
               <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
             </p>
           </div>
@@ -78,7 +78,7 @@ function TokenAddress() {
   return (
     <p className="lv-foot-token">
       <span className="lv-foot-token-ca">
-        <span className="lv-mono-eyebrow">{TOKEN.symbol} CA</span>
+        <span className="lv-eyebrow">{TOKEN.symbol} CA</span>
         <code>{TOKEN.ca}</code>
         <button type="button" onClick={copy} aria-label="Copy contract address">{copied ? "Copied" : "Copy"}</button>
       </span>

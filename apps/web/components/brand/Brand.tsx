@@ -1,18 +1,13 @@
-import Image from "next/image";
-
-/** Uses Ferreto's real assets instead of redrawing the logo in text. */
-export function Brand() {
+/**
+ * The ferret's face and the name, for signed-in pages and small headers. Pages with room show the ferret at its laptop
+ * instead (`LogoMark`, components/landing/Glyphs). docs/brand.md says which goes where.
+ */
+export function Brand({ size = 28 }: { size?: number }) {
   return (
-    <span className="brand-lockup">
+    <span className="inline-flex items-center gap-2 whitespace-nowrap">
       {/* SVG gains nothing from the image optimizer, so it stays a plain <img>. */}
-      <img src="/logo.svg" width="57" height="32" alt="" />
-      <span>Ferreto</span>
+      <img src="/icon.svg" width={size} height={size} alt="" className="flex-none" />
+      <span style={{ font: `800 ${Math.round(size * 0.68)}px/1 Inter, system-ui, sans-serif`, letterSpacing: "-.03em" }}>Ferreto</span>
     </span>
   );
-}
-
-// The source PNG is 480px but `.empty-mascot` draws it at 140px; declaring the drawn
-// size lets next/image serve a small WebP/AVIF instead of the full PNG.
-export function Mascot({ className = "" }: { className?: string }) {
-  return <Image className={className} src="/mascot/logo-poster.png" width={140} height={140} alt="" />;
 }

@@ -1,5 +1,7 @@
 # Nhân vật OpenCMO
 
+> The mascot of OpenCMO, no longer used: Ferreto's brand is the ferret ([[docs/brand]]).
+
 Concept trắng kem đã được Marcus duyệt. Model dựng bằng lệnh `execute_blender_code`
 qua Blender MCP, có 25 bộ phận, vật liệu và cạnh bo được xuất vào GLB.
 

@@ -3,6 +3,7 @@ import { CATEGORIES } from "@/content/blog/categories";
 import { getAllPosts } from "@/lib/blog";
 import { priceText } from "@/lib/billing/credits";
 import { priceList, topUpsOnSale } from "@/lib/billing-catalog";
+import { GUIDE_LIST } from "@/lib/guides";
 import { absoluteUrl, blogUrl, SITE_DESCRIPTION } from "@/lib/site";
 
 // Prices are read at request time, like the pricing page: a build-time copy would print last month's numbers.
@@ -39,6 +40,7 @@ export async function GET() {
     "## Links",
     "",
     `- [Home](${absoluteUrl("/")}): product overview and pricing`,
+    ...GUIDE_LIST.map((g) => `- [${g.name}](${absoluteUrl(g.path)}): ${g.line}`),
     `- [Blog](${blogUrl()}): guides on finding customers, positioning, and writing to them`,
     "",
     ...CATEGORIES.flatMap((category) => {
