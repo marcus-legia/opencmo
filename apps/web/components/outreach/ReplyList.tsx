@@ -31,6 +31,7 @@ import { moneyText, type Currency, type Money } from "@/lib/outreach/numbers";
 import { emailTail, senderMissing, type RadarView } from "@/lib/outreach/view";
 
 import { ConfirmSent } from "./ConfirmSent";
+import { SendingPaused } from "./InboxHealth";
 import { DESK_ACTIONS, Desk, DeskEmpty, DeskHeader, DeskRow, DeskTabs, SHEET, SHEET_FIELD } from "./Desk";
 import type { PersonAction } from "./PeopleList";
 import { Earned, WorthForm } from "./Worth";
@@ -44,10 +45,12 @@ export function ReplyList({
   view,
   busy,
   act,
+  resume,
 }: {
   view: RadarView;
   busy: boolean;
   act: (id: string, body: PersonAction) => void;
+  resume: () => void;
 }) {
   const [tab, setTab] = useState<ReplyTab>("replies");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -94,6 +97,8 @@ export function ReplyList({
   };
 
   return (
+    <div className="flex min-w-0 flex-col gap-4">
+    {tab === "follow_ups" ? <SendingPaused sending={view.sending} busy={busy} resume={resume} /> : null}
     <Desk
       head={
         <DeskTabs
@@ -142,6 +147,7 @@ export function ReplyList({
         <DeskEmpty testId="reply-empty">{EMPTY[tab]}</DeskEmpty>
       )}
     </Desk>
+    </div>
   );
 }
 
@@ -240,20 +246,24 @@ function ConversationCard({
   const blanks = answerBlanks(text);
   const lastCurrency: Currency = view.conversations.find((x) => x.worth)?.worth?.currency ?? "USD";
   const mailbox = view.mailbox;
-  const capReached = view.sending.sent >= view.sending.cap;
+  // Only a follow-up is a cold email: the day's limit and a stop never hold an answer.
+  const cold = tab === "follow_ups";
+  const capReached = cold && view.sending.sent >= view.sending.cap;
+  const paused = cold && view.sending.pause !== null;
   const sending = c.messages.some((m) => m.sending);
-  // A follow-up is still a cold email: the same rule as the first one.
-  const missing = tab === "follow_ups" ? senderMissing(view) : null;
+  const missing = cold ? senderMissing(view) : null;
   const blocked =
-    !mailbox || mailbox.disconnected || capReached || missing !== null;
+    !mailbox || mailbox.disconnected || capReached || paused || missing !== null;
   const note = !mailbox
     ? "Connect your Gmail in Settings to send."
     : mailbox.disconnected
       ? "Your Gmail lost its connection. Connect it again in Settings."
       : blanks.length > 0
         ? "Fill in the blanks and it is ready to send."
+        : paused
+        ? "New emails are paused. See the note above."
         : capReached
-        ? `Today's ${view.sending.cap} emails are sent. The rest wait for tomorrow.`
+        ? `Today's ${view.sending.cap} new emails are sent. The rest wait for tomorrow.`
         : tab === "replies" && c.reply?.from && c.reply.from !== c.email
           ? `From ${mailbox.address} to ${c.reply.from}`
           : `From ${mailbox.address}`;

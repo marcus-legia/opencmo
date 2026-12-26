@@ -13,11 +13,11 @@ import { Switch } from "@/components/shadcn/switch";
 import { Count } from "@/components/today/motion";
 import {
   ANYWHERE,
-  PER_DAY_MAX,
   type RadarPlace,
   type RadarView,
   whereLabel,
 } from "@/lib/outreach/view";
+import { MAILBOX_MAX } from "@/lib/outreach/health";
 import { cn } from "@/lib/utils";
 
 import { PlacePicker } from "./PlacePicker";
@@ -123,8 +123,11 @@ export function RadarPanel({
 
   const { enabled, perDay, scope, location } = view.settings;
   const fewer = Math.max(1, perDay - STEP);
-  const more = Math.min(PER_DAY_MAX, perDay < STEP ? STEP : perDay + STEP);
+  const more = Math.min(MAILBOX_MAX, perDay < STEP ? STEP : perDay + STEP);
   const where = whereLabel(view);
+  // A mailbox still building its record sends fewer, and the radar looks for no more than it can send.
+  const held = view.sending.ramp !== null && view.sending.ramp < perDay ? view.sending.ramp : null;
+  const today = held ?? Math.min(perDay, MAILBOX_MAX);
 
   const toggle = (
           <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
@@ -159,7 +162,7 @@ export function RadarPanel({
               variant="ghost"
               size="icon-sm"
               aria-label="More emails a day"
-              disabled={busy || perDay >= PER_DAY_MAX}
+              disabled={busy || perDay >= MAILBOX_MAX}
               onClick={() => save({ perDay: more })}
             >
               +
@@ -227,7 +230,7 @@ export function RadarPanel({
 
         <Row
           title="Emails a day"
-          line={`About this many new people a day, less the ones still waiting for you.${person ? ` A full day uses about ${priceLabel(person * perDay)}.` : ""}`}
+          line={`About this many new people a day, less the ones still waiting for you.${held ? ` Your Gmail sends ${held} a day for now, so the radar finds ${held}.` : ""}${person ? ` A full day uses about ${priceLabel(person * today)}.` : ""}`}
         >
           {stepper}
         </Row>

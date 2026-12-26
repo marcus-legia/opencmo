@@ -35,6 +35,8 @@ async function seedFounder(db: SupabaseClient): Promise<{ user: E2EUser; ids: Re
     if (r.error) throw new Error(`Could not seed ${what}: ${r.error.message}`);
   };
   must(await db.from("profiles").update({ plan: "starter", timezone: "UTC" }).eq("id", user.id), "the plan");
+  // The list of dead addresses is shared by every founder: a bounce in one test must not stop the next.
+  must(await db.from("email_invalid_addresses").delete().in("email", PEOPLE.map((p) => p.email)), "live addresses");
   // 50 credits, in thousandths: a connected Gmail and each email cost some.
   must(await db.from("credit_ledger").insert({ user_id: user.id, delta: 50_000, reason: "E2E top-up" }), "credits");
   must(await db.from("marketing_documents").insert({ user_id: user.id, kind: "product", version: 1, created_by: "user",
@@ -360,4 +362,48 @@ test("a webhook with a bad signature is refused and changes nothing", async ({ r
     data: raw,
   });
   expect(response.status()).toBe(401);
+});
+
+test("three emails that come back pause new ones; the founder reads why and starts again", async ({ page }) => {
+  const db = admin();
+  const { user, ids } = await seedFounder(db);
+  const must = (r: { error: { message: string } | null }) => expect(r.error).toBeNull();
+  must(await db.rpc("outreach_mailbox_save", { p_user: user.id, p_account: `fake-gmail-e2e-${user.id}`, p_address: "me@agency.test" }));
+  must(await db.rpc("outreach_domain_save", { p_user: user.id, p_address: "me@agency.test", p_weak: false,
+    p_domain: { kind: "domain", spf: "ok", dkim: "missing", dmarc: "missing", ok: false } }));
+  await signIn(page, user);
+  await page.goto("/app/agents/email");
+  for (const p of PEOPLE) await sendFirst(page, ids[p.site], p.name);
+
+  // Settings says what the domain still needs, with the record to copy.
+  await page.goto("/app/agents/email/settings");
+  await expect(page.getByTestId("mail-inbox")).toContainText("may send 10 new emails a day");
+  await expect(page.getByTestId("domain-spf")).toContainText("On");
+  await expect(page.getByTestId("domain-dkim")).toContainText("Authenticate email");
+  await expect(page.getByTestId("domain-dmarc")).toContainText("_dmarc.agency.test");
+  await expect(page.getByTestId("sending-paused")).toHaveCount(0);
+
+  for (const p of PEOPLE.slice(0, 3)) {
+    const sent = await firstEmail(db, ids[p.site]);
+    await webhook(page.request, {
+      event: "email.bounced",
+      account: { accountId: sent.account, platform: "google", username: "me@agency.test" },
+      email: { messageId: sent.id, threadId: sent.thread },
+      bounce: { recipient: p.email, type: "hard", status: "5.1.1", recommendedAction: "remove", bounceMessageId: `b-${randomUUID()}` },
+    });
+  }
+  must(await db.from("outreach_people").update({ next_followup_at: new Date(Date.now() - 60_000).toISOString() }).eq("id", ids["four.test"]));
+  await page.goto("/app/agents/email/replies?tab=follow_ups");
+  await expect(page.getByTestId("sending-paused")).toContainText("3 of your last 4 emails came back");
+  const four = await conversation(page, "Four Agency");
+  await expect(four.getByTestId("reply-send")).toBeDisabled();
+  // The route refuses it too, whatever the page shows.
+  const refused = await page.request.patch(`/api/v1/outreach/people/${ids["four.test"]}`, { data: { action: "follow_up", body: "Hi" } });
+  expect(await refused.text()).toContain("New emails are paused");
+
+  await page.getByTestId("sending-resume").click();
+  await expect(page.getByTestId("sending-paused")).toHaveCount(0);
+  await four.getByTestId("reply-send").click();
+  await expect.poll(async () => (await db.from("outreach_messages").select("status, from_email")
+    .eq("person_id", ids["four.test"]).eq("kind", "follow_up").maybeSingle()).data).toMatchObject({ status: "sent", from_email: "me@agency.test" });
 });

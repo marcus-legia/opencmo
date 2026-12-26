@@ -11,6 +11,7 @@ import { vapidFromEnv } from "@/lib/notify/push";
 import { runAutoTopUps } from "@/lib/billing/auto-topup";
 import { sendCreditEmails } from "@/lib/notify/credits";
 import { sendReplyAlerts } from "@/lib/notify/reply-alert";
+import { checkDueDomains } from "@/lib/outreach/domain";
 import { outreachHourly } from "@/lib/outreach/inbox";
 import { mailAdapter } from "@/lib/outreach/mail";
 import { enqueueDueLoops } from "@/lib/cmo/schedule";
@@ -57,7 +58,10 @@ async function run(request: NextRequest) {
     return NextResponse.json({ error: "Could not read users." }, { status: 500 });
   }
   // Cold outreach spec 06: replies still to read, unsubscribe mail, silent threads closed. Never fails the schedule.
-  await outreachHourly(admin, outreachMail());
+  const mail = outreachMail();
+  await outreachHourly(admin, mail);
+  // SPF, DKIM and DMARC of the mailboxes connected here, once a week or the day after something was wrong.
+  if (mail && mail.name !== "fake") await checkDueDomains(admin);
   // Replies read just now, or whose email failed earlier: the founder is told once each.
   await sendReplyAlerts(admin, emailSender(), vapidFromEnv(), { appUrl: SITE_URL });
   // Charge before writing: an account topped up now is not also told that it is low.

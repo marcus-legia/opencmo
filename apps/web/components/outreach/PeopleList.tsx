@@ -38,6 +38,7 @@ import { unclearWarning, type Money } from "@/lib/outreach/numbers";
 import { cn } from "@/lib/utils";
 
 import { ConfirmSent } from "./ConfirmSent";
+import { SendingPaused } from "./InboxHealth";
 import { DESK_ACTIONS, Desk, DeskEmpty, DeskHeader, DeskRow, DeskTabs, SHEET, SHEET_FIELD, SHEET_LINE } from "./Desk";
 
 export type PersonAction =
@@ -68,11 +69,13 @@ export function PeopleList({
   busy,
   act,
   connectGmail,
+  resume,
 }: {
   view: RadarView;
   busy: boolean;
   act: (id: string, body: PersonAction) => void;
   connectGmail: () => void;
+  resume: () => void;
 }) {
   const [filter, setFilter] = useState<PeopleFilter>(ALL_PEOPLE);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -100,7 +103,8 @@ export function PeopleList({
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {unclear ? (
+      <SendingPaused sending={view.sending} busy={busy} resume={resume} />
+      {unclear && !view.sending.pause ? (
         <p
           className="m-0 rounded-md border border-destructive/40 bg-destructive-wash px-3 py-2 text-sm"
           role="status"
@@ -204,6 +208,7 @@ export function PeopleList({
             missing: senderMissing(view),
             capReached: view.sending.sent >= view.sending.cap,
             cap: view.sending.cap,
+            paused: view.sending.pause !== null,
           }}
           act={act}
           connectGmail={connectGmail}
@@ -272,6 +277,8 @@ function PersonCard({
     missing: string | null;
     capReached: boolean;
     cap: number;
+    /** Cold emails are stopped; the line above the list says why. */
+    paused: boolean;
   };
   act: (id: string, body: PersonAction) => void;
   connectGmail: () => void;
@@ -568,6 +575,7 @@ function PersonCard({
                   !p.draft ||
                   p.state !== "waiting" ||
                   mail.capReached ||
+                  mail.paused ||
                   mail.missing !== null ||
                   !subject.trim() ||
                   !body.trim()
@@ -621,8 +629,10 @@ function PersonCard({
               >
                 {p.state === "unchecked"
                   ? "This address is still being checked."
+                  : mail.paused
+                    ? "New emails are paused. See the note above."
                   : mail.capReached
-                    ? `Today's ${mail.cap} emails are sent. The rest wait for tomorrow.`
+                    ? `Today's ${mail.cap} new emails are sent. The rest wait for tomorrow.`
                     : `From ${mail.mailbox.address}`}
               </p>
             ) : null}

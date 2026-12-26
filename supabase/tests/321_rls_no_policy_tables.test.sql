@@ -30,6 +30,7 @@ insert into intended values
   ('legacy_photo_posts'),  -- wave 4b A3: deleted photo posts, kept for support only
   ('mcp_confirms'),
   ('orphan_scan_cursors'),
+  ('outreach_senders'),  -- 2026-12-26: a mailbox's sending record; the founder reads theirs through outreach_send_today()
   ('product_events'),
   ('provider_prices'),
   ('provider_spend_cap'),
