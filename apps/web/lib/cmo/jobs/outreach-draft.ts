@@ -14,6 +14,8 @@
 
 import { z } from "zod";
 
+import { readStep, writeStep } from "@/lib/outreach/work";
+
 import { readSite, SiteError, type SiteSnapshot } from "../site";
 import { skillText } from "../skills";
 import { cleanUntrusted, escapeAttribute, escapeForTag } from "../untrusted";
@@ -224,7 +226,7 @@ export async function outreachDraft(ctx: JobContext): Promise<JobOutput> {
   let drafted = 0;
   for (const target of targets) {
     const label = target.name || target.site;
-    const site = await ctx.step("read", `Read ${label}'s website`, async () => {
+    const site = await ctx.step("read", readStep(label), async () => {
       // A stranger's site that fails in any way is no site: it must never stop the other people's emails.
       try {
         return siteText(await readSite(target.site));
@@ -256,7 +258,7 @@ export async function outreachDraft(ctx: JobContext): Promise<JobOutput> {
         label: "outreach_draft",
         failure: "We could not write this email. Try again in a minute.",
       });
-    const draft = await ctx.step("think", `Write to ${label}`, async () => {
+    const draft = await ctx.step("think", writeStep(label), async () => {
       const first = await write();
       if (!givesAway(`${first.subject}\n${first.body}`)) return first;
       // Once more, told what went wrong; a second slip is kept and the founder edits it.

@@ -1,13 +1,13 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { Button } from "@/components/shadcn/button";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/shadcn/select";
 import { priceLabel, priceText } from "@/lib/billing/credits";
-import { CURRENCIES, CURRENCY_SIGN, moneyList, parseWorth, pricedLine, type Currency, type Money, type Numbers } from "@/lib/outreach/numbers";
+import { CURRENCIES, CURRENCY_SIGN, moneyList, moneyText, parseWorth, pricedLine, type Currency, type Money, type Numbers } from "@/lib/outreach/numbers";
 import { cn } from "@/lib/utils";
 
 /**
@@ -86,7 +86,18 @@ export function WorthForm({
 }
 
 /** What came back beside what it took: the founder's own amounts, and the credits the ledger says the agent used. */
-export function Earned({ total, when, className }: { total: Numbers["total"]; when: string; className?: string }) {
+export function Earned({
+  total,
+  when,
+  className,
+  added = null,
+}: {
+  total: Numbers["total"];
+  when: string;
+  className?: string;
+  /** Just won: the total counts up by this. */
+  added?: Money | null;
+}) {
   if (total.earned.length === 0) return null;
   const partial = pricedLine(total);
   return (
@@ -95,7 +106,7 @@ export function Earned({ total, when, className }: { total: Numbers["total"]; wh
         <div>
           <dt className="text-[13px] text-muted-foreground">Customers you won with Ferreto</dt>
           <dd className="m-0 text-3xl leading-tight font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere]" data-testid="earned-money">
-            {moneyList(total.earned)}
+            {added ? <CountUp all={total.earned} added={added} /> : moneyList(total.earned)}
           </dd>
         </div>
         <div>
@@ -111,4 +122,29 @@ export function Earned({ total, when, className }: { total: Numbers["total"]; wh
       </p>
     </div>
   );
+}
+
+const COUNT_MS = 1_100;
+/** Counting starts as the card that carries it lands (`Flip`). */
+const COUNT_AFTER_MS = 900;
+
+/** The total rising from what it was to what it is, in the currency that was added; the others stand still. */
+function CountUp({ all, added }: { all: Money[]; added: Money }) {
+  const [part, setPart] = useState(() => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0));
+  useEffect(() => {
+    if (part === 1) return;
+    let frame = 0;
+    const from = performance.now() + COUNT_AFTER_MS;
+    const step = (t: number) => {
+      const x = Math.min(1, Math.max(0, (t - from) / COUNT_MS));
+      setPart(1 - (1 - x) ** 3);
+      if (x < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Whole units while it moves; the exact amount once it lands.
+  const text = all.map((m) => (m.currency !== added.currency || part === 1 ? moneyText(m) : moneyText({ ...m, cents: Math.round((m.cents - added.cents * (1 - part)) / 100) * 100 })));
+  return <>{text.join(" and ")}</>;
 }

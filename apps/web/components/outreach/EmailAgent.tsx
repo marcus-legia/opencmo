@@ -35,6 +35,8 @@ import { EmailMark } from "./EmailToday";
 import { NumbersView } from "./NumbersView";
 import { PeopleList, type PersonAction } from "./PeopleList";
 import { PlacePicker } from "./PlacePicker";
+import { useWork } from "./useWork";
+import { WorkStrip } from "./WorkStrip";
 import { RadarPanel, type RadarChange } from "./RadarPanel";
 import { ReplyList } from "./ReplyList";
 
@@ -129,11 +131,9 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
   }, [demo, view, take]);
 
   // While the website is read or a search runs, the status line and the list follow it.
-  const live =
-    view?.reading ||
-    view?.drafting ||
-    view?.settings.status === "running" ||
-    view?.conversations.some((c) => c.reply?.writing);
+  const working = Boolean(view?.reading || view?.drafting || view?.settings.status === "running");
+  const work = useWork(working, () => void api<RadarView>("/outreach").then(take, () => undefined));
+  const live = working || view?.conversations.some((c) => c.reply?.writing);
   useEffect(() => {
     if (!live) return;
     const timer = setInterval(() => {
@@ -271,10 +271,13 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
     <>
       <Header
         tab={tab}
-        status={statusLine(view)}
+        status={work?.searching && !work.writing ? "Working now." : statusLine(view)}
         state={radarState(view)}
         toAnswer={replyCounts(view.conversations, new Date()).replies}
       />
+      {tab === "drafts" || tab === "radar" ? (
+        <WorkStrip work={work} zones={view.zones.filter((z) => z.enabled).map((z) => z.who)} className="mb-4 rounded-lg border" />
+      ) : null}
       {error ? (
         <p
           className="mb-4 animate-rise rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"

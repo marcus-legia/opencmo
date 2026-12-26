@@ -8,6 +8,7 @@ import { Button } from "@/components/shadcn/button";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import { Textarea } from "@/components/shadcn/textarea";
+import { Flip } from "@/components/today/flip";
 import { cn } from "@/lib/utils";
 import {
   CLOSED_LABEL,
@@ -73,12 +74,20 @@ export function ReplyList({
 
   // Won moves them to Closed: the founder goes with them, to what it adds up to.
   const [winning, setWinning] = useState<string | null>(null);
+  // The one moment that celebrates: the card turns over and the money counts up, once.
+  const [justWon, setJustWon] = useState<string | null>(null);
   useEffect(() => {
     if (!winning || !view.conversations.some((c) => c.id === winning && c.state === "won")) return;
     setWinning(null);
+    setJustWon(winning);
     setTab("closed");
     setOpenId(winning);
   }, [winning, view.conversations]);
+  useEffect(() => {
+    if (!justWon) return;
+    const timer = setTimeout(() => setJustWon(null), 4_000);
+    return () => clearTimeout(timer);
+  }, [justWon]);
   const won = (id: string, worth: Money | null) => {
     setWinning(id);
     act(id, { action: "won", worth });
@@ -127,6 +136,7 @@ export function ReplyList({
           busy={busy}
           act={act}
           won={won}
+          justWon={justWon === open.c.id}
         />
       ) : (
         <DeskEmpty testId="reply-empty">{EMPTY[tab]}</DeskEmpty>
@@ -186,6 +196,7 @@ function ConversationCard({
   busy,
   act,
   won,
+  justWon,
 }: {
   n: number;
   c: Conversation;
@@ -195,6 +206,7 @@ function ConversationCard({
   busy: boolean;
   act: (id: string, body: PersonAction) => void;
   won: (id: string, worth: Money | null) => void;
+  justWon: boolean;
 }) {
   const back = isBack(c, now);
   // One question at a time under the email: the day they come back, or what they are worth.
@@ -354,11 +366,17 @@ function ConversationCard({
         ) : null}
 
         {c.state === "won" ? (
-          <Earned
-            total={view.numbers.all.total}
-            when="All customers so far, by the amounts you entered."
-            className="rounded-lg bg-primary-wash px-4 py-4"
-          />
+          <Flip
+            on={justWon && view.numbers.all.total.earned.length > 0}
+            back={<span className="flex size-full items-center justify-center rounded-lg bg-primary text-xl font-semibold text-primary-foreground">You won a customer</span>}
+          >
+            <Earned
+              total={view.numbers.all.total}
+              when="All customers so far, by the amounts you entered."
+              className="rounded-lg bg-primary-wash px-4 py-4"
+              added={justWon ? c.worth : null}
+            />
+          </Flip>
         ) : null}
 
         <div className="flex flex-col gap-3" data-testid="our-messages">

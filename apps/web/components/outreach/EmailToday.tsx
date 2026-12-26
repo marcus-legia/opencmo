@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 
 import { api } from "@/components/clipping/api";
 import { Icon } from "@/components/icons";
@@ -9,12 +9,18 @@ import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { cardSurfaceClassName } from "@/components/shadcn/card";
 import { CompanyLogo } from "@/components/today/company-logo";
-import { Count } from "@/components/today/motion";
+import { Flip } from "@/components/today/flip";
+import { Count, useListMotion } from "@/components/today/motion";
 import { priceLabel } from "@/lib/billing/credits";
 import { moneyList } from "@/lib/outreach/numbers";
 import { filterConversations, isBack, replyCounts, type Conversation } from "@/lib/outreach/replies";
 import { ALL_PEOPLE, filterPeople, statusLine, type RadarView } from "@/lib/outreach/view";
+import type { RadarWork } from "@/lib/outreach/work";
 import { cn } from "@/lib/utils";
+
+import { useWork } from "./useWork";
+import { Radar } from "./WorkScene";
+import { WorkStrip } from "./WorkStrip";
 
 /** Ready emails shown before the button that opens them all. */
 const SHOWN = 4;
@@ -40,7 +46,7 @@ export function EmailMark({ size = 40 }: { size?: number }) {
  * The radar as the Email agent holds it, for the Feed: read when the page opens and again whenever `version` moves (a
  * job finished, the founder pressed Refresh). `failed`: the Feed keeps its own plain rows instead.
  */
-export function useEmailToday(version: unknown): { view: RadarView | null; failed: boolean } {
+export function useEmailToday(version: unknown): { view: RadarView | null; work: RadarWork | null; failed: boolean } {
   const [state, setState] = useState<{ view: RadarView | null; failed: boolean }>({ view: null, failed: false });
   const read = useCallback(
     () =>
@@ -57,10 +63,12 @@ export function useEmailToday(version: unknown): { view: RadarView | null; faile
   const live = state.view !== null && (state.view.reading || state.view.drafting || state.view.settings.status === "running");
   useEffect(() => {
     if (!live) return;
-    const timer = setInterval(() => void read(), 8000);
+    // `useWork` reads again the moment something lands; this is for a job that never says so.
+    const timer = setInterval(() => void read(), 30_000);
     return () => clearInterval(timer);
   }, [live, read]);
-  return state;
+  const work = useWork(live, () => void read());
+  return { ...state, work };
 }
 
 const when = (iso: string | null, now: Date): string => {
@@ -76,8 +84,9 @@ const when = (iso: string | null, now: Date): string => {
  * the emails that are ready, each with the reason Ferreto chose that business. Everything here is a link into the Email
  * agent; nothing is sent from the Feed.
  */
-export function EmailToday({ view }: { view: RadarView | null }) {
+export function EmailToday({ view, work, settingUp = false }: { view: RadarView | null; work: RadarWork | null; settingUp?: boolean }) {
   const now = useMemo(() => new Date(), [view]);
+  const listRef = useListMotion<HTMLUListElement>({ glow: true });
   if (!view) {
     return (
       <section className={cn(cardSurfaceClassName, "mb-8 overflow-hidden")} aria-busy="true" aria-label="Email" data-testid="feed-email">
@@ -125,7 +134,7 @@ export function EmailToday({ view }: { view: RadarView | null }) {
               </Badge>
             ) : null}
           </h2>
-          <p className="m-0 text-sm text-muted-foreground">{statusLine(view)}</p>
+          <p className="m-0 text-sm text-muted-foreground">{work?.searching && !work.writing ? "Working now." : settingUp && !work && view.zones.length === 0 ? "Starts as soon as your business is set up." : statusLine(view)}</p>
         </div>
         <Button asChild variant="ghost" size="sm" className="max-sm:hidden">
           <Link href={EMAIL} data-testid="feed-agent-email">
@@ -134,13 +143,15 @@ export function EmailToday({ view }: { view: RadarView | null }) {
         </Button>
       </div>
 
-      {top ? <Reply c={top} back={isBack(top, now)} more={replies.length - 1} now={now} /> : null}
+      <WorkStrip work={work} zones={view.zones.filter((z) => z.enabled).map((z) => z.who)} className="border-t" />
+
+      {top ? <Reply key={top.id} c={top} back={isBack(top, now)} more={replies.length - 1} now={now} /> : null}
 
       {ready.length > 0 ? (
         <div className="border-t">
-          <ul className="m-0 flex list-none flex-col p-0" data-testid="feed-email-ready">
+          <ul ref={listRef} className="relative m-0 flex list-none flex-col p-0" data-testid="feed-email-ready">
             {ready.slice(0, SHOWN).map((p) => (
-              <li key={p.id} className="border-b last:border-b-0">
+              <li key={p.id} data-motion={p.id} className="border-b bg-card last:border-b-0">
                 <Link
                   href={personHref(p.id)}
                   className="group flex min-h-[60px] items-center gap-3 px-5 py-2.5 text-foreground no-underline transition-colors outline-none hover:bg-accent/60 hover:text-foreground focus-visible:shadow-[inset_0_0_0_2px_var(--accent)] max-sm:px-4"
@@ -158,7 +169,7 @@ export function EmailToday({ view }: { view: RadarView | null }) {
             ))}
           </ul>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t bg-muted/40 px-5 py-3 max-sm:px-4">
-            <Button asChild variant={top ? "outline" : "brand"} className="max-sm:h-11 max-sm:w-full">
+            <Button asChild variant={top || settingUp ? "outline" : "brand"} className="max-sm:h-11 max-sm:w-full">
               <Link href={EMAIL} data-testid="feed-email-open">
                 {ready.length === 1 ? "Read the email that is ready" : `Read the ${ready.length} emails that are ready`}
               </Link>
@@ -178,7 +189,7 @@ export function EmailToday({ view }: { view: RadarView | null }) {
             </Link>
           </Button>
         </div>
-      ) : top ? null : searching ? (
+      ) : top || work ? null : searching ? (
         <Searching view={view} />
       ) : null}
 
@@ -221,31 +232,62 @@ export function EmailToday({ view }: { view: RadarView | null }) {
 
 /** The one thing worth stopping for: someone answered. Their words, large, and one button. */
 function Reply({ c, back, more, now }: { c: Conversation; back: boolean; more: number; now: Date }) {
+  const first = useFirstSight(back || !c.reply ? null : `${c.id}:${c.reply.receivedAt}`);
   const business = c.name || c.site;
   const who = c.personName ? `${c.personName}, ${business}` : business;
   return (
-    <div className="border-t bg-brand-wash px-5 py-5 max-sm:px-4" data-testid="feed-email-reply">
-      <div className="flex items-center gap-3">
-        <CompanyLogo name={business} site={c.site} size={32} />
-        <p className="m-0 min-w-0 flex-auto text-sm">
-          <span className="font-semibold">{back ? `Time to write to ${who} again` : `${who} wrote back`}</span>
-          <span className="block text-[13px] text-muted-foreground">{back ? "They said not now. This is the day you picked." : when(c.reply?.receivedAt ?? null, now)}</span>
-        </p>
+    <Flip
+      on={first}
+      className="border-t"
+      back={
+        <span className="flex size-full items-center justify-center gap-3 bg-brand text-lg font-semibold text-brand-foreground">
+          <Icon name="mail" size={24} /> You have a reply
+        </span>
+      }
+    >
+      <div className="bg-brand-wash px-5 py-5 max-sm:px-4" data-testid="feed-email-reply">
+        <div className="flex items-center gap-3">
+          <CompanyLogo name={business} site={c.site} size={32} />
+          <p className="m-0 min-w-0 flex-auto text-sm">
+            <span className="font-semibold">{back ? `Time to write to ${who} again` : `${who} wrote back`}</span>
+            <span className="block text-[13px] text-muted-foreground">{back ? "They said not now. This is the day you picked." : when(c.reply?.receivedAt ?? null, now)}</span>
+          </p>
+        </div>
+        {c.reply?.body ? <blockquote className="m-0 mt-3 line-clamp-3 text-lg leading-relaxed text-pretty">“{c.reply.body.trim()}”</blockquote> : null}
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button asChild variant="brand" className="px-5 max-sm:h-11">
+            <Link href={replyHref(c.id)}>{back ? "Write to them" : "Answer"}</Link>
+          </Button>
+          {!back && c.reply?.draft ? <span className="text-sm text-muted-foreground">Ferreto drafted one for you to check.</span> : null}
+          {more > 0 ? (
+            <Link href={`${EMAIL}/replies`} className="text-sm font-medium max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">
+              {more} more to answer
+            </Link>
+          ) : null}
+        </div>
       </div>
-      {c.reply?.body ? <blockquote className="m-0 mt-3 line-clamp-3 text-lg leading-relaxed text-pretty">“{c.reply.body.trim()}”</blockquote> : null}
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button asChild variant="brand" className="px-5 max-sm:h-11">
-          <Link href={replyHref(c.id)}>{back ? "Write to them" : "Answer"}</Link>
-        </Button>
-        {!back && c.reply?.draft ? <span className="text-sm text-muted-foreground">Ferreto drafted one for you to check.</span> : null}
-        {more > 0 ? (
-          <Link href={`${EMAIL}/replies`} className="text-sm font-medium max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">
-            {more} more to answer
-          </Link>
-        ) : null}
-      </div>
-    </div>
+    </Flip>
   );
+}
+
+const SEEN_KEY = "ferreto:replies-seen";
+
+/** True once per browser for each reply, so the card turns over for a new one and never again for the same. */
+function useFirstSight(id: string | null): boolean {
+  const [first, setFirst] = useState(false);
+  // Before paint, so the face never shows for a moment and then turns away.
+  useLayoutEffect(() => {
+    if (!id) return;
+    try {
+      const seen = (localStorage.getItem(SEEN_KEY) ?? "").split("\n");
+      if (seen.includes(id)) return;
+      localStorage.setItem(SEEN_KEY, [id, ...seen].slice(0, 50).join("\n"));
+      setFirst(true);
+    } catch {
+      // Storage is off: the reply is simply there.
+    }
+  }, [id]);
+  return first;
 }
 
 /** A new account's first minutes: what Ferreto is looking for, while it looks. */
@@ -253,11 +295,8 @@ function Searching({ view }: { view: RadarView }) {
   const zones = view.zones.filter((z) => z.enabled).slice(0, 4);
   return (
     <div className="flex items-center gap-6 border-t bg-muted/40 px-5 py-6 max-sm:flex-col max-sm:items-start max-sm:gap-4 max-sm:px-4" data-testid="feed-email-searching">
-      <span className="relative inline-flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-card" aria-hidden="true">
-        <span className="absolute inset-3 rounded-full border" />
-        <span className="absolute inset-[26px] rounded-full border" />
-        <span className="absolute inset-0 animate-[spin_3.6s_linear_infinite] rounded-full bg-[conic-gradient(from_0deg,transparent_70%,color-mix(in_srgb,var(--brand)_45%,transparent))] motion-reduce:animate-none" />
-        <span className="relative size-2 rounded-full bg-brand" />
+      <span className="shrink-0" aria-hidden="true">
+        <Radar size={80} />
       </span>
       <div className="min-w-0">
         <p className="m-0 text-base font-semibold">

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { api, jsonBody } from "@/components/clipping/api";
 import { useShellState } from "@/components/shell-v2/ShellState";
+import { SiteBoard } from "@/components/outreach/WorkScene";
 import { ConfirmBusiness, scanSite, type Scan } from "@/components/today/ConfirmBusiness";
 import { Icon } from "@/components/icons";
 import { Button } from "@/components/shadcn/button";
@@ -173,6 +174,14 @@ function Reading({ host }: { host: string }) {
       <div role="status">
         <p className="m-0 text-lg font-semibold">Reading your website…</p>
         <p className="m-0 mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">{host}</p>
+      </div>
+      {/* One request with no steps of its own, so the picture claims none: the website, being read. */}
+      <div className="h-56 [perspective:1000px] max-sm:h-48" aria-hidden="true">
+        <div className="h-full animate-board-in">
+          <div className="h-full animate-board-sway overflow-hidden rounded-lg border bg-card shadow-lg">
+            <SiteBoard host={host} busy />
+          </div>
+        </div>
       </div>
       <div className="flex flex-col gap-1" aria-hidden="true">
         {BUSINESS_FIELDS.map((f, i) => (
