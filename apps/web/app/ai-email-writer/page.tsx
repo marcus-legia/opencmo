@@ -3,6 +3,7 @@ import Link from "next/link";
 import { GuidePage, Part, Pitch, Source } from "@/components/landing/guides/GuidePage";
 import { InboxDemo } from "@/components/landing/InboxDemo";
 import { priceText } from "@/lib/billing/credits";
+import { DEFAULT_SETTINGS } from "@/lib/outreach/view";
 import { priceList, topUpsOnSale } from "@/lib/billing-catalog";
 import { GUIDES, guideMetadata } from "@/lib/guides";
 
@@ -89,7 +90,7 @@ export default async function AiEmailWriterPage() {
 
       <Pitch title="It finds the businesses as well">
         <p>You choose the towns, states or countries. Ferreto looks there for businesses that could use your work, checks an email address for each one, and has the emails written by morning.</p>
-        {agent ? <p>A full day of the Email agent is {priceText(agent.price)} credits, and 1 credit is $1. <Link href="/#pricing">See what a month comes to</Link>.</p> : null}
+        {agent ? <p>A full day of the Email agent, up to {DEFAULT_SETTINGS.perDay} first emails, is {priceText(agent.price)} credits, and 1 credit is $1. <Link href="/#pricing">See what a month comes to</Link>.</p> : null}
       </Pitch>
 
       <p className="ln-wrap ln-fine ln-after-pitch">Prefer to write them yourself? Take the <Link href={GUIDES.templates.path}>cold email templates</Link>, blank or filled in.</p>

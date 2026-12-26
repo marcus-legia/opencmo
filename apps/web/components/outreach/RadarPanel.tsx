@@ -93,7 +93,10 @@ export function RadarPanel({
   connectGmail: () => void;
 }) {
   // Always the day's total, never a price per person.
-  const person = useOptionalShellState()?.wallet.prices.outreach_radar;
+  const shell = useOptionalShellState();
+  const person = shell?.wallet.prices.outreach_radar;
+  // Before the first credits nothing searches in the morning, whatever the saved switch says.
+  const demo = shell?.demo ?? false;
   if (!view && compact) {
     return <div className="h-[46px] animate-pulse rounded-lg border bg-card motion-reduce:animate-none" aria-busy="true" data-testid="radar-settings" />;
   }
@@ -121,7 +124,8 @@ export function RadarPanel({
     );
   }
 
-  const { enabled, perDay, scope, location } = view.settings;
+  const { perDay, scope, location } = view.settings;
+  const enabled = view.settings.enabled && !demo;
   const fewer = Math.max(1, perDay - STEP);
   const more = Math.min(MAILBOX_MAX, perDay < STEP ? STEP : perDay + STEP);
   const where = whereLabel(view);
@@ -219,7 +223,9 @@ export function RadarPanel({
         <Row
           title="Radar"
           line={
-            enabled
+            demo
+              ? "Searches every morning once you add credits. Nothing is sent: you send each email from your own Gmail."
+              : enabled
               ? "Searches every morning on its own. Nothing is sent: you send each email from your own Gmail."
               : "Off: it finds nobody new until you turn it on."
           }

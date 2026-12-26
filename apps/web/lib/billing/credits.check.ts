@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { creditsText, dailyUse, daysOf, daysText, historyText, paceText, parseWallet, priceLabel, priceText, withDays } from "./credits";
+import { DEFAULT_SETTINGS } from "../outreach/view";
+import { agentDayLabel, creditsText, dailyUse, daysOf, daysText, historyText, paceText, parseWallet, priceLabel, priceText, withDays } from "./credits";
 
 const prices = { post_draft: 209, plan_week: 197, account_day: 250, outreach_radar: 75 };
 
@@ -42,4 +44,13 @@ test("an unreadable wallet is not an empty one", () => {
   const wallet = parseWallet({ open: true, balance: 900, spendable: 150, reserve: 750, accounts: 1, released: 0, radar_per_day: null, prices, out: true });
   assert.equal(wallet?.out, true);
   assert.equal(wallet?.prices.post_draft, 209);
+});
+
+test("the Email agent's price says how much a day covers", () => {
+  assert.equal(agentDayLabel(10), "The Email agent, up to 10 first emails a day");
+  assert.equal(agentDayLabel(1), "The Email agent, up to 1 first email a day");
+  // The pages outside the app read the default from the code; the price beside it is multiplied by the database's.
+  const schema = readFileSync(new URL("../../../../supabase/schema/current.sql", import.meta.url), "utf8");
+  const saved = /FUNCTION public\.outreach_per_day_default\(\)[^$]*\$\$ select (\d+) \$\$/.exec(schema)?.[1];
+  assert.equal(Number(saved), DEFAULT_SETTINGS.perDay);
 });

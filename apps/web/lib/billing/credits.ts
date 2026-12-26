@@ -136,3 +136,9 @@ export function parseCreditHistory(value: unknown): CreditHistory {
 
 /** A row of the price list (`work_prices`). */
 export type WorkPrice = { kind: string; label: string; unit: string; price: number };
+
+/**
+ * The Email agent's line in a price list. `price_list()` calls it "a full day", which does not say how much work that
+ * is. Counted in emails and as the day's total: a price per business is never shown (Creem, `docs/agents/billing.md`).
+ */
+export const agentDayLabel = (perDay: number): string => `The Email agent, up to ${perDay} first ${perDay === 1 ? "email" : "emails"} a day`;

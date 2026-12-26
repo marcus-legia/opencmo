@@ -15,7 +15,8 @@ import { Card } from "@/components/shadcn/card";
 import { Table, TableBody, TableCell, TableRow } from "@/components/shadcn/table";
 import { useOptionalShellState } from "@/components/shell-v2/ShellState";
 import { PageHeader } from "@/components/today/PageHeader";
-import { creditsText, dailyUse, daysOf, historyText, paceText, priceText, type CreditHistory, type Wallet, type WorkPrice } from "@/lib/billing/credits";
+import { agentDayLabel, creditsText, dailyUse, daysOf, historyText, paceText, priceText, type CreditHistory, type Wallet, type WorkPrice } from "@/lib/billing/credits";
+import { DEFAULT_SETTINGS } from "@/lib/outreach/view";
 import { moneyText, type Payment, type Payments } from "@/lib/billing/payments";
 import { SUPPORT_EMAIL } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -171,9 +172,12 @@ export function BillingScreen({ wallet: initial, postsPerDay, history, prices, p
           </div>
           <Table>
             <TableBody>
-              {prices.map((p) => (
-                <PriceRow key={p.kind} label={p.label} price={p.kind === "email_agent_day" && wallet.radarPerDay && person ? person * wallet.radarPerDay : p.price} unit={p.unit} />
-              ))}
+              {prices.map((p) => {
+                if (p.kind !== "email_agent_day") return <PriceRow key={p.kind} label={p.label} price={p.price} unit={p.unit} />;
+                // The user's own number of emails a day; the list's price is for the number a new account starts with.
+                const own = wallet.radarPerDay && person ? wallet.radarPerDay : null;
+                return <PriceRow key={p.kind} label={agentDayLabel(own ?? DEFAULT_SETTINGS.perDay)} price={own && person ? person * own : p.price} unit={p.unit} />;
+              })}
             </TableBody>
           </Table>
         </section>
