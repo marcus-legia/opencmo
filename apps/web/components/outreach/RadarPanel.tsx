@@ -90,6 +90,8 @@ export function RadarPanel({
   save: (change: RadarChange) => void;
   connectGmail: () => void;
 }) {
+  // Always the day's total, never a price per person.
+  const person = useOptionalShellState()?.wallet.prices.outreach_radar;
   if (!view && compact) {
     return <div className="h-[46px] animate-pulse rounded-lg border bg-card motion-reduce:animate-none" aria-busy="true" data-testid="radar-settings" />;
   }
@@ -118,8 +120,6 @@ export function RadarPanel({
   }
 
   const { enabled, perDay, scope, location } = view.settings;
-  // Always the day's total, never a price per person.
-  const person = useOptionalShellState()?.wallet.prices.outreach_radar;
   const fewer = Math.max(1, perDay - STEP);
   const more = Math.min(PER_DAY_MAX, perDay < STEP ? STEP : perDay + STEP);
   const where = scope.length
