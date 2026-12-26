@@ -39,7 +39,7 @@ export function cmoSwitches(env: Env = process.env): Switch[] {
     },
     {
       id: "email",
-      label: "Email (digest, expiring cards)",
+      label: "Email to founders (docs/emails.md)",
       on: email?.name === "resend",
       detail:
         email?.name === "resend"

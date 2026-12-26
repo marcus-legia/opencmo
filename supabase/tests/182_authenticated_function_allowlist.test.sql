@@ -111,7 +111,7 @@ insert into allowed values
   ('document_hash(editor_projects)'),
   ('editor_document_hash(jsonb)'),
   ('editor_document_shape_ok(jsonb)'),
-  ('email_unsubscribe(uuid)'),
+  ('email_unsubscribe(uuid,text)'),
   ('enqueue_cmo_run(text,jsonb)'),
   ('finish_cmo_run(uuid,boolean,text)'),
   ('generation_active_limit()'),

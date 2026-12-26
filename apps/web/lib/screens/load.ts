@@ -43,7 +43,7 @@ import { LibraryEntrySchema } from "../cmo/library";
 import { PERSON_STATUSES, REACH_LEVELS, ReachCheckSchema } from "../cmo/reach";
 import type { ScreenData, ScreenName } from "./registry";
 import type { ScheduleScreen } from "./schedule";
-import { AUTOPILOT_HOURS, AUTOPILOT_PLATFORMS, type SettingsScreen } from "./settings";
+import { AUTOPILOT_HOURS, AUTOPILOT_PLATFORMS, emailLogLine, type SettingsScreen } from "./settings";
 import type { StudioItem, StudioScreen, TeamStep } from "./studio";
 import { videoSteps, type VideoStepRow } from "./video-steps";
 import type { WriterScreen } from "./writer";
@@ -765,22 +765,18 @@ async function settings({ supabase, userId }: LoadContext): Promise<Partial<Sett
     emailLog: async () => {
       const r = await supabase.rpc("my_email_log", { p_limit: 30 });
       if (r.error) throw new Error(`my_email_log: ${r.error.message}`);
-      const count = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);
       type Row = { id: string; kind: string; day: string; status: string; subject: string | null; summary: Record<string, unknown> | null; created_at: string; sent_at: string | null };
       return ((r.data ?? []) as Row[]).flatMap((row): SettingsScreen["emailLog"] => {
-        const kind = (["digest", "weekly", "push", "expiring"] as const).find((k) => k === row.kind);
+        const kind = (["digest", "weekly", "push", "expiring", "welcome"] as const).find((k) => k === row.kind);
         const status = row.status === "sent" || row.status === "skipped" ? row.status : null;
         if (!kind || !status) return [];
-        const s = row.summary;
         return [{
           id: row.id,
           kind,
           day: String(row.day).slice(0, 10),
           status,
           subject: row.subject ? row.subject.slice(0, 200) : null,
-          summary: s && typeof s === "object"
-            ? { people: count(s.people), followUps: count(s.followUps), posts: count(s.posts), ...(typeof s.note === "string" ? { note: s.note.slice(0, 200) } : {}) }
-            : null,
+          line: emailLogLine(row.summary),
           at: iso(row.sent_at ?? row.created_at) ?? new Date(0).toISOString(),
         }];
       });

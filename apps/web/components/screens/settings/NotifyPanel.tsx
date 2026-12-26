@@ -35,18 +35,9 @@ async function currentSubscription(): Promise<PushSubscription | null> {
   return registration ? registration.pushManager.getSubscription() : null;
 }
 
-const KIND: Record<EmailLogEntry["kind"], string> = { digest: "Morning email", weekly: "Weekly report", push: "Push", expiring: "Expiring card" };
+const KIND: Record<EmailLogEntry["kind"], string> = { digest: "Morning email", weekly: "Weekly report", push: "Push", expiring: "Expiring card", welcome: "Welcome" };
 const DAYS_LABEL: Record<DigestDays, string> = { weekdays: "Weekdays", daily: "Every day", monday: "Mondays", off: "Off" };
 const HOURS = [6, 7, 8, 9, 10, 12, 18];
-
-/** "3 people · 1 follow-up · 2 posts", or why the morning was skipped. */
-function summaryLine(entry: EmailLogEntry): string | null {
-  const s = entry.summary;
-  if (!s) return null;
-  if (s.note) return s.note;
-  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-  return [n(s.people, "person asking", "people asking"), n(s.followUps, "follow-up", "follow-ups"), n(s.posts, "post", "posts")].join(" · ");
-}
 
 function when(iso: string, zone: string): string {
   try {
@@ -267,7 +258,6 @@ export function NotifyPanel({ digestDays, digestHour, emailLog, timezone, live }
             // A list, not a table: at phone width four columns squeeze the subject into one word a line.
             <ul className="m-0 flex list-none flex-col border-t p-0 [&>li]:flex [&>li]:min-w-0 [&>li]:flex-col [&>li]:gap-0.5 [&>li]:border-b [&>li]:py-2.5 [&>li]:[overflow-wrap:anywhere]">
               {emailLog.map((entry) => {
-                const line = summaryLine(entry);
                 return (
                   <li key={entry.id} data-status={entry.status}>
                     <span className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
@@ -276,7 +266,7 @@ export function NotifyPanel({ digestDays, digestHour, emailLog, timezone, live }
                       <span className="ml-auto [li[data-status=sent]_&]:text-success">{entry.status === "sent" ? "Sent" : "Skipped"}</span>
                     </span>
                     <span>{entry.subject ?? <span className="text-muted-foreground">No email</span>}</span>
-                    {line ? <span className="text-[12px] text-muted-foreground">{line}</span> : null}
+                    {entry.line ? <span className="text-[12px] text-muted-foreground">{entry.line}</span> : null}
                   </li>
                 );
               })}

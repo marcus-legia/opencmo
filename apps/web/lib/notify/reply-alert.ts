@@ -9,7 +9,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { EmailSender } from "./email";
-import { button, emailLayout, escapeHtml, paragraph, quote } from "./layout";
+import { button, emailLayout, paragraph, replyPanel } from "./layout";
 import type { Vapid } from "./push";
 
 const SUPPORT = "support@ferreto.io";
@@ -28,14 +28,14 @@ export function replyAlertLine(a: Pick<ReplyAlert, "name" | "personName">): stri
   return `${who.replace(/\s+/g, " ").trim().slice(0, 120)} wrote back`;
 }
 
-export function buildReplyAlert(a: ReplyAlert, appUrl: string): { subject: string; text: string; html: string } {
+export function buildReplyAlert(a: ReplyAlert, appUrl: string, stopUrl?: string): { subject: string; text: string; html: string } {
   const base = appUrl.replace(/\/$/, "");
   const replies = `${base}/app/agents/email/replies`;
-  const settings = `${base}/app/agents/email/settings`;
+  const settings = stopUrl ?? `${base}/app/agents/email/settings`;
   const subject = replyAlertLine(a);
   const words = (a.body ?? "").trim();
   const shown = words.length > WORDS_MAX ? `${words.slice(0, WORDS_MAX).trimEnd()}…` : words;
-  const footer = ["Ferreto never answers for you. Nothing goes out until you press Send."];
+  const footer = ["Nothing goes out until you press Send."];
   return {
     subject,
     text: [
@@ -49,12 +49,12 @@ export function buildReplyAlert(a: ReplyAlert, appUrl: string): { subject: strin
     ].join("\n"),
     html: emailLayout({
       preview: shown.replace(/\s+/g, " ").slice(0, 160) || subject,
-      eyebrow: "New reply",
       title: subject,
       body: [
-        a.from ? paragraph(escapeHtml(a.from), { muted: true, margin: "0" }) : "",
-        shown ? quote(shown) : paragraph("They sent no text. Open the conversation to see it."),
-        button(replies, "Answer in Ferreto"),
+        shown
+          ? replyPanel({ name: a.name, person: a.personName, meta: a.from, words: shown, action: { href: replies, label: "Answer" } })
+          : paragraph("They sent no text. Open the conversation to see it.") + button(replies, "Open the conversation"),
+        shown ? paragraph("Ferreto drafts an answer you can change before you send it.", { muted: true, margin: "4px 0 0" }) : "",
       ].join(""),
       footer,
       links: [
@@ -100,8 +100,9 @@ export async function sendReplyAlerts(
         // Loaded here so the wording above stays importable by pure checks.
         const [{ settingsFor }, { unsubscribeUrl }] = await Promise.all([import("./send"), import("./email")]);
         const notify = await settingsFor(admin, row.user_id);
-        const mail = buildReplyAlert({ name: row.name, personName: row.person_name, from: row.from_email, body: row.body }, opts.appUrl);
-        await sender.send({ to: row.email, ...mail, unsubscribeUrl: unsubscribeUrl(opts.appUrl, notify.unsubscribe_token) });
+        const stop = unsubscribeUrl(opts.appUrl, notify.unsubscribe_token, "replies");
+        const mail = buildReplyAlert({ name: row.name, personName: row.person_name, from: row.from_email, body: row.body }, opts.appUrl, stop);
+        await sender.send({ to: row.email, ...mail, unsubscribeUrl: stop, idempotencyKey: `reply/${row.inbox_id}` });
         sent += 1;
       } catch (err) {
         console.warn("[notify] reply alert not sent", row.inbox_id, err instanceof Error ? err.message : err);

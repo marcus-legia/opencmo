@@ -132,8 +132,7 @@ export async function run(): Promise<void> {
   const input = await loadDigestInput(me, userId, { appUrl: "http://127.0.0.1:3000", dateLabel: "today" });
   const digest = buildDigest(input);
   assert.equal(input.waiting.length, dashboard.data.queue.length, "the digest lists every waiting card");
-  // The email leads with people (wave 2, B1): a reply card is linked from People asking, a post from the Posts line.
-  const linked = input.people[0]?.approvalId ?? input.posts.firstId;
+  const linked = input.posts.firstId;
   assert.ok(linked && digest.text.includes(`/app/inbox/${linked}`), "with links that open the card");
   assert.ok(dashboard.data.digest && dashboard.data.digest.waiting.length === input.waiting.length, "and the Dashboard shows it");
   const send = emailSender();

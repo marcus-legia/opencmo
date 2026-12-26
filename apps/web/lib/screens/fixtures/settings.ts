@@ -11,8 +11,8 @@ export const settingsFixture: SettingsScreen = {
   digestHour: 7,
   digestDays: "weekdays",
   emailLog: [
-    { id: "log-2", kind: "digest", day: "2026-11-19", status: "sent", subject: "3 people are asking on r/SaaS and Hacker News", summary: { people: 3, followUps: 1, posts: 2 }, at: "2026-11-19T01:00:00.000Z" },
-    { id: "log-1", kind: "digest", day: "2026-11-18", status: "skipped", subject: null, summary: { people: 0, followUps: 0, posts: 0, note: "Nothing new: no person, follow-up or post due" }, at: "2026-11-18T01:00:00.000Z" },
+    { id: "log-2", kind: "digest", day: "2026-11-19", status: "sent", subject: "Priya Shah, Oakline Kitchens wrote back", line: "1 reply · 6 emails to read · 2 posts", at: "2026-11-19T01:00:00.000Z" },
+    { id: "log-1", kind: "digest", day: "2026-11-18", status: "skipped", subject: null, line: "Nothing new: nobody to answer, no new email to read, no post due", at: "2026-11-18T01:00:00.000Z" },
   ],
   plan: { name: "Starter", credits: 312 },
   autopilot: { platforms: ["x"], hours: 12, note: null, paused: false },
