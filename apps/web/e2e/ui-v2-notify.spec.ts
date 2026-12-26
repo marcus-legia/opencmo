@@ -45,8 +45,8 @@ async function founderWithLog(): Promise<E2EUser> {
         status: "sent",
         sent_at: day(1).toISOString(),
         created_at: day(1).toISOString(),
-        subject: "3 people asked about late invoices",
-        summary: { people: 3, followUps: 1, posts: 2 },
+        subject: "Ana Lee, One Studio wrote back",
+        summary: { replies: 1, emails: 6, followUps: 0, posts: 2 },
       },
       {
         user_id: user.id,
@@ -55,7 +55,7 @@ async function founderWithLog(): Promise<E2EUser> {
         approval_ids: [],
         status: "skipped",
         created_at: day(2).toISOString(),
-        summary: { people: 0, followUps: 0, posts: 0, note: "Nothing new: no person, follow-up or post due" },
+        summary: { replies: 0, emails: 0, followUps: 0, posts: 0, note: "Nothing new: nobody to answer, no new email to read, no post due" },
       },
     ]),
     "the log",
@@ -71,9 +71,9 @@ test("Notifications shows the morning email's schedule and the log, and saves a 
   await page.goto("/app/settings#notifications");
 
   const log = page.getByTestId("email-log");
-  await expect(log.locator('li[data-status="sent"]')).toContainText("3 people asked about late invoices");
-  await expect(log.locator('li[data-status="sent"]')).toContainText("3 people asking · 1 follow-up · 2 posts");
-  await expect(log.locator('li[data-status="skipped"]')).toContainText("Nothing new: no person, follow-up or post due");
+  await expect(log.locator('li[data-status="sent"]')).toContainText("Ana Lee, One Studio wrote back");
+  await expect(log.locator('li[data-status="sent"]')).toContainText("1 reply · 6 emails to read · 2 posts");
+  await expect(log.locator('li[data-status="skipped"]')).toContainText("Nothing new: nobody to answer");
   await expect(log.locator('li[data-status="skipped"]')).toContainText("Skipped");
 
   const schedule = page.getByTestId("digest-schedule");

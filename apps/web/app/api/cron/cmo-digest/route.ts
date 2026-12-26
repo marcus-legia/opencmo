@@ -10,6 +10,7 @@ import { pushNewCards, vapidFromEnv } from "@/lib/notify/push";
 import { pushAutopilotSoon } from "@/lib/notify/autopilot";
 import { pushStrongMatches } from "@/lib/notify/strong-match";
 import { digestDue, sendDigestEmail, type Founder } from "@/lib/notify/send";
+import { sendAccountNotices } from "@/lib/notify/account-notices";
 import { sendTrialReminders } from "@/lib/notify/trial-reminder";
 import { SITE_URL } from "@/lib/site";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -75,6 +76,8 @@ async function run(request: NextRequest) {
       console.warn("[cron] cmo-digest: trial reminders not sent", err instanceof Error ? err.message : err);
     }
   }
+  // A lost connection, or an account deleted soon. Here and not in `cmo`, which stops while the CMO is paused.
+  const notices = await sendAccountNotices(admin, send, { appUrl: SITE_URL });
   // One push per browser for the cards raised since its last push (P6 C1); none without VAPID keys.
   let pushed = 0;
   let autopilot = 0;
@@ -100,7 +103,7 @@ async function run(request: NextRequest) {
       console.warn("[cron] cmo-digest: pushes not sent", err instanceof Error ? err.message : err);
     }
   }
-  return NextResponse.json({ due, sent, skipped, trial, pushed, autopilot, strong, released: released.data ?? 0, sender: send?.name ?? null });
+  return NextResponse.json({ due, sent, skipped, trial, notices, pushed, autopilot, strong, released: released.data ?? 0, sender: send?.name ?? null });
 }
 
 /** Checks in with Sentry's cron monitor once the caller is the clock (`lib/ops/cron-monitor.ts`). */

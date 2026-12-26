@@ -2,12 +2,13 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { button, emailLayout, escapeHtml, link, paragraph } from "./layout";
+import { EMAIL, button, emailLayout, escapeHtml, link, paragraph } from "./layout";
 
-import { SUPPORT_EMAIL, unsubscribeUrl, type EmailSender } from "./email";
-import { settingsFor } from "./send";
+import { SUPPORT_EMAIL, type EmailSender } from "./email";
 
 /**
+ * New accounts get no trial since credits replaced the plan (2026-12-26); this is for one started before that.
+ *
  * The trial reminder (hard paywall, owner 2026-11-30): one email a day before a 3-day trial turns into the first
  * payment, so nobody is charged without warning. It goes even to founders who turned the digest off: it is about their
  * money, not their cards. `trial_reminder_claim` makes a second cron run send nothing twice; a failed send gives the
@@ -32,12 +33,11 @@ export function trialReminder(input: { endsAt: Date; priceCents: number | null; 
     text: lines.join("\n\n"),
     html: emailLayout({
       preview: `Your card is charged ${price}${per} on ${day} unless you cancel before then.`,
-      eyebrow: "Trial reminder",
       title: subject,
       body: [
         paragraph(escapeHtml(lines[1]!)),
         paragraph(`To stop it, cancel in ${link(billing, "Billing")} before then and you pay nothing.`),
-        button(billing, "Open Billing"),
+        button(billing, "Open Billing", { color: EMAIL.blue }),
       ].join(""),
       footer: ["This email is about a payment, so it comes even when your morning emails are off."],
       links: [{ href: `mailto:${SUPPORT_EMAIL}`, label: SUPPORT_EMAIL }],
@@ -55,9 +55,8 @@ export async function sendTrialReminders(admin: SupabaseClient, sender: EmailSen
     const claim = await admin.rpc("trial_reminder_claim", { p_subscription: row.subscription_id });
     if (claim.error || claim.data !== true) continue;
     try {
-      const notify = await settingsFor(admin, row.user_id);
       const mail = trialReminder({ endsAt: new Date(row.ends_at), priceCents: row.price_cents, interval: row.interval, appUrl: opts.appUrl });
-      await sender.send({ to: row.email, ...mail, unsubscribeUrl: unsubscribeUrl(opts.appUrl, notify.unsubscribe_token) });
+      await sender.send({ to: row.email, ...mail, idempotencyKey: `trial/${row.subscription_id}` });
       sent += 1;
     } catch (err) {
       console.warn("[notify] trial reminder not sent", row.subscription_id, err instanceof Error ? err.message : err);

@@ -10148,8 +10148,8 @@ begin
     update public.email_log set status = 'sent', provider_id = left(p_provider_id, 100), sent_at = now() where id = p_log;
   else
     update public.email_log set status = 'failed', error = left(p_error, 500) where id = p_log;
-    -- A failed digest frees its day; a failed welcome lets the next sign-in try again.
-    delete from public.email_log where id = p_log and kind in ('digest', 'welcome');
+    -- A failed morning email or weekly report frees its day; a failed welcome lets the next sign-in try again.
+    delete from public.email_log where id = p_log and kind in ('digest', 'weekly', 'welcome');
   end if;
 end;
 $$;
@@ -10182,17 +10182,23 @@ $$;
 
 
 --
--- Name: email_unsubscribe(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: email_unsubscribe(uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.email_unsubscribe(p_token uuid) RETURNS boolean
+CREATE FUNCTION public.email_unsubscribe(p_token uuid, p_list text DEFAULT 'morning'::text) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 begin
-  update public.notify_settings
-  set email_digest = false, unsubscribed_at = coalesce(unsubscribed_at, now()), updated_at = now()
-  where unsubscribe_token = p_token;
+  if p_list = 'replies' then
+    insert into public.outreach_settings as s (user_id, reply_alerts)
+    select n.user_id, false from public.notify_settings n where n.unsubscribe_token = p_token
+    on conflict (user_id) do update set reply_alerts = false, updated_at = now();
+  else
+    update public.notify_settings
+    set email_digest = false, unsubscribed_at = coalesce(unsubscribed_at, now()), updated_at = now()
+    where unsubscribe_token = p_token;
+  end if;
   return true;
 end;
 $$;
@@ -10604,6 +10610,65 @@ CREATE FUNCTION public.first_touch_channel(p_touch jsonb) RETURNS text
     nullif(p_touch->>'referrer_host', ''),
     'direct'
   );
+$$;
+
+
+--
+-- Name: founder_notice_release(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.founder_notice_release(p_user uuid, p_kind text, p_ref text) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  delete from public.founder_notices where user_id = p_user and kind = p_kind and ref = p_ref
+$$;
+
+
+--
+-- Name: founder_notices_claim(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.founder_notices_claim(p_limit integer DEFAULT 50) RETURNS TABLE(user_id uuid, email text, kind text, ref text, detail text, happens_at timestamp with time zone)
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  with due as (
+    -- Ten minutes: a connection that comes straight back is not worth an email.
+    select m.user_id, 'mailbox_lost' as kind, m.zernio_account_id || ':' || floor(extract(epoch from m.disconnected_at))::bigint as ref,
+      m.address as detail, null::timestamptz as happens_at
+    from public.outreach_mailboxes m
+    where m.disconnected_at between now() - interval '3 days' and now() - interval '10 minutes' and public.cmo_paid(m.user_id)
+    union all
+    select a.user_id, 'account_lost', a.id::text, a.platform || ' ' || a.handle, null
+    from public.social_accounts a
+    where a.released_at is null and a.status in ('disconnected', 'error')
+      and a.updated_at between now() - interval '3 days' and now() - interval '10 minutes' and public.cmo_paid(a.user_id)
+    union all
+    -- The date `purge_unpaid_accounts` goes by.
+    select p.id, case when p.retention_from + interval '12 months' <= now() + interval '7 days' then 'deletion_7' else 'deletion_30' end,
+      to_char((p.retention_from + interval '12 months') at time zone 'UTC', 'YYYY-MM-DD'), null, p.retention_from + interval '12 months'
+    from public.profiles p
+    where p.retention_from + interval '12 months' between now() and now() + interval '30 days'
+      and not public.account_is_paid(p.id)
+      and not exists (select 1 from public.account_deletions d where d.user_id = p.id and d.done_at is null)
+  ), taken as (
+    insert into public.founder_notices as n (user_id, kind, ref)
+    select d.user_id, d.kind, d.ref from due d
+    join public.profiles f on f.id = d.user_id and f.email is not null
+    where not exists (select 1 from public.founder_notices o where o.user_id = d.user_id and o.kind = d.kind and o.ref = d.ref
+      and (d.kind <> 'account_lost' or o.told_at > now() - interval '3 days'))
+    order by d.happens_at nulls first
+    limit greatest(1, least(coalesce(p_limit, 50), 200))
+    -- A posting account keeps its id when it is connected again, so a later loss is told again.
+    on conflict on constraint founder_notices_pkey do update set told_at = now()
+      where n.kind = 'account_lost' and n.told_at <= now() - interval '3 days'
+    returning n.user_id, n.kind, n.ref
+  )
+  select t.user_id, f.email, t.kind, t.ref, d.detail, d.happens_at
+  from taken t
+  join due d on d.user_id = t.user_id and d.kind = t.kind and d.ref = t.ref
+  join public.profiles f on f.id = t.user_id
 $$;
 
 
@@ -13724,7 +13789,7 @@ CREATE FUNCTION public.outreach_reply_alerts_claim(p_limit integer DEFAULT 20) R
     update public.outreach_inbox i set alerted_at = now() from due where i.id = due.id returning i.*
   )
   select t.id, t.user_id, f.email, coalesce(nullif(p.name, ''), p.site), p.person_name, t.from_email, t.body,
-    coalesce(s.reply_alerts, true) and coalesce(n.email_digest, true), coalesce(n.push, true)
+    coalesce(s.reply_alerts, true), coalesce(n.push, true)
   from taken t
   join public.outreach_people p on p.id = t.person_id
   join public.profiles f on f.id = t.user_id
@@ -14392,7 +14457,7 @@ CREATE FUNCTION public.outreach_todo_for(p_user uuid, p_since timestamp with tim
         where m.person_id = p.id and m.kind = 'answer' and m.status in ('sending', 'sent', 'unknown')), '-infinity'))
       or (p.state = 'not_now' and p.return_at <= now()))
   ), ready as (
-    select p.draft_at from public.outreach_people p
+    select p.draft_at, coalesce(nullif(p.name, ''), p.site) as name, p.person_name, p.draft_subject from public.outreach_people p
     where p.user_id = p_user and p.state = 'waiting' and p.draft_at is not null
   )
   select jsonb_build_object(
@@ -14401,6 +14466,9 @@ CREATE FUNCTION public.outreach_todo_for(p_user uuid, p_since timestamp with tim
     'followUps', public.outreach_followups_due(p_user),
     'ready', (select count(*) from ready),
     'fresh', (select count(*) from ready where draft_at > coalesce(p_since, '-infinity')),
+    -- The newest three, for the morning email.
+    'drafts', coalesce((select jsonb_agg(jsonb_build_object('name', x.name, 'person', x.person_name, 'subject', x.draft_subject) order by x.draft_at desc)
+      from (select * from ready order by draft_at desc limit 3) x), '[]'::jsonb),
     'people', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'person', x.person_name,
         'kind', case when x.state = 'replied' then 'reply' else 'back' end, 'replyId', x.reply_id,
         'text', left(coalesce(x.body, ''), 300), 'at', coalesce(x.return_at, x.received_at)) order by x.state desc, x.received_at desc)
@@ -14478,6 +14546,25 @@ begin
   where id = v_person and state in ('sent', 'replied', 'done', 'not_now', 'won');
   return true;
 end;
+$$;
+
+
+--
+-- Name: outreach_week_for(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_week_for(p_user uuid, p_since timestamp with time zone) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select jsonb_build_object(
+    'sent', (select count(*) from public.outreach_messages where user_id = p_user and kind = 'first' and status = 'sent' and sent_at > p_since),
+    'replied', (select count(distinct i.person_id) from public.outreach_inbox i
+      where i.user_id = p_user and i.event = 'reply' and i.kind = 'reply' and i.status = 'done' and i.received_at > p_since),
+    'won', (select count(*) from public.outreach_people where user_id = p_user and won_at > p_since),
+    'earned', (select coalesce(jsonb_agg(jsonb_build_object('currency', e.won_currency, 'cents', e.cents) order by e.cents desc), '[]'::jsonb)
+      from (select won_currency, sum(won_cents)::bigint as cents from public.outreach_people
+        where user_id = p_user and won_at > p_since and won_cents is not null group by won_currency) e))
 $$;
 
 
@@ -24424,6 +24511,20 @@ CREATE TABLE public.email_log (
 
 
 --
+-- Name: founder_notices; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.founder_notices (
+    user_id uuid NOT NULL,
+    kind text NOT NULL,
+    ref text NOT NULL,
+    told_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT founder_notices_kind_check CHECK ((kind = ANY (ARRAY['mailbox_lost'::text, 'account_lost'::text, 'deletion_30'::text, 'deletion_7'::text]))),
+    CONSTRAINT founder_notices_ref_check CHECK (((char_length(ref) >= 1) AND (char_length(ref) <= 200)))
+);
+
+
+--
 -- Name: generations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -25943,6 +26044,14 @@ ALTER TABLE ONLY public.email_invalid_addresses
 
 ALTER TABLE ONLY public.email_log
     ADD CONSTRAINT email_log_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: founder_notices founder_notices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.founder_notices
+    ADD CONSTRAINT founder_notices_pkey PRIMARY KEY (user_id, kind, ref);
 
 
 --
@@ -28862,6 +28971,14 @@ ALTER TABLE ONLY public.email_log
 
 
 --
+-- Name: founder_notices founder_notices_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.founder_notices
+    ADD CONSTRAINT founder_notices_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: generations generations_after_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -29938,6 +30055,12 @@ ALTER TABLE public.email_invalid_addresses ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.email_log ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: founder_notices; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.founder_notices ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: generations; Type: ROW SECURITY; Schema: public; Owner: -

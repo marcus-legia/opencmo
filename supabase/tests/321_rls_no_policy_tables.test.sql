@@ -27,6 +27,7 @@ insert into intended values
   ('creem_subscriptions'),
   ('creem_transactions'),
   ('creem_webhook_receipts'),
+  ('founder_notices'),  -- 2026-12-26: which account email went out, the hourly schedule only
   ('legacy_photo_posts'),  -- wave 4b A3: deleted photo posts, kept for support only
   ('mcp_confirms'),
   ('orphan_scan_cursors'),

@@ -8,6 +8,7 @@ page in the same PR.
 |---|---|---|
 | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) | The system: shape, data and security, media budget, editor, Sales/Post and the job engine, clock, providers, deploy order | Before touching a part you have not worked on |
 | [`agents/`](agents/) | Rules for agents: [strategy](agents/strategy.md), [product rules](agents/product-rules.md), [engineering](agents/engineering.md), [billing](agents/billing.md), [working style](agents/working-style.md) | Every session, for the parts your task touches (`CLAUDE.md`) |
+| [`emails.md`](emails.md) | Every email a founder gets: when, from where, how to look at them all | Before changing or adding an email |
 | [`runbooks/incident.md`](runbooks/incident.md) | What to do when something is broken for founders | During an incident |
 | [`cmo/2026-11-20-scan-quality.md`](cmo/2026-11-20-scan-quality.md) | Sales scan quality measured on real products | Before changing the scan's queries or scores |
 | [`research/`](research/README.md) | Weekly research reports (in Vietnamese), one folder per track | Before proposing work in that track |

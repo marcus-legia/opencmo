@@ -49,13 +49,11 @@ async function run(request: NextRequest) {
     if (error) console.error("[cron] cmo refresh post times", error.message);
     return error ? null : (data as number);
   });
-  let loops;
-  try {
-    loops = await enqueueDueLoops(admin);
-  } catch (error) {
+  // A failure here is answered at the end: the founder still hears about a reply and about their credits.
+  const loops = await enqueueDueLoops(admin).catch((error) => {
     console.error("[cron] cmo", error);
-    return NextResponse.json({ error: "Could not read users." }, { status: 500 });
-  }
+    return null;
+  });
   // Cold outreach spec 06: replies still to read, unsubscribe mail, silent threads closed. Never fails the schedule.
   await outreachHourly(admin, outreachMail());
   // Replies read just now, or whose email failed earlier: the founder is told once each.
@@ -63,6 +61,7 @@ async function run(request: NextRequest) {
   // Charge before writing: an account topped up now is not also told that it is low.
   await runAutoTopUps(admin);
   await sendCreditEmails(admin, emailSender(), { appUrl: SITE_URL });
+  if (!loops) return NextResponse.json({ error: "Could not read users." }, { status: 500 });
   if (new Date().getUTCHours() !== 0) return NextResponse.json({ ...loops, expired, refreshed });
   const progress = await runProgressCheck(admin).catch((error) => {
     console.error("[cron] cmo progress check", error);

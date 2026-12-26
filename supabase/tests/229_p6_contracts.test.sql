@@ -20,7 +20,7 @@ select ok(not has_table_privilege('authenticated', 'public.best_slots', 'update'
 select ok(not has_table_privilege('anon', 'public.notify_settings', 'select'), 'anon reads no notify settings');
 select ok(has_table_privilege('service_role', 'public.card_budget', 'insert'), 'the service role writes the card budget');
 select ok(has_function_privilege('authenticated', 'public.push_subscribe(text,text,text,text)', 'execute'), 'a founder subscribes');
-select ok(has_function_privilege('anon', 'public.email_unsubscribe(uuid)', 'execute'), 'an unsubscribe link works signed out');
+select ok(has_function_privilege('anon', 'public.email_unsubscribe(uuid,text)', 'execute'), 'an unsubscribe link works signed out');
 select ok(not has_function_privilege('authenticated', 'public.email_log_claim(uuid,text,uuid[],text,jsonb)', 'execute'), 'only the sender claims an email');
 select ok(not has_function_privilege('anon', 'public.notify_settings_for(uuid)', 'execute'), 'anon reads no token');
 

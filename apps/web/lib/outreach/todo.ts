@@ -16,6 +16,9 @@ export type TodoPerson = {
   at: string | null;
 };
 
+/** An email that is ready: the business and its subject line. */
+export type TodoDraft = { name: string; subject: string };
+
 export type OutreachTodo = {
   replies: number;
   /** "Not now" people whose day has come. */
@@ -26,6 +29,8 @@ export type OutreachTodo = {
   fresh: number;
   /** At most five: people to answer first, then the ones who are back. */
   people: TodoPerson[];
+  /** The newest three of `ready`, for the morning email. */
+  drafts: TodoDraft[];
 };
 
 const count = (v: unknown): number =>
@@ -44,6 +49,11 @@ export function readTodo(raw: unknown): OutreachTodo {
     followUps: count(r.followUps),
     ready: count(r.ready),
     fresh: count(r.fresh),
+    drafts: (Array.isArray(r.drafts) ? r.drafts : []).flatMap((d) => {
+      const row = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
+      const line = (v: unknown) => text(v).replace(/\s+/g, " ").trim();
+      return line(row.name) ? [{ name: line(row.name), subject: line(row.subject) }] : [];
+    }),
     people: (Array.isArray(r.people) ? r.people : []).flatMap((p) => {
       const row = (p && typeof p === "object" ? p : {}) as Record<
         string,
