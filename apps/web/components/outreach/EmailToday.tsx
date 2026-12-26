@@ -10,6 +10,8 @@ import { Button } from "@/components/shadcn/button";
 import { cardSurfaceClassName } from "@/components/shadcn/card";
 import { CompanyLogo } from "@/components/today/company-logo";
 import { Count } from "@/components/today/motion";
+import { priceLabel } from "@/lib/billing/credits";
+import { moneyList } from "@/lib/outreach/numbers";
 import { filterConversations, isBack, replyCounts, type Conversation } from "@/lib/outreach/replies";
 import { ALL_PEOPLE, filterPeople, statusLine, type RadarView } from "@/lib/outreach/view";
 import { cn } from "@/lib/utils";
@@ -106,6 +108,7 @@ export function EmailToday({ view }: { view: RadarView | null }) {
   const ready = filterPeople(view.people, ALL_PEOPLE).map((r) => r.person).filter((p) => p.state === "waiting" && p.draft !== null);
   const top = replies[0] ?? null;
   const month = view.numbers["30"].total;
+  const all = view.numbers.all.total;
   const looking = view.settings.status === "running" || view.settings.status === "idle";
   const searching = view.settings.enabled && (view.reading || (looking && view.zones.some((z) => z.enabled)));
 
@@ -200,6 +203,18 @@ export function EmailToday({ view }: { view: RadarView | null }) {
           ))}
         </dl>
       ) : null}
+      {all.earned.length > 0 ? (
+        <Link
+          href={`${EMAIL}/numbers`}
+          className="flex min-h-11 flex-wrap items-center justify-center gap-x-1.5 border-t bg-primary-wash px-5 py-2.5 text-center text-sm text-foreground no-underline hover:text-foreground hover:underline max-sm:px-4"
+          data-testid="feed-email-earned"
+        >
+          <span>
+            Customers you won with Ferreto so far: <strong className="font-semibold tabular-nums">{moneyList(all.earned)}</strong>
+          </span>
+          <span className="text-muted-foreground tabular-nums">for {all.spent > 0 ? priceLabel(all.spent) : "no credits"}</span>
+        </Link>
+      ) : null}
     </section>
   );
 }
@@ -222,6 +237,7 @@ function Reply({ c, back, more, now }: { c: Conversation; back: boolean; more: n
         <Button asChild variant="brand" className="px-5 max-sm:h-11">
           <Link href={replyHref(c.id)}>{back ? "Write to them" : "Answer"}</Link>
         </Button>
+        {!back && c.reply?.draft ? <span className="text-sm text-muted-foreground">Ferreto drafted one for you to check.</span> : null}
         {more > 0 ? (
           <Link href={`${EMAIL}/replies`} className="text-sm font-medium max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">
             {more} more to answer

@@ -165,6 +165,15 @@ test("connect Gmail, send, read their reply and answer it", async ({ page }) => 
   await page.getByTestId("reply-tab-replies").click();
   const card = await conversation(page, "One Studio");
   await expect(card.getByTestId("their-reply")).toContainText("What does it cost?");
+  // Ferreto drafted the answer. The price it was never told is a blank, and nothing goes out with a blank in it.
+  await expect(card.getByTestId("reply-text")).toHaveValue(/^Hi Ana,[\s\S]*\[add your price\]/, { timeout: 30_000 });
+  await expect(card.getByTestId("answer-blanks")).toContainText("your price");
+  await expect(card.getByTestId("reply-send")).toBeDisabled();
+  const replyId = (await db.from("outreach_inbox").select("id").eq("person_id", ids["one.test"]).single()).data?.id;
+  const blank = await page.request.patch(`/api/v1/outreach/people/${ids["one.test"]}`, {
+    data: { action: "answer", body: "It is [add your price].", replyId },
+  });
+  expect(blank.ok()).toBeFalsy();
   await card.getByTestId("reply-text").fill("It is $69 a month. Happy to show you.");
   await expect(card.getByTestId("reply-tail")).not.toContainText("reply \"no\"");
   await card.getByTestId("reply-send").click();
@@ -189,11 +198,24 @@ test("connect Gmail, send, read their reply and answer it", async ({ page }) => 
   const back = await conversation(page, "One Studio");
   await expect(back.getByTestId("reply-text")).toHaveValue(/^Hi Ana, you said to try again around now/);
 
-  // Won closes it, and can be undone.
+  // Won asks what they are worth, closes it, and shows what it adds up to; it can be undone.
   await back.getByTestId("reply-won").click();
+  await back.getByTestId("worth-amount").fill("2.4k");
+  await expect(back.getByTestId("worth-save")).toBeDisabled();
+  await back.getByTestId("worth-amount").fill("2,400");
+  await back.getByTestId("worth-save").click();
   await expect.poll(() => stateOf(db, ids["one.test"])).toBe("won");
-  await page.getByTestId("reply-tab-closed").click();
-  await expect((await conversation(page, "One Studio")).getByTestId("conversation-closed")).toHaveText("Won");
+  await expect(page.getByTestId("reply-tab-closed")).toHaveAttribute("aria-selected", "true");
+  const customer = await conversation(page, "One Studio");
+  await expect(customer.getByTestId("conversation-closed")).toHaveText("Won · $2,400");
+  await expect(customer.getByTestId("earned-money")).toHaveText("$2,400");
+  // Only what the ledger says the Email agent used: the connected Gmail's first day.
+  await expect(customer.getByTestId("earned-spent")).toHaveText("$0.25");
+  await page.goto("/app/agents/email/numbers");
+  await expect(page.getByTestId("earned-money")).toHaveText("$2,400");
+  await page.goto("/app");
+  await expect(page.getByTestId("feed-email-earned")).toContainText("$2,400");
+  await page.goto("/app/agents/email/replies?tab=closed");
   await page.getByTestId("reply-reopen").click();
   await expect.poll(() => stateOf(db, ids["one.test"])).toBe("replied");
 });

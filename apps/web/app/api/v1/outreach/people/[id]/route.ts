@@ -5,6 +5,7 @@ import { rpcOrThrow, withApi } from "@/lib/api/handler";
 import { kickCmoQueue } from "@/lib/cmo/jobs/start";
 import { PAUSED_EVERYWHERE, cmoPausedEverywhere } from "@/lib/cmo/pause";
 import { loadRadar } from "@/lib/outreach/load";
+import { CURRENCIES, WORTH_MAX_CENTS } from "@/lib/outreach/numbers";
 import { sendFirstEmail, sendInThread } from "@/lib/outreach/sending";
 import { NOT_FIT_REASONS } from "@/lib/outreach/view";
 
@@ -56,7 +57,19 @@ const Body = z.discriminatedUnion("action", [
     action: z.literal("later"),
     on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a day."),
   }),
-  z.object({ action: z.literal("won") }),
+  // What the customer is worth is the founder's to say, or to leave out.
+  z.object({
+    action: z.literal("won"),
+    worth: z
+      .object({
+        cents: z.number().int().min(1).max(WORTH_MAX_CENTS),
+        currency: z.enum(CURRENCIES),
+      })
+      .nullable()
+      .default(null),
+  }),
+  // The answer to their latest reply, written again (or for the first time).
+  z.object({ action: z.literal("draft_answer") }),
   z.object({ action: z.literal("reopen") }),
   // Gmail never confirmed an email: the founder looked in their Sent folder.
   z.object({ action: z.literal("settle"), wentOut: z.boolean() }),
@@ -101,8 +114,20 @@ export const PATCH = withApi(
         p_person: params.id,
         p_on: body.on,
       });
-    } else if (body.action === "won" || body.action === "reopen") {
-      await rpcOrThrow(supabase, `outreach_person_${body.action}`, {
+    } else if (body.action === "won") {
+      await rpcOrThrow(supabase, "outreach_person_won", {
+        p_person: params.id,
+        p_cents: body.worth?.cents ?? null,
+        p_currency: body.worth?.currency ?? null,
+      });
+    } else if (body.action === "draft_answer") {
+      if (cmoPausedEverywhere()) throw new ApiError(503, PAUSED_EVERYWHERE);
+      await rpcOrThrow(supabase, "outreach_reply_draft_redo", {
+        p_person: params.id,
+      });
+      kickCmoQueue();
+    } else if (body.action === "reopen") {
+      await rpcOrThrow(supabase, "outreach_person_reopen", {
         p_person: params.id,
       });
     } else if (body.action === "settle") {

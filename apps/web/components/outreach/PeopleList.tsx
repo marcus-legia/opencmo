@@ -33,7 +33,7 @@ import {
   type RadarPerson,
   type RadarView,
 } from "@/lib/outreach/view";
-import { unclearWarning } from "@/lib/outreach/numbers";
+import { unclearWarning, type Money } from "@/lib/outreach/numbers";
 
 import { cn } from "@/lib/utils";
 
@@ -52,7 +52,8 @@ export type PersonAction =
   | { action: "answer"; body: string; replyId?: string }
   | { action: "close" }
   | { action: "later"; on: string }
-  | { action: "won" }
+  | { action: "won"; worth: Money | null }
+  | { action: "draft_answer" }
   | { action: "reopen" }
   | { action: "settle"; wentOut: boolean };
 

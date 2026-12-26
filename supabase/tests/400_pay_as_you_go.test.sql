@@ -41,7 +41,7 @@ select throws_ok($$ select public.cmo_job_price('nobody_priced_this') $$, '22023
 select is_empty($$ select k from unnest(array['onboard', 'plan_week', 'post_draft', 'sales_scan', 'competitor_research', 'pull_metrics',
   'summarize_memory', 'review_week', 'write_caption', 'write_video_brief', 'write_slides', 'publish_post', 'niche_video_research',
   'distill_ratings', 'repurpose_post', 'photo_caption', 'sales_reply_drafts', 'compose_check', 'reddit_draft', 'reddit_scan',
-  'refresh_ingredients', 'outreach_zones', 'outreach_draft']) k where k not in (select kind from public.work_prices) $$, 'every kind of run has a price');
+  'refresh_ingredients', 'outreach_zones', 'outreach_draft', 'outreach_reply']) k where k not in (select kind from public.work_prices) $$, 'every kind of run has a price');
 set local role anon;
 select is_empty($$ select 1 from public.work_prices where label is null $$, 'the public list shows only work with a name');
 select isnt_empty($$ select 1 from public.work_prices where kind = 'post_draft' $$, 'and shows a post');

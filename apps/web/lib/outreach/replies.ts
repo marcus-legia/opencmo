@@ -5,6 +5,8 @@
  * blocked by mistake). `replies.check.ts` reads every rule.
  */
 
+import type { Money } from "./numbers";
+
 export type ReplyKind = "reply" | "no" | "auto";
 
 /** The whole new text of a "no", once punctuation is gone and it is lower case. */
@@ -169,6 +171,18 @@ export function followUpText(step: 1 | 2, personName: string | null): string {
     : `${hi} last note from me on this. If the timing's wrong, no worries, I won't follow up again.`;
 }
 
+/**
+ * What Ferreto was never told, left for the founder to fill in: "[add your price]". An email with one in it does not go
+ * out; `outreach_reply_begin` refuses the same pattern.
+ */
+const BLANK = /\[add ([^\]]{1,80})\]/gi;
+
+export type Blank = { start: number; end: number; what: string };
+
+export function answerBlanks(text: string): Blank[] {
+  return [...text.matchAll(BLANK)].map((m) => ({ start: m.index, end: m.index + m[0].length, what: m[1].trim() }));
+}
+
 /** The thread in the founder's Gmail. Zernio's ids are Gmail's own (docs, 2026-12-24). */
 export function gmailThreadUrl(address: string, threadId: string): string {
   return `https://mail.google.com/mail/?authuser=${encodeURIComponent(address)}#all/${encodeURIComponent(threadId)}`;
@@ -219,7 +233,13 @@ export type Conversation = {
     from: string | null;
     body: string;
     receivedAt: string | null;
+    /** The answer Ferreto drafted to it, and when: a newer one replaces it. */
+    draft: { body: string; at: string } | null;
+    /** Ferreto is writing that answer right now. */
+    writing: boolean;
   } | null;
+  /** What the founder said this customer is worth; null: not won, or left out. */
+  worth: Money | null;
   updatedAt: string;
 };
 

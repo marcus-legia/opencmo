@@ -96,7 +96,7 @@ function siteText(site: SiteSnapshot): string {
 }
 
 /** A link with a scheme or www., or a bare domain on a common ending ("acme.io/pricing"). */
-const LINK = /\b(?:https?:\/\/|www\.)\S+|\b(?:[a-z0-9-]+\.)+(?:com|io|co|net|org|ai|app|dev|xyz|me|us|uk|ca|de|so|sh|to|gg|ly|tv|test)\b(?:\/\S*)?/gi;
+export const LINK = /\b(?:https?:\/\/|www\.)\S+|\b(?:[a-z0-9-]+\.)+(?:com|io|co|net|org|ai|app|dev|xyz|me|us|uk|ca|de|so|sh|to|gg|ly|tv|test)\b(?:\/\S*)?/gi;
 /** Words that give away how the radar found someone. A draft that uses one is written again once, then cleaned. */
 const GIVEAWAY =
   /\b(google maps|maps|show hn|hacker news|product hunt|job (?:post|posting|ad|listing)|you(?:'re| are) hiring|hiring|came across|stumbled|found you|your (?:launch|listing)|directory|scrap(?:e|ed|ing))\b/i;
