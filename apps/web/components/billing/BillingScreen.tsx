@@ -1,17 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
 import { AddCredits } from "@/components/billing/AddCredits";
+import { AutoTopUpCard } from "@/components/billing/AutoTopUpCard";
 import { BillingButton } from "@/components/billing/BillingButton";
+import { useShellAccount } from "@/components/clipping/web/WebShell";
 import { LocalTime } from "@/components/LocalTime";
+import { Badge } from "@/components/shadcn/badge";
 import { Button, buttonVariants } from "@/components/shadcn/button";
 import { Card } from "@/components/shadcn/card";
 import { Table, TableBody, TableCell, TableRow } from "@/components/shadcn/table";
 import { useOptionalShellState } from "@/components/shell-v2/ShellState";
 import { PageHeader } from "@/components/today/PageHeader";
 import { creditsText, dailyUse, daysOf, paceText, priceText, type CreditHistory, type Wallet, type WorkPrice } from "@/lib/billing/credits";
+import { moneyText, type Payment, type Payments } from "@/lib/billing/payments";
 import { SUPPORT_EMAIL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
@@ -19,14 +24,21 @@ const H2 = "m-0 text-[15px] font-semibold tracking-tight";
 const NOTE = "m-0 text-sm leading-relaxed text-muted-foreground";
 const LINK = "text-foreground underline underline-offset-4";
 const FIRST_LINES = 8;
+const FIRST_PAYMENTS = 5;
+const POLL_MS = 3_000;
+/** Creem usually says so within seconds. Past this the page stops asking and says where to write. */
+const POLL_FOR_MS = 90_000;
+/** A payment this recent is the one the founder comes back from. */
+const JUST_PAID_MS = 5 * 60_000;
 
-/** Billing: what is left and how long it lasts, where the credits went, and what each piece of work costs. */
-export function BillingScreen({ wallet: initial, postsPerDay, history, prices, hasPortal }: { wallet: Wallet; postsPerDay: number; history: CreditHistory; prices: WorkPrice[]; hasPortal: boolean }) {
+/** Billing: what is left and how long it lasts, the payments, where the credits went, and what each piece of work costs. */
+export function BillingScreen({ wallet: initial, postsPerDay, history, prices, payments, hasPortal }: { wallet: Wallet; postsPerDay: number; history: CreditHistory; prices: WorkPrice[]; payments: Payments; hasPortal: boolean }) {
   const shell = useOptionalShellState();
   // The shell reads the account again after a top-up; the page was rendered before it.
   const wallet = shell?.wallet ?? initial;
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
+  const arrival = useArrival(wallet.balance, wallet.open, payments.payments[0]?.at);
   const days = daysOf(wallet.spendable, dailyUse(wallet, postsPerDay));
   const pace = paceText(wallet, postsPerDay);
   const most = history.usage[0]?.units ?? 0;
@@ -37,6 +49,23 @@ export function BillingScreen({ wallet: initial, postsPerDay, history, prices, h
     <div className="mx-auto flex w-full max-w-[920px] flex-col gap-10 px-6 py-7 max-sm:gap-8 max-sm:px-4 max-sm:py-5" data-testid="billing">
       <div className="flex flex-col gap-4">
         <PageHeader title="Billing" className="mb-0" />
+        {arrival ? (
+          <p role="status" className="m-0 rounded-lg border bg-primary-wash px-4 py-3 text-sm leading-relaxed" data-testid="billing-arrival">
+            {arrival === "waiting" ? (
+              "Payment received. Your credits arrive within a minute."
+            ) : arrival === "done" ? (
+              "Your credits are here."
+            ) : (
+              <>
+                Your payment is taking longer than usual to reach us. The credits are added on their own when it does. If they are not here in an hour, write to{" "}
+                <a href={`mailto:${SUPPORT_EMAIL}`} className={LINK}>
+                  {SUPPORT_EMAIL}
+                </a>
+                .
+              </>
+            )}
+          </p>
+        ) : null}
         <Card className="gap-0 overflow-hidden py-0">
           <div className="flex items-end justify-between gap-6 px-6 py-6 max-sm:flex-col max-sm:items-stretch max-sm:px-5">
             <div className="flex min-w-0 flex-col gap-1.5">
@@ -81,6 +110,10 @@ export function BillingScreen({ wallet: initial, postsPerDay, history, prices, h
           ) : null}
         </Card>
       </div>
+
+      {wallet.open ? <AutoTopUpCard key={`${payments.auto.enabled}${payments.auto.card}`} auto={payments.auto} onAddCredits={() => setOpen(true)} /> : null}
+
+      {payments.payments.length ? <PaymentList payments={payments.payments} hasPortal={hasPortal} /> : null}
 
       {history.usage.length ? (
         <section className="flex flex-col gap-4" data-testid="billing-usage">
@@ -149,14 +182,96 @@ export function BillingScreen({ wallet: initial, postsPerDay, history, prices, h
           </a>
           .
         </span>
-        {hasPortal ? (
-          <span data-demo="ok">
-            <BillingButton path="/api/v1/billing/portal" label="Receipts" className={cn(buttonVariants({ variant: "link" }), "h-auto p-0")} />
-          </span>
-        ) : null}
+        {hasPortal && !payments.payments.length ? <PortalButton /> : null}
       </footer>
       <AddCredits open={open} onClose={() => setOpen(false)} />
     </div>
+  );
+}
+
+/**
+ * Back from checkout (`?paid=1`): asks for the account until the balance goes up, so the page never says "paid" next to
+ * the old number. The credits themselves come from Creem's webhook, never from this address.
+ */
+function useArrival(balance: number, open: boolean, lastPaidAt: string | undefined): "waiting" | "done" | "late" | null {
+  const router = useRouter();
+  const { refreshAccount } = useShellAccount();
+  const [state, setState] = useState<"waiting" | "done" | "late" | null>(null);
+  const before = useRef<number | null>(null);
+  useEffect(() => {
+    // Read after mount: the server render cannot see the query. In demo mode the bar says the same.
+    if (!open || new URLSearchParams(window.location.search).get("paid") !== "1") return;
+    before.current = balance;
+    setState("waiting");
+    // Once: a reload of this page is not another payment.
+    window.history.replaceState(null, "", window.location.pathname);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the balance on arrival, not every later one
+  }, []);
+  useEffect(() => {
+    if (state !== "waiting") return;
+    const ask = setInterval(() => {
+      refreshAccount();
+      router.refresh();
+    }, POLL_MS);
+    const stop = setTimeout(() => setState("late"), POLL_FOR_MS);
+    return () => {
+      clearInterval(ask);
+      clearTimeout(stop);
+    };
+  }, [state, refreshAccount, router]);
+  useEffect(() => {
+    // The credits may have landed before this page opened: then the balance never moves, but the payment is listed.
+    const listed = lastPaidAt !== undefined && Date.now() - Date.parse(lastPaidAt) < JUST_PAID_MS;
+    if (state && state !== "done" && before.current !== null && (balance > before.current || listed)) {
+      setState("done");
+      router.refresh();
+    }
+  }, [state, balance, lastPaidAt, router]);
+  return state;
+}
+
+function PaymentList({ payments, hasPortal }: { payments: Payment[]; hasPortal: boolean }) {
+  const [all, setAll] = useState(false);
+  return (
+    <section className="flex flex-col gap-3" data-testid="billing-payments">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className={H2}>Payments</h2>
+        {hasPortal ? <PortalButton /> : null}
+      </div>
+      <Table>
+        <TableBody>
+          {(all ? payments : payments.slice(0, FIRST_PAYMENTS)).map((p) => (
+            <TableRow key={p.id}>
+              <TableCell className="py-2.5 pl-0 text-muted-foreground tabular-nums">
+                <LocalTime iso={p.at} />
+              </TableCell>
+              <TableCell className="py-2.5 whitespace-normal">
+                <span className="flex flex-wrap gap-1.5">
+                  {p.auto ? <Badge variant="outline">Automatic</Badge> : null}
+                  {p.refunded >= p.cents ? <Badge variant="outline">Refunded</Badge> : p.refunded > 0 ? <Badge variant="outline">{moneyText(p.refunded, p.currency)} refunded</Badge> : null}
+                </span>
+              </TableCell>
+              <TableCell className="w-24 py-2.5 pr-0 text-right font-medium tabular-nums">{moneyText(p.cents, p.currency)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      {payments.length > FIRST_PAYMENTS ? (
+        <Button variant="ghost" size="sm" className="self-start" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? "Show less" : "Show more"}
+        </Button>
+      ) : null}
+      <p className={NOTE}>Creem takes the payment and keeps your card. Ferreto never sees the number.</p>
+    </section>
+  );
+}
+
+/** Creem's own page: every invoice, with the company name and address the founder adds. */
+function PortalButton() {
+  return (
+    <span data-demo="ok">
+      <BillingButton path="/api/v1/billing/portal" label="Invoices" className={cn(buttonVariants({ variant: "link" }), "h-auto p-0")} />
+    </span>
   );
 }
 

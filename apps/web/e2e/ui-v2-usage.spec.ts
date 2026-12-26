@@ -104,3 +104,53 @@ test("an account that never paid sees its deletion date in the last month, and n
   expect(overflow.width, overflow.culprits.join("; ")).toBeLessThanOrEqual(390);
   await page.screenshot({ path: "test-results/deletion-notice-390.png" });
 });
+
+test("payments are listed, and automatic top-ups turn on with three numbers and off with one press", async ({ page }) => {
+  const db = admin();
+  const user = await founder();
+  // As after Creem allows saved cards for the store.
+  must(await db.from("billing_catalog").update({ saves_card_since: new Date(Date.now() - 3_600_000).toISOString() }).eq("kind", "pack").eq("on_sale", true), "the saved cards");
+  const product = await db.from("billing_catalog").select("creem_product_id").eq("slug", "topup-20").single();
+  must(product, "the product");
+  const id = randomUUID();
+  must(
+    await db.rpc("process_creem_event", {
+      p_event_id: `evt_${id}`,
+      p_event_type: "checkout.completed",
+      p_event_at: new Date().toISOString(),
+      p_object: {
+        customer: { id: `cus_${id}`, email: user.email },
+        product: { id: product.data!.creem_product_id },
+        metadata: { user_id: user.id },
+        order: { id: `ord_${id}`, transaction: `tran_${id}`, amount_paid: 2160, currency: "USD" },
+      },
+    }),
+    "the payment",
+  );
+
+  await signIn(page, user);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/app/billing?paid=1");
+  await expect(page.getByTestId("billing-arrival")).toHaveText("Your credits are here.");
+  await expect(page.getByTestId("billing-payments")).toContainText("$21.60");
+  const auto = page.getByTestId("auto-topup");
+  await expect(auto).toHaveAttribute("data-state", "off");
+  await auto.getByLabel("When credits go under").fill("8");
+  await auto.getByLabel("At most, each month").fill("10");
+  await expect(auto.getByTestId("auto-topup-terms")).toHaveText("Choose a monthly limit from $20 to $2,000.");
+  await expect(auto.getByRole("button", { name: "Turn on automatic top-ups" })).toBeDisabled();
+  await auto.getByLabel("At most, each month").fill("60");
+  await expect(auto.getByTestId("auto-topup-terms")).toContainText("Each time your credits go under $8, Creem charges your saved card $20");
+  await page.screenshot({ path: "test-results/auto-topup-form-1440.png", fullPage: true });
+  await auto.getByRole("button", { name: "Turn on automatic top-ups" }).click();
+  await expect(auto).toHaveAttribute("data-state", "on");
+  await expect(auto).toContainText("Under $8, add $20 from your saved card.");
+  await expect(auto.getByTestId("auto-topup-month")).toHaveText("$0 of $60 used this month.");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const overflow = await sidewaysOverflow(page);
+  expect(overflow.width, overflow.culprits.join("; ")).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: "test-results/auto-topup-on-390.png", fullPage: true });
+  await auto.getByRole("button", { name: "Turn off" }).click();
+  await expect(auto).toHaveAttribute("data-state", "off");
+});

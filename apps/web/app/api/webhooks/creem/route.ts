@@ -20,6 +20,13 @@ function maskEmail(object: Record<string, unknown>): string {
   return at < 0 ? "no-email" : `***${raw.slice(at)}`;
 }
 
+/** Creem sends a customer as an object or as a bare id, depending on the event. */
+function customerOf(object: Record<string, unknown>): string | null {
+  const { customer, customer_id: id } = object as { customer?: unknown; customer_id?: unknown };
+  const found = customer && typeof customer === "object" ? (customer as { id?: unknown }).id : (customer ?? id);
+  return typeof found === "string" && found ? found : null;
+}
+
 /** Verifies the raw body first. Every billing write goes through one atomic RPC, which reads the catalogue itself. */
 export async function POST(request: NextRequest) {
   const secret = process.env.CREEM_WEBHOOK_SECRET;
@@ -49,6 +56,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Webhook event is too old." }, { status: 400 });
   }
   try {
+    // The customer asked Creem to stop charging the saved card. No money moved, so it does not go through billing.
+    if (event.type === "saved_card_consent.revoked") {
+      const customer = customerOf(event.object);
+      if (!customer) return NextResponse.json({ ok: true, skipped: "no customer on event" });
+      const { error } = await createAdminClient().rpc("auto_topup_revoked", { p_customer: customer });
+      if (error) {
+        console.error("[creem] saved card stop not recorded", error.code);
+        return NextResponse.json({ error: "Unable to process billing event." }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true });
+    }
     const { data: result, error } = await createAdminClient().rpc("process_creem_event", {
       p_event_id: event.id,
       p_event_type: event.type,

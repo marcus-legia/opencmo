@@ -1,4 +1,4 @@
--- 20261108090000: tài khoản chưa từng trả tiền bị xoá sau 12 tháng kể từ `retention_from` (20270226040000).
+-- 20261108090000: tài khoản chưa từng trả tiền bị xoá sau 12 tháng kể từ `retention_from` (20270227020000).
 create extension if not exists pgtap with schema extensions;
 
 begin;
