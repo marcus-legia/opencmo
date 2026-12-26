@@ -46,7 +46,7 @@ async function main() {
 
   // The hourly run ---------------------------------------------------------------------------------------------------
   const seen: [string, Record<string, unknown>][] = [];
-  const db = (rows: Record<string, unknown[]>) =>
+  const db = (rows: Record<string, unknown>) =>
     ({
       rpc: async (name: string, args: Record<string, unknown>) => {
         seen.push([name, args]);
@@ -55,9 +55,13 @@ async function main() {
     }) as unknown as SupabaseClient;
   const row = (id: string) => ({ id, user_id: "u", customer_id: "cust", product_id: "prod", cents: 2000, charge_id: null });
   const answers = [{ state: "charged" as const, chargeId: "c1", orderId: "o1", reason: null }, null, { state: "pending" as const, chargeId: "c3", orderId: null, reason: null }];
-  const settled = await runAutoTopUps(db({ auto_topups_claim: [row("a"), row("b"), row("c")] }), async () => answers.shift()!);
+  const settled = await runAutoTopUps(db({ auto_topups_claim: [row("a"), row("b"), row("c")], auto_topup_begin: true }), async () => answers.shift()!);
   assert.equal(settled, 1);
   assert.deepEqual(seen.filter(([name]) => name === "auto_topup_settle").map(([, a]) => [a.p_id, a.p_state]), [["a", "charged"], ["c", "pending"]], "an undecided one is left for the next hour");
+
+  let asked = 0;
+  await runAutoTopUps(db({ auto_topups_claim: [row("d"), { ...row("e"), charge_id: "c5" }], auto_topup_begin: false }), async () => ((asked += 1), null));
+  assert.equal(asked, 1, "one that may no longer be charged is not sent; one Creem already has is still asked about");
 
   // Emails -----------------------------------------------------------------------------------------------------------
   assert.equal(creditMail({ kind: "low", days: 1 }, "https://ferreto.io/").subject, "Your credits last about 1 more day");
@@ -82,6 +86,7 @@ async function main() {
   assert.equal(moneyText(2160), "$21.60");
   assert.match(stoppedText("card_declined"), /another card/);
   assert.match(stoppedText("over_customer_monthly_ceiling"), /limit/);
+  assert.match(stoppedText("refunded"), /refunded/);
   assert.match(stoppedText("anything_new"), /did not go through/);
   console.log("payments: ok");
 }

@@ -22,10 +22,13 @@ Owner decisions of 2026-11-04 and after. Creem's own docs are in `docs/creem-llm
   RPCs a browser can call check `cmo_require_paid`. In the app a press opens Add credits; what only changes the view
   carries `data-demo="ok"`. After the first top-up an account never returns to the demo, at any balance; only a full
   refund closes it.
-- **Automatic top-ups (2026-12-26, hidden until the owner turns them on) are the founder's choice, off by default.** Creem keeps the card ("Card-on-file
+- **Automatic top-ups (owner, 2026-12-26: with a monthly budget) are the founder's choice, off by default.** Creem keeps the card ("Card-on-file
   charges") and we ask it to charge: under the founder's line, one a day, never past their monthly limit
   (`auto_topups_claim`, hourly cron). Our row id is the Idempotency-Key; credits still come only from
-  `checkout.completed`; a refused card turns it off. Paying with another card replaces the saved one. Hidden until Creem
+  `checkout.completed`; a refused card turns it off. Paying with another card replaces the saved one.
+  Never charged: after a refund or a dispute (it turns off), an account being deleted, a card whose customer has another
+  email, or while the last charge's credits have not arrived. `auto_topup_begin` checks all of it again right before each
+  request; keep that call the only way to a charge. Hidden until Creem
   turns it on for the store and "Auto top-ups" is on for each product; then set `billing_catalog.saves_card_since`.
 - **Emails about credits** (low, out, automatic top-up done or refused: `lib/notify/credits.ts`) go even when the morning
   email is off, once each until the next top-up.

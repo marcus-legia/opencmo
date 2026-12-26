@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
     if (event.type === "saved_card_consent.revoked") {
       const customer = customerOf(event.object);
       if (!customer) return NextResponse.json({ ok: true, skipped: "no customer on event" });
-      const { error } = await createAdminClient().rpc("auto_topup_revoked", { p_customer: customer });
+      const { error } = await createAdminClient().rpc("auto_topup_revoked", { p_customer: customer, p_at: event.createdAt.toISOString() });
       if (error) {
         console.error("[creem] saved card stop not recorded", error.code);
         return NextResponse.json({ error: "Unable to process billing event." }, { status: 500 });

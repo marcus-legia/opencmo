@@ -17,7 +17,7 @@ select public.billing_catalog_put_topup('prod_402twenty', 20);
 
 create function pg_temp.pay(p_n int, p_id text) returns jsonb language sql as $$
   select public.process_creem_event('evt_402_' || p_id, 'checkout.completed', now(), jsonb_build_object(
-    'customer', jsonb_build_object('id', 'cus_402_' || p_n), 'product', jsonb_build_object('id', 'prod_402twenty'),
+    'customer', jsonb_build_object('id', 'cus_402_' || p_n, 'email', 'auto-' || p_n || '@test.local'), 'product', jsonb_build_object('id', 'prod_402twenty'),
     'metadata', jsonb_build_object('user_id', pg_temp.u(p_n)),
     'order', jsonb_build_object('id', 'ord_402_' || p_id, 'transaction', 'tran_402_' || p_id, 'amount_paid', 2000, 'currency', 'USD'))) $$;
 create function pg_temp.spend(p_n int, p_units int) returns void language sql as $$
@@ -36,7 +36,7 @@ reset role;
 update public.billing_catalog set saves_card_since = now() + interval '1 hour' where slug = 'topup-20';
 select is(public.saved_card_customer(pg_temp.u(1)), null, 'a payment from before did not save a card');
 set local role authenticated;
-select throws_ok($$ select public.set_auto_topup(true, 20, 5, 60) $$, 'P0001', 'Add credits once by card first. That payment saves the card.', 'so it asks for one payment');
+select throws_ok($$ select public.set_auto_topup(true, 20, 5, 60) $$, 'P0001', 'Add credits once by card first, with the email of this account. That payment saves the card.', 'so it asks for one payment');
 reset role;
 update public.billing_catalog set saves_card_since = now() - interval '1 hour' where slug = 'topup-20';
 select is(public.saved_card_customer(pg_temp.u(1)), 'cus_402_1', 'a payment since then did');
@@ -73,16 +73,16 @@ select pg_temp.be(1);
 select ok(public.my_payments()->'payments' @> '[{"id": "tran_402_b", "auto": true}, {"id": "tran_402_a", "auto": false}]', 'Billing says which one was automatic');
 select pg_temp.spend(1, 21000);
 select is_empty($$ select 1 from public.auto_topups_claim() where user_id = pg_temp.u(1) $$, 'one a day at most');
-update public.auto_topup_charges set created_at = now() - interval '2 days' where user_id = pg_temp.u(1);
+update public.auto_topup_charges set created_at = now() - interval '2 days', settled_at = now() - interval '2 days' where user_id = pg_temp.u(1);
 update public.auto_topups set monthly_cap = 20 where user_id = pg_temp.u(1);
 insert into public.auto_topup_charges (user_id, customer_id, product_id, cents, state, created_at)
   values (pg_temp.u(1), 'cus_402_1', 'prod_402twenty', 2000, 'charged', date_trunc('month', now() at time zone 'utc') at time zone 'utc');
-update public.auto_topup_charges set created_at = created_at - interval '40 days' where charge_id = 'ch_1';
+update public.auto_topup_charges set created_at = now() - interval '40 days', settled_at = now() - interval '40 days' where charge_id = 'ch_1';
 select is(public.auto_topup_month(pg_temp.u(1)), 2000, 'the month counts what it charged');
 select is((select count(*)::int from public.auto_topups_claim() where user_id = pg_temp.u(1)), 0, 'never past the month''s cap');
 
 -- A refused card --------------------------------------------------------------------------------------------------------
-update public.auto_topup_charges set created_at = now() - interval '40 days' where user_id = pg_temp.u(1);
+update public.auto_topup_charges set created_at = now() - interval '40 days', settled_at = now() - interval '40 days' where user_id = pg_temp.u(1);
 create temp table second_claim as select * from public.auto_topups_claim() where user_id = pg_temp.u(1);
 select public.auto_topup_settle((select id from second_claim), 'failed', 'ch_2', null, 'card_declined');
 select is((select row(enabled, stopped)::text from public.auto_topups where user_id = pg_temp.u(1)), '(f,card_declined)', 'a refused card turns it off');
