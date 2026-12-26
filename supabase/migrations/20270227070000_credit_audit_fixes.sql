@@ -8,6 +8,8 @@
 --   5. Credits already held were asked for again above the reserve: a confirmed job could stop half way, and a video could
 --      not be cancelled.
 --   6. A top-up paid with a 100% discount code fell back to the demo when its credits ran out.
+--   7. A refund could only take what the balance had. Credits held by work still running came back to the account when that
+--      work was cancelled or failed, after the money had gone back too.
 
 -- 1, 2, 3. The radar -----------------------------------------------------------------------------------------------------
 
@@ -138,6 +140,76 @@ select pg_temp.patch('tasks_outreach_radar_end',
 -- A $0 payment that added credits is a top-up like any other: a discount code, or Creem's own test purchase.
 select pg_temp.patch('recompute_plan', 't.amount > 0 and t.refunded_amount < t.amount',
   '(t.refunded_amount < t.amount or (t.amount = 0 and t.granted_credits > t.clawed_credits))');
+
+-- 7. A refund also takes what comes back later ------------------------------------------------------------------------------
+-- When a refund is short, the balance is zero. So whatever the balance has afterwards is either credits coming back from
+-- work the refunded payment paid for, or credits added since. Only the first are taken.
+
+alter table public.creem_transactions
+  add column short_credits integer not null default 0 check (short_credits >= 0),
+  add column fresh_credits integer not null default 0 check (fresh_credits >= 0);
+comment on column public.creem_transactions.short_credits is 'Credits a refund or dispute should have taken back and could not: spent, or held by running work.';
+comment on column public.creem_transactions.fresh_credits is 'Credits added to the account while this payment is short. They are never taken for it.';
+
+select pg_temp.patch('process_creem_event',
+  'update public.creem_transactions set refunded_amount=v_refund,clawed_credits=clawed_credits+v_clawed where transaction_id=v_tran_id;',
+  'update public.creem_transactions set refunded_amount=v_refund,clawed_credits=clawed_credits+v_clawed,
+   short_credits=greatest(v_target-clawed_credits-v_clawed,0),fresh_credits=0 where transaction_id=v_tran_id;');
+
+create function public.credit_fresh_count() returns trigger
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+begin
+  update public.creem_transactions set fresh_credits = greatest(fresh_credits + new.delta, 0)
+  where user_id = new.user_id and short_credits > 0;
+  return null;
+end;
+$$;
+revoke all on function public.credit_fresh_count() from public, anon, authenticated;
+
+-- Rows with no work behind them: top-ups, gifts, other refunds. The rows credit_short_take writes are not counted.
+create trigger credit_fresh_count after insert on public.credit_ledger
+  for each row when (new.ref_kind is null and new.job_id is null and coalesce(new.external_id, '') not like 'creem:late:%')
+  execute function public.credit_fresh_count();
+
+create function public.credit_short_take() returns trigger
+    language plpgsql security definer
+    set search_path to ''
+    as $$
+declare
+  v_tran record;
+  v_take integer;
+begin
+  -- The common case, and no lock for it: nothing was ever refunded short.
+  if not exists (select 1 from public.creem_transactions where user_id = new.user_id and short_credits > 0) then
+    return null;
+  end if;
+  perform public.lock_credit_owner(new.user_id);
+  for v_tran in
+    select transaction_id, short_credits, fresh_credits from public.creem_transactions
+    where user_id = new.user_id and short_credits > 0 order by paid_at, transaction_id for update
+  loop
+    v_take := least(v_tran.short_credits, public.credit_balance(new.user_id) - v_tran.fresh_credits);
+    if v_take > 0 then
+      insert into public.credit_ledger (user_id, delta, reason, external_id)
+      values (new.user_id, -v_take, 'Refund', 'creem:late:' || gen_random_uuid());
+      update public.creem_transactions set clawed_credits = clawed_credits + v_take, short_credits = short_credits - v_take
+      where transaction_id = v_tran.transaction_id;
+    end if;
+  end loop;
+  perform public.recompute_plan(new.user_id);
+  return null;
+end;
+$$;
+revoke all on function public.credit_short_take() from public, anon, authenticated;
+
+-- At commit, not at once: a job moving its hold to its next step, or a cancel keeping its started minute, gives credits back
+-- and takes them again in one transaction.
+create constraint trigger credit_short_take after insert on public.credit_ledger
+  deferrable initially deferred
+  for each row when (new.delta > 0 and new.ref_kind is not null)
+  execute function public.credit_short_take();
 
 drop function pg_temp.patch(text, text, text);
 

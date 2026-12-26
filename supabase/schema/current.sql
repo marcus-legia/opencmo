@@ -9105,6 +9105,22 @@ $$;
 
 
 --
+-- Name: credit_fresh_count(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.credit_fresh_count() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  update public.creem_transactions set fresh_credits = greatest(fresh_credits + new.delta, 0)
+  where user_id = new.user_id and short_credits > 0;
+  return null;
+end;
+$$;
+
+
+--
 -- Name: credit_held(text, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -9445,6 +9461,41 @@ begin
   insert into public.credit_ledger (user_id, delta, reason, job_id, ref_kind, ref_id)
   values (p_user, v_delta, p_reason, p_job_id, p_ref_kind, p_ref_id);
   return v_delta;
+end;
+$$;
+
+
+--
+-- Name: credit_short_take(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.credit_short_take() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_tran record;
+  v_take integer;
+begin
+  -- The common case, and no lock for it: nothing was ever refunded short.
+  if not exists (select 1 from public.creem_transactions where user_id = new.user_id and short_credits > 0) then
+    return null;
+  end if;
+  perform public.lock_credit_owner(new.user_id);
+  for v_tran in
+    select transaction_id, short_credits, fresh_credits from public.creem_transactions
+    where user_id = new.user_id and short_credits > 0 order by paid_at, transaction_id for update
+  loop
+    v_take := least(v_tran.short_credits, public.credit_balance(new.user_id) - v_tran.fresh_credits);
+    if v_take > 0 then
+      insert into public.credit_ledger (user_id, delta, reason, external_id)
+      values (new.user_id, -v_take, 'Refund', 'creem:late:' || gen_random_uuid());
+      update public.creem_transactions set clawed_credits = clawed_credits + v_take, short_credits = short_credits - v_take
+      where transaction_id = v_tran.transaction_id;
+    end if;
+  end loop;
+  perform public.recompute_plan(new.user_id);
+  return null;
 end;
 $$;
 
@@ -16399,7 +16450,8 @@ begin
    get diagnostics v_rows=row_count;
    if v_rows=0 then v_clawed:=0; end if;
   end if;
-  update public.creem_transactions set refunded_amount=v_refund,clawed_credits=clawed_credits+v_clawed where transaction_id=v_tran_id;
+  update public.creem_transactions set refunded_amount=v_refund,clawed_credits=clawed_credits+v_clawed,
+   short_credits=greatest(v_target-clawed_credits-v_clawed,0),fresh_credits=0 where transaction_id=v_tran_id;
   perform public.recompute_plan(v_user);
   v_result := jsonb_build_object('ok',true,'credits',-v_clawed);
   insert into public.creem_webhook_receipts(event_id,event_type,occurred_at,user_id,result) values(p_event_id,p_event_type,p_event_at,v_user,v_result);
@@ -24610,10 +24662,14 @@ CREATE TABLE public.creem_transactions (
     refunded_amount bigint DEFAULT 0 NOT NULL,
     paid_at timestamp with time zone NOT NULL,
     own_customer boolean DEFAULT false NOT NULL,
+    short_credits integer DEFAULT 0 NOT NULL,
+    fresh_credits integer DEFAULT 0 NOT NULL,
     CONSTRAINT creem_transactions_amount_check CHECK ((amount >= 0)),
     CONSTRAINT creem_transactions_clawed_credits_check CHECK ((clawed_credits >= 0)),
+    CONSTRAINT creem_transactions_fresh_credits_check CHECK ((fresh_credits >= 0)),
     CONSTRAINT creem_transactions_granted_credits_check CHECK ((granted_credits >= 0)),
-    CONSTRAINT creem_transactions_refunded_amount_check CHECK ((refunded_amount >= 0))
+    CONSTRAINT creem_transactions_refunded_amount_check CHECK ((refunded_amount >= 0)),
+    CONSTRAINT creem_transactions_short_credits_check CHECK ((short_credits >= 0))
 );
 
 
@@ -28403,6 +28459,20 @@ CREATE TRIGGER content_items_quote_card_gone BEFORE UPDATE OF photos ON public.c
 --
 
 CREATE TRIGGER content_items_skip_ingredients AFTER UPDATE OF status ON public.content_items FOR EACH ROW WHEN (((new.status = 'skipped'::text) AND (old.status = ANY (ARRAY['in_review'::text, 'approved'::text])) AND (jsonb_typeof((new.body -> 'pillar'::text)) = 'object'::text) AND (NOT (new.body ? 'replaced_in_composer'::text)) AND (NOT (new.body ? 'skip_reason'::text)))) EXECUTE FUNCTION public.content_items_skip_ingredients();
+
+
+--
+-- Name: credit_ledger credit_fresh_count; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER credit_fresh_count AFTER INSERT ON public.credit_ledger FOR EACH ROW WHEN (((new.ref_kind IS NULL) AND (new.job_id IS NULL) AND (COALESCE(new.external_id, ''::text) !~~ 'creem:late:%'::text))) EXECUTE FUNCTION public.credit_fresh_count();
+
+
+--
+-- Name: credit_ledger credit_short_take; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER credit_short_take AFTER INSERT ON public.credit_ledger DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (((new.delta > 0) AND (new.ref_kind IS NOT NULL))) EXECUTE FUNCTION public.credit_short_take();
 
 
 --

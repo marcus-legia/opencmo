@@ -25,7 +25,8 @@ select is(
   (select array_agg(p.proname::text order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.prosrc ilike '%insert into public.credit_ledger%'),
   -- creem_subscription_trial (20270211010000): the trial's credits in and out, from the subscription the webhook writes.
-  array['account_fee_take', 'credit_hold', 'credit_settle', 'creem_subscription_trial', 'grant_annual_credits', 'process_creem_event'],
+  -- credit_short_take (20270227070000): the rest of a refund or dispute, once running work gives its credits back.
+  array['account_fee_take', 'credit_hold', 'credit_settle', 'credit_short_take', 'creem_subscription_trial', 'grant_annual_credits', 'process_creem_event'],
   'only the credit module and the payment webhook write to the ledger'
 );
 select throws_ok(
