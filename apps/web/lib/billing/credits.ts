@@ -25,6 +25,12 @@ export function priceText(units: number): string {
 /** "0.21 credits", "1.00 credit". */
 export const priceLabel = (units: number): string => `${priceText(units)} ${priceText(units) === "1.00" ? "credit" : "credits"}`;
 
+/** A history line: "−0.25", "−0.075", "+10.00". Two decimals, a third only when it says something. */
+export function historyText(units: number): string {
+  const text = creditsText(Math.abs(units), 3).replace(/0$/, "");
+  return `${units > 0 ? "+" : "−"}${text}`;
+}
+
 export type Wallet = {
   /** Credits were added at least once: the account works. False is demo mode, and running out never brings it back. */
   open: boolean;

@@ -178,6 +178,12 @@ export function ApprovalCard({
   const [options, setOptions] = useState<ScheduleOptions>(() => (card.body.kind === "schedule" ? card.body.options : {}));
   const [moving, setMoving] = useState(false);
   const [newTime, setNewTime] = useState("");
+  // A list keeps this component when the same post comes back as a new card (`cardKey`): the decision made on the card
+  // before it is over, so its buttons and its time picker start again.
+  useEffect(() => {
+    setBusy(false);
+    setMoving(false);
+  }, [given.id]);
   const [shown, setShown] = useState(() => firstText(card));
   const [draft, setDraft] = useState(() => firstText(card));
   /** Week plan card: the items the founder unticked. */

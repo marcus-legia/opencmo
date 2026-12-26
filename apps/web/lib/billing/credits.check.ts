@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { creditsText, dailyUse, daysOf, daysText, paceText, parseWallet, priceLabel, priceText, withDays } from "./credits";
+import { creditsText, dailyUse, daysOf, daysText, historyText, paceText, parseWallet, priceLabel, priceText, withDays } from "./credits";
 
 const prices = { post_draft: 209, plan_week: 197, account_day: 250, outreach_radar: 75 };
 
 test("a balance is never rounded up, a price never reads as free", () => {
   assert.equal(creditsText(7_429), "7.42");
   assert.equal(creditsText(10_000), "10.00");
+  assert.deepEqual([-250, -75, 10_000].map(historyText), ["−0.25", "−0.075", "+10.00"]);
   assert.equal(creditsText(-209, 3), "-0.209");
   assert.equal(creditsText(0), "0.00");
   assert.equal(priceText(209), "0.21");

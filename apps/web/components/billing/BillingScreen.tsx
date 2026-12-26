@@ -15,7 +15,7 @@ import { Card } from "@/components/shadcn/card";
 import { Table, TableBody, TableCell, TableRow } from "@/components/shadcn/table";
 import { useOptionalShellState } from "@/components/shell-v2/ShellState";
 import { PageHeader } from "@/components/today/PageHeader";
-import { creditsText, dailyUse, daysOf, paceText, priceText, type CreditHistory, type Wallet, type WorkPrice } from "@/lib/billing/credits";
+import { creditsText, dailyUse, daysOf, historyText, paceText, priceText, type CreditHistory, type Wallet, type WorkPrice } from "@/lib/billing/credits";
 import { moneyText, type Payment, type Payments } from "@/lib/billing/payments";
 import { SUPPORT_EMAIL } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -139,12 +139,17 @@ export function BillingScreen({ wallet: initial, postsPerDay, history, prices, p
             <TableBody>
               {lines.map((line) => (
                 <TableRow key={line.id}>
-                  <TableCell className="py-2.5 pl-0 whitespace-normal">{line.label}</TableCell>
-                  <TableCell className="py-2.5 text-right text-muted-foreground tabular-nums">
+                  <TableCell className="py-2.5 pl-0 whitespace-normal">
+                    {line.label}
+                    <span className="block text-[13px] text-muted-foreground tabular-nums sm:hidden">
+                      <LocalTime iso={line.at} />
+                    </span>
+                  </TableCell>
+                  <TableCell className="py-2.5 text-right text-muted-foreground tabular-nums max-sm:hidden">
                     <LocalTime iso={line.at} />
                   </TableCell>
                   <TableCell className={cn("w-24 py-2.5 pr-0 text-right font-medium tabular-nums", line.units > 0 && "text-success")}>
-                    {line.units > 0 ? `+${creditsText(line.units, 3)}` : creditsText(-line.units, 3)}
+                    {historyText(line.units)}
                   </TableCell>
                 </TableRow>
               ))}
