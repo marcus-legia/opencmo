@@ -64,3 +64,13 @@ export function setupWorking(status: OnboardingStatus, now: number): boolean {
   const live = (state: RunState | null) => state === "queued" || state === "running";
   return AFTER.some(({ id }) => live(status[id]));
 }
+
+/**
+ * One job ends and the next is not seen running yet: its row comes a moment later, or the page has not read it. For
+ * this long after the last work seen, setup is still going on as far as the founder is concerned.
+ */
+export const HAND_OVER_MS = 20_000;
+
+/** Whether the pause since `busyAt` (null: no work seen yet) is such a hand-over. Not when every line has ended. */
+export const handingOver = (steps: { state: SetupStep["state"] }[], busyAt: number | null, now: number): boolean =>
+  busyAt !== null && now - busyAt < HAND_OVER_MS && steps.some((s) => s.state === "waiting");

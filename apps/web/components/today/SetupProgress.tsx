@@ -9,7 +9,7 @@ import { WorkScene, type Board } from "@/components/outreach/WorkScene";
 import { buttonVariants } from "@/components/shadcn/button";
 import { Card } from "@/components/shadcn/card";
 import { useShellState } from "@/components/shell-v2/ShellState";
-import { SETUP_MAX_MS, setupSteps, setupWorking, type OnboardingStatus, type SetupStep } from "@/lib/cmo/onboard-status";
+import { HAND_OVER_MS, SETUP_MAX_MS, handingOver, setupSteps, setupWorking, type OnboardingStatus, type SetupStep } from "@/lib/cmo/onboard-status";
 import type { RadarView } from "@/lib/outreach/view";
 import { emailSteps, firstEmail, type RadarWork } from "@/lib/outreach/work";
 import { cn } from "@/lib/utils";
@@ -45,6 +45,8 @@ export function SetupProgress({ view, work, onShown }: { view: RadarView | null;
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let gone = false;
+    // Asked a little longer than it works: the next job may start after this one was seen to end.
+    let until = Date.now() + HAND_OVER_MS;
     const read = async () => {
       const next = await api<OnboardingStatus>("/cmo/onboarding").catch(() => null);
       if (gone) return;
@@ -59,7 +61,8 @@ export function SetupProgress({ view, work, onShown }: { view: RadarView | null;
         if (product && !known.current) reloadBusiness.current();
         known.current = product;
       }
-      if (!next || setupWorking(next, Date.now())) timer = setTimeout(() => void read(), POLL_MS);
+      if (next && setupWorking(next, Date.now())) until = Date.now() + HAND_OVER_MS;
+      if (!next || Date.now() < until) timer = setTimeout(() => void read(), POLL_MS);
     };
     void read();
     return () => {
@@ -67,6 +70,16 @@ export function SetupProgress({ view, work, onShown }: { view: RadarView | null;
       if (timer) clearTimeout(timer);
     };
   }, []);
+
+  /** When work was last seen; `quiet` draws the card once more when a hand-over turns out to be the end. */
+  const busyAt = useRef<number | null>(null);
+  const [, quiet] = useState(0);
+  const paused = useRef(false);
+  useEffect(() => {
+    if (!paused.current) return;
+    const timer = setTimeout(() => quiet((n) => n + 1), Math.max(0, (busyAt.current ?? 0) + HAND_OVER_MS - Date.now()) + 50);
+    return () => clearTimeout(timer);
+  });
 
   const shown = useRef(false);
   const card = useRef<HTMLDivElement>(null);
@@ -77,6 +90,7 @@ export function SetupProgress({ view, work, onShown }: { view: RadarView | null;
     shown.current = now;
   });
 
+  paused.current = false;
   if (!status?.run) return null;
   // A failure with documents in place is a rescan's, and Business said so where it was asked for.
   if (status.run.status === "failed" && !status.run.steps.some((s) => s.id === "product" && s.status === "done")) {
@@ -97,7 +111,12 @@ export function SetupProgress({ view, work, onShown }: { view: RadarView | null;
   const steps: Step[] = [...setup];
   // The Email agent's own lines follow the step that tells it who to look for.
   steps.splice(setup.findIndex((s) => s.id === "email") + 1, 0, ...emailSteps(view, work, zoned));
-  const working = setupWorking(status, Date.now()) || (fresh && steps.some((s) => s.state === "running"));
+  const now = Date.now();
+  const busy = setupWorking(status, now) || (fresh && steps.some((s) => s.state === "running"));
+  if (busy) busyAt.current = now;
+  // The first email ends the wait at once; without it, a pause between two jobs keeps the card where it is.
+  paused.current = !busy && email === null && handingOver(steps, busyAt.current, now);
+  const working = busy || paused.current;
   if (working && !email) waited.current = true;
   const arrived = !working && email !== null && waited.current;
   if (!working && !arrived) return null;
@@ -112,7 +131,7 @@ export function SetupProgress({ view, work, onShown }: { view: RadarView | null;
         ? "customers"
         : running("write") || email
           ? "email"
-          : view?.zones.length
+          : zoned || view?.zones.length
             ? "customers"
             : "business";
   const over = steps.filter((s) => s.state === "done" || s.state === "failed").length;

@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 
-import { SETUP_MAX_MS, setupSteps, setupWorking, type OnboardingStatus } from "./onboard-status";
+import { HAND_OVER_MS, SETUP_MAX_MS, handingOver, setupSteps, setupWorking, type OnboardingStatus } from "./onboard-status";
 
 const at = Date.parse("2026-12-26T08:00:00Z");
 const base: OnboardingStatus = {
@@ -30,5 +30,12 @@ assert.equal(setupWorking({ ...base, run: null }, at), false);
 assert.equal(setupWorking({ ...done, plan: "running" }, at), true);
 assert.equal(setupWorking({ ...done, plan: "done", draft: "failed", email: "done" }, at), false);
 assert.equal(setupWorking({ ...done, plan: "running" }, at + SETUP_MAX_MS + 1), false, "a stuck job does not keep the card up");
+
+// Between two jobs nothing runs for a moment: that is not the end, unless every line has ended or it lasts.
+const between = setupSteps({ ...done, email: "done" });
+assert.equal(handingOver(between, at, at + 3_000), true);
+assert.equal(handingOver(between, at, at + HAND_OVER_MS), false);
+assert.equal(handingOver(between, null, at), false, "a page that saw no work waits for none");
+assert.equal(handingOver(setupSteps({ ...done, email: "done", plan: "done", draft: "failed" }), at, at + 1_000), false);
 
 console.log("onboard-status.check: every check passed");
