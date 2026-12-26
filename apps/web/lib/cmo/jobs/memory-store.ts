@@ -8,7 +8,7 @@ import type { LibrarySaveItem, LibraryTopTheme } from "../library";
 import { personKey, reachLevel, type ReachCheck, type ReachLevel } from "../reach";
 import type { VideoSource } from "../writer/types";
 import { latestPerTopic } from "./context";
-import { isoDay, type CmoStore, type DraftRating, type CompetitorInsight, type ConnectedAccountRow, type ReplyOutcomeDue, type MetricRow, type ZernioPostRow, type NicheVideoInsight, type SalesSettings, type SubredditRule, type OutreachZone, type OutreachPlaceName, type OutreachDraftTarget, type OutreachLook, OutreachReplyTarget, type Documents, type Goal, type ItemRow, type Lesson, type MemoryEvent, type Opportunity, type PostSource, type QueuedRun, type Step, type VoiceNoteRow, type WeekResults } from "./types";
+import { isoDay, type CmoStore, type DraftRating, type CompetitorInsight, type ConnectedAccountRow, type ReplyOutcomeDue, type MetricRow, type ZernioPostRow, type NicheVideoInsight, type SalesSettings, type SubredditRule, type OutreachZone, type OutreachPlaceName, type OutreachDraftTarget, OutreachFollowUpTarget, type OutreachLook, OutreachReplyTarget, type Documents, type Goal, type ItemRow, type Lesson, type MemoryEvent, type Opportunity, type PostSource, type QueuedRun, type Step, type VoiceNoteRow, type WeekResults } from "./types";
 import type { ReviewPost, WeeklyReview } from "../weekly-review";
 import type { AccountMetricRow } from "./metrics-source";
 import { chosenChannels, defaultPostingPlan, type PostingPlan } from "../posting-plan";
@@ -56,10 +56,12 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
     looks: Map<string, OutreachLook>; preview: string | null;
     /** Replies that wait for an answer (by reply id), and the answers saved. */
     replies: Map<string, OutreachReplyTarget>; answers: Map<string, string>;
+    /** People whose next follow-up is due, and what was saved for them ("" is nothing new). */
+    silent: OutreachFollowUpTarget[]; followUps: Map<string, string>;
   } = {
     site: null, timezone: null, edited: false, zones: [], location: null, started: 0,
     waiting: [], drafts: new Map(), edited_drafts: new Set(), queued: [], looks: new Map(), preview: null,
-    replies: new Map(), answers: new Map(),
+    replies: new Map(), answers: new Map(), silent: [], followUps: new Map(),
   };
   const salesSettings: SalesSettings = { excluded: [], pairs: [], platforms: [...SALES_PLATFORMS], cadence: "mwf" };
   const mentions = { used: 0 };
@@ -247,6 +249,12 @@ export function memoryStore(docs: Documents, memories: string[] = ["Skipped the 
       if (outreach.edited_drafts.has(personId) || !outreach.waiting.some((p) => p.id === personId)) return false;
       outreach.drafts.set(personId, { subject, body });
       outreach.looks.set(personId, look);
+      return true;
+    },
+    outreachFollowUpTargets: async (_u, limit) => outreach.silent.filter((p) => !outreach.followUps.has(p.id)).slice(0, limit),
+    async saveOutreachFollowUp(_u, personId, _step, body) {
+      if (!outreach.silent.some((p) => p.id === personId)) return false;
+      outreach.followUps.set(personId, body);
       return true;
     },
     outreachReplyTarget: async (_u, id) => outreach.replies.get(id) ?? null,

@@ -100,6 +100,16 @@ function siteText(site: SiteSnapshot): string {
     .slice(0, 6000);
 }
 
+/** A stranger's site that fails in any way is no site (""): it must never stop the other people's emails. */
+export async function readTheirSite(site: string): Promise<string> {
+  try {
+    return siteText(await readSite(site));
+  } catch (error) {
+    if (!(error instanceof SiteError)) console.warn("[outreach_draft] site read failed", site, error);
+    return "";
+  }
+}
+
 /** What the writer and the checker read about the two businesses, every part marked as data. `site` is empty when their website was not read. */
 export function draftData(founder: string, target: OutreachDraftTarget, site: string): string {
   return [
@@ -298,15 +308,7 @@ export async function outreachDraft(ctx: JobContext): Promise<JobOutput> {
   let drafted = 0;
   for (const target of targets) {
     const label = target.name || target.site;
-    const site = await ctx.step("read", readStep(label), async () => {
-      // A stranger's site that fails in any way is no site: it must never stop the other people's emails.
-      try {
-        return siteText(await readSite(target.site));
-      } catch (error) {
-        if (!(error instanceof SiteError)) console.warn("[outreach_draft] site read failed", target.site, error);
-        return "";
-      }
-    });
+    const site = await ctx.step("read", readStep(label), () => readTheirSite(target.site));
     const draft = await ctx.step("think", writeStep(label), () => writeFirstEmail(ctx.think, founder, target, site));
     const saved = await ctx.step("save", `Save the email to ${label}`, () => {
       const clean = cleanDraft(draft, target, `${site}\n${target.name}`);

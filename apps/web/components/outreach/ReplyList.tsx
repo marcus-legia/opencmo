@@ -220,11 +220,15 @@ function ConversationCard({
   const ask = (what: "later" | "won") => setAsking(asking === what ? null : what);
   // A reply waits for an answer: Ferreto's draft of it, unless the founder picked today to write to them again.
   const answering = tab === "replies" && !back;
-  const draft = answering ? (c.reply?.draft ?? null) : null;
   const step = (c.followups + 1) as 1 | 2;
+  const draft = answering
+    ? (c.reply?.draft ?? null)
+    : tab === "follow_ups" && c.followUpDraft
+      ? { body: c.followUpDraft, at: `follow-up ${step}` }
+      : null;
   const [text, setText] = useState(
     tab === "follow_ups"
-      ? followUpText(step, c.personName)
+      ? (draft?.body ?? followUpText(step, c.personName))
       : back
         ? backText(c.personName)
         : (draft?.body ?? ""),
@@ -362,7 +366,7 @@ function ConversationCard({
                   typed.current = true;
                   setText(e.target.value);
                 }}
-                rows={tab === "replies" ? 5 : 3}
+                rows={tab === "replies" || draft ? 5 : 3}
                 maxLength={5000}
                 placeholder={tab === "replies" ? (c.reply?.writing ? "The draft lands here. You can also start typing." : "Write back in your own words.") : undefined}
                 className={cn(SHEET_FIELD, "resize-none py-0 leading-relaxed md:text-[15px]", tab === "replies" && "min-h-28")}

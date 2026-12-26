@@ -13,6 +13,7 @@ import { distillRatings } from "./distill-ratings";
 import { redditDraft } from "./reddit-draft";
 import { redditScan } from "./reddit-scan";
 import { outreachDraft } from "./outreach-draft";
+import { outreachFollowUps } from "./outreach-followup";
 import { outreachReply } from "./outreach-reply";
 import { outreachZones } from "./outreach-zones";
 import { repurposePost } from "./repurpose-post";
@@ -97,7 +98,8 @@ export const JOBS: Record<CmoJobKind, Job> = {
   compose_check: composeCheck,
   // Cold outreach (2026-12-22): the founder's site read into the radar's zones, once; the radar runs on the worker.
   outreach_zones: outreachZones,
-  outreach_draft: outreachDraft,
+  // First emails, or the follow-ups that are due (`outreach_followups_start`).
+  outreach_draft: (ctx) => (ctx.run.input?.follow_ups === true ? outreachFollowUps(ctx) : outreachDraft(ctx)),
   outreach_reply: outreachReply,
 };
 

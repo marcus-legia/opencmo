@@ -9,6 +9,7 @@
  * TRY_FAKE=1 checks the script itself with a stand-in, for free.
  */
 import { cleanDraft, cleanLook, draftData, givesAway, writeFirstEmail } from "../lib/cmo/jobs/outreach-draft";
+import { writeFollowUp } from "../lib/cmo/jobs/outreach-followup";
 import { checkEmail } from "../lib/cmo/jobs/outreach-facts";
 import { think } from "../lib/cmo/jobs/think";
 import type { OutreachDraftTarget } from "../lib/cmo/jobs/types";
@@ -108,6 +109,29 @@ for (let run = 1; run <= RUNS; run++) {
   );
   console.log(texts.join("\n"));
 }
+
+/** Both follow-ups to each business whose website was read. */
+const followed = await Promise.all(
+  cases
+    .filter((c) => c.site)
+    .map(async (c) => {
+      const { subject, body } = cleanDraft(await writeFirstEmail(think, c.founder, c.target, c.site), c.target, `${c.site}\n${c.target.name}`);
+      const sent = [{ body }];
+      const out = [`=== follow-ups: ${c.label}`, `(first email)\n${body}`];
+      for (const step of [1, 2] as const) {
+        const caught: string[] = [];
+        const { id, name, site, personName, zone } = c.target;
+        const text = await writeFollowUp(think, c.founder, { id, name, site, personName, zone, step, subject, sent: [...sent] }, c.site, (problems) => {
+          for (const p of problems) caught.push(`line ${p.line}: ${p.problem}`);
+        });
+        out.push(`--- follow-up ${step}${caught.length ? `\ncaught:\n  ${caught.join("\n  ")}` : ""}\n${text ?? "(nothing new: the short sentence goes)"}`);
+        if (text) sent.push({ body: text });
+      }
+      return `${out.join("\n\n")}\n`;
+    }),
+);
+console.log("##### FOLLOW-UPS");
+console.log(followed.join("\n"));
 
 /** Fixed lines for the check alone: `wrong` must be caught, the others must pass. The wrong ones are slips it once let through, or nearly so. */
 const fixed: { from: number; body: string; wrong: boolean }[] = [

@@ -13054,6 +13054,50 @@ $$;
 
 
 --
+-- Name: outreach_followup_save(uuid, uuid, integer, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_followup_save(p_user uuid, p_person uuid, p_step integer, p_body text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if char_length(btrim(p_body)) > 5000 then
+    raise exception 'The email must be 1 to 5,000 characters.' using errcode = '22023';
+  end if;
+  update public.outreach_people
+  set followup_draft_step = p_step, followup_draft = nullif(btrim(p_body), '')
+  where id = p_person and user_id = p_user and state = 'sent' and followups + 1 = p_step;
+  return found;
+end;
+$$;
+
+
+--
+-- Name: outreach_followup_targets(uuid, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_followup_targets(p_user uuid DEFAULT NULL::uuid, p_limit integer DEFAULT 10) RETURNS TABLE(user_id uuid, person_id uuid, name text, site text, person_name text, zone text, step smallint)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select p.user_id, p.id, p.name, p.site, p.person_name, z.who, (p.followups + 1)::smallint
+  from public.outreach_people p
+  left join public.outreach_zones z on z.id = p.zone_id
+  where p.state = 'sent' and p.followups < 2
+    and p.next_followup_at between now() - interval '7 days' and now() + interval '2 hours'
+    and p.followup_draft_step is distinct from p.followups + 1
+    and (p_user is null or p.user_id = p_user)
+    -- Nothing can be sent without a mailbox, and nothing goes to someone whose reply is not sorted yet.
+    and exists (select 1 from public.outreach_mailboxes m where m.user_id = p.user_id and m.disconnected_at is null)
+    and not exists (select 1 from public.outreach_inbox i where i.person_id = p.id and i.event = 'reply'
+      and i.status in ('pending', 'failed'))
+  order by p.next_followup_at, p.id
+  limit greatest(1, least(coalesce(p_limit, 10), 1000));
+$$;
+
+
+--
 -- Name: outreach_followups_due(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13063,6 +13107,32 @@ CREATE FUNCTION public.outreach_followups_due(p_user uuid) RETURNS integer
     AS $$
   select count(*)::int from public.outreach_people
   where user_id = p_user and state = 'sent' and followups < 2 and next_followup_at <= now()
+$$;
+
+
+--
+-- Name: outreach_followups_start(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_followups_start() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid;
+  v_started integer := 0;
+begin
+  for v_user in select distinct t.user_id from public.outreach_followup_targets(null, 1000) t loop
+    continue when not public.cmo_paid(v_user) or public.cmo_paused(v_user);
+    begin
+      perform public.cmo_enqueue(v_user, 'outreach_draft', '{"follow_ups": true}'::jsonb);
+      v_started := v_started + 1;
+    exception when sqlstate 'P0001' then
+      null; -- Today's limit: the next hour or day writes them, and the short sentence is there meanwhile.
+    end;
+  end loop;
+  return v_started;
+end;
 $$;
 
 
@@ -25180,6 +25250,8 @@ CREATE TABLE public.outreach_people (
     won_cents bigint,
     won_currency text,
     billed_task uuid,
+    followup_draft_step smallint,
+    followup_draft text,
     CONSTRAINT outreach_people_about_check CHECK (((about IS NULL) OR ((char_length(about) >= 1) AND (char_length(about) <= 200)))),
     CONSTRAINT outreach_people_backups_check CHECK (((jsonb_typeof(backups) = 'array'::text) AND (octet_length((backups)::text) <= 4096))),
     CONSTRAINT outreach_people_draft_body_check CHECK (((draft_body IS NULL) OR ((char_length(draft_body) >= 1) AND (char_length(draft_body) <= 5000)))),
@@ -25192,6 +25264,9 @@ CREATE TABLE public.outreach_people (
     CONSTRAINT outreach_people_email_source_check CHECK ((char_length(email_source) <= 300)),
     CONSTRAINT outreach_people_fit_check CHECK ((fit = ANY (ARRAY['yes'::text, 'no'::text]))),
     CONSTRAINT outreach_people_fit_reason_check CHECK (((fit_reason IS NULL) OR ((char_length(fit_reason) >= 1) AND (char_length(fit_reason) <= 200)))),
+    CONSTRAINT outreach_people_followup_draft_check CHECK (((char_length(followup_draft) >= 1) AND (char_length(followup_draft) <= 5000))),
+    CONSTRAINT outreach_people_followup_draft_step_check CHECK (((followup_draft_step >= 1) AND (followup_draft_step <= 2))),
+    CONSTRAINT outreach_people_followup_draft_whole CHECK (((followup_draft IS NULL) OR (followup_draft_step IS NOT NULL))),
     CONSTRAINT outreach_people_followups_check CHECK (((followups >= 0) AND (followups <= 2))),
     CONSTRAINT outreach_people_name_check CHECK ((char_length(name) <= 200)),
     CONSTRAINT outreach_people_not_fit_reason_check CHECK ((not_fit_reason = ANY (ARRAY['wrong_kind'::text, 'too_big'::text, 'wrong_place'::text, 'other'::text]))),
