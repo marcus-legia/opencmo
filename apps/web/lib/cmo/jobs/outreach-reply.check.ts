@@ -11,7 +11,7 @@ process.env.OPENCMO_AGENT_FAKE = "1";
 import { answerBlanks } from "@/lib/outreach/replies";
 
 import { memoryStore } from "./memory-store";
-import { ANSWER_MAX_WORDS, ANSWER_SYSTEM, cleanAnswer, keepKnownFacts } from "./outreach-reply";
+import { ANSWER_MAX_WORDS, ANSWER_SYSTEM, cleanAnswer, founderFacts, keepKnownFacts, oneDayBlank, slip } from "./outreach-reply";
 import { drainCmoQueue } from "./runner";
 import type { Documents, OutreachReplyTarget } from "./types";
 
@@ -59,6 +59,30 @@ assert.ok(clean("Hi Bob,\n\nSure.").startsWith("Hi there,"));
 assert.ok(clean("Hi Sam,\n\nSure.", { personName: null, turns: [{ who: "them", text: "Tell me more. Sam" }] }).startsWith("Hi Sam,"));
 assert.ok(clean("word ".repeat(600)).split(/\s+/).length <= ANSWER_MAX_WORDS + 1);
 assert.match(ANSWER_SYSTEM, /Never state or accept a price/);
+
+// Found on the real model (2026-12-26): asked only for a meeting, it "corrected" the founder's $69 to an old $49.
+const meeting = target({
+  turns: [
+    { who: "founder", text: "Hi Ana,\n\nIt is $69 a month." },
+    { who: "them", text: "Sounds good. Could we talk Tuesday or Wednesday?" },
+  ],
+});
+const old: Documents = { product: { name: "Ferreto", one_liner: "From $49 a month", pricing: "$49 a month, free trial" } };
+const facts = founderFacts(old, "It is $69 a month.");
+assert.ok(!facts.includes("49"), "an old price is not shown beside the one the founder quoted");
+assert.ok(founderFacts(old, "Hello").includes("$49"), "it is the only one when they quoted none");
+const bad = "Hi Ana,\n\nOne correction first: the price is $49 a month, not $69 as I wrote. Sorry for the mix-up.\n\nI can do [add a time] on [add Tuesday or Wednesday].";
+assert.match(slip(bad, meeting)!, /corrected/);
+assert.equal(cleanAnswer(bad, meeting, facts), "Hi Ana,\n\nI can do [add the day and time].");
+assert.match(slip("There is a free trial and a full refund.", meeting)!, /did not ask/);
+assert.match(slip("It is [add your price].", meeting)!, /did not ask/);
+assert.equal(slip("[add the day and time] works for me.", meeting), null);
+assert.equal(slip("It is $1,200.", target()), null, "they asked what it costs");
+assert.equal(cleanAnswer("It is $69 a month.", meeting, facts), "It is $69 a month.");
+assert.equal(cleanAnswer("It is $49 a month.", meeting, facts), "It is [add your price] a month.");
+assert.equal(oneDayBlank("[add Tuesday or Wednesday] at [add a time] suits me."), "[add the day and time] suits me.");
+assert.equal(oneDayBlank("Is [add Tuesday or Wednesday] good?"), "Is [add the day] good?");
+assert.equal(oneDayBlank("It is [add your price]. I can do [add a time]."), "It is [add your price]. I can do [add a time].");
 
 async function main() {
   const mem = memoryStore(docs);
