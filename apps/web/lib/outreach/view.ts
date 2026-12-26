@@ -53,7 +53,7 @@ export type RadarSettings = {
   enabled: boolean;
   perDay: number;
   location: string | null;
-  /** Where the radar looks, top first; empty: nowhere chosen yet (the founder's location is the fallback). */
+  /** Where the radar looks, top first; empty: the founder's location, else the whole US (`whereLabel`). */
   scope: RadarPlace[];
   status: RadarStatus;
   /** `more`: the radar stopped with pages still unread; it goes on there tomorrow. */
@@ -123,7 +123,7 @@ export type RadarView = {
   /** People with an address the founder has not looked at yet. */
   waiting: number;
   /** How many sit behind each filter of the Drafts tab (spec 03 §3). */
-  counts: Record<PeopleTab, number>;
+  counts: PeopleCounts;
   /** Spec 05: the founder's Gmail (null: not connected), signature, block list, and today's sends against the cap. */
   mailbox: { address: string; disconnected: boolean } | null;
   signature: string | null;
@@ -197,6 +197,32 @@ export function statusLine(
   }
 }
 
+/** Everywhere, for a radar with no place chosen: each source of the worker falls back to it (`_country`, `_maps`). */
+export const ANYWHERE = "All of the US";
+
+/** Where the radar really looks today, in a few words. */
+export function whereLabel(
+  view: Pick<RadarView, "settings" | "zones">,
+): string {
+  const { scope, location } = view.settings;
+  if (scope.length) return scope.map((p) => p.label).join(" · ");
+  const on = view.zones.filter((z) => z.enabled);
+  if (on.length && on.every((z) => z.scope?.length))
+    return "Set for each zone";
+  return location ? `Around ${location}` : ANYWHERE;
+}
+
+/** The word beside the agent's name: "Active" only while the radar really searches. */
+export function radarState(
+  view: Pick<RadarView, "settings" | "zones" | "reading">,
+): "Active" | "Off" | "Stopped" | "Not set up" {
+  const { enabled, status } = view.settings;
+  if (!enabled || status === "off") return "Off";
+  if (view.reading) return "Active";
+  if (!view.zones.some((z) => z.enabled)) return "Not set up";
+  return status === "no_credits" ? "Stopped" : "Active";
+}
+
 /** The page asks Ferreto to read the website on its own (no button) when there is nothing else to show. */
 export function shouldReadSite(
   view: Pick<RadarView, "settings" | "zones" | "reading" | "hasSite">,
@@ -210,22 +236,34 @@ export function shouldReadSite(
   );
 }
 
-/** The Drafts tab's filters (spec 03 §3, §4). Everyone written to is on the Replies tab (spec 06). */
-export const PEOPLE_TABS = [
-  "waiting",
-  "set_aside",
-  "skipped",
-  "not_fit",
-  "dropped",
-] as const;
+/**
+ * The Drafts tab's lists (spec 03 §3, §4): who waits, and the two ways off that list (owner, 2026-12-26: five were too
+ * many). Set aside is Ferreto's choice (not a fit, or no address that works); Skipped is the founder's. The card says
+ * which. Everyone written to is on the Replies tab (spec 06).
+ */
+export const PEOPLE_TABS = ["waiting", "set_aside", "skipped"] as const;
 export type PeopleTab = (typeof PEOPLE_TABS)[number];
 export const PEOPLE_TAB_LABEL: Record<PeopleTab, string> = {
   waiting: "Waiting",
   set_aside: "Set aside",
   skipped: "Skipped",
-  not_fit: "Not a fit",
-  dropped: "Dropped",
 };
+
+/** How many people are in each state off the waiting list, as the database counts them. */
+export type PeopleCounts = Record<
+  PeopleTab | "not_fit" | "dropped",
+  number
+>;
+const TAB_STATES: Record<PeopleTab, RadarPerson["state"][]> = {
+  waiting: ["waiting", "unchecked"],
+  set_aside: ["set_aside", "dropped"],
+  skipped: ["skipped", "not_fit"],
+};
+export function tabCount(counts: PeopleCounts, tab: PeopleTab): number {
+  if (tab === "set_aside") return counts.set_aside + counts.dropped;
+  if (tab === "skipped") return counts.skipped + counts.not_fit;
+  return counts.waiting;
+}
 
 /** Not a fit asks for one optional reason, kept for the radar to learn from (spec 07). */
 export const NOT_FIT_REASONS = [
@@ -254,9 +292,7 @@ export const ALL_PEOPLE: PeopleFilter = {
 };
 
 const inTab = (p: RadarPerson, tab: PeopleTab) =>
-  tab === "waiting"
-    ? p.state === "waiting" || p.state === "unchecked"
-    : p.state === tab;
+  TAB_STATES[tab].includes(p.state);
 
 /**
  * The people one filter shows, newest first, numbered #1 from the top like Sales and Post (rule of 23/11): a new

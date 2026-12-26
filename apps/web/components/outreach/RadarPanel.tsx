@@ -12,9 +12,11 @@ import { Separator } from "@/components/shadcn/separator";
 import { Switch } from "@/components/shadcn/switch";
 import { Count } from "@/components/today/motion";
 import {
+  ANYWHERE,
   PER_DAY_MAX,
   type RadarPlace,
   type RadarView,
+  whereLabel,
 } from "@/lib/outreach/view";
 import { cn } from "@/lib/utils";
 
@@ -122,11 +124,7 @@ export function RadarPanel({
   const { enabled, perDay, scope, location } = view.settings;
   const fewer = Math.max(1, perDay - STEP);
   const more = Math.min(PER_DAY_MAX, perDay < STEP ? STEP : perDay + STEP);
-  const where = scope.length
-    ? scope.map((p) => p.label).join(" · ")
-    : location
-      ? `Around ${location}`
-      : "Nowhere chosen yet";
+  const where = whereLabel(view);
 
   const toggle = (
           <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
@@ -245,7 +243,7 @@ export function RadarPanel({
               value={scope}
               onChange={(next) => save({ scope: next })}
               disabled={busy}
-              empty={location ? `Around ${location}` : "Nowhere chosen yet"}
+              empty={location ? `Around ${location}` : `${ANYWHERE} until you choose`}
             />
           </Row>
         <Separator />

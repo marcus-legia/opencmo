@@ -317,7 +317,8 @@ def _maps(plan: Plan, place: Area | None, cursor, svc: Services) -> Page:
     if place is not None and place.lat is not None and place.lng is not None:
         places = svc.lurk.maps(plan.query, None, page=page, lat=place.lat, lng=place.lng, zoom=MAPS_ZOOM)
     else:
-        places = svc.lurk.maps(plan.query, place.name if place else None, page=page)
+        # No place chosen: the whole US, as every other source reads it and as the app says.
+        places = svc.lurk.maps(plan.query, place.name if place else COUNTRY_NAMES["US"], page=page)
     leads = []
     for p in places:
         website = p.website if p.website and "://" in p.website else f"https://{p.website}"

@@ -35,7 +35,8 @@ const MUTED = "text-[12.5px] leading-normal text-subtle";
 const NOTE = "flex items-center gap-2.5 rounded-sm border border-dashed px-3 py-1.5 text-[13px] text-muted-foreground [&>p]:m-0 [&>p]:inline-flex [&>p]:flex-1 [&>p]:items-center [&>p]:gap-1.5";
 
 
-const SUGGESTIONS = ["Plan my week", "Draft a post for X about what we shipped", "What should I post today?", "Who is my ideal customer?"];
+/** Email first (owner, 2026-12-26). Each is work the chat can do from the founder's documents alone: it does not see the Email agent's people. */
+const SUGGESTIONS = ["Which kinds of businesses should I email first?", "Someone asked what I charge. Help me answer.", "Write a follow-up for someone who went quiet", "Plan my posts for the week"];
 
 /** A decision the founder confirms in the chat (plan 2026-11-02-cmo-chat-decisions): one line per change. */
 type ConfirmCard = { id: string; name: string; changes: string[]; credits?: number };
