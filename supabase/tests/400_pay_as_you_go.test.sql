@@ -14,7 +14,7 @@ create function pg_temp.balance(n int) returns int language sql as $$ select cre
 create function pg_temp.plan(n int) returns text language sql as $$ select plan from public.profiles where id = pg_temp.u(n) $$;
 grant execute on all functions in schema pg_temp to authenticated;
 insert into auth.users (id, email, created_at) select pg_temp.u(n), 'payg-' || n || '@test.local',
-  case when n = 5 then now() - interval '30 days' else now() end from generate_series(1, 6) n;
+  case when n = 5 then now() - interval '30 days' else now() end from generate_series(1, 7) n;
 
 -- Conversion ----------------------------------------------------------------------------------------------------------
 select is(public.credits_to_units(), false, 'amounts are converted once: a second run changes nothing');
@@ -184,6 +184,12 @@ select is((select jsonb_agg(l->'units' order by (l->>'units')::int) from jsonb_a
   'one line per piece of work, with what it cost in the end');
 select is(public.my_credit_history()->'usage', '[{"work": "Chat", "units": 40}]'::jsonb, 'and the month by kind of work');
 reset role;
+
+-- A demo account's one look at who buys from it: a website that could not be read is not that look.
+insert into public.cmo_runs (user_id, kind, status, output) values (pg_temp.u(7), 'outreach_zones', 'done', '{"zones":0,"why":"site_unreadable"}');
+select lives_ok($$ select public.cmo_enqueue(pg_temp.u(7), 'outreach_zones', '{}') $$, 'the website can be read again');
+update public.cmo_runs set status = 'done', output = '{"zones":3}' where user_id = pg_temp.u(7) and status = 'queued';
+select throws_ok($$ select public.cmo_enqueue(pg_temp.u(7), 'outreach_zones', '{}') $$, 'P0402', null, 'and once it was, the look is used');
 
 select * from finish();
 rollback;

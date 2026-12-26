@@ -49,7 +49,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
     return (
       <Consent title={`Connect ${client} (${host})`} text={PAID_PLAN_CONSENT}>
         <p className="auth-consent-note">
-          <Link href="/app/billing">See plans</Link>
+          <Link href="/app/billing">Add credits</Link>
         </p>
         <ConsentButtons authorizationId={data.authorization_id} denyOnly />
       </Consent>

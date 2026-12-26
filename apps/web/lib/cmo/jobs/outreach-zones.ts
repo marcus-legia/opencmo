@@ -19,6 +19,7 @@ import type { OutreachPlaceName, OutreachZone } from "./types";
 
 export { ZONE_SOURCES };
 export const MAX_ZONES = 8;
+const RETRY_MS = 2_000;
 
 const PlaceName = z.object({
   country: z.string().describe("ISO 3166 two-letter code: US, GB"),
@@ -151,18 +152,30 @@ function fakeZones(site: SiteSnapshot): z.infer<typeof ZonesSchema> {
   };
 }
 
+async function readTwice(url: string): Promise<SiteSnapshot> {
+  try {
+    return await readSite(url);
+  } catch (error) {
+    if (!(error instanceof SiteError)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+    return readSite(url);
+  }
+}
+
 export async function outreachZones(ctx: JobContext): Promise<JobOutput> {
   const userId = ctx.run.user_id;
   const source = await ctx.step("read", "Find your website", () => ctx.store.outreachSource(userId));
   if (!source.site) return { zones: 0, why: "no_site" };
-  let site: SiteSnapshot;
-  try {
-    site = await ctx.step("read", "Read your website", () => readSite(source.site!));
-  } catch (error) {
-    if (error instanceof SiteError) return { zones: 0, why: "site_unreadable" };
-    throw error;
-  }
   const docs = await ctx.store.documents(userId);
+  // A site that answers one minute and not the next must not leave the Email agent empty for good: read it once more,
+  // then work from what Ferreto wrote about the business when it did read it.
+  const site: SiteSnapshot | null = await ctx.step("read", "Read your website", () =>
+    readTwice(source.site!).catch((error) => {
+      if (error instanceof SiteError) return docs.product ? { url: source.site!, pages: [] } : null;
+      throw error;
+    }),
+  );
+  if (!site) return { zones: 0, why: "site_unreadable" };
   const brief = JSON.stringify({ product: docs.product ?? null, strategy: docs.strategy ?? null }).slice(0, 4000);
   const raw = await ctx.step("think", "Work out who buys from you", () =>
     ctx.think({

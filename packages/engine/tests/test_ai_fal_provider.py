@@ -32,6 +32,10 @@ def get_model(model_id: str) -> AiModel:
     return replace(model, provider="fal", provider_model=ON_FAL[model_id]) if model_id in ON_FAL else model
 
 
+# What one model credit is in the database's units: 1 credit is $1 and 1000 units (20270226010000).
+UNIT = 125
+
+
 def _png(path: Path) -> Path:
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=64x64", "-frames:v", "1", str(path)], check=True)
     return path
@@ -39,10 +43,10 @@ def _png(path: Path) -> Path:
 
 def test_gia_nhan_he_so_do_phan_giai_lam_tron_len():
     seedance = get_model("fal-seedance")
-    assert price_of(seedance, {"prompt": "x", "aspectRatio": "9:16", "duration": 5, "resolution": "720p"}) == 10
-    assert price_of(seedance, {"prompt": "x", "aspectRatio": "9:16", "duration": 10, "resolution": "480p"}) == 10
-    assert price_of(seedance, {"prompt": "x", "aspectRatio": "9:16", "duration": 5}) == 5, "thiếu độ phân giải = hệ số 1"
-    assert price_of(get_model("fal-kling"), {"prompt": "x", "aspectRatio": "9:16", "duration": 5}) == 30
+    assert price_of(seedance, {"prompt": "x", "aspectRatio": "9:16", "duration": 5, "resolution": "720p"}) == 10 * UNIT
+    assert price_of(seedance, {"prompt": "x", "aspectRatio": "9:16", "duration": 10, "resolution": "480p"}) == 10 * UNIT
+    assert price_of(seedance, {"prompt": "x", "aspectRatio": "9:16", "duration": 5}) == 5 * UNIT, "thiếu độ phân giải = hệ số 1"
+    assert price_of(get_model("fal-kling"), {"prompt": "x", "aspectRatio": "9:16", "duration": 5}) == 30 * UNIT
 
 
 @pytest.mark.parametrize(
@@ -319,6 +323,6 @@ def test_long_take_rows_take_an_end_frame_and_are_priced_per_second():
     validate_spec(kling, {"prompt": "x", "aspectRatio": "1:1", "duration": 5, "startImage": f"{UID}/a.png", "endImage": f"{UID}/b.png"})
     with pytest.raises(SpecError, match="aspect ratio"):
         validate_spec(veo, {"prompt": "x", "aspectRatio": "1:1", "duration": 6})
-    assert [price_of(veo, {"prompt": "x", "aspectRatio": "9:16", "duration": s}) for s in (4, 6, 8)] == [16, 24, 32]
-    assert price_of(veo, {"prompt": "x", "aspectRatio": "9:16", "duration": 8, "resolution": "1080p"}) == 32, "same price at 1080p"
-    assert [price_of(kling, {"prompt": "x", "aspectRatio": "1:1", "duration": s}) for s in (5, 10)] == [15, 30]
+    assert [price_of(veo, {"prompt": "x", "aspectRatio": "9:16", "duration": s}) for s in (4, 6, 8)] == [16 * UNIT, 24 * UNIT, 32 * UNIT]
+    assert price_of(veo, {"prompt": "x", "aspectRatio": "9:16", "duration": 8, "resolution": "1080p"}) == 32 * UNIT, "same price at 1080p"
+    assert [price_of(kling, {"prompt": "x", "aspectRatio": "1:1", "duration": s}) for s in (5, 10)] == [15 * UNIT, 30 * UNIT]

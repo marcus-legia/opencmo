@@ -54,6 +54,10 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+# A source minute costs 125 units (20270226010000: 1 credit is 1000 units).
+MINUTE = 125
+
+
 def sql(query: str) -> str:
     r = _psql(query)
     if r.returncode:
@@ -71,7 +75,7 @@ def user():
     sql(f"insert into auth.users (id, email) values ('{uid}', '{uid}@test.local');")
     sql(
         "insert into public.credit_ledger (user_id, delta, reason) "
-        f"values ('{uid}', 30, 'Test top-up');"
+        f"values ('{uid}', {30 * MINUTE}, 'Test top-up');"
     )
     yield uid
     sql(f"delete from auth.users where id = '{uid}';")
@@ -84,7 +88,7 @@ def new_job(uid: str, source: str = "https://youtu.be/x") -> str:
           values ('{uid}', '{source}', 3) returning id
         ), hold as (
           insert into public.credit_ledger (user_id, delta, reason, job_id)
-          select '{uid}', -10, 'Hold for new job', id from j
+          select '{uid}', {-10 * MINUTE}, 'Hold for new job', id from j
         )
         select id from j;
     """)
@@ -125,7 +129,7 @@ def test_settle_replay_after_lost_response_does_not_double_charge(user):
     # 20 phút: giữ 10, trừ thêm 10.
     assert settle(job, 1200, attempt) == "t"
     assert settle(job, 1200, attempt) == "t"
-    assert balance(user) == 10
+    assert balance(user) == 10 * MINUTE
 
 
 def test_parallel_settles_for_same_user_cannot_overspend(user):
@@ -162,9 +166,9 @@ def test_failure_and_refund_are_atomic_and_replayable(user):
     first = json.loads(sql(call))
     replay = json.loads(sql(call))
 
-    assert first == {"transitioned": True, "refunded": 20}
+    assert first == {"transitioned": True, "refunded": 20 * MINUTE}
     assert replay == first
-    assert balance(user) == 30
+    assert balance(user) == 30 * MINUTE
     assert job_row(job)["status"] == "failed"
 
 
@@ -189,7 +193,7 @@ def test_late_callback_from_replaced_attempt_cannot_finalize(user):
     assert sql(done) == "t"
     assert sql(done) == "t"  # replay sau khi mất response
     assert sql(f"select count(*) from public.clips where job_id = '{job}';") == "1"
-    assert balance(user) == 20
+    assert balance(user) == 20 * MINUTE
 
 
 def test_crash_after_claim_requeues_then_fails_once_after_max_attempts(user):
@@ -207,7 +211,7 @@ def test_crash_after_claim_requeues_then_fails_once_after_max_attempts(user):
 
     row = job_row(job)
     assert (row["status"], row["attempt"]) == ("failed", 3)
-    assert balance(user) == 30
+    assert balance(user) == 30 * MINUTE
 
 
 def test_heartbeat_extends_only_current_attempt(user):
@@ -267,5 +271,5 @@ def test_worker_rpcs_are_not_callable_by_signed_in_users(user):
             f" where has_function_privilege('{role}', f, 'execute');"
         )
         assert granted == "", f"{role} vẫn gọi được: {granted}"
-    assert balance(user) == 20
+    assert balance(user) == 20 * MINUTE
     assert job

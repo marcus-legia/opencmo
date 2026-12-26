@@ -85,12 +85,12 @@ def test_spec_hong_bi_chan(change: dict, message: str) -> None:
 
 
 def test_gia_theo_thoi_luong_va_loi_doc() -> None:
-    # 1 credit per started 10 s + 5 per started 1,000 characters of narration.
-    assert catalog.price_of(model(), SPEC) == 2 + 5
-    assert catalog.price_of(model(), {**SPEC, "duration": 25}) == 3 + 5
+    # 125 units per started 10 s + 625 per started 1,000 characters of narration (1 credit is 1000 units).
+    assert catalog.price_of(model(), SPEC) == 250 + 625
+    assert catalog.price_of(model(), {**SPEC, "duration": 25}) == 375 + 625
     long = {**SPEC, "duration": 90, "scene": {**SPEC["scene"], "beats": [{"say": "y" * 200}] * 6}}
     assert len(catalog.narration(long["scene"])) == 1205
-    assert catalog.price_of(model(), long) == 9 + 10
+    assert catalog.price_of(model(), long) == 1125 + 1250
 
 
 def test_adapter_theo_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -719,8 +719,8 @@ def clip_model():
 
 def test_a_clip_spec_takes_timed_beats_and_no_voice() -> None:
     validate_spec(clip_model(), CLIP_SPEC)
-    assert catalog.price_of(clip_model(), CLIP_SPEC) == 1
-    assert catalog.price_of(clip_model(), {**CLIP_SPEC, "duration": 25}) == 3
+    assert catalog.price_of(clip_model(), CLIP_SPEC) == 125
+    assert catalog.price_of(clip_model(), {**CLIP_SPEC, "duration": 25}) == 375
     with pytest.raises(SpecError, match="settings the model does not take"):
         validate_spec(clip_model(), {**CLIP_SPEC, "voice": "Aria"})
     long = {**CLIP_SPEC, "duration": 30, "scene": {**CLIP_SPEC["scene"], "beats": [{"say": "a", "seconds": 16}, {"say": "b", "seconds": 15}]}}

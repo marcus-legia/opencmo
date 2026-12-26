@@ -28,9 +28,9 @@ export function RetentionBanner({ billingHref }: { billingHref: string }) {
     <div className={`retention-banner${days <= 7 ? " is-urgent" : ""}`} role="status" data-testid="retention-banner">
       <span>
         Free accounts are deleted 30 days after sign-up. Yours and all its projects will be deleted on <strong>{date}</strong>
-        {` (${days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} left`})`} unless you buy a plan.
+        {` (${days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} left`})`} unless you add credits.
       </span>
-      <Link href={billingHref}>See plans</Link>
+      <Link href={billingHref}>Add credits</Link>
     </div>
   );
 }

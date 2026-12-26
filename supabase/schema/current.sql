@@ -4941,7 +4941,7 @@ begin
   end if;
 
   if p_kind = 'outreach_zones' and not public.cmo_paid(p_user) and (
-    exists (select 1 from public.cmo_runs r where r.user_id = p_user and r.kind = p_kind and r.status = 'done')
+    exists (select 1 from public.cmo_runs r where r.user_id = p_user and r.kind = p_kind and r.status = 'done' and r.output->>'why' is distinct from 'site_unreadable')
     or (select count(*) from public.cmo_runs r where r.user_id = p_user and r.kind = p_kind) >= 3) then
     perform public.cmo_plan_required();
   end if;
@@ -11472,8 +11472,9 @@ begin
       + (select count(*) from public.outreach_mailboxes m where m.user_id = v_user and m.disconnected_at is not null
          and public.account_fee_owed(v_user, v_user, 'mailbox_day')),
     -- People a day the Email agent looks for: null while it is off.
-    'radar_per_day', (select s.per_day from public.outreach_settings s where s.user_id = v_user and s.enabled
-      and exists (select 1 from public.outreach_zones z where z.user_id = v_user and z.enabled)),
+    'radar_per_day', (select case when s.user_id is null then public.outreach_per_day_default() when s.enabled then s.per_day end
+      from (select 1) one left join public.outreach_settings s on s.user_id = v_user
+      where exists (select 1 from public.outreach_zones z where z.user_id = v_user and z.enabled)),
     'prices', (select jsonb_object_agg(w.kind, w.price) from public.work_prices w
       where w.kind in ('post_draft', 'plan_week', 'reddit_draft', 'account_day', 'mailbox_day', 'x_link', 'outreach_radar')),
     'out', v_open and v_spendable < public.work_price('post_draft'));

@@ -79,7 +79,7 @@ export function SettingsScreen({ mcpEndpoint, paid, editor = false }: { mcpEndpo
             </div>
           </section>
           {/* Today's account, API keys and connected apps: kept whole so nothing the old page did is lost. */}
-          <AccountPanel paid={paid} editor={editor} />
+          <AccountPanel editor={editor} />
           {/* The MCP server's tools are all the editor's (packages/mcp-server): with the editor off in production, a key
               would connect to nothing the founder can use (E2E 2026-11-22). */}
           {editor ? (
@@ -315,7 +315,7 @@ function SettingsBody({ data, live }: { data: Data; live: Record<keyof Data, boo
   );
 }
 
-function AccountPanel({ paid, editor }: { paid: boolean; editor: boolean }) {
+function AccountPanel({ editor }: { editor: boolean }) {
   const [account, setAccount] = useState<AccountSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -331,7 +331,7 @@ function AccountPanel({ paid, editor }: { paid: boolean; editor: boolean }) {
     <Panel id="settings-account"
       title="Account"
       actions={
-        <form action="/auth/signout" method="post">
+        <form action="/auth/signout" method="post" data-demo="ok">
           <Button type="submit" compact variant="secondary">
             Sign out
           </Button>
@@ -360,7 +360,7 @@ function AccountPanel({ paid, editor }: { paid: boolean; editor: boolean }) {
           </span>
         )}
       </div>
-      {account ? <DeleteAccount email={account.email} paid={paid} /> : null}
+      {account ? <DeleteAccount email={account.email} /> : null}
     </Panel>
   );
 }

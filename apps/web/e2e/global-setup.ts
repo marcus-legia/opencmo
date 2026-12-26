@@ -122,21 +122,16 @@ export default async function globalSetup(): Promise<void> {
     // lượt E2E phải tự nạp toàn bộ.
     await admin.from("credit_ledger").insert({
       user_id: data.user.id,
-      delta: 100,
+      delta: 100_000,
       reason: "E2E top-up",
     });
     users[label] = { email, password, id: data.user.id };
   }
-  // The monthly and 3-month plans on sale before the app reads the catalogue (it caches it): the paywall's trial offer
-  // needs them, and opens on the 3 months (sorted first, as `billing_catalog_put_quarterly` lists it).
-  const onSale = await admin.from("billing_catalog").upsert(
-    [
-      { creem_product_id: "prod_e2e_paywall_month", slug: "e2e-paywall-monthly", kind: "plan", plan_id: "starter", credits: 580, price_cents: 6900, interval: "month", on_sale: true, sort: 10 },
-      { creem_product_id: "prod_e2e_paywall_quarter", slug: "e2e-paywall-quarterly", kind: "plan", plan_id: "creator", credits: 580, price_cents: 14700, interval: "quarter", on_sale: true, sort: 1 },
-    ],
-    { onConflict: "creem_product_id", ignoreDuplicates: true },
-  );
-  if (onSale.error) throw new Error(`Could not put a plan on sale: ${onSale.error.message}`);
+  // What is on sale, before the app reads the catalogue (it caches it): the Add credits sheet and the landing's price.
+  for (const dollars of [10, 20, 50, 100]) {
+    const { error } = await admin.rpc("billing_catalog_put_topup", { p_product_id: `prod_e2etopup${dollars}`, p_dollars: dollars });
+    if (error) throw new Error(`Could not put $${dollars} on sale: ${error.message}`);
+  }
 
   const worker = spawn(
     join(ROOT, "packages", "engine", ".venv312", "bin", "python"),

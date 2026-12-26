@@ -34,7 +34,7 @@ test("login: landing design, no horizontal scroll at 390px, legal links", async 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/login");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("sales and marketing");
-  await expect(page.getByText("3-day free trial. Cancel anytime.")).toBeVisible();
+  await expect(page.getByText("See your own results before you pay. No card needed.")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Legal" }).getByRole("link", { name: "Privacy" })).toHaveAttribute("href", /\/privacy$/);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -59,7 +59,7 @@ test("a free account sees its deletion date in the app", async ({ page }, testIn
   const banner = page.getByTestId("retention-banner");
   await expect(banner).toContainText("Free accounts are deleted 30 days after sign-up");
   await expect(banner).toContainText("days left");
-  await expect(banner.getByRole("link", { name: "See plans" })).toHaveAttribute("href", /billing/);
+  await expect(banner.getByRole("link", { name: "Add credits" })).toHaveAttribute("href", /billing/);
   await page.setViewportSize({ width: 390, height: 800 });
   await page.screenshot({ path: testInfo.outputPath("retention-390.png") });
 });

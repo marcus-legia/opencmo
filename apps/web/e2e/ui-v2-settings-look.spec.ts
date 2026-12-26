@@ -13,7 +13,7 @@ test("Settings and Billing look: every section at 1440 and 390", async ({ page }
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const [name, path, ready] of [
     ["settings", "/app/settings", "settings-delete-account"],
-    ["billing", "/app/billing", "billing-plan"],
+    ["billing", "/app/billing", "billing"],
   ] as const) {
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: width < 500 ? 844 : 1000 });

@@ -353,7 +353,7 @@ export function ChatPanel({
       } catch (error) {
         // The free first run is over (CMO review 3, 3.1): the chat answers with the plan sheet, not an error.
         if (isPlanRequired(error)) {
-          append("What Ferreto found and wrote for free stays here. Pick a plan to keep asking Ferreto.");
+          append("What Ferreto found and wrote for free stays here. Add credits to keep asking Ferreto.");
           setPlanSheet(true);
         } else append(error instanceof ApiError ? error.message : "Connection lost. Check your internet and try again.");
       } finally {

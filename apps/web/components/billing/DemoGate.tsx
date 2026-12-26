@@ -99,10 +99,10 @@ export function CreditsBar() {
       ) : demo ? (
         <>
           <span className="min-w-0 flex-[0_1_auto]">
-            <b className="font-semibold">Demo mode.</b> This is your real data. Pick a plan to use it.
+            <b className="font-semibold">Demo mode.</b> This is your real data. <span className="max-sm:hidden">Add credits to use it.</span>
           </span>
           <Button size="sm" onClick={() => addCredits()}>
-            See plans
+            Add credits
           </Button>
         </>
       ) : (
