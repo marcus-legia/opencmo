@@ -9,12 +9,12 @@
  * what is planned, scheduled and posted. Rows open the real approval card, so every decision keeps its own actions.
  */
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Children, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { ConnectSheet } from "@/components/billing/ConnectSheet";
 import { AddCredits } from "@/components/billing/AddCredits";
 import { ApprovalCard, type DecideHandler } from "@/components/cards/ApprovalCard";
 import { RatingSheet } from "@/components/cards/RatingSheet";
@@ -50,6 +50,9 @@ import { chip, icon, iconSm, segment, surface } from "@/components/shadcn/classe
 import { cn } from "@/lib/utils";
 import { ALWAYS_OWN } from "@/lib/cmo/posting-plan";
 import { MID_COLUMN } from "./frame";
+
+/** Shown once, after the first payment: its code stays out of every other visit to the Feed. */
+const ConnectSheet = dynamic(() => import("@/components/billing/ConnectSheet").then((m) => m.ConnectSheet), { ssr: false });
 
 type Draft = WriterScreen["drafts"][number];
 
@@ -588,7 +591,7 @@ export function Feed({ email: address }: { email?: string | null }) {
   return (
     <>
       <AddCredits open={planSheet} onClose={closePlanSheet} />
-      <ConnectSheet open={connecting} onClose={closeConnect} />
+      {connecting ? <ConnectSheet open onClose={closeConnect} /> : null}
       <RatingSheet open={rating} onClose={closeRating} />
 
       <main className={MID_COLUMN} data-testid="v2-dashboard">
