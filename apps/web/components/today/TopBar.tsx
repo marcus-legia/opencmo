@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -17,6 +18,7 @@ import { publishAutopilot, useAutopilotChanges } from "./autopilot";
 
 import { CompanyLogo } from "./company-logo";
 import { siteLabel, useWorkspace } from "./workspace";
+import { Icon } from "@/components/icons";
 import { iconSm } from "@/components/shadcn/classes";
 
 /** The bar's buttons: shadcn's small outline button. */
@@ -154,6 +156,19 @@ function UsageChip({ usage }: { usage: PlanUsage }) {
   );
 }
 
+/** People who wrote back and wait for an answer, on the Email view's link. */
+function ToAnswer() {
+  const [dash] = useScreen("dashboard");
+  const n = dash.status === "ready" ? (dash.data.today.email?.toAnswer ?? 0) : 0;
+  if (n === 0) return null;
+  return (
+    <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand px-1 text-xs leading-none font-semibold text-brand-foreground tabular-nums" data-testid="view-email-count">
+      {n}
+      <span className="sr-only"> to answer</span>
+    </span>
+  );
+}
+
 /** The business switcher: the product's initial and name, a menu with what has no other place in the frame. */
 function Project({ menu }: { menu: ReactNode }) {
   const ws = useWorkspace();
@@ -232,8 +247,9 @@ export function TopBar({
   // Feed and Analytics share one bar (owner, 2026-11-10; Post folded into the agent pages 2026-12-19): the business and its accounts on the left, the three
   // views in the middle as links (prefetched, so a switch is instant), credits, Logs and the chat on the right. On the
   // feed the chat is a column, so its button is not needed there.
+  const onEmail = (usePathname() ?? "").startsWith("/app/agents/email");
   if (variant.kind === "home" || variant.kind === "views") {
-    const current = variant.kind === "home" ? "feed" : variant.current;
+    const current = onEmail ? "email" : variant.kind === "home" ? "feed" : variant.current;
     const views = [
       {
         id: "feed",
@@ -245,6 +261,13 @@ export function TopBar({
             <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
           </svg>
         ),
+      },
+      // The Email agent is the product's main work (owner, 2026-12-26), so it is a view of its own, one press from anywhere.
+      {
+        id: "email",
+        label: "Email",
+        href: "/app/agents/email",
+        icon: <Icon name="mail" size={14} />,
       },
       {
         id: "analytics",
@@ -269,6 +292,7 @@ export function TopBar({
             <Link key={v.id} href={v.href} aria-current={current === v.id ? "page" : undefined} onMouseEnter={readAhead(v.id)} onFocus={readAhead(v.id)}>
               {v.icon}
               {v.label}
+              {v.id === "email" ? <ToAnswer /> : null}
             </Link>
           ))}
         </nav>

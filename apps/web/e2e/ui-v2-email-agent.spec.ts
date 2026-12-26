@@ -233,7 +233,10 @@ test("no email goes out without a postal address, a bad fit is set aside, a repl
   await webhook(page.request, replied(await firstEmail(db, ids["one.test"]), "Ana Lee <ana@one.test>", "Tell me more."));
   await expect.poll(() => stateOf(db, ids["one.test"])).toBe("replied");
   await page.goto("/app");
-  await expect(page.getByTestId("feed-row").filter({ hasText: "Ana Lee, One Studio wrote back" })).toBeVisible();
+  // The Email card leads the Feed and says it in their words; the posts list below does not say it again.
+  await expect(page.getByTestId("feed-email-reply")).toContainText("Ana Lee, One Studio wrote back");
+  await expect(page.getByTestId("feed-email-reply")).toContainText("Tell me more.");
+  await expect(page.getByTestId("feed-row").filter({ hasText: "wrote back" })).toHaveCount(0);
   await expect(page.getByTestId("feed-email-count")).toContainText("to answer");
 });
 

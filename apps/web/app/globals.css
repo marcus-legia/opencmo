@@ -63,6 +63,11 @@
   /* Solid tinted fills for status chips: an alpha tint over a grey card falls below AA contrast. */
   --color-primary-wash: var(--accent-wash);
   --color-primary-text: var(--accent-text);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-foreground: var(--brand-ink);
+  --color-brand-wash: var(--brand-wash);
+  --color-brand-text: var(--brand-text);
   --color-success-wash: var(--ok-wash);
   --color-warning-wash: var(--warn-wash);
   --color-destructive-wash: var(--danger-wash);
