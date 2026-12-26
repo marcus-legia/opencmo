@@ -7,6 +7,7 @@ import { BRAND, FAQS } from "./data";
 import { chapterEnd, EMAIL_FILM, POSTS_FILM, type Film as Plan } from "./film-chapters";
 import { LogoMark } from "./Glyphs";
 import { InboxDemo } from "./InboxDemo";
+import { ReplyDemo } from "./ReplyDemo";
 import { Scene } from "./Scene";
 
 /** The home page's sections, in page order; pricing is on its own because it has a toggle. */
@@ -95,14 +96,6 @@ export function HowSection() {
   );
 }
 
-/** What happens after Send, which is why an agency stays: an example of the Replies tab, and the rules every email keeps. */
-const AFTER = [
-  { who: "Harbor Family Dental", said: "Can you send two examples?", now: "Reply drafted", tone: "ln-hot" },
-  { who: "Summit HVAC", said: "Busy season. Try me in the spring.", now: "Back on March 24", tone: "" },
-  { who: "Oakline Kitchens", said: "Signed for the design visit page.", now: "Won", tone: "ln-won" },
-  { who: "Stonebridge Law", said: "No thanks.", now: "Never written to again", tone: "" },
-];
-
 /** The five Post agents: marketing for the agency itself, in the same plan. */
 export function PostsSection() {
   return (
@@ -117,6 +110,7 @@ export function PostsSection() {
   );
 }
 
+/** What happens after Send, which is why an agency stays: an example of the Replies tab, and the rules every email keeps. */
 export function AfterSection() {
   return (
     <section id="replies" aria-labelledby="after-title"><div className="ln-wrap ln-after">
@@ -126,9 +120,7 @@ export function AfterSection() {
         <p className="ln-lede">You get an email the moment a business writes back, so you can answer the same day.</p>
       </div>
       <figure className="ln-panel ln-replies">
-        <ul>
-          {AFTER.map((r) => <li key={r.who}><b>{r.who}</b><span>{r.said}</span><em className={r.tone || undefined}>{r.now}</em></li>)}
-        </ul>
+        <ReplyDemo />
         <figcaption>Example replies, not customer results.</figcaption>
       </figure>
     </div></section>
