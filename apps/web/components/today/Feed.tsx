@@ -9,12 +9,12 @@
  * what is planned, scheduled and posted. Rows open the real approval card, so every decision keeps its own actions.
  */
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Children, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { ConnectSheet } from "@/components/billing/ConnectSheet";
 import { AddCredits } from "@/components/billing/AddCredits";
 import { ApprovalCard, type DecideHandler } from "@/components/cards/ApprovalCard";
 import { RatingSheet } from "@/components/cards/RatingSheet";
@@ -50,6 +50,9 @@ import { chip, icon, iconSm, segment, surface } from "@/components/shadcn/classe
 import { cn } from "@/lib/utils";
 import { ALWAYS_OWN } from "@/lib/cmo/posting-plan";
 import { MID_COLUMN } from "./frame";
+
+/** Asked once, after the first payment: its code stays out of the Feed's first load. */
+const ConnectSheet = dynamic(() => import("@/components/billing/ConnectSheet").then((m) => m.ConnectSheet), { ssr: false });
 
 type Draft = WriterScreen["drafts"][number];
 
@@ -404,6 +407,9 @@ export function Feed({ email: address }: { email?: string | null }) {
   }, [reload]);
   // `?connect=1`: back from buying a plan, connect the accounts you post from (owner 2026-11-24). Once: closing drops it.
   const connecting = search.get("connect") === "1";
+  // Kept once opened, so closing still slides it out.
+  const askedConnect = useRef(false);
+  if (connecting) askedConnect.current = true;
   const closeConnect = useCallback(() => {
     const url = new URL(window.location.href);
     url.searchParams.delete("connect");
@@ -588,7 +594,7 @@ export function Feed({ email: address }: { email?: string | null }) {
   return (
     <>
       <AddCredits open={planSheet} onClose={closePlanSheet} />
-      <ConnectSheet open={connecting} onClose={closeConnect} />
+      {askedConnect.current && <ConnectSheet open={connecting} onClose={closeConnect} />}
       <RatingSheet open={rating} onClose={closeRating} />
 
       <main className={MID_COLUMN} data-testid="v2-dashboard">
