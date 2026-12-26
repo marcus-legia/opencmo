@@ -36,9 +36,20 @@ export type CmoJobKind =
   | "reddit_scan"
   /** Cold outreach spec 01 §2: the founder's website read once into the radar's zones (free; the radar has no model). */
   | "outreach_zones"
-  | "outreach_draft";
+  | "outreach_draft"
+  /** Someone wrote back: the answer, drafted for the founder (2026-12-26). */
+  | "outreach_reply";
 /** One person the radar found who waits for a first email (cold outreach spec 04). */
 export type OutreachDraftTarget = { id: string; name: string; site: string; signal: string; personName: string | null; email: string; zone: string | null };
+
+/** One reply to answer: the whole exchange, oldest first, ending with it. */
+export type OutreachReplyTarget = {
+  name: string;
+  site: string;
+  personName: string | null;
+  about: string | null;
+  turns: { who: "founder" | "them"; text: string }[];
+};
 
 /** What the person's card says, from their own website (2026-12-25). `fit` null: not sure, or the site was not read. */
 export type OutreachLook = { about: string | null; why: string | null; fit: "yes" | "no" | null; fitReason: string | null };
@@ -49,7 +60,7 @@ export type OutreachZone = { who: string; why: string; plans: { source: string; 
 /** A place as the model names it; `geo_resolve` turns it into an id. */
 export type OutreachPlaceName = { country: string; region: string; city: string };
 
-export const CMO_JOB_KINDS: CmoJobKind[] = ["plan_week", "post_draft", "competitor_research", "pull_metrics", "summarize_memory", "review_week", "refresh_ingredients", "write_caption", "publish_post", "distill_ratings", "repurpose_post", "compose_check", "reddit_draft", "reddit_scan", "outreach_zones", "outreach_draft"];
+export const CMO_JOB_KINDS: CmoJobKind[] = ["plan_week", "post_draft", "competitor_research", "pull_metrics", "summarize_memory", "review_week", "refresh_ingredients", "write_caption", "publish_post", "distill_ratings", "repurpose_post", "compose_check", "reddit_draft", "reddit_scan", "outreach_zones", "outreach_draft", "outreach_reply"];
 
 /** What a weekly goal counts. Only things the product can measure itself. */
 export type GoalMetric = "posts" | "replies" | "views";
@@ -485,6 +496,10 @@ export interface CmoStore {
   outreachPreviewTask(userId: string): Promise<string | null>;
   saveOutreachDraft(userId: string, personId: string, subject: string, body: string, look: OutreachLook): Promise<boolean>;
   queueOutreachDrafts(userId: string, after: string): Promise<boolean>;
+  /** A reply that waits for an answer; null when the conversation closed or they wrote again since. */
+  outreachReplyTarget(userId: string, replyId: string): Promise<OutreachReplyTarget | null>;
+  /** `outreach_reply_draft_save`: false when the conversation moved on meanwhile. */
+  saveOutreachReply(userId: string, replyId: string, body: string): Promise<boolean>;
   saveSubredditRule(rule: Omit<SubredditRule, "read_at">): Promise<void>;
   salesSettings(userId: string): Promise<SalesSettings>;
   /** The account has a plan or credits left (SQL `cmo_paid`): a free scan of an unpaid account writes no drafts. */

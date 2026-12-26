@@ -6,6 +6,9 @@ import assert from "node:assert/strict";
 
 import {
   EMPTY_NUMBERS,
+  moneyList,
+  parseWorth,
+  pricedLine,
   percent,
   readNumbers,
   reasonLine,
@@ -108,5 +111,19 @@ assert.equal(
   null,
   "under 10%",
 );
+
+// What customers are worth: the founder's own amounts, never guessed, never added up across currencies.
+assert.equal(parseWorth("2,400"), 240_000);
+assert.equal(parseWorth(" $2400.5 "), 240_050);
+assert.equal(parseWorth("£19.99"), 1_999);
+for (const bad of ["", "0", "-5", "2.4k", "2.400", "24,00", "2 400", "about 500", "100000001"]) assert.equal(parseWorth(bad), null, bad);
+const paid = readNumbers({
+  total: { won: 3, priced: 2, spent: 18_204, earned: [{ currency: "USD", cents: 240_000 }, { currency: "GBP", cents: 90_050 }, { currency: "VND", cents: 5 }, null] },
+}).total;
+assert.equal(moneyList(paid.earned), "$2,400 and £900.50");
+assert.equal(paid.spent, 18_204);
+assert.equal(pricedLine(paid), "Counts the 2 of 3 customers you gave an amount.");
+assert.equal(pricedLine({ won: 2, priced: 2 }), null);
+assert.deepEqual(EMPTY_NUMBERS.total.earned, []);
 
 console.log("outreach numbers: ok");

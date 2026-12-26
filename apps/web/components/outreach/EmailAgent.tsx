@@ -129,7 +129,10 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
 
   // While the website is read or a search runs, the status line and the list follow it.
   const live =
-    view?.reading || view?.drafting || view?.settings.status === "running";
+    view?.reading ||
+    view?.drafting ||
+    view?.settings.status === "running" ||
+    view?.conversations.some((c) => c.reply?.writing);
   useEffect(() => {
     if (!live) return;
     const timer = setInterval(() => {

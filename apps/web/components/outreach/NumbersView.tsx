@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { Badge } from "@/components/shadcn/badge";
@@ -30,6 +31,8 @@ import {
 } from "@/lib/outreach/numbers";
 import type { RadarView } from "@/lib/outreach/view";
 import { cn } from "@/lib/utils";
+
+import { Earned } from "./Worth";
 
 /**
  * Numbers (cold outreach spec 07): per zone, what came of the first emails sent in the window. Counts follow the people
@@ -84,6 +87,25 @@ export function NumbersView({ view }: { view: RadarView }) {
           data-testid="numbers-unclear-warning"
         >
           {warning}
+        </p>
+      ) : null}
+
+      {t.earned.length > 0 ? (
+        <Card>
+          <CardContent>
+            <Earned
+              total={t}
+              when={win === "30" ? "Won in the last 30 days, by the amounts you entered." : "All customers so far, by the amounts you entered."}
+            />
+          </CardContent>
+        </Card>
+      ) : t.won > 0 ? (
+        <p className="m-0 text-sm text-muted-foreground" data-testid="earned-ask">
+          You won {t.won} {t.won === 1 ? "customer" : "customers"}. Add what they are worth in{" "}
+          <Link href="/app/agents/email/replies?tab=closed" className="underline underline-offset-2">
+            Replies
+          </Link>{" "}
+          to see it beside the credits you used.
         </p>
       ) : null}
 

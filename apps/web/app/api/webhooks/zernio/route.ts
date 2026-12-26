@@ -1,5 +1,6 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 
+import { kickCmoQueue } from "@/lib/cmo/jobs/start";
 import { handleZernioWebhook } from "@/lib/departments/publish/webhook-handle";
 import { MAX_WEBHOOK_BYTES } from "@/lib/departments/publish/webhook";
 import { ZERNIO_BASE_URL } from "@/lib/departments/publish/zernio";
@@ -51,8 +52,10 @@ export async function POST(request: NextRequest) {
           return; // Sending is not switched on: the hourly schedule has nothing to read with either.
         }
         // The founder hears about a real reply now, not at the next morning email.
-        if ((await readReply(admin, mail, row)) === "reply")
-          await sendReplyAlerts(admin, emailSender(), vapidFromEnv(), { appUrl: SITE_URL });
+        if ((await readReply(admin, mail, row)) !== "reply") return;
+        // Saving the reply queued its answer; it is written now, so it is there when the founder opens the alert.
+        kickCmoQueue(undefined, 60_000);
+        await sendReplyAlerts(admin, emailSender(), vapidFromEnv(), { appUrl: SITE_URL });
       }),
   });
   if (answer.status >= 400) console.warn("[zernio] webhook answered", answer.status, answer.body.error);

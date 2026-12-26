@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
@@ -14,6 +14,7 @@ import {
   LATER_CHOICES,
   REPLY_TABS,
   REPLY_TAB_LABEL,
+  answerBlanks,
   backText,
   dayAfter,
   filterConversations,
@@ -25,11 +26,13 @@ import {
   type Conversation,
   type ReplyTab,
 } from "@/lib/outreach/replies";
+import { moneyText, type Currency, type Money } from "@/lib/outreach/numbers";
 import { emailTail, senderMissing, type RadarView } from "@/lib/outreach/view";
 
 import { ConfirmSent } from "./ConfirmSent";
 import { DESK_ACTIONS, Desk, DeskEmpty, DeskHeader, DeskRow, DeskTabs, SHEET, SHEET_FIELD } from "./Desk";
 import type { PersonAction } from "./PeopleList";
+import { Earned, WorthForm } from "./Worth";
 
 /**
  * The Replies tab (cold outreach spec 06): everyone the founder wrote to. Replies to read and answer, follow-ups Ferreto
@@ -67,6 +70,19 @@ export function ReplyList({
     [view.conversations, tab, now],
   );
   const open = rows.find((r) => r.c.id === openId) ?? rows[0] ?? null;
+
+  // Won moves them to Closed: the founder goes with them, to what it adds up to.
+  const [winning, setWinning] = useState<string | null>(null);
+  useEffect(() => {
+    if (!winning || !view.conversations.some((c) => c.id === winning && c.state === "won")) return;
+    setWinning(null);
+    setTab("closed");
+    setOpenId(winning);
+  }, [winning, view.conversations]);
+  const won = (id: string, worth: Money | null) => {
+    setWinning(id);
+    act(id, { action: "won", worth });
+  };
 
   return (
     <Desk
@@ -110,6 +126,7 @@ export function ReplyList({
           now={now}
           busy={busy}
           act={act}
+          won={won}
         />
       ) : (
         <DeskEmpty testId="reply-empty">{EMPTY[tab]}</DeskEmpty>
@@ -140,6 +157,7 @@ function StateBadge({ c, now }: { c: Conversation; now: Date }) {
   return (
     <Badge variant={c.state === "won" ? "secondary" : "outline"} data-testid="conversation-closed">
       {CLOSED_LABEL[c.state]}
+      {c.state === "won" && c.worth ? ` · ${moneyText(c.worth)}` : ""}
     </Badge>
   );
 }
@@ -167,6 +185,7 @@ function ConversationCard({
   now,
   busy,
   act,
+  won,
 }: {
   n: number;
   c: Conversation;
@@ -175,17 +194,39 @@ function ConversationCard({
   now: Date;
   busy: boolean;
   act: (id: string, body: PersonAction) => void;
+  won: (id: string, worth: Money | null) => void;
 }) {
   const back = isBack(c, now);
-  const [picking, setPicking] = useState(false);
+  // One question at a time under the email: the day they come back, or what they are worth.
+  const [asking, setAsking] = useState<"later" | "won" | null>(null);
+  const ask = (what: "later" | "won") => setAsking(asking === what ? null : what);
+  // A reply waits for an answer: Ferreto's draft of it, unless the founder picked today to write to them again.
+  const answering = tab === "replies" && !back;
+  const draft = answering ? (c.reply?.draft ?? null) : null;
   const step = (c.followups + 1) as 1 | 2;
   const [text, setText] = useState(
     tab === "follow_ups"
       ? followUpText(step, c.personName)
       : back
         ? backText(c.personName)
-        : "",
+        : (draft?.body ?? ""),
   );
+  // The draft on the sheet. A newer one takes its place only while the founder has not typed.
+  const [shown, setShown] = useState(draft?.at ?? null);
+  const typed = useRef(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const takeDraft = () => {
+    if (!draft) return;
+    typed.current = false;
+    setText(draft.body);
+    setShown(draft.at);
+  };
+  useEffect(() => {
+    if (draft && draft.at !== shown && !typed.current) takeDraft();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new draft moves the text
+  }, [draft?.at]);
+  const blanks = answerBlanks(text);
+  const lastCurrency: Currency = view.conversations.find((x) => x.worth)?.worth?.currency ?? "USD";
   const mailbox = view.mailbox;
   const capReached = view.sending.sent >= view.sending.cap;
   const sending = c.messages.some((m) => m.sending);
@@ -197,7 +238,9 @@ function ConversationCard({
     ? "Connect your Gmail in Settings to send."
     : mailbox.disconnected
       ? "Your Gmail lost its connection. Connect it again in Settings."
-      : capReached
+      : blanks.length > 0
+        ? "Fill in the blanks and it is ready to send."
+        : capReached
         ? `Today's ${view.sending.cap} emails are sent. The rest wait for tomorrow.`
         : tab === "replies" && c.reply?.from && c.reply.from !== c.email
           ? `From ${mailbox.address} to ${c.reply.from}`
@@ -239,17 +282,67 @@ function ConversationCard({
 
         {writing ? (
           <div className={SHEET}>
-            <Label htmlFor={`reply-${c.id}`} className="border-b px-4 py-2.5 font-medium">
-              {tab === "replies" ? "Your answer" : `Follow-up ${step}`}
-            </Label>
+            <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b px-4 py-1.5">
+              <Label htmlFor={`reply-${c.id}`} className="font-medium">
+                {tab === "replies" ? "Your answer" : `Follow-up ${step}`}
+                {draft && text === draft.body ? <span className="font-normal text-muted-foreground max-sm:hidden">drafted by Ferreto</span> : null}
+              </Label>
+              {answering && c.reply ? (
+                c.reply.writing ? (
+                  <span className="animate-pulse text-[13px] text-muted-foreground motion-reduce:animate-none" role="status" data-testid="answer-writing">
+                    Ferreto is drafting an answer…
+                  </span>
+                ) : draft && draft.at !== shown ? (
+                  <Button variant="ghost" size="sm" onClick={takeDraft} data-testid="answer-use">
+                    Use Ferreto&apos;s draft
+                  </Button>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      typed.current = false;
+                      act(c.id, { action: "draft_answer" });
+                    }}
+                    data-testid="answer-again"
+                  >
+                    {draft ? "Write it again" : "Draft it for me"}
+                  </Button>
+                )
+              ) : null}
+            </div>
+            {blanks.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2 border-b bg-brand-wash px-4 py-2.5 text-sm" role="status" data-testid="answer-blanks">
+                <span>Only you know this:</span>
+                {blanks.map((b, i) => (
+                  <Button
+                    key={`${b.start}-${i}`}
+                    variant="outline"
+                    size="sm"
+                    className="h-7 bg-card"
+                    onClick={() => {
+                      field.current?.focus();
+                      field.current?.setSelectionRange(b.start, b.end);
+                    }}
+                  >
+                    {b.what}
+                  </Button>
+                ))}
+              </div>
+            ) : null}
             <div className="px-4 pt-3 pb-4">
               <Textarea
                 id={`reply-${c.id}`}
+                ref={field}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  typed.current = true;
+                  setText(e.target.value);
+                }}
                 rows={tab === "replies" ? 5 : 3}
                 maxLength={5000}
-                placeholder={tab === "replies" ? "Write back in your own words." : undefined}
+                placeholder={tab === "replies" ? (c.reply?.writing ? "The draft lands here. You can also start typing." : "Write back in your own words.") : undefined}
                 className={cn(SHEET_FIELD, "resize-none py-0 leading-relaxed md:text-[15px]", tab === "replies" && "min-h-28")}
                 data-testid="reply-text"
               />
@@ -258,6 +351,14 @@ function ConversationCard({
               </p>
             </div>
           </div>
+        ) : null}
+
+        {c.state === "won" ? (
+          <Earned
+            total={view.numbers.all.total}
+            when="All customers so far, by the amounts you entered."
+            className="rounded-lg bg-primary-wash px-4 py-4"
+          />
         ) : null}
 
         <div className="flex flex-col gap-3" data-testid="our-messages">
@@ -276,8 +377,20 @@ function ConversationCard({
 
       {tab === "closed" && c.state !== "won" && c.state !== "done" ? null : (
         <div className={cn(DESK_ACTIONS, "flex flex-col gap-3")}>
-        {picking ? (
+        {asking === "later" ? (
           <LaterPicker busy={busy} choose={(on) => act(c.id, { action: "later", on })} />
+        ) : asking === "won" ? (
+          <WorthForm
+            worth={c.worth}
+            currency={lastCurrency}
+            busy={busy}
+            submit={c.state === "won" ? "Save" : "Mark as won"}
+            cancel={() => setAsking(null)}
+            save={(worth) => {
+              setAsking(null);
+              won(c.id, worth);
+            }}
+          />
         ) : null}
         {unconfirmed ? (
           <ConfirmSent
@@ -304,7 +417,7 @@ function ConversationCard({
               <Button
                 variant="brand"
                 className="px-6"
-                disabled={busy || blocked || sending || !text.trim()}
+                disabled={busy || blocked || sending || !text.trim() || blanks.length > 0}
                 onClick={() =>
                   act(
                     c.id,
@@ -329,7 +442,7 @@ function ConversationCard({
                 </Button>
               ) : null}
               {tab === "replies" ? (
-                <Outcome busy={busy} c={c} act={act} pick={() => setPicking(!picking)} picking={picking} />
+                <Outcome busy={busy} c={c} act={act} ask={ask} asking={asking} />
               ) : (
                 <Button
                   variant="ghost"
@@ -353,7 +466,7 @@ function ConversationCard({
 
         {tab === "waiting" && c.state === "replied" ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Outcome busy={busy} c={c} act={act} pick={() => setPicking(!picking)} picking={picking} />
+            <Outcome busy={busy} c={c} act={act} ask={ask} asking={asking} />
           </div>
         ) : null}
 
@@ -368,14 +481,26 @@ function ConversationCard({
             >
               Bring back now
             </Button>
-            <Outcome busy={busy} c={c} act={act} pick={() => setPicking(!picking)} picking={picking} />
+            <Outcome busy={busy} c={c} act={act} ask={ask} asking={asking} />
           </div>
         ) : null}
 
         {c.state === "won" || c.state === "done" ? (
-          <div>
+          <div className="flex flex-wrap gap-2">
+            {c.state === "won" ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                aria-expanded={asking === "won"}
+                onClick={() => ask("won")}
+                data-testid="worth-edit"
+              >
+                {c.worth ? "Change the amount" : "Add what they are worth"}
+              </Button>
+            ) : null}
             <Button
-              variant="outline"
+              variant={c.state === "won" ? "ghost" : "outline"}
               size="sm"
               disabled={busy}
               onClick={() => act(c.id, { action: "reopen" })}
@@ -392,7 +517,8 @@ function ConversationCard({
               variant="outline"
               size="sm"
               disabled={busy}
-              onClick={() => act(c.id, { action: "won" })}
+              aria-expanded={asking === "won"}
+              onClick={() => ask("won")}
               data-testid="reply-won"
             >
               Won
@@ -417,14 +543,14 @@ function ConversationCard({
 function Outcome({
   c,
   busy,
-  picking,
-  pick,
+  asking,
+  ask,
   act,
 }: {
   c: Conversation;
   busy: boolean;
-  picking: boolean;
-  pick: () => void;
+  asking: "later" | "won" | null;
+  ask: (what: "later" | "won") => void;
   act: (id: string, body: PersonAction) => void;
 }) {
   return (
@@ -433,8 +559,8 @@ function Outcome({
         variant="outline"
         size="sm"
         disabled={busy}
-        aria-expanded={picking}
-        onClick={pick}
+        aria-expanded={asking === "later"}
+        onClick={() => ask("later")}
         data-testid="reply-later"
       >
         {c.state === "not_now" ? "Change the day" : "Not now"}
@@ -443,7 +569,8 @@ function Outcome({
         variant="outline"
         size="sm"
         disabled={busy}
-        onClick={() => act(c.id, { action: "won" })}
+        aria-expanded={asking === "won"}
+        onClick={() => ask("won")}
         data-testid="reply-won"
       >
         Won

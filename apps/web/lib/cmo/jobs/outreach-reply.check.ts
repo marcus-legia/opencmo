@@ -1,0 +1,93 @@
+/**
+ * The answer to someone who wrote back, without a model or network: queued work drafts one answer, a closed or older
+ * conversation gets none, and nothing the founder never said (a price, a time, a number, a link) survives in it.
+ *
+ *     cd apps/web && NODE_OPTIONS=--conditions=react-server npx tsx lib/cmo/jobs/outreach-reply.check.ts
+ */
+import assert from "node:assert/strict";
+
+process.env.OPENCMO_AGENT_FAKE = "1";
+
+import { answerBlanks } from "@/lib/outreach/replies";
+
+import { memoryStore } from "./memory-store";
+import { ANSWER_MAX_WORDS, ANSWER_SYSTEM, cleanAnswer, keepKnownFacts } from "./outreach-reply";
+import { drainCmoQueue } from "./runner";
+import type { Documents, OutreachReplyTarget } from "./types";
+
+const docs: Documents = { product: { name: "Brightside", one_liner: "Websites for clinics.", pricing: "From $1,200 per site" } };
+const founder = JSON.stringify(docs);
+const target = (over: Partial<OutreachReplyTarget> = {}): OutreachReplyTarget => ({
+  name: "One Dental",
+  site: "one.test",
+  personName: "Ana Lee",
+  about: "Two dental clinics in Austin",
+  turns: [
+    { who: "founder", text: "Hi Ana,\n\nYour second clinic has no page. I build them in 2 weeks." },
+    { who: "them", text: "What does it cost? We have 3 clinics and $500. Can you do Tuesday 3pm?" },
+  ],
+  ...over,
+});
+const clean = (text: string, over: Partial<OutreachReplyTarget> = {}) => cleanAnswer(text, target(over), founder);
+
+// Amounts: only the founder's own, however they are written. What the customer offered is not agreed to.
+assert.equal(keepKnownFacts("It is $1,200.", founder, ""), "It is $1,200.");
+assert.equal(keepKnownFacts("It is 1200 dollars.", founder, ""), "It is 1200 dollars.");
+assert.equal(keepKnownFacts("It is $900 a month.", founder, ""), "It is [add your price] a month.");
+assert.equal(clean("Yes, $500 works."), "Yes, [add your price] works.");
+assert.equal(clean("Yes, £1.5k or 90 pounds."), "Yes, [add your price] or [add your price].");
+// Times and other numbers.
+assert.equal(clean("Tuesday 3pm works."), "Tuesday [add a time] works.");
+assert.equal(clean("Tuesday at 15:30."), "Tuesday at [add a time].");
+assert.equal(clean("All 3 clinics in 2 weeks, 40% faster."), "All 3 clinics in 2 weeks, [add the number] faster.");
+assert.equal(clean("We do B2B sites."), "We do B2B sites.", "a digit inside a word is not a number");
+// Links.
+assert.equal(clean("Book at https://cal.com/me/30."), "Book at [add the link].");
+assert.equal(
+  keepKnownFacts("See https://cal.com/me/30.", "Book: https://cal.com/me/30", ""),
+  "See https://cal.com/me/30.",
+  "a link of theirs stays whole, digits too",
+);
+// One form of blank, which the page and the database both know.
+for (const blank of ["[your price]", "{{your price}}", "[Add your price]", "[insert your price]", "{your price}"]) {
+  assert.equal(clean(`It is ${blank}.`), "It is [add your price].", blank);
+}
+assert.deepEqual(answerBlanks(clean("It is [price] from [add a time]")).map((b) => b.what), ["price", "a time"]);
+// A name nobody gave is not used.
+assert.ok(clean("Hi Ana,\n\nSure.").startsWith("Hi Ana,"));
+assert.ok(clean("Hi Bob,\n\nSure.").startsWith("Hi there,"));
+assert.ok(clean("Hi Sam,\n\nSure.", { personName: null, turns: [{ who: "them", text: "Tell me more. Sam" }] }).startsWith("Hi Sam,"));
+assert.ok(clean("word ".repeat(600)).split(/\s+/).length <= ANSWER_MAX_WORDS + 1);
+assert.match(ANSWER_SYSTEM, /Never state or accept a price/);
+
+async function main() {
+  const mem = memoryStore(docs);
+  mem.outreach.replies.set("r1", target());
+  const run = mem.enqueue("outreach_reply", { reply: "r1" });
+  await drainCmoQueue(mem.store);
+  assert.equal(run.status, "done", `the job failed: ${String(run.error)}`);
+  assert.deepEqual(run.output, { drafted: true });
+  const text = mem.outreach.answers.get("r1")!;
+  assert.ok(text.startsWith("Hi Ana,\n\n"), text);
+  assert.equal(answerBlanks(text).length, 1, "a price nobody gave is a blank");
+
+  const gone = memoryStore(docs);
+  const none = gone.enqueue("outreach_reply", { reply: "r9" });
+  await drainCmoQueue(gone.store);
+  assert.deepEqual(none.output, { drafted: false, why: "moved_on" });
+
+  const free = memoryStore(docs);
+  free.account.paid = false;
+  free.outreach.replies.set("r1", target());
+  const unpaid = free.enqueue("outreach_reply", { reply: "r1" });
+  await drainCmoQueue(free.store);
+  assert.deepEqual(unpaid.output, { drafted: false, why: "no_plan" });
+  assert.equal(free.outreach.answers.size, 0);
+
+  console.log("outreach reply: ok");
+}
+
+void main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

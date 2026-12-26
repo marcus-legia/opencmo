@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 
 import {
+  answerBlanks,
   backText,
   dayAfter,
   addressOf,
@@ -123,6 +124,7 @@ const base: Conversation = {
   threadId: "th-1",
   messages: [],
   reply: null,
+  worth: null,
   updatedAt: "2026-12-24T10:00:00Z",
 };
 const list: Conversation[] = [
@@ -174,7 +176,7 @@ const talk: Conversation = {
   ...base,
   state: "replied",
   nextFollowupAt: null,
-  reply: { id: "r1", from: "hi@one.test", body: "How much?", receivedAt: "2026-12-24T09:00:00Z" },
+  reply: { id: "r1", from: "hi@one.test", body: "How much?", receivedAt: "2026-12-24T09:00:00Z", draft: null, writing: false, },
   messages: [
     { kind: "answer", body: "$69", at: "2026-12-24T10:00:00Z", sentAt: "2026-12-24T10:00:05Z", sending: false, unconfirmed: false },
   ],
@@ -193,5 +195,13 @@ assert.equal(replyTab(later, new Date("2027-01-24T02:00:00Z")), "replies");
 assert.equal(replyTab({ ...talk, state: "won" }, now), "closed");
 assert.match(backText("Ana Lee"), /^Hi Ana, you said/);
 assert.equal(dayAfter(30, new Date(2026, 11, 25)), "2027-01-24");
+
+// Blanks in a drafted answer: found where they are, and only Ferreto's own form.
+const blanky = "It is [add your price], from [Add a date]. [plus tax]";
+assert.deepEqual(answerBlanks(blanky).map((b) => [b.what, blanky.slice(b.start, b.end)]), [
+  ["your price", "[add your price]"],
+  ["a date", "[Add a date]"],
+]);
+assert.deepEqual(answerBlanks("Nothing to fill in."), []);
 
 console.log("replies.check: ok");

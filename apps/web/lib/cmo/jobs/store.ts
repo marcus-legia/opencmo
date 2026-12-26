@@ -390,6 +390,40 @@ export function supabaseStore(admin: BaseClient): CmoStore {
       }).then((ok) => ok === true),
     queueOutreachDrafts: (userId, after) =>
       rpc<boolean>("outreach_drafts_start", { p_user: userId, p_input: { after } }).then((ok) => ok === true),
+    async outreachReplyTarget(userId, replyId) {
+      type Reply = { id: string; person_id: string | null; body: string | null; received_at: string | null };
+      const { data: reply, error } = await admin
+        .from("outreach_inbox")
+        .select("id, person_id, body, received_at")
+        .eq("id", replyId)
+        .eq("user_id", userId)
+        .eq("kind", "reply")
+        .maybeSingle<Reply>();
+      if (error) throw new Error(`outreach_inbox: ${error.message}`);
+      if (!reply?.person_id || !reply.body?.trim()) return null;
+      const [person, sent, inbox] = await Promise.all([
+        admin.from("outreach_people").select("name, site, person_name, about, state").eq("id", reply.person_id).eq("user_id", userId)
+          .maybeSingle<{ name: string; site: string; person_name: string | null; about: string | null; state: string }>(),
+        admin.from("outreach_messages").select("body, sent_at").eq("person_id", reply.person_id).eq("status", "sent").order("sent_at", { ascending: false }).limit(10),
+        admin.from("outreach_inbox").select("id, person_id, body, received_at").eq("person_id", reply.person_id).eq("event", "reply").eq("status", "done").eq("kind", "reply")
+          .order("received_at", { ascending: false }).limit(10),
+      ]);
+      const failed = person.error ?? sent.error ?? inbox.error;
+      if (failed) throw new Error(`outreach conversation: ${failed.message}`);
+      const p = person.data;
+      const replies = (inbox.data ?? []) as Reply[];
+      if (!p || !["replied", "not_now"].includes(p.state) || replies[0]?.id !== reply.id) return null;
+      const turns = [
+        ...((sent.data ?? []) as { body: string; sent_at: string | null }[]).map((m) => ({ who: "founder" as const, text: m.body, at: m.sent_at ?? "" })),
+        ...replies.map((r) => ({ who: "them" as const, text: r.body ?? "", at: r.received_at ?? "" })),
+      ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+      // What is being answered is always last, even beside an answer the founder sent since.
+      const last = { who: "them" as const, text: reply.body };
+      const before = turns.filter((t) => !(t.who === "them" && t.at === (reply.received_at ?? "")));
+      return { name: p.name, site: p.site, personName: p.person_name, about: p.about, turns: [...before.map(({ who, text }) => ({ who, text })), last] };
+    },
+    saveOutreachReply: (userId, replyId, body) =>
+      rpc<boolean>("outreach_reply_draft_save", { p_user: userId, p_reply: replyId, p_body: body }).then((ok) => ok === true),
     async subredditRule(subreddit) {
       const { data, error } = await admin
         .from("subreddit_rules")

@@ -3,7 +3,7 @@ import "server-only";
 import { ApiError } from "@/lib/api/errors";
 import type { SupabaseClient } from "@/lib/api/handler";
 
-import { readNumbers } from "./numbers";
+import { readMoney, readNumbers } from "./numbers";
 import type { Conversation, ConversationState } from "./replies";
 import {
   DEFAULT_SETTINGS,
@@ -407,6 +407,8 @@ type ConversationRow = {
   followups: number;
   next_followup_at: string | null;
   return_at: string | null;
+  won_cents: number | null;
+  won_currency: string | null;
   updated_at: string;
 };
 type MessageRow = {
@@ -425,6 +427,8 @@ type ReplyRow = {
   from_email: string | null;
   body: string | null;
   received_at: string | null;
+  answer_draft: string | null;
+  answer_at: string | null;
 };
 
 /** Spec 06: everyone written to, with what was sent and their latest real reply (auto-replies left out). */
@@ -439,7 +443,7 @@ async function loadConversations(
   const { data: rows, error } = await supabase
     .from("outreach_people")
     .select(
-      "id, name, site, person_name, email, state, followups, next_followup_at, return_at, updated_at",
+      "id, name, site, person_name, email, state, followups, next_followup_at, return_at, won_cents, won_currency, updated_at",
     )
     .eq("user_id", userId)
     .in("state", CONVERSATION_STATES)
@@ -449,7 +453,7 @@ async function loadConversations(
   const people = (rows ?? []) as ConversationRow[];
   if (people.length === 0) return [];
   const ids = people.map((p) => p.id);
-  const [messages, replies] = await readTwice(() =>
+  const [messages, replies, writing] = await readTwice(() =>
     Promise.all([
       supabase
         .from("outreach_messages")
@@ -463,7 +467,7 @@ async function loadConversations(
         .limit(2000),
       supabase
         .from("outreach_inbox")
-        .select("id, person_id, from_email, body, received_at")
+        .select("id, person_id, from_email, body, received_at, answer_draft, answer_at")
         .eq("user_id", userId)
         .in("person_id", ids)
         .eq("event", "reply")
@@ -471,9 +475,20 @@ async function loadConversations(
         .eq("kind", "reply")
         .order("received_at", { ascending: false })
         .limit(1000),
+      supabase
+        .from("cmo_runs")
+        .select("input")
+        .eq("user_id", userId)
+        .eq("kind", "outreach_reply")
+        .in("status", ["queued", "running"])
+        .limit(100),
     ]),
   );
-  if (messages.error || replies.error) fail(messages.error ?? replies.error);
+  if (messages.error || replies.error || writing.error)
+    fail(messages.error ?? replies.error ?? writing.error);
+  const beingAnswered = new Set(
+    ((writing.data ?? []) as { input: { reply?: unknown } | null }[]).map((r) => r.input?.reply),
+  );
   const byPerson = new Map<string, MessageRow[]>();
   for (const m of (messages.data ?? []) as MessageRow[]) {
     byPerson.set(m.person_id, [...(byPerson.get(m.person_id) ?? []), m]);
@@ -512,8 +527,14 @@ async function loadConversations(
             from: reply.from_email,
             body: reply.body ?? "",
             receivedAt: reply.received_at,
+            draft:
+              reply.answer_draft && reply.answer_at
+                ? { body: reply.answer_draft, at: reply.answer_at }
+                : null,
+            writing: beingAnswered.has(reply.id),
           }
         : null,
+      worth: readMoney(p.won_cents, p.won_currency),
       updatedAt: p.updated_at,
     };
   });
