@@ -14,6 +14,7 @@
  * tiếng gốc trong lúc đọc).
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { estimateSeconds, WORDS_PER_SECOND } from "@opencmo/editor-core";
@@ -485,7 +486,7 @@ export function GeneratePanel({
         {tooLong ? <span className="ed2-error">Keep the prompt under {active?.limits.maxPromptChars} characters.</span> : null}
         <span className="ed2-grow" />
         <span className="ed2-muted" data-testid="generate-price">
-          {price === null ? "" : `${price} ${price === 1 ? "credit" : "credits"}`}
+          {price === null ? "" : priceLabel(price)}
         </span>
         <button type="button" className="ed2-btn ed2-primary" data-testid="generate-submit" disabled={!prompt.trim() || tooLong || busy || !active} onClick={submit}>
           Generate

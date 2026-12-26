@@ -8,7 +8,10 @@
 
 import { useEffect, useState } from "react";
 
-import { isPlanRequired, PlanSheet } from "@/components/billing/PlanSheet";
+import { useOptionalShellState } from "@/components/shell-v2/ShellState";
+import { priceLabel } from "@/lib/billing/credits";
+import { AddCredits } from "@/components/billing/AddCredits";
+import { isPlanRequired } from "@/lib/plan-required";
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { Button } from "@/components/ui";
 
@@ -67,6 +70,7 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
   const [confirming, setConfirming] = useState<string | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [planSheet, setPlanSheet] = useState(false);
+  const dayPrice = useOptionalShellState()?.wallet.prices.account_day;
 
   useEffect(() => setAccounts(given), [given]);
   useEffect(() => {
@@ -139,6 +143,7 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
           {note.text}
         </p>
       ) : null}
+      {dayPrice ? <p className="border-b px-5 py-3 text-[13px] text-muted-foreground">Each connected account uses {priceLabel(dayPrice)} a day.</p> : null}
       {accounts.length === 0 ? (
         <p className="px-[18px] py-4 text-muted-foreground">No platforms to connect yet.</p>
       ) : (
@@ -201,7 +206,7 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
       {confirming ? (
         <p className="px-[18px] py-4 text-[13px] text-muted-foreground">Disconnecting removes Ferreto's access to the account. Nothing is posted to it after that.</p>
       ) : null}
-      <PlanSheet open={planSheet} onClose={() => setPlanSheet(false)} action="connect an account" />
+      <AddCredits open={planSheet} onClose={() => setPlanSheet(false)} action="connect an account" />
     </Panel>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useOptionalShellState } from "@/components/shell-v2/ShellState";
+import { priceLabel } from "@/lib/billing/credits";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -107,6 +109,8 @@ export function RadarPanel({
   }
 
   const { enabled, perDay, scope, location } = view.settings;
+  // Always the day's total, never a price per person.
+  const person = useOptionalShellState()?.wallet.prices.outreach_radar;
   const fewer = Math.max(1, perDay - STEP);
   const more = Math.min(PER_DAY_MAX, perDay < STEP ? STEP : perDay + STEP);
   const where = scope.length
@@ -143,7 +147,7 @@ export function RadarPanel({
         <Row
           title="Emails a day"
           hideLine={compact}
-          line="About this many new people a day, less the ones still waiting for you."
+          line={`About this many new people a day, less the ones still waiting for you.${person ? ` A full day uses about ${priceLabel(person * perDay)}.` : ""}`}
         >
           <div className="flex items-center gap-1" data-testid="radar-per-day">
             <Button

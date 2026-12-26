@@ -136,17 +136,18 @@ select public.outreach_draft_save('e3990000-0000-4000-8000-00000000000b', id, 'H
   from public.outreach_people where user_id = 'e3990000-0000-4000-8000-00000000000b';
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3990000-0000-4000-8000-00000000000b"}';
-select is((public.outreach_preview())->>'total', '2', 'the paywall counts them');
-select ok((public.outreach_preview())->'shown'->>'body' = 'Body' and jsonb_array_length((public.outreach_preview())->'locked') = 1,
-  'one email in full, a line about the other');
-select ok(position('@' in (public.outreach_preview())::text) = 0, 'never an address');
+select is((select count(*)::int from public.outreach_demo_people()), 2, 'demo mode shows both people');
+select is((select array_agg(distinct p->>'draft_body') from public.outreach_demo_people() p), array['Body'], 'with the whole email');
+select is((select array_agg(p->>'email' order by p->>'email') from public.outreach_demo_people() p), array['h•••@cater.test', 'h•••@feast.test'],
+  'and the address masked');
 select is((select count(*)::int from public.outreach_people), 0, 'and the rows themselves are closed without a plan');
-select throws_ok($$ select public.outreach_draft_redo('e3991000-0000-4000-8000-000000000001') $$, 'P0001', null, 'no new emails without a plan');
+select throws_ok($$ select public.outreach_draft_redo('e3991000-0000-4000-8000-000000000001') $$, 'P0402', null, 'no new emails without credits');
 reset role;
 
 -- The plan starts, and so does the radar -----------------------------------------------------------------------------
+insert into public.credit_ledger (user_id, delta, reason) values ('e3990000-0000-4000-8000-00000000000b', 10000, 'test top-up');
 update public.profiles set plan = 'starter' where id = 'e3990000-0000-4000-8000-00000000000b';
-select is((select payload->>'need' from public.tasks where user_id = 'e3990000-0000-4000-8000-00000000000b' and status = 'queued'), '28',
+select is((select payload->>'need' from public.tasks where user_id = 'e3990000-0000-4000-8000-00000000000b' and status = 'queued'), '8',
   'the first real search starts at once, beside the two already found');
 insert into public.cmo_runs (user_id, kind, status, input) values
   ('e3990000-0000-4000-8000-00000000000c', 'onboard', 'done', '{"site":"https://c.test"}');

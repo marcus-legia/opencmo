@@ -20,7 +20,7 @@ export default function PrivacyPage() {
               <li><strong>Business information</strong>: the website you enter, the documents Ferreto writes from it, and the edits you make to them.</li>
               <li><strong>Your content</strong>: drafts, posts, replies you edit or mark as sent, and any files you upload.</li>
               <li><strong>Connected accounts</strong>: access tokens for social accounts you choose to connect, used only to publish what you approve or set to post on autopilot, and to read how those posts did.</li>
-              <li><strong>Billing data</strong>: your plan and payment status. Card details are handled by our payment provider, never by us.</li>
+              <li><strong>Billing data</strong>: your credits and payment status. Card details are handled by our payment provider, never by us.</li>
               <li><strong>Usage data</strong>: basic logs and error reports needed to keep the service working and secure, and anonymous page-speed measurements.</li>
             </ul>
           ),

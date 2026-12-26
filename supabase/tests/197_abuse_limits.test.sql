@@ -24,7 +24,7 @@ insert into public.clips (id, job_id, idx, start_seconds, end_seconds, source_st
   ('e1972000-0000-4000-8000-00000000000a', 'e1971000-0000-4000-8000-00000000000a', 0, 0, 20, 0, 20),
   ('e1972000-0000-4000-8000-00000000000b', 'e1971000-0000-4000-8000-00000000000b', 0, 0, 20, 0, 20);
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1970000-0000-4000-8000-00000000000c', 100, 'test grant');
+  ('e1970000-0000-4000-8000-00000000000c', 12500, 'test grant');
 
 -- Seeded as the server (no signed-in user): 128 MB less 0.2 MB of transcripts this hour for user b, uncounted.
 insert into public.editor_transcripts (clip_id, hash, body)

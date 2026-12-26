@@ -1,7 +1,8 @@
 import { ApiError } from "@/lib/api/errors";
 import type { SupabaseClient } from "@/lib/api/handler";
 
-import { chosenChannels, planOrDefault, savedPlan, type PostingPlan } from "./posting-plan";
+import { agentFlags } from "./agent-flags";
+import { activeOnly, chosenChannels, connectedOnly, dayTargets, planOrDefault, savedPlan, type PostingPlan } from "./posting-plan";
 
 /**
  * The founder's posting plan as the week plan reads it: theirs, or the default for their connected accounts and the
@@ -20,4 +21,16 @@ export async function readPostingPlan(supabase: SupabaseClient): Promise<{ plan:
     plan: planOrDefault(profile.data?.posting_plan, connected, chosenChannels(postPlan.error ? undefined : postPlan.data?.body)),
     saved: savedPlan(profile.data?.posting_plan) !== null,
   };
+}
+
+/** Posts this account has written on an average day: its running plan, for the accounts connected and the channels on. */
+export async function postsPerDay(supabase: SupabaseClient): Promise<number> {
+  const [{ plan }, accounts, profile] = await Promise.all([
+    readPostingPlan(supabase),
+    supabase.from("social_accounts").select("platform").eq("status", "connected").returns<{ platform: string }[]>(),
+    supabase.from("profiles").select("agents_paused, agents_own_posts").maybeSingle(),
+  ]);
+  const flags = agentFlags(profile.data);
+  const running = activeOnly(connectedOnly(plan, (accounts.data ?? []).map((a) => a.platform)), flags.paused);
+  return (dayTargets(running, flags.ownPosts).length * (running.days?.length ?? 7)) / 7;
 }

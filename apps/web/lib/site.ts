@@ -32,7 +32,7 @@ export function blogUrl(path = "/"): string {
 }
 
 export const SITE_DESCRIPTION =
-  "Ferreto finds local businesses that could use your agency's work and writes each one a first email about something on their own site. You read it and send it from your own Gmail.";
+  "Ferreto is an email finder and AI email writer for small agencies. It finds local businesses that could use your work and writes each one a cold email you read and send from your own Gmail. A social media scheduler comes with it.";
 
 /** Email hỗ trợ — phải TRÙNG email khai với bên thanh toán (Creem đối chiếu khi duyệt). */
 export const SUPPORT_EMAIL = "support@ferreto.io";

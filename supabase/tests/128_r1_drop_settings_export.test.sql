@@ -16,6 +16,8 @@ select ok(
 
 insert into auth.users (id, email) values
   ('f1280000-0000-4000-8000-00000000000a', 'r1-a@test.local');
+-- Stored files and exports are for accounts that added credits (20270226020000).
+update public.profiles set plan = 'starter' where id in ('f1280000-0000-4000-8000-00000000000a');
 insert into public.jobs (id, user_id, source_url, duration_seconds, status) values
   ('f1281000-0000-4000-8000-00000000000a', 'f1280000-0000-4000-8000-00000000000a', 'https://a', 60, 'done');
 insert into public.clips (id, job_id, idx, start_seconds, end_seconds, source_start, source_end) values
@@ -46,11 +48,11 @@ insert into public.tasks (id, user_id, kind, clip_id, editor_revision_id, status
   ('f1284000-0000-4000-8000-000000000003', 'f1280000-0000-4000-8000-00000000000a', 'render_document',
    'f1282000-0000-4000-8000-00000000000b', 'f1283000-0000-4000-8000-000000000003', 'running', gen_random_uuid(), null);
 
--- Hạn mức export/ngày của gói free (5) chặn đường document.
+-- An account that added credits exports 30 a day; the document route stops there.
 reset role;
 insert into public.rate_limits (user_id, bucket, window_start, count) values
   ('f1280000-0000-4000-8000-00000000000a', 'export',
-   to_timestamp(floor(extract(epoch from now()) / 86400) * 86400), 5);
+   to_timestamp(floor(extract(epoch from now()) / 86400) * 86400), 30);
 insert into public.editor_projects (clip_id, document) values
   ('f1282000-0000-4000-8000-00000000000b', '{"version":1}');
 set local role authenticated;
@@ -61,7 +63,7 @@ select throws_ok(
        'f1283000-0000-4000-8000-000000000003',
        gen_random_uuid(), 720) $$,
   'P0001', 'You have reached today''s limit for this plan.',
-  'export thứ 6 trong ngày bị quota chặn'
+  'the 31st export of the day is refused'
 );
 
 select * from finish();

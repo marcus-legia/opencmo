@@ -13,8 +13,8 @@ insert into auth.users (id, email) values
   ('e1120000-0000-4000-8000-00000000000b', 'engine-b@test.local'),
   ('e1120000-0000-4000-8000-00000000000c', 'engine-c@test.local');
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1120000-0000-4000-8000-00000000000a', 50, 'test grant'),
-  ('e1120000-0000-4000-8000-00000000000b', 50, 'test grant');
+  ('e1120000-0000-4000-8000-00000000000a', 6250, 'test grant'),
+  ('e1120000-0000-4000-8000-00000000000b', 6250, 'test grant');
 -- C tiêu hết credit để thử "không đủ credit".
 insert into public.credit_ledger(user_id, delta, reason)
 select 'e1120000-0000-4000-8000-00000000000c', -public.credit_balance('e1120000-0000-4000-8000-00000000000c'), 'test drain'
@@ -39,9 +39,9 @@ select throws_ok($$ select public.claim_cmo_run() $$, '42501', null, 'người d
 create temp table r1 as select * from public.enqueue_cmo_run('plan_week', '{}');
 grant select on r1 to authenticated, service_role;
 select is((select status from r1), 'queued', 'việc mới nằm trong hàng đợi');
-select is(public.credit_balance('e1120000-0000-4000-8000-00000000000a'), (select v from bal) - 1, 'giữ 1 credit');
+select is(public.credit_balance('e1120000-0000-4000-8000-00000000000a'), (select v from bal) - 197, 'giữ 1 credit');
 select is((public.enqueue_cmo_run('plan_week', '{}')).id, (select id from r1), 'thả lại khi đang chờ: trả lượt cũ');
-select is(public.credit_balance('e1120000-0000-4000-8000-00000000000a'), (select v from bal) - 1, 'không giữ credit hai lần');
+select is(public.credit_balance('e1120000-0000-4000-8000-00000000000a'), (select v from bal) - 197, 'không giữ credit hai lần');
 
 -- ------------------------------------------------------------ worker
 reset role;
@@ -66,7 +66,7 @@ select ok(not public.complete_cmo_run((select id from r1), 1, true, null), 'khô
 create temp table r2 as select * from public.enqueue_cmo_run_for('e1120000-0000-4000-8000-00000000000a', 'post_draft', '{}');
 select is((public.claim_cmo_run((select id from r2))).attempt, 1, 'nhận lượt soạn bài');
 select ok(public.complete_cmo_run((select id from r2), 1, false, null, 'The model is busy.'), 'lượt hỏng');
-select is(public.credit_balance('e1120000-0000-4000-8000-00000000000a'), (select v from bal) - 1, 'lượt hỏng được hoàn credit');
+select is(public.credit_balance('e1120000-0000-4000-8000-00000000000a'), (select v from bal) - 197, 'lượt hỏng được hoàn credit');
 
 -- Lease hết hạn → thả lại; quá 3 lần → hỏng và hoàn.
 create temp table r3 as select * from public.enqueue_cmo_run_for('e1120000-0000-4000-8000-00000000000a', 'post_draft', '{}');
@@ -76,7 +76,7 @@ select is((public.claim_cmo_run((select id from r3))).attempt, 2, 'hết lease �
 update public.cmo_runs set lease_until = now() - interval '1 second', attempt = 3 where id = (select id from r3);
 select is((public.claim_cmo_run((select id from r3))).id, null, 'quá 3 lần thì không nhận nữa');
 select is((select status from public.cmo_runs where id = (select id from r3)), 'failed', 'lượt quá 3 lần thành failed');
-select is(public.credit_balance('e1120000-0000-4000-8000-00000000000a'), (select v from bal) - 1, 'và được hoàn credit');
+select is(public.credit_balance('e1120000-0000-4000-8000-00000000000a'), (select v from bal) - 197, 'và được hoàn credit');
 
 -- Bản nháp cho mục lịch hôm nay + một bài ngoài lịch.
 create temp table d1 as select * from public.cmo_save_draft(
@@ -148,8 +148,8 @@ select throws_ok($$ select public.cmo_decide_post('e1123000-0000-4000-8000-00000
   'P0002', 'Post not found.', 'B không duyệt bài của A');
 
 set local request.jwt.claims = '{"sub":"e1120000-0000-4000-8000-00000000000c"}';
-select throws_ok($$ select public.enqueue_cmo_run('post_draft', '{}') $$, 'P0001',
-  'Not enough credits: 1 needed, 0 left. Top up on the Credits page.', 'không đủ credit');
+select throws_ok($$ select public.enqueue_cmo_run('post_draft', '{}') $$, 'P0402',
+  'Not enough credits: 0.21 needed, 0.00 left. Add credits to keep going.', 'không đủ credit');
 
 -- Trần mỗi ngày: lập kế hoạch 5 lần/ngày.
 set local request.jwt.claims = '{"sub":"e1120000-0000-4000-8000-00000000000b"}';

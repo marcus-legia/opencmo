@@ -1,7 +1,8 @@
 import { PLAN_LINES } from "@/components/landing/data";
 import { CATEGORIES } from "@/content/blog/categories";
 import { getAllPosts } from "@/lib/blog";
-import { plansOnSale } from "@/lib/billing-catalog";
+import { priceText } from "@/lib/billing/credits";
+import { priceList, topUpsOnSale } from "@/lib/billing-catalog";
 import { absoluteUrl, blogUrl, SITE_DESCRIPTION } from "@/lib/site";
 
 // Prices are read at request time, like the pricing page: a build-time copy would print last month's numbers.
@@ -13,8 +14,8 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   const posts = getAllPosts();
-  // Only plans with a catalogue row have a price; none listed when the catalogue cannot be read.
-  const paid = (await plansOnSale()).filter((plan) => plan.slug);
+  // Nothing is listed when the catalogue cannot be read.
+  const [topUps, prices] = await Promise.all([topUpsOnSale(), priceList()]);
   const lines = [
     "# Ferreto",
     "",
@@ -28,10 +29,12 @@ export async function GET() {
     "",
     "## Pricing",
     "",
-    ...paid.map((plan) => `- ${plan.name}: $${plan.price}/month${plan.interval === "year" ? ` (billed $${plan.billedPrice} yearly)` : plan.interval === "quarter" ? ` (billed $${plan.billedPrice} every 3 months)` : ""}`),
-    ...(paid.length ? [] : [`- See ${absoluteUrl("/#pricing")} for current prices.`]),
-    `- Every plan includes: ${PLAN_LINES.join("; ")}.`,
-    "- The AI work spends the plan's monthly credits, shown in the app.",
+    ...(topUps[0]
+      ? [`- Just $${topUps[0].dollars} to start, no subscription. You add credits in one payment (${topUps.map((t) => `$${t.dollars}`).join(", ")}); 1 credit is $1 and credits do not expire.`]
+      : [`- See ${absoluteUrl("/#pricing")} for current prices.`]),
+    ...prices.map((p) => `- ${p.label}: ${priceText(p.price)} credits a ${p.unit}`),
+    `- What the credits pay for: ${PLAN_LINES.join("; ")}.`,
+    "- Unused credits are refunded within 7 days of adding them. Work that fails is given back.",
     "",
     "## Links",
     "",

@@ -66,7 +66,7 @@ async function main() {
   );
   assert.deepEqual(op.shots.map((shot) => shot.seed), shots.map((run) => run.spec.seed), "the scene declares the shots that were priced");
   assert.deepEqual(shots.map((run) => run.spec.prompt), shotPrompts(plan as never, shots[0]!.model, "16:9", true).map((shot) => shot.prompt));
-  assert.match(made.prepared.lines![0]!, /^Create a 13s 16:9 video: 3 shots on 3 keyframes, voice-over \(.+\), music · \d+ credits/);
+  assert.match(made.prepared.lines![0]!, /^Create a 13s 16:9 video: 3 shots on 3 keyframes, voice-over \(.+\), music · [\d.]+ credits/);
   assert.equal(made.prepared.credits, runs.reduce((sum, item) => sum + priceOf(item.model, item.spec), 0), "the card's price is every keyframe, shot, the voice and the music");
   assert.ok(!made.prepared.lines!.some((line) => /fake-video|fake-image|Veo|Kling|Seedance/i.test(line)), "no model name on the card");
   assert.deepEqual(made.later.map((piece) => piece.label.split(" (")[0]), ["Shot 1", "Shot 2", "Shot 3", "The voice-over script", "The music"]);
@@ -87,7 +87,7 @@ async function main() {
   assert.match(redo.op.keyframe.prompt, /^The same guest, now smiling\. /, "the new description opens the prompt; the look stays");
   assert.ok(redo.op.keyframe.prompt.endsWith(source(1).prompt.slice(source(1).prompt.search(/\.\s+[A-Z]/) + 2)));
   assert.notEqual(redo.op.keyframe.seed, source(1).seed);
-  assert.match(redo.lines[0]!, /^Redo keyframe 2: a new image and 2 shots · \d+ credits$/);
+  assert.match(redo.lines[0]!, /^Redo keyframe 2: a new image and 2 shots · [\d.]+ credits$/);
   const first = prepareRedoKeyframe({ scene_id: scene.id, index: 0 }, placed.document);
   assert.ok(typeof first !== "string");
   assert.equal(first.shots.length, 1, "the first keyframe is only the first shot's");

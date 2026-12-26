@@ -11,7 +11,7 @@ insert into public.jobs (id, user_id, source_url, duration_seconds, status) valu
   ('e1531000-0000-4000-8000-0000000000aa', 'e1530000-0000-4000-8000-0000000000aa', 'https://a', 600, 'done');
 insert into public.clips (id, job_id, idx, start_seconds, end_seconds, source_start, source_end) values
   ('e1532000-0000-4000-8000-0000000000aa', 'e1531000-0000-4000-8000-0000000000aa', 0, 1, 20, 1, 20);
-insert into public.credit_ledger(user_id, delta, reason) values ('e1530000-0000-4000-8000-0000000000aa', 20, 'test grant');
+insert into public.credit_ledger(user_id, delta, reason) values ('e1530000-0000-4000-8000-0000000000aa', 2500, 'test grant');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e1530000-0000-4000-8000-0000000000aa"}';

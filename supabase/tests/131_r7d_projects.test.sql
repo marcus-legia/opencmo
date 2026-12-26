@@ -10,7 +10,7 @@ select plan(11);
 insert into auth.users (id, email) values
   ('e1310000-0000-4000-8000-00000000000a', 'r7d-a@test.local'),
   ('e1310000-0000-4000-8000-00000000000b', 'r7d-b@test.local');
-insert into public.credit_ledger (user_id, delta, reason) values ('e1310000-0000-4000-8000-00000000000a', 50, 'test grant');
+insert into public.credit_ledger (user_id, delta, reason) values ('e1310000-0000-4000-8000-00000000000a', 6250, 'test grant');
 
 -- An upload the user reserved and finished: what `create_upload_edit` consumes.
 create function pg_temp.upload(p_user uuid, p_name text) returns text

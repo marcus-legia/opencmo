@@ -47,12 +47,12 @@ select isnt((select setup_done_at from public.profiles where id = pg_temp.u(1)),
 -- 2. A trial starts: the plan turns on with 60 credits, not 580.
 select public.process_creem_event('evt_t373_1', 'subscription.trialing', now(), pg_temp.sub(1, 'sub_t373_1', 'trialing'));
 select is((select plan from public.profiles where id = pg_temp.u(1)), 'starter', 'trialing turns the plan on');
-select is(pg_temp.balance(1), 60, 'with the trial''s 60 credits');
+select is(pg_temp.balance(1), 7500, 'with the trial''s 60 credits');
 select isnt((select trial_used_at from public.profiles where id = pg_temp.u(1)), null, 'and the trial is marked used');
 
 -- A $0 payment while trialing grants no plan credits; the same event replayed grants nothing either.
 select public.process_creem_event('evt_t373_2', 'subscription.paid', now(), pg_temp.sub(1, 'sub_t373_1', 'trialing', 'tran_t373_0', 0));
-select is(pg_temp.balance(1), 60, 'a $0 trial payment grants no plan credits');
+select is(pg_temp.balance(1), 7500, 'a $0 trial payment grants no plan credits');
 
 -- The founder can read when it ends.
 set local role authenticated;
@@ -71,13 +71,13 @@ select ok(public.trial_reminder_claim('sub_t373_1', false), 'a failed send gives
 
 -- 4. The first real payment grants the plan's 580; ending later keeps them.
 select public.process_creem_event('evt_t373_3', 'subscription.paid', now() + interval '1 second', pg_temp.sub(1, 'sub_t373_1', 'active', 'tran_t373_1', 6900));
-select is(pg_temp.balance(1), 640, 'the first payment adds the plan''s 580');
+select is(pg_temp.balance(1), 8080, 'the first payment adds the plan''s 580');
 select public.process_creem_event('evt_t373_4', 'subscription.expired', now() + interval '2 seconds', pg_temp.sub(1, 'sub_t373_1', 'expired'));
-select is(pg_temp.balance(1), 640, 'a paid subscription that ends keeps its credits');
+select is(pg_temp.balance(1), 8080, 'a paid subscription that ends keeps its credits');
 
 -- 5. A trial cancelled before any payment: what is left of the 60 is taken back, and the paywall shows again.
 select public.process_creem_event('evt_t373_5', 'subscription.trialing', now(), pg_temp.sub(2, 'sub_t373_2', 'trialing'));
-insert into public.credit_ledger (user_id, delta, reason) values (pg_temp.u(2), -15, 'E2E spend');
+insert into public.credit_ledger (user_id, delta, reason) values (pg_temp.u(2), -1875, 'E2E spend');
 select public.process_creem_event('evt_t373_6', 'subscription.expired', now() + interval '1 second', pg_temp.sub(2, 'sub_t373_2', 'expired'));
 select is(pg_temp.balance(2), 0, 'the 45 left of the trial are taken back');
 select ok(not public.cmo_paid(pg_temp.u(2)), 'so the account is unpaid again');

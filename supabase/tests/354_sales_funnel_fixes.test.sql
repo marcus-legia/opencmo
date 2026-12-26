@@ -15,8 +15,8 @@ insert into public.cmo_runs (id, user_id, kind, status) values
 select ok(public.cmo_plan_week('e3540000-0000-4000-8000-00000000000a', 'e3540000-0000-4000-8000-0000000000a1', '[]'::jsonb) >= 0,
   'the week has a root');
 insert into public.cmo_runs (id, user_id, kind, status, input, credits) values
-  ('e3540000-0000-4000-8000-0000000000a2', 'e3540000-0000-4000-8000-00000000000a', 'sales_scan', 'running', '{"source":"founder"}', 5);
-select is((select budget_credits from public.work_orders where run_id = 'e3540000-0000-4000-8000-0000000000a2'), 5,
+  ('e3540000-0000-4000-8000-0000000000a2', 'e3540000-0000-4000-8000-00000000000a', 'sales_scan', 'running', '{"source":"founder"}', 625);
+select is((select budget_credits from public.work_orders where run_id = 'e3540000-0000-4000-8000-0000000000a2'), 625,
   'an unplanned scan is budgeted at its price');
 select is((select title from public.work_orders where run_id = 'e3540000-0000-4000-8000-0000000000a2'), 'Find people asking',
   'and is called what it does');
@@ -31,9 +31,9 @@ where r.user_id = 'e3540000-0000-4000-8000-00000000000a' and r.parent_id is null
 create temp table root_before as select budget_credits from public.work_orders
   where user_id = 'e3540000-0000-4000-8000-00000000000a' and parent_id is null;
 insert into public.cmo_runs (id, user_id, kind, status, input, credits) values
-  ('e3540000-0000-4000-8000-0000000000a3', 'e3540000-0000-4000-8000-00000000000a', 'sales_scan', 'running', '{"source":"chat"}', 5);
+  ('e3540000-0000-4000-8000-0000000000a3', 'e3540000-0000-4000-8000-00000000000a', 'sales_scan', 'running', '{"source":"chat"}', 625);
 select ok(exists (select 1 from public.work_orders where run_id = 'e3540000-0000-4000-8000-0000000000a3'), 'a scan past the free budget still has its order');
-select is((select budget_credits from public.work_orders where run_id = 'e3540000-0000-4000-8000-0000000000a3'), 5,
+select is((select budget_credits from public.work_orders where run_id = 'e3540000-0000-4000-8000-0000000000a3'), 625,
   'still budgeted at its price');
 select is((select budget_credits from public.work_orders where user_id = 'e3540000-0000-4000-8000-00000000000a' and parent_id is null),
   (select budget_credits from root_before), 'the week''s budget, the CMO''s cap, is not raised');

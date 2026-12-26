@@ -19,6 +19,7 @@ insert into allowed values
   ('account_retention()'),
   ('account_summary()'),
   ('agent_3d_hold_credits()'),
+  ('account_connect_check()'),  -- pay as you go: asked before Connect opens
   ('agent_auto_extend(uuid)'),
   ('agent_auto_hold_cap()'),
   ('agent_begin_turn(uuid,text,jsonb)'),
@@ -50,6 +51,8 @@ insert into allowed values
   ('capture_create(text)'),
   ('capture_daily_limit()'),
   ('charge_caption_translation(uuid,numeric)'),
+  ('text_has_link(text)'),
+  ('topup_check()'),
   ('check_transcript_body(text)'),
   ('checkpoint_editor_project(uuid,text,text,integer)'),
   ('cmo_add_item(text,text,date,text,jsonb)'),
@@ -75,7 +78,7 @@ insert into allowed values
   ('billing_switch_target(text)'),  -- wave 2 A7: own subscription only, read-only; the route calls Creem
   ('my_email_log(integer)'),  -- wave 2 A4: the founder's own email log, read-only
   ('my_autopilot_due()'),  -- review of #238: the founder's autopilot posts due soon, for the service worker
-  ('plan_usage()'),  -- wave 2 A2: the founder's own fair-use bar, read-only
+  -- wave 2 A2: the founder's own fair-use bar, read-only
   ('post_video_start(uuid,uuid)'),
   ('post_video_wanted(uuid)'),
   ('cmo_job_daily_limit(text)'),
@@ -127,7 +130,9 @@ insert into allowed values
   ('competitor_add(text,text,text,text,text,text)'),  -- wave 3 A6
   ('competitor_remove(uuid)'),  -- wave 3 A6
   ('my_funnel(integer)'),  -- wave 3 A5
-  ('my_usage_state()'),  -- wave 4 A1: the founder's own usage state, read-only
+  ('my_credit_history(integer)'),  -- pay as you go: where the founder's own credits went, read-only
+  ('price_list()'),  -- pay as you go: the public price list
+  ('my_credits()'),  -- pay as you go: the founder's own balance and what it covers, read-only
   ('my_trial_end()'),  -- hard paywall (20270211010000): the founder's own trial end, read-only
   ('setup_finish()'),  -- hard paywall: records the end of the founder's own setup tour
   ('trial_credits()'),  -- hard paywall: a constant (60), no data
@@ -190,7 +195,7 @@ insert into allowed values
   ('outreach_person_won(uuid)'),  -- 2026-12-25: Won
   ('outreach_person_reopen(uuid)'),  -- 2026-12-25: undo Won, Done or Not now
   ('outreach_todo()'),  -- 2026-12-25: what waits on the founder in the Email agent, for the Feed
-  ('outreach_preview()'),  -- 2026-12-25: the paywall's one email from the free look, never an address
+  ('outreach_demo_people()'),  -- demo mode: the free look's people, the address masked
   ('outreach_numbers(integer)'),  -- 2026-12-24: the Email agent's Numbers tab (cold outreach spec 07)
   ('set_autopilot_paused(boolean)'),
   ('save_brand_kit(uuid,text,jsonb)'),

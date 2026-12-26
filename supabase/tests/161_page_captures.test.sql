@@ -10,6 +10,8 @@ select plan(32);
 insert into auth.users (id, email) values
   ('e1580000-0000-4000-8000-00000000000a', 'pc-a@test.local'),
   ('e1580000-0000-4000-8000-00000000000b', 'pc-b@test.local');
+-- Stored files and exports are for accounts that added credits (20270226020000).
+update public.profiles set plan = 'starter' where id in ('e1580000-0000-4000-8000-00000000000a', 'e1580000-0000-4000-8000-00000000000b');
 
 -- Addresses: normalized, or refused in plain English.
 select is(public.normalize_capture_url('  HTTPS://GitHub.com/owner/repo#readme '), 'https://github.com/owner/repo',

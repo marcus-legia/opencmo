@@ -8,6 +8,9 @@ import assert from "node:assert/strict";
 import defaults from "../../../../packages/contracts/schedule-defaults.json";
 
 import { PostingPlanSchema, REDDIT_PER_WEEK_MAX, TEXT_MAX, TEXT_PLATFORMS, VIDEO_PLATFORMS, activeOnly, chosenChannels, connectedOnly, dayTargets, daysText, defaultPostingPlan, monthlyCredits, planOrDefault, postsOn, redditPerWeekPerSub, redditSubs, redditWeek, savedPlan, subredditName, type PostingPlan } from "./posting-plan";
+import { JOB_PRICES } from "./jobs/progress";
+
+const [POST, WEEK, REDDIT] = [JOB_PRICES.post_draft!, JOB_PRICES.plan_week!, JOB_PRICES.reddit_draft!];
 
 const failures: string[] = [];
 function check(label: string, run: () => void): void {
@@ -68,9 +71,9 @@ check("chosenChannels keeps strings only", () => {
 
 check("monthlyCredits: the most posts a day, 30 days, plus four week plans", () => {
   const plan = (text: PostingPlan["text"]): PostingPlan => ({ text, video: zeroVideo });
-  assert.equal(monthlyCredits(plan({ x: 5, threads: 2, linkedin: 0, facebook: 0 })), 5 * 30 + 4, "one core post serves every platform of its slot");
-  assert.equal(monthlyCredits(plan({ x: 1, threads: 1, linkedin: 0, facebook: 0 })), 30 + 4);
-  assert.equal(monthlyCredits(plan({ x: 1, threads: 1, linkedin: 1, facebook: 0 })), 60 + 4, "LinkedIn is a post of its own");
+  assert.equal(monthlyCredits(plan({ x: 5, threads: 2, linkedin: 0, facebook: 0 })), 5 * 30 * POST + 4 * WEEK, "one core post serves every platform of its slot");
+  assert.equal(monthlyCredits(plan({ x: 1, threads: 1, linkedin: 0, facebook: 0 })), 30 * POST + 4 * WEEK);
+  assert.equal(monthlyCredits(plan({ x: 1, threads: 1, linkedin: 1, facebook: 0 })), 60 * POST + 4 * WEEK, "LinkedIn is a post of its own");
   assert.equal(monthlyCredits(plan({ x: 0, threads: 0, linkedin: 0, facebook: 0 })), 0, "no posts, no week plans counted");
 });
 
@@ -155,10 +158,10 @@ check("Reddit: the schema takes 0 to 3 a week in one community", () => {
 
 check("monthlyCredits counts Reddit per community, and nothing when none is on", () => {
   const plan: PostingPlan = { text: { x: 1, threads: 0, linkedin: 0, facebook: 0 }, video: zeroVideo, reddit: { perWeekPerSub: 2 } };
-  assert.equal(monthlyCredits(plan), 30 + 4, "no communities on: Reddit adds nothing");
-  assert.equal(monthlyCredits(plan, 2), 30 + 4 + 2 * 2 * 4, "two a week in each of two communities, four weeks");
+  assert.equal(monthlyCredits(plan), 30 * POST + 4 * WEEK, "no communities on: Reddit adds nothing");
+  assert.equal(monthlyCredits(plan, 2), 30 * POST + 4 * WEEK + 2 * 2 * 4 * REDDIT, "two a week in each of two communities, four weeks");
   const redditOnly: PostingPlan = { text: { x: 0, threads: 0, linkedin: 0, facebook: 0 }, video: zeroVideo, reddit: { perWeekPerSub: 1 } };
-  assert.equal(monthlyCredits(redditOnly, 1), 4, "Reddit alone still costs its drafts");
+  assert.equal(monthlyCredits(redditOnly, 1), 4 * REDDIT, "Reddit alone still costs its drafts");
   assert.equal(monthlyCredits(redditOnly, 0), 0);
 });
 
@@ -197,7 +200,7 @@ check("posting days: absent is every day, and the text says them", () => {
   assert.equal(daysText({ ...plan, days: [5, 1, 3] }), "Mon, Wed and Fri");
   assert.equal(daysText({ ...plan, days: [6, 0] }), "Sat and Sun");
   assert.equal(daysText({ ...plan, days: [2] }), "Tuesday");
-  assert.equal(monthlyCredits({ ...plan, days: [1] }), 4 + Math.round((2 * 30) / 7), "one day a week costs a seventh");
+  assert.equal(monthlyCredits({ ...plan, days: [1] }), 4 * WEEK + Math.round((2 * 30) / 7) * POST, "one day a week costs a seventh");
   assert.deepEqual(connectedOnly(work, ["x"]).days, work.days, "the running plan keeps them");
   assert.deepEqual(savedPlan(work)?.days, work.days);
   for (const days of [[], [7], [1, 1]]) assert.equal(savedPlan({ ...plan, days }), null, JSON.stringify(days));

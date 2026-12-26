@@ -6,8 +6,8 @@ import { cookies } from "next/headers";
 
 import { ApiError, apiErrorFromPostgrest } from "@/lib/api/errors";
 import { rpcOrThrow, type SupabaseClient } from "@/lib/api/handler";
-import { accountsStore } from "@/lib/departments/publish/accounts-store";
 import { requirePaid } from "@/lib/paid-first";
+import { accountsStore } from "@/lib/departments/publish/accounts-store";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { readReply } from "./inbox";
@@ -60,8 +60,8 @@ export async function gmailConnectUrl(
   userId: string,
   callbackBase: string,
 ): Promise<string> {
-  // A mailbox costs Ferreto a Zernio account (as posting accounts do, owner 2026-11-26): a plan first.
-  await requirePaid(supabase, userId);
+  // A mailbox costs credits by the day, as a posting account does.
+  await rpcOrThrow(supabase, "account_connect_check", {});
   const mail = adapter();
   const store = accountsStore(supabase);
   const known = await store.profileId(userId);

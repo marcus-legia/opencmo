@@ -77,12 +77,12 @@ insert into auth.users(id, email) values
 -- Ba user stress có đủ credit để chuỗi ngẫu nhiên kiểm mọi nhánh, không dừng
 -- sớm vì thiếu tiền. Các dòng này cũng phải đi qua trigger materialized balance.
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('d4100000-0000-4000-8000-000000000001', 2000, 'Stress-test top-up'),
-  ('d4100000-0000-4000-8000-000000000002', 2000, 'Stress-test top-up'),
-  ('d4100000-0000-4000-8000-000000000003', 2000, 'Stress-test top-up'),
-  -- Hard paywall (20260921150000) bỏ quà đăng ký: user nào phải TẠO được job
+  ('d4100000-0000-4000-8000-000000000001', 250000, 'Stress-test top-up'),
+  ('d4100000-0000-4000-8000-000000000002', 250000, 'Stress-test top-up'),
+  ('d4100000-0000-4000-8000-000000000003', 250000, 'Stress-test top-up'),
+  -- Hard paywall (2532615143750000) bỏ quà đăng ký: user nào phải TẠO được job
   -- thì từ nay phải được nạp tay trong fixture.
-  ('d4800000-0000-4000-8000-000000000001', 100, 'Delete-test top-up');
+  ('d4800000-0000-4000-8000-000000000001', 12500, 'Delete-test top-up');
 
 create temporary table billing_operation_jobs(
   user_id uuid not null,
@@ -120,7 +120,7 @@ begin
 
     if v_pick = 0 then
       insert into public.credit_ledger(user_id, delta, reason)
-      values(v_user, 1 + (i % 17), 'Random top-up');
+      values(v_user, 125 + (i % 2125), 'Random top-up');
       v_kind := 'top_up';
     elsif v_pick = 1 then
       -- `create_upload_edit` có hai trần riêng (20260921130000): 3 job mở cùng lúc và
@@ -138,7 +138,7 @@ begin
         v_kind := 'hold';
       exception when sqlstate 'P0001' then
         insert into public.credit_ledger(user_id, delta, reason)
-        values(v_user, 5, 'Random top-up fallback');
+        values(v_user, 625, 'Random top-up fallback');
         v_kind := 'top_up';
       end;
     elsif v_pick = 2 then
@@ -146,7 +146,7 @@ begin
       where user_id = v_user order by md5(job_id::text || i::text) limit 1;
       if v_job_id is null then
         insert into public.credit_ledger(user_id, delta, reason)
-        values(v_user, 3, 'Random top-up fallback');
+        values(v_user, 375, 'Random top-up fallback');
         v_kind := 'top_up';
       else
         update public.jobs set status = 'running' where id = v_job_id;
@@ -165,7 +165,7 @@ begin
       where user_id = v_user order by md5(i::text || job_id::text) limit 1;
       if v_job_id is null then
         insert into public.credit_ledger(user_id, delta, reason)
-        values(v_user, 2, 'Random top-up fallback');
+        values(v_user, 250, 'Random top-up fallback');
         v_kind := 'top_up';
       else
         perform public.refund_job(v_job_id, 'Random refund');
@@ -197,13 +197,13 @@ select is(
 );
 
 -- Hàm phải đọc cột O(1), không âm thầm quay lại SUM(ledger).
-update public.profiles set credit_balance = 12345
+update public.profiles set credit_balance = 1543125
 where id = 'd4100000-0000-4000-8000-000000000001';
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"d4100000-0000-4000-8000-000000000001"}';
 select is(
   public.credit_balance('d4100000-0000-4000-8000-000000000001'),
-  12345, 'credit_balance đọc materialized balance'
+  1543125, 'credit_balance đọc materialized balance'
 );
 reset role;
 
@@ -231,7 +231,7 @@ create temporary table account_delete_signup_ledger(
 -- "ledger tài chính sống sót qua lệnh xoá tài khoản và được anonymize" — nó cần
 -- MỘT dòng ledger, không cần dòng đó tới từ đâu.
 insert into public.credit_ledger (user_id, delta, reason)
-values ('d4b00000-0000-4000-8000-000000000001', 30, 'Seed for delete test');
+values ('d4b00000-0000-4000-8000-000000000001', 3750, 'Seed for delete test');
 
 insert into account_delete_signup_ledger(id)
 select id
@@ -290,7 +290,7 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"d4300000-0000-4000-8000-000000000001"}';
 select throws_ok(
   $$ select public.create_upload_edit(pg_temp.upload('d4300000-0000-4000-8000-000000000001', 'billing-not-enough.mp4')) $$,
-  'P0001', 'Not enough credits: 10 needed, 0 left. Top up on the Credits page.',
+  'P0402', 'Not enough credits: 1.25 needed, 0.00 left. Add credits to keep going.',
   'create_upload_edit keeps the not-enough-credits error'
 );
 reset role;

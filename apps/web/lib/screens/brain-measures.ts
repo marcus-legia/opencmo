@@ -3,6 +3,7 @@
  * it. A measure with nothing to count this week is null (a dash), and its change is null when either week is empty.
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import type { Measure } from "./brain";
 
 /** One week's raw counts; every field comes from rows of that week (Monday to Sunday, the founder's week). */
@@ -62,7 +63,7 @@ export function buildMeasures(week: WeekCounts, last: WeekCounts): Measure[] {
       unit: "credits",
       change: diff(credits, perApproved(last), round1),
       target: "Falling week over week",
-      note: week.credits.approved ? `${week.credits.approved} approved, ${week.credits.spent} credits` : null,
+      note: week.credits.approved ? `${week.credits.approved} approved, ${priceLabel(week.credits.spent)}` : null,
     },
     {
       key: "replans",

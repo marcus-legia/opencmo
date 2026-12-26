@@ -9,7 +9,8 @@ import { AccountSchema, CmoStateSchema, iso } from "./common";
 
 /** Bounds of the weekly credit budget; `save_cmo_settings` enforces the same (brain plan W1-1). */
 export const BUDGET_MIN = 0;
-export const BUDGET_MAX = 10_000;
+/** In credit units (1,000 to a credit), as `profiles.weekly_credit_budget` is: 1,250 credits a week. */
+export const BUDGET_MAX = 1_250_000;
 
 /** Where a post may go out without the founder's Approve, and the review windows on offer (`save_autopilot`). */
 export const AUTOPILOT_PLATFORMS = ["x", "threads", "linkedin"] as const;

@@ -1,3 +1,4 @@
+import { priceLabel } from "@/lib/billing/credits";
 import type { ReactNode } from "react";
 
 import type { ApprovalCard as Card, CardKind } from "@/lib/screens/approval-card";
@@ -153,6 +154,6 @@ const at = new Intl.DateTimeFormat("en-GB", { weekday: "short", hour: "numeric",
 /** The short meta on the right of a row: when it goes out, or what it costs. */
 export function whenLabel(card: Card): string | null {
   if (card.postAt) return at.format(new Date(card.postAt)).replace(",", "");
-  if (card.priceCredits) return `${card.priceCredits} credits`;
+  if (card.priceCredits) return priceLabel(card.priceCredits);
   return null;
 }

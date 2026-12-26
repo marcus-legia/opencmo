@@ -12,10 +12,10 @@ insert into auth.users (id, email) values
   ('e2860000-0000-4000-8000-00000000000b', 'rp-b@test.local'),
   ('e2860000-0000-4000-8000-00000000000c', 'rp-c@test.local');
 update public.profiles set plan = 'starter' where id = 'e2860000-0000-4000-8000-00000000000b';
-update public.profiles set credit_balance = 3 where id = 'e2860000-0000-4000-8000-00000000000c';
+update public.profiles set credit_balance = 375 where id = 'e2860000-0000-4000-8000-00000000000c';
 
 select throws_ok($$ select public.cmo_require_paid('e2860000-0000-4000-8000-00000000000a') $$, 'P0402',
-  'Pick a plan to keep going. Your first plan and drafts stay here.', 'unpaid with no credits: plan required');
+  'Add credits to use this. Everything Ferreto found for you stays here.', 'unpaid with no credits: plan required');
 select lives_ok($$ select public.cmo_require_paid('e2860000-0000-4000-8000-00000000000b') $$, 'a paid plan passes');
 select lives_ok($$ select public.cmo_require_paid('e2860000-0000-4000-8000-00000000000c') $$, 'credits left from before pass');
 select throws_ok($$ select public.cmo_require_paid(null) $$, 'P0002', 'Not found.', 'no user: not found');

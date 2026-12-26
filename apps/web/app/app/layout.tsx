@@ -4,14 +4,11 @@ import { redirect } from "next/navigation";
 import { WebShell } from "@/components/clipping/web/WebShell";
 import { TODAY_COLUMNS_BOOT } from "@/components/today/columns-boot";
 import { TimezoneSync } from "@/components/shell/TimezoneSync";
-import { PaywallScreen } from "@/components/paywall/PaywallScreen";
-import { TourGate } from "@/components/paywall/TourGate";
 import { ShellV2 } from "@/components/shell-v2/ShellV2";
 import { agentChatProvider } from "@/lib/agent/model";
 import { UI_V2 } from "@/lib/screens/flag";
 import { editorLive } from "@/lib/editor-flag";
 import { isProduction } from "@/lib/production";
-import { accessGate } from "@/lib/paywall";
 import { THEME_BOOT } from "@/lib/theme-boot";
 import { createServerClient } from "@/lib/supabase/server";
 import { currentUser } from "@/lib/supabase/user";
@@ -58,13 +55,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await currentUser();
   if (!user) redirect("/login");
 
-  const { setupDoneAt, timezone, ...account } = await shellAccount(await createServerClient(), user);
+  const { timezone, ...account } = await shellAccount(await createServerClient(), user);
 
   // v2: tokens are scoped to `html[data-ui="v2"]`; set it before the first frame like the rail, theme and column widths.
   if (UI_V2) {
-    // Hard paywall (owner, 2026-11-30): without a plan, the setup tour until it is finished, then the paywall on every
-    // page. The layout does not run again on client navigation, so the tour's end and a payment both reload the page.
-    const gate = accessGate({ plan: account.plan, credits: account.credits, setupDoneAt });
     const boot = (
       <>
         <script dangerouslySetInnerHTML={{ __html: RAIL_BOOT + THEME_BOOT + TODAY_COLUMNS_BOOT + "document.documentElement.dataset.ui='v2';" }} />
@@ -72,20 +66,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </>
     );
-    if (gate === "paywall") {
-      return (
-        <>
-          {boot}
-          <PaywallScreen email={account.email} />
-        </>
-      );
-    }
     return (
       <>
         {boot}
         <TimezoneSync {...timezone} />
         <ShellV2 {...account} chatLive={agentChatProvider("cmo") !== null} hideSample={isProduction()} editorLive={editorLive()}>
-          {gate === "tour" ? <TourGate>{children}</TourGate> : children}
+          {children}
         </ShellV2>
       </>
     );

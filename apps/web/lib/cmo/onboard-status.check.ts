@@ -1,63 +1,34 @@
 /**
- * Setup's steps and its end (CMO review 3, 3.2).
+ * The setup card's lines and its end.
  *
  *     cd apps/web && npx tsx lib/cmo/onboard-status.check.ts
  */
 import assert from "node:assert/strict";
 
-import { setupDestination, setupFinished, setupSteps, type OnboardingStatus } from "./onboard-status";
+import { SETUP_MAX_MS, setupSteps, setupWorking, type OnboardingStatus } from "./onboard-status";
 
+const at = Date.parse("2026-12-26T08:00:00Z");
 const base: OnboardingStatus = {
-  run: { id: "r", status: "running", error: null, steps: [], createdAt: "2026-11-10T08:00:00Z" },
-  scan: null,
-  scanCards: null,
-  plan: null,
-  draft: null,
-  answers: { xHandle: null, platforms: null, heardFrom: null },
-  suggestedHandle: null,
+  run: { id: "r", status: "running", error: null, steps: [], createdAt: new Date(at).toISOString() },
+  email: null, scan: null, plan: null, draft: null, reddit: null,
 };
+const show = (status: OnboardingStatus) => setupSteps(status).map((step) => `${step.id}:${step.state}`);
 
-// The steps in order, each in its real state.
-const steps = setupSteps({ ...base, run: { ...base.run!, steps: [{ id: "site", status: "done" }, { id: "product", status: "running" }] } });
-assert.deepEqual(
-  steps.map((step) => `${step.id}:${step.state}`),
-  ["site:done", "product:running", "strategy:waiting", "competitors:waiting", "post_plan:waiting", "brand:waiting", "research:waiting", "pillars:waiting", "plan:waiting", "draft:waiting"],
-);
-assert.equal(steps[0]!.label, "Reading your website");
-assert.equal(setupSteps({ ...base, plan: "queued", draft: "failed" }).slice(-2).map((s) => s.state).join(), "running,failed");
+// Five documents are one line, and it is done only when all five are.
+assert.deepEqual(show({ ...base, run: { ...base.run!, steps: [{ id: "site", status: "done" }, { id: "product", status: "done" }, { id: "strategy", status: "running" }] } }), [
+  "site:done", "documents:running", "pillars:waiting", "email:waiting", "plan:waiting", "draft:waiting",
+]);
+const done: OnboardingStatus = { ...base, run: { ...base.run!, status: "done" } };
+assert.deepEqual(show({ ...done, email: "queued", scan: "running", plan: "done", draft: "failed", reddit: "queued" }), [
+  "site:done", "documents:done", "pillars:done", "email:running", "scan:running", "plan:done", "draft:failed", "reddit:running",
+]);
 
-// The end: never while the run works or after it failed; at once when the drafts end; after a wait with no plan.
-assert.equal(setupFinished(base, 0), false);
-assert.equal(setupFinished({ ...base, run: { ...base.run!, status: "failed" } }, 99_000), false);
-const done = { ...base, run: { ...base.run!, status: "done" as const } };
-assert.equal(setupFinished({ ...done, plan: "done", draft: "running" }, 5_000), false);
-assert.equal(setupFinished({ ...done, plan: "done", draft: "done" }, 0), true);
-assert.equal(setupFinished({ ...done, plan: "failed" }, 0), true);
-assert.equal(setupFinished({ ...done, plan: null }, 5_000), false);
-assert.equal(setupFinished({ ...done, plan: null }, 16_000), true, "no plan followed: the documents are still worth reading");
-assert.equal(setupFinished({ ...done, run: null }, 99_000), false);
-assert.equal(setupFinished({ ...done, plan: "queued" }, 60_000), false);
-assert.equal(setupFinished({ ...done, plan: "queued" }, 121_000), true, "a plan waiting in the founder's Claude does not keep Setup forever");
-
-// The free scan (free-scan plan): its step sits between the documents and the plan, and only when the run queued one.
-assert.equal(setupSteps(base).some((s) => s.id === "scan"), false);
-assert.deepEqual(
-  setupSteps({ ...base, scan: "running" }).map((s) => s.id),
-  ["site", "product", "strategy", "competitors", "post_plan", "brand", "research", "pillars", "scan", "plan", "draft"],
-);
-assert.equal(setupSteps({ ...base, scan: "queued" }).find((s) => s.id === "scan")!.label, "Finding people who describe the problem");
-
-// With a scan, Setup ends with it (the plan may still run); never before the documents are saved.
-assert.equal(setupFinished({ ...base, scan: "done" }, 0), false);
-assert.equal(setupFinished({ ...done, scan: "running", plan: "done", draft: "done" }, 5_000), false, "the drafts do not end Setup while the scan runs");
-assert.equal(setupFinished({ ...done, scan: "running" }, 121_000), true, "a slow scan does not keep Setup forever");
-assert.equal(setupFinished({ ...done, scan: "done", plan: "queued" }, 0), true);
-assert.equal(setupFinished({ ...done, scan: "failed" }, 0), true);
-
-// Where it goes: the Feed, whatever the free run did (it led to Sales until 2026-12-18).
-for (const scan of ["running", "queued", "done", "failed"] as const) {
-  assert.equal(setupDestination({ ...done, scan }), "/app");
-}
-assert.equal(setupDestination(done), "/app");
+// Working while the run or anything it started is; over when they end, whatever their end, or after a while.
+assert.equal(setupWorking(base, at + 60_000), true);
+assert.equal(setupWorking({ ...base, run: { ...base.run!, status: "failed" } }, at), false);
+assert.equal(setupWorking({ ...base, run: null }, at), false);
+assert.equal(setupWorking({ ...done, plan: "running" }, at), true);
+assert.equal(setupWorking({ ...done, plan: "done", draft: "failed", email: "done" }, at), false);
+assert.equal(setupWorking({ ...done, plan: "running" }, at + SETUP_MAX_MS + 1), false, "a stuck job does not keep the card up");
 
 console.log("onboard-status.check: every check passed");

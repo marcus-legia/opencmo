@@ -15,7 +15,7 @@ insert into storage.objects (bucket_id, name) values
 
 select is((select (limits->>'sourceVideo')::boolean from public.ai_models where id = 'fal-kling-edit'), true, 'Kling O1 Edit nhận video nguồn');
 select is(public.ai_price((select m from public.ai_models m where id = 'fal-kling-edit'),
-  '{"prompt":"x","aspectRatio":"9:16","duration":6}'), 24, 'giá 4 credit/giây cắt');
+  '{"prompt":"x","aspectRatio":"9:16","duration":6}'), 3000, 'giá 4 credit/giây cắt');
 
 set local request.jwt.claims = '{"sub":"e1340000-0000-4000-8000-00000000000a"}';
 

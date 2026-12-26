@@ -11,7 +11,7 @@ insert into auth.users (id, email) values
   ('e3560000-0000-4000-8000-00000000000a', 'compose-a@test.local'),
   ('e3560000-0000-4000-8000-00000000000b', 'compose-b@test.local');
 
-select is(public.cmo_job_price('compose_check'), 1, 'a check costs 1 credit');
+select is(public.cmo_job_price('compose_check'), 125, 'a check costs 1 credit');
 select is(public.cmo_job_daily_limit('compose_check'), 30, 'at most 30 a day');
 select ok(not has_function_privilege('anon', 'public.save_reddit_account(text, integer, date)', 'execute'), 'not for signed-out visitors');
 

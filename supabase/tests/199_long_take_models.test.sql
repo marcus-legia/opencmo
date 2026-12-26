@@ -13,7 +13,7 @@ insert into auth.users (id, email) values
 insert into public.jobs (id, user_id, source_url, duration_seconds, status) values
   ('e1971000-0000-4000-8000-00000000000a', 'e1970000-0000-4000-8000-00000000000a', 'https://a', 600, 'done');
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1970000-0000-4000-8000-00000000000a', 200, 'test grant');
+  ('e1970000-0000-4000-8000-00000000000a', 25000, 'test grant');
 insert into storage.objects (bucket_id, name, owner) values
   ('media', 'e1970000-0000-4000-8000-00000000000a/keyframes/01.png', 'e1970000-0000-4000-8000-00000000000a'),
   ('media', 'e1970000-0000-4000-8000-00000000000a/keyframes/02.png', 'e1970000-0000-4000-8000-00000000000a'),
@@ -40,11 +40,11 @@ select is((select array_agg(name order by id) from public.ai_models where id in 
 select ok((select bool_and((limits->>'lastFrame')::boolean and (limits->>'silent')::boolean) from public.ai_models
   where id in ('fal-veo', 'fal-kling-v3')), 'both take a last frame and never pay for model audio');
 
-select is(pg_temp.price('fal-veo', pg_temp.shot('9:16', 4)), 16, 'a 4 s cinematic shot costs 16 credits');
-select is(pg_temp.price('fal-veo', pg_temp.shot('9:16', 6)), 24, 'a 6 s one costs 24');
-select is(pg_temp.price('fal-veo', pg_temp.shot('9:16', 8) || '{"resolution":"1080p"}'), 32, 'an 8 s one costs 32, at 1080p too');
-select is(pg_temp.price('fal-kling-v3', pg_temp.shot('1:1', 5)), 15, 'a 5 s square shot costs 15 credits');
-select is(pg_temp.price('fal-kling-v3', pg_temp.shot('1:1', 10)), 30, 'a 10 s one costs 30');
+select is(pg_temp.price('fal-veo', pg_temp.shot('9:16', 4)), 2000, 'a 4 s cinematic shot costs 16 credits');
+select is(pg_temp.price('fal-veo', pg_temp.shot('9:16', 6)), 3000, 'a 6 s one costs 24');
+select is(pg_temp.price('fal-veo', pg_temp.shot('9:16', 8) || '{"resolution":"1080p"}'), 4000, 'an 8 s one costs 32, at 1080p too');
+select is(pg_temp.price('fal-kling-v3', pg_temp.shot('1:1', 5)), 1875, 'a 5 s square shot costs 15 credits');
+select is(pg_temp.price('fal-kling-v3', pg_temp.shot('1:1', 10)), 3750, 'a 10 s one costs 30');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e1970000-0000-4000-8000-00000000000a"}';
@@ -52,7 +52,7 @@ set local request.jwt.claims = '{"sub":"e1970000-0000-4000-8000-00000000000a"}';
 create temporary table before as select pg_temp.balance() as credits;
 select lives_ok($$ select pg_temp.create_with('fal-veo', pg_temp.shot('9:16', 8)) $$,
   'a cinematic shot from one keyframe to the next creates a generation');
-select is(pg_temp.balance(), (select credits from before) - 32, 'and holds its 32 credits');
+select is(pg_temp.balance(), (select credits from before) - 4000, 'and holds its 32 credits');
 select lives_ok($$ select pg_temp.create_with('fal-kling-v3', pg_temp.shot('1:1', 5)) $$,
   'a square shot takes both keyframes too');
 

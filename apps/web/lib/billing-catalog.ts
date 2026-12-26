@@ -6,17 +6,15 @@ import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
 
-import { PLANS, withCatalogPrice, type Plan } from "./pricing";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+import type { TopUp, WorkPrice } from "./billing/credits";
 
 export type CatalogRow = {
-  creem_product_id: string;
   slug: string;
   kind: "plan" | "pack";
-  plan_id: string | null;
   credits: number;
   price_cents: number;
-  interval: "month" | "quarter" | "year" | null;
-  sort: number;
 };
 
 const CACHE_MS = 60_000;
@@ -35,7 +33,7 @@ export async function catalogOnSale(): Promise<CatalogRow[]> {
   try {
     const { data, error } = await createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
       .from("billing_catalog")
-      .select("creem_product_id, slug, kind, plan_id, credits, price_cents, interval, sort")
+      .select("slug, kind, credits, price_cents")
       .order("sort");
     if (error) throw error;
     cached = { at: Date.now(), rows: (data ?? []) as CatalogRow[] };
@@ -46,28 +44,22 @@ export async function catalogOnSale(): Promise<CatalogRow[]> {
   }
 }
 
-export type SellablePlan = Plan & { slug?: string };
-
-/** The plans with their live prices. `slug` is what checkout takes; a plan without one cannot be bought right now. */
-export async function plansOnSale(): Promise<SellablePlan[]> {
-  const rows = await catalogOnSale();
-  const monthly = rows.find((row) => row.kind === "plan" && row.interval === "month");
-  return PLANS.map((plan) => {
-    const row = rows.find((candidate) => candidate.kind === "plan" && candidate.plan_id === plan.id);
-    if (!row) return plan;
-    return { ...withCatalogPrice(plan, row.price_cents, row.credits, monthly?.price_cents, row.interval ?? plan.interval), slug: row.slug };
-  });
+/** The amounts on sale, smallest first. A one-time payment each: nothing here renews. */
+export async function topUpsOnSale(): Promise<TopUp[]> {
+  return (await catalogOnSale())
+    .filter((row) => row.kind === "pack")
+    .map((row) => ({ slug: row.slug, dollars: row.price_cents / 100, credits: row.credits }))
+    .sort((a, b) => a.dollars - b.dollars);
 }
 
-export async function packsOnSale(): Promise<CatalogRow[]> {
-  return (await catalogOnSale()).filter((row) => row.kind === "pack");
-}
-
-/** The numbers the landing page and blog print; null when either plan has no catalogue row (the page shows no price). */
-export async function offerPrices(): Promise<{ monthly: number; annual: number; annualBilled: number; term: "quarter" | "year" } | null> {
-  const plans = await plansOnSale();
-  const monthly = plans.find((plan) => plan.id === "starter");
-  const prepaid = plans.find((plan) => plan.id === "creator");
-  if (!monthly?.slug || !prepaid?.slug || prepaid.interval === "month") return null;
-  return { monthly: monthly.price, annual: prepaid.price, annualBilled: prepaid.billedPrice, term: prepaid.interval };
+/** The price list, for pages without a session. Empty when it cannot be read: a page then shows no price, never a guess. */
+export async function priceList(): Promise<WorkPrice[]> {
+  try {
+    const { data, error } = await createAdminClient().rpc("price_list");
+    if (error) throw error;
+    return (data ?? []) as WorkPrice[];
+  } catch {
+    console.error("[billing] could not read the price list");
+    return [];
+  }
 }

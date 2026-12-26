@@ -38,7 +38,7 @@ insert into public.editor_revisions(id, clip_id, number, document, source_hash) 
   ('e9730000-0000-4000-8000-0000000000a2', 'e9720000-0000-4000-8000-0000000000a2', 1, '{"version":1,"stage":{"name":"source-a2"}}', encode(sha256(convert_to('source-a2', 'UTF8')), 'hex')),
   ('e9730000-0000-4000-8000-00000000000c', 'e9720000-0000-4000-8000-00000000000c', 1, '{"version":1,"stage":{"name":"source-c"}}', encode(sha256(convert_to('source-c', 'UTF8')), 'hex'));
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e9700000-0000-4000-8000-00000000000a', 20, 'test grant');
+  ('e9700000-0000-4000-8000-00000000000a', 2500, 'test grant');
 
 -- ================================================================ ràng buộc phạm vi
 select throws_ok(
@@ -132,7 +132,7 @@ select is(
 );
 select is(
   (select coalesce(sum(delta), 0) from public.credit_ledger where user_id = 'e9700000-0000-4000-8000-00000000000a'),
-  20::bigint, 'khoản giữ được hoàn'
+  2500::bigint, 'khoản giữ được hoàn'
 );
 
 select * from finish();

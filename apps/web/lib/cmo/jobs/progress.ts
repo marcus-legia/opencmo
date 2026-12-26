@@ -23,11 +23,13 @@ export type OrderLedgerRow = {
 };
 
 /**
- * What each order kind costs, the same table as `cmo_job_price` in SQL (pgTAP `203_work_orders` pins both). An order
- * that needs credits and was given none is over budget. `build_video` is `studio_video_budget()`: what a video order
- * budgets before its cards price it (P2 A2).
+ * What each kind of work costs, in thousandths of a credit: the same numbers as `work_prices`, which is what is charged
+ * (`check:api` compares the two). `build_video` is `studio_video_budget()`: what a video order budgets before its cards
+ * price it (P2 A2).
  */
-export const JOB_PRICES: Readonly<Record<string, number>> = { plan_week: 1, post_draft: 1, competitor_research: 2, repurpose_post: 1, compose_check: 1, build_video: 60, reddit_draft: 1, reddit_scan: 1 };
+export const JOB_PRICES: Readonly<Record<string, number>> = {
+  plan_week: 197, post_draft: 209, competitor_research: 113, repurpose_post: 125, compose_check: 125, build_video: 7500, reddit_draft: 209, reddit_scan: 125,
+};
 
 export type Verdict = "done" | "on_track" | "waiting_founder" | "over_budget" | "stuck";
 

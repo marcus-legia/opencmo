@@ -14,9 +14,11 @@ insert into public.profiles (id, email, timezone, plan) values
   ('e3880000-0000-4000-8000-00000000000b', 'radar-b@test.local', 'Not/AZone', 'free')
 on conflict (id) do update set timezone = excluded.timezone, plan = excluded.plan;
 
+insert into public.credit_ledger (user_id, delta, reason) values ('e3880000-0000-4000-8000-00000000000a', 20000, 'test grant');
+
 -- Kinds and prices.
 select is(public.cmo_job_price('outreach_zones'), 0, 'reading the business into zones is free');
-select is(public.outreach_radar_price(), 0, 'no price per person until the pricing week');
+select is(public.outreach_radar_price(), 75, 'a person found costs 0.075 credits, the first email included');
 select is((public.outreach_local_now('e3880000-0000-4000-8000-00000000000b'))::date, (now() at time zone 'UTC')::date,
   'an unknown time zone counts as UTC');
 
@@ -42,7 +44,7 @@ select is(public.outreach_radar_start('e3880000-0000-4000-8000-00000000000b', tr
 -- The first run starts at any hour; a second the same day does not.
 select isnt(public.outreach_radar_start('e3880000-0000-4000-8000-00000000000a', true), null, 'the first run starts');
 select is((select payload->>'need' from public.tasks where user_id = 'e3880000-0000-4000-8000-00000000000a'
-  and kind = 'outreach_radar'), '30', 'it looks for 30 people');
+  and kind = 'outreach_radar'), '10', 'it looks for 10 people');
 select is((select status from public.outreach_settings where user_id = 'e3880000-0000-4000-8000-00000000000a'), 'running',
   'the status line says running');
 select is(public.outreach_radar_start('e3880000-0000-4000-8000-00000000000a', true), null, 'not twice a day');

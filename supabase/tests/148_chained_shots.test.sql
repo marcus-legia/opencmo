@@ -15,8 +15,8 @@ insert into public.jobs (id, user_id, source_url, duration_seconds, status) valu
   ('e1481000-0000-4000-8000-00000000000c', 'e1480000-0000-4000-8000-00000000000a', 'https://c', 600, 'done'),
   ('e1481000-0000-4000-8000-00000000000b', 'e1480000-0000-4000-8000-00000000000b', 'https://b', 600, 'done');
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1480000-0000-4000-8000-00000000000a', 100, 'test grant'),
-  ('e1480000-0000-4000-8000-00000000000b', 100, 'test grant');
+  ('e1480000-0000-4000-8000-00000000000a', 12500, 'test grant'),
+  ('e1480000-0000-4000-8000-00000000000b', 12500, 'test grant');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e1480000-0000-4000-8000-00000000000a"}';
@@ -57,7 +57,7 @@ select is((select after_id from public.generations where id = (select gen from i
   (select gen from ids where name = 'parent'), 'the child points at its parent');
 select is((select status from public.tasks where id = (select task from ids where name = 'child')), 'awaiting_input', 'the child waits');
 select is((select status from public.generations where id = (select gen from ids where name = 'child')), 'queued', 'and shows as queued');
-select is(public.credit_balance('e1480000-0000-4000-8000-00000000000a'), 85, 'every shot is held up front');
+select is(public.credit_balance('e1480000-0000-4000-8000-00000000000a'), 10625, 'every shot is held up front');
 select throws_ok(
   $$ select public.create_generation('e1481000-0000-4000-8000-00000000000c', null, 'fake-video',
        jsonb_build_object('prompt', 'd', 'aspectRatio', '9:16', 'duration', 5, 'after', repeat('a', 64)), repeat('d', 64), gen_random_uuid()) $$,
@@ -73,7 +73,7 @@ select is((select count(*)::int from public.claim_task((select task from ids whe
 
 select ok(public.complete_generation((select id from claimed), (select attempt_id from claimed),
   'e1480000-0000-4000-8000-00000000000a/e1481000-0000-4000-8000-00000000000a/gen-' || (select gen from ids where name = 'parent') || '.mp4',
-  'a.mp4', 5, 1080, 1920, 5), 'the parent completes');
+  'a.mp4', 5, 1080, 1920, 625), 'the parent completes');
 select is((select status from public.tasks where id = (select task from ids where name = 'child')), 'queued', 'its child is released');
 select is((select status from public.tasks where id = (select task from ids where name = 'grandchild')), 'awaiting_input', 'the grandchild still waits');
 
@@ -84,7 +84,7 @@ select ok(public.fail_task((select id from claimed2), (select attempt_id from cl
 select is((select status from public.generations where id = (select gen from ids where name = 'grandchild')), 'failed', 'the grandchild fails with it');
 select is((select error from public.generations where id = (select gen from ids where name = 'grandchild')),
   'The shot before this one did not finish. Your credits were refunded.', 'with a clear reason');
-select is(public.credit_balance('e1480000-0000-4000-8000-00000000000a'), 95, 'both are refunded; the parent is paid');
+select is(public.credit_balance('e1480000-0000-4000-8000-00000000000a'), 11875, 'both are refunded; the parent is paid');
 
 -- ================================================================ cancel a waiting shot
 set local role authenticated;
@@ -95,7 +95,7 @@ insert into other select 'p', public.create_generation('e1481000-0000-4000-8000-
 insert into other select 'c', public.create_generation('e1481000-0000-4000-8000-00000000000b', null, 'fake-video',
   jsonb_build_object('prompt', 'q', 'aspectRatio', '9:16', 'duration', 5, 'after', repeat('e', 64)), repeat('f', 64), gen_random_uuid());
 select is((public.cancel_generation((select (r->'generation'->>'id')::uuid from other where name = 'c'))->>'status'), 'cancelled', 'a waiting shot can be cancelled');
-select is(public.credit_balance('e1480000-0000-4000-8000-00000000000b'), 95, 'and is refunded');
+select is(public.credit_balance('e1480000-0000-4000-8000-00000000000b'), 11875, 'and is refunded');
 
 select * from finish();
 rollback;

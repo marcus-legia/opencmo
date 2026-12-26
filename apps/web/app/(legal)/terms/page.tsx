@@ -16,14 +16,14 @@ export default function TermsPage() {
           heading: "1. What Ferreto is",
           body: (
             <>
-              <p>Ferreto is software. It reads the website you give it, finds public conversations where people describe the problem your product solves, suggests what to say in replies, and drafts direct messages, emails and posts for you. It is not an agency and does not provide human marketing or sales services.</p>
+              <p>Ferreto is software. It reads the website you give it, finds businesses and public conversations that fit what you sell, and drafts emails, replies, direct messages and posts for you. It is not an agency and does not provide human marketing or sales services.</p>
               <p>Ferreto does not reply to, message or email anyone on its own. You send replies, messages and emails yourself, from your own accounts. Posts are published only to accounts you have connected yourself, and only after you approve them or, if you turn on autopilot for a platform, at the time shown on a post you left untouched. You can turn autopilot off at any time.</p>
             </>
           ),
         },
         {
           heading: "2. Your account",
-          body: <p>You must be at least 18 years old and give accurate information. You are responsible for activity under your account and for keeping the account you sign in with secure. Tell us at {SUPPORT_EMAIL} if you believe your account was used without permission. You can delete your account at any time in Settings › Account. Accounts that never make a purchase are deleted, with all their content, 30 days after sign-up; the app shows the date.</p>,
+          body: <p>You must be at least 18 years old and give accurate information. You are responsible for activity under your account and for keeping the account you sign in with secure. Tell us at {SUPPORT_EMAIL} if you believe your account was used without permission. You can delete your account at any time in Settings › Account. Accounts that never add credits are deleted, with all their content, 30 days after sign-up.</p>,
         },
         {
           heading: "3. Your content and your rights",
@@ -56,11 +56,13 @@ export default function TermsPage() {
           body: <p>Drafts are generated with AI and can be wrong or incomplete. Review every draft before you post or approve it; you are responsible for what you publish.</p>,
         },
         {
-          heading: "8. Plans and payment",
+          heading: "8. Credits and payment",
           body: (
             <>
-              <p>Paid plans are subscriptions billed monthly or yearly. Each plan includes a fair-use allowance shown in the app; when it runs out, new searches pause until the next period. A paid plan starts with a 3-day free trial, once per account. The trial needs a card; you are charged the plan&apos;s price when it ends unless you cancel before then, and we email you a day before. A trial cancelled before its end costs nothing, and its trial credits end with it.</p>
-              <p>Payments are processed by our payment provider acting as merchant of record, which also handles sales tax and invoices. You can cancel at any time from Settings. Refunds follow our <Link href="/refund">Refund Policy</Link>.</p>
+              <p>Until you add credits, your account is in demo mode: Ferreto reads your website once and shows you the result, and you can read all of it but not use it.</p>
+              <p>You use Ferreto with credits, which you add in one-time payments. There is no subscription and nothing renews. One credit costs one US dollar, before tax. Each piece of work has a price in credits, shown on the Billing page; connected accounts use credits each day they stay connected. Prices may change, and a change never applies to work already done. Credits do not expire, cannot be exchanged for cash outside our Refund Policy, and cannot be transferred.</p>
+              <p>When your credits run out, new work stops and connected accounts are disconnected until you add more. Your content stays, and posts already scheduled wait for you to connect the account again.</p>
+              <p>Payments are processed by our payment provider acting as merchant of record, which also handles sales tax and invoices. Refunds follow our <Link href="/refund">Refund Policy</Link>.</p>
             </>
           ),
         },

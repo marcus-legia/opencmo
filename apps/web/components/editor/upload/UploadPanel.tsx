@@ -10,6 +10,7 @@
  * file does not exist yet.
  */
 
+import { creditsText, priceLabel } from "@/lib/billing/credits";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { UploadEdit } from "@/app/api/v1/editor/upload/route";
@@ -282,16 +283,16 @@ export function UploadPanel({ frame, onOpen, hidden = false }: { frame: AspectRa
 
         {error ? <p className="ed2-clips-error" role="alert">{error}</p> : null}
         {needsPlan ? (
-          <a className="ed2-btn ed2-primary" href="/app/billing">Choose a plan to start</a>
+          <a className="ed2-btn ed2-primary" href="/app/billing">Add credits to start</a>
         ) : (
           <button type="submit" className="ed2-btn ed2-primary" disabled={busy || !file} data-testid="upload-submit">
             {progress !== null ? `Uploading ${progress}%` : busy ? "Starting…" : "Upload and edit"}
           </button>
         )}
         <p className={`ed2-clips-hint ${short ? "is-short" : ""}`}>
-          {estimate !== null ? `About ${estimate} ${estimate === 1 ? "credit" : "credits"}` : `${CREDITS_PER_MINUTE} credit per minute of video`}
-          {credits !== null ? ` · ${credits} left` : ""}
-          {short ? <> · <a href="/app/billing">Top up</a></> : null}
+          {estimate !== null ? `About ${priceLabel(estimate)}` : `${priceLabel(CREDITS_PER_MINUTE)} per minute of video`}
+          {credits !== null ? ` · ${creditsText(credits)} left` : ""}
+          {short ? <> · <a href="/app/billing">Add credits</a></> : null}
         </p>
       </form>
       {recording ? (

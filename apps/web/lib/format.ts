@@ -1,3 +1,4 @@
+import { creditsText } from "@/lib/billing/credits";
 export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
   const m = Math.floor(s / 60);
@@ -55,9 +56,8 @@ export function accountUsageRows(
   resetLabel: string,
 ): Array<{ label: string; value: string }> {
   return [
-    { label: "Plan", value: account.plan },
-    { label: "Credits left", value: String(account.credits) },
-    { label: "Held per video", value: String(account.job_hold_credits) },
+    { label: "Credits left", value: creditsText(account.credits) },
+    { label: "Held per video", value: creditsText(account.job_hold_credits) },
     {
       label: "Exports left today",
       value: `${quotaLeft(account.quota.exports)} of ${account.quota.exports.limit}`,

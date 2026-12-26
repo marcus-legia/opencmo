@@ -66,7 +66,7 @@ export function DeleteAccount({ email, paid }: { email: string | null; paid: boo
             </div>
           ) : null}
           <p style={{ margin: "0" }}>
-            This deletes your business documents, the people Sales found, your drafts, posts, videos and connected accounts. It cannot be undone.
+            Ask for a refund of unused credits first if you bought them in the last 7 days. This deletes your business documents, the people Sales found, your drafts, posts, videos and connected accounts. It cannot be undone.
           </p>
           <Field
             label={

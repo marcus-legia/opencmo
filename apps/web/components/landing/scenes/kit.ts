@@ -1,4 +1,6 @@
-import { prefersReducedMotion } from "../motion";
+import { chapterAt, chapterEnd, type Film } from "../film-chapters";
+import { SOCIAL, type SocialKey } from "../icons";
+import { gsap, prefersReducedMotion } from "../motion";
 
 /**
  * What the home page's CSS 3D film is built from. In its town x is right, y is towards the viewer and z is up.
@@ -26,6 +28,9 @@ export function box(parent: Element, w: number, d: number, h: number, color: str
   return { el, front: side("ln-fr", w, 0, d / 2) };
 }
 
+/** A network's logo on its colour. */
+export const tile = (k: SocialKey): string => `<i class="ln-tile" style="background:${SOCIAL[k].color}"><svg viewBox="0 0 24 24"><path d="${SOCIAL[k].d}"/></svg></i>`;
+
 /** Ferreto's small robot in a ferret mask. */
 export function robot(parent: Element): { root: HTMLDivElement; head: HTMLDivElement } {
   const root = make(parent, "ln-bot");
@@ -38,8 +43,6 @@ export function robot(parent: Element): { root: HTMLDivElement; head: HTMLDivEle
   return { root, head };
 }
 
-type Playable = { paused(value: boolean): unknown };
-
 /** The mounted film: its elements, whether it moves by itself, and everything it must undo when the page is left. */
 export class Stage {
   readonly stage: HTMLElement;
@@ -48,12 +51,14 @@ export class Stage {
   private readonly observers: { disconnect(): void }[] = [];
   private paused = !this.moves;
   private visible = false;
-  private film: Playable | undefined;
+  private film: gsap.core.Timeline | undefined;
+  private readonly bar: HTMLButtonElement[];
   private readonly button: HTMLButtonElement;
 
-  constructor(readonly root: HTMLElement) {
+  constructor(readonly root: HTMLElement, private readonly plan: Film) {
     this.stage = this.find("stage");
     this.button = this.find<HTMLButtonElement>("pause");
+    this.bar = [...root.querySelectorAll<HTMLButtonElement>("[data-chapter]")];
     this.stage.replaceChildren();
   }
 
@@ -72,9 +77,30 @@ export class Stage {
     el.addEventListener(type, run, { signal: this.listeners.signal });
   }
 
-  /** The film runs only while the stage is on screen and not paused by its button. */
-  play(film: Playable): void {
+  /** Shows on the bar how far the film is. */
+  progress(t: number): void {
+    const now = chapterAt(this.plan, t);
+    this.bar.forEach((button, i) => {
+      const from = this.plan.chapters[i]!.at;
+      button.style.setProperty("--done", String(gsap.utils.clamp(0, 1, (t - from) / (chapterEnd(this.plan, i) - from))));
+      if (i === now) button.setAttribute("aria-current", "step");
+      else button.removeAttribute("aria-current");
+    });
+  }
+
+  /**
+   * The film runs only while the stage is on screen and not paused by its button; the bar jumps to a chapter. Without
+   * motion it stands on the end of chapter `still`, and the bar turns its pages. `draw` puts on screen what the tweens
+   * do not. Call `swap` with the new film when the layout needs another cut.
+   */
+  play(film: gsap.core.Timeline, draw: () => void, still: number): void {
     this.film = film;
+    const go = (i: number) => {
+      this.film?.time(this.moves ? this.plan.chapters[i]!.at + 0.01 : chapterEnd(this.plan, i) - 0.9);
+      draw();
+    };
+    go(this.moves ? 0 : still);
+    this.bar.forEach((button, i) => this.on(button, "click", () => go(i)));
     this.button.hidden = false;
     this.on(this.button, "click", () => this.setPaused(!this.paused));
     const watch = new IntersectionObserver((entries) => {
@@ -84,6 +110,13 @@ export class Stage {
     watch.observe(this.stage);
     this.observers.push(watch);
     this.setPaused(this.paused);
+  }
+
+  /** Another cut of the same film goes on from the same second. */
+  swap(film: gsap.core.Timeline, time: number): void {
+    this.film = film;
+    film.time(time);
+    this.sync();
   }
 
   setPaused(paused: boolean): void {

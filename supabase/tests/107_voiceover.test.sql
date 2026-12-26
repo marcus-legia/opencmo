@@ -11,12 +11,12 @@ insert into auth.users (id, email) values ('e1070000-0000-4000-8000-00000000000a
 insert into public.jobs (id, user_id, source_url, duration_seconds, status) values
   ('e1071000-0000-4000-8000-00000000000a', 'e1070000-0000-4000-8000-00000000000a', 'https://a', 600, 'done');
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1070000-0000-4000-8000-00000000000a', 20, 'test grant');
+  ('e1070000-0000-4000-8000-00000000000a', 2500, 'test grant');
 
 -- ================================================================ catalog
 select is((select enabled from public.ai_models where id = 'elevenlabs-voice'), true, 'elevenlabs-voice is in the catalog (served through fal since 20261112)');
 select is(public.ai_price((select m from public.ai_models m where id = 'elevenlabs-voice'),
-  jsonb_build_object('prompt', repeat('a', 1500), 'voice', 'Aria')), 10, '5 credit mỗi nghìn ký tự, làm tròn lên');
+  jsonb_build_object('prompt', repeat('a', 1500), 'voice', 'Aria')), 1250, '5 credit mỗi nghìn ký tự, làm tròn lên');
 select ok((select limits->'voices' ? 'Test A' from public.ai_models where id = 'fake-voice'), 'giọng thử tên Test A');
 select ok((select not limits->'voices' ? 'Aria' from public.ai_models where id = 'fake-voice'), 'giọng thử không còn trùng tên giọng thật');
 
@@ -41,7 +41,7 @@ create temporary table c1 as select * from public.claim_next_task(array['generat
 select ok(
   public.complete_generation((select id from c1), (select attempt_id from c1),
     'e1070000-0000-4000-8000-00000000000a/e1071000-0000-4000-8000-00000000000a/gen-' || (select r->'generation'->>'id' from g1) || '.m4a',
-    'hello.m4a', 1.2, null, null, 1,
+    'hello.m4a', 1.2, null, null, 125,
     '[{"text":"hello","start":0,"end":0.4},{"text":"there","start":0.4,"end":0.8},{"text":"world","start":0.8,"end":1.2}]'),
   'chốt giọng kèm mốc chữ'
 );
@@ -56,7 +56,7 @@ create temporary table c2 as select * from public.claim_next_task(array['generat
 select ok(
   public.complete_generation((select id from c2), (select attempt_id from c2),
     'e1070000-0000-4000-8000-00000000000a/e1071000-0000-4000-8000-00000000000a/gen-' || (select r->'generation'->>'id' from g2) || '.png',
-    'a cat.png', null, 1024, 1024, 1, '[{"text":"x","start":0,"end":1}]'),
+    'a cat.png', null, 1024, 1024, 125, '[{"text":"x","start":0,"end":1}]'),
   'chốt ảnh (mốc chữ bị bỏ)'
 );
 select ok(
@@ -76,7 +76,7 @@ create temporary table c3 as select * from public.claim_next_task(array['generat
 select ok(
   public.complete_generation((select id from c3), (select attempt_id from c3),
     'e1070000-0000-4000-8000-00000000000a/e1071000-0000-4000-8000-00000000000a/gen-' || (select r->'generation'->>'id' from g3) || '.m4a',
-    'bad.m4a', 1, null, null, 1, '[{"text":"bad","start":2,"end":1}]'),
+    'bad.m4a', 1, null, null, 125, '[{"text":"bad","start":2,"end":1}]'),
   'mốc chữ hỏng không làm hỏng lượt sinh'
 );
 select ok(
@@ -88,7 +88,7 @@ select ok(
 -- quyền: người dùng không gọi được bản mới của RPC worker
 set local role authenticated;
 select throws_ok(
-  $$ select public.complete_generation(gen_random_uuid(), gen_random_uuid(), 'a', 'b', 1, 1, 1, 1, '[]') $$,
+  $$ select public.complete_generation(gen_random_uuid(), gen_random_uuid(), 'a', 'b', 1, 1, 1, 125, '[]') $$,
   '42501', null, 'người dùng không chốt được'
 );
 

@@ -1,12 +1,11 @@
 import { z } from "zod";
 
 import { ApiError } from "@/lib/api/errors";
-import { withApi } from "@/lib/api/handler";
+import { rpcOrThrow, withApi } from "@/lib/api/handler";
 import { connectUrl, publishErrorStatus } from "@/lib/departments/publish/accounts";
 import { accountsStore } from "@/lib/departments/publish/accounts-store";
 import { publishAdapter } from "@/lib/departments/publish/adapter";
 import { CONNECTABLE_PLATFORMS, PublishError } from "@/lib/departments/publish/types";
-import { requirePaid } from "@/lib/paid-first";
 
 export const dynamic = "force-dynamic";
 
@@ -32,10 +31,9 @@ const body = z.object({ platform: z.enum(CONNECTABLE_PLATFORMS), from: z.enum(["
 export const POST = withApi(
   { body, rateLimit: { bucket: "accounts", limit: 30, windowSeconds: 3600 } },
   async ({ request, supabase, user, body }) => {
-    // Zernio bills each connected account by the day, so connecting needs a plan (owner 2026-11-26). Asked here, before
-    // Zernio's page, so a free founder sees the plan sheet instead of signing in for nothing; `social_account_save`
-    // refuses the same account at the callback.
-    await requirePaid(supabase, user.id);
+    // Each connected account costs credits by the day. Asked here, before Zernio's page, so a founder without them sees
+    // the Add credits sheet instead of signing in for nothing; `social_account_save` refuses it again at the callback.
+    await rpcOrThrow(supabase, "account_connect_check", {});
     try {
       // `connectUrl` adds `platform` to this URL and Zernio hands it all back, so `from` rides along the same way.
       const callback = new URL("/api/v1/accounts/callback", requestOrigin(request));

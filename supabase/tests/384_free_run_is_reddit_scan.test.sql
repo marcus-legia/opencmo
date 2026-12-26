@@ -21,7 +21,7 @@ select ok(public.cmo_first_run_free('e3840000-0000-4000-8000-00000000000a', 'red
   'with the product document the free Reddit scan is available');
 select ok(public.cmo_first_run_free('e3840000-0000-4000-8000-00000000000a', 'post_draft'),
   'and the free post draft is untouched');
-select ok(not public.cmo_first_run_free('e3840000-0000-4000-8000-00000000000a', 'reddit_draft'),
+select ok(not public.cmo_first_run_free('e3840000-0000-4000-8000-00000000000a', 'compose_check'),
   'a kind that was never free stays priced');
 
 -- One run of the old kind: a founder who used their free scan before 2026-12-18 gets no second free run.
@@ -40,7 +40,7 @@ select ok(not public.cmo_first_run_free('e3840000-0000-4000-8000-00000000000b', 
   'a paid account pays for its runs');
 
 -- The price itself did not move: the waiver is what makes the first one free.
-select is(public.cmo_job_price('reddit_scan'), 1, 'and the scan still costs one credit when it is not the free one');
+select is(public.cmo_job_price('reddit_scan'), 125, 'and the scan still costs one credit when it is not the free one');
 
 select * from finish();
 rollback;

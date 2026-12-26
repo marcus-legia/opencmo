@@ -21,7 +21,7 @@ insert into auth.users (id, email) values
   ('e3160000-0000-4000-8000-00000000000a', 'no-inbox-paid@test.local'),
   ('e3160000-0000-4000-8000-00000000000b', 'no-inbox-old@test.local');
 update public.profiles set plan = 'creator' where id in ('e3160000-0000-4000-8000-00000000000a', 'e3160000-0000-4000-8000-00000000000b');
-insert into public.credit_ledger (user_id, delta, reason) values ('e3160000-0000-4000-8000-00000000000a', 20, 'test grant');
+insert into public.credit_ledger (user_id, delta, reason) values ('e3160000-0000-4000-8000-00000000000a', 2500, 'test grant');
 
 -- The money line: a paid founder who still sends brain = claude pays the normal price, and the run keeps no brain.
 create temp table r1 (like public.cmo_runs) on commit drop;

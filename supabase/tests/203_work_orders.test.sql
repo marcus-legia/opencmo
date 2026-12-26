@@ -31,7 +31,7 @@ $$;
 
 -- Same table as JOB_PRICES in apps/web/lib/cmo/jobs/progress.ts (review item 9): change both together.
 select is(array[public.cmo_job_price('plan_week'), public.cmo_job_price('post_draft'), public.cmo_job_price('sales_scan'),
-  public.cmo_job_price('competitor_research')], array[1, 1, 5, 2], 'order prices match the app''s JOB_PRICES');
+  public.cmo_job_price('competitor_research')], array[197, 209, 625, 113], 'order prices match the app''s JOB_PRICES');
 
 -- plan_week: the calendar and its tree.
 -- P5 A2: fresh niche research, so the week plan orders none and the briefs start at once, as this test expects.
@@ -51,12 +51,12 @@ insert into t select 'v1', id from public.content_items where idea = 'A short';
 insert into t select 'root', id from public.work_orders where user_id = 'e2030000-0000-4000-8000-00000000000a' and parent_id is null;
 
 select is((select status from public.work_orders where id = pg_temp.id('root')), 'running', 'the week root runs');
-select is((select budget_credits from public.work_orders where id = pg_temp.id('root')), 80, 'the root holds the weekly budget');
+select is((select budget_credits from public.work_orders where id = pg_temp.id('root')), 10000, 'the root holds the weekly budget');
 select is((select run_id from public.work_orders where id = pg_temp.id('root')), pg_temp.id('plan'), 'the root is the plan run''s order');
 select is((select count(*)::int from public.work_orders where parent_id = pg_temp.id('root')), 5,
   'one order per post, Reddit and video item (the video''s is its script, 2026-11-09), plus the Sunday review');
 select is((pg_temp.order_of('p1')).department, 'writer', 'posts go to Writer');
-select is((pg_temp.order_of('s1')).budget_credits, 5, 'a Reddit scan gets its price as budget');
+select is((pg_temp.order_of('s1')).budget_credits, 625, 'a Reddit scan gets its price as budget');
 select is(((pg_temp.order_of('p1')).due_at at time zone 'UTC')::date, current_date, 'an order is due on its calendar day');
 select is((select kind || ' / ' || department from public.work_orders where item_id = pg_temp.id('v1')), 'write_video_brief / writer',
   'a video item is a script Writer writes; nothing builds the video (owner, 2026-11-09)');
@@ -99,7 +99,7 @@ select is((select count(*)::int from public.work_orders), 0, 'another founder re
 reset role;
 
 -- A guessed order is not blamed for a failed run; a run the schedule linked fails its own order (review item 8).
-with r as (insert into public.cmo_runs (user_id, kind, status, credits) values ('e2030000-0000-4000-8000-00000000000a', 'post_draft', 'running', 1) returning id)
+with r as (insert into public.cmo_runs (user_id, kind, status, credits) values ('e2030000-0000-4000-8000-00000000000a', 'post_draft', 'running', 125) returning id)
 insert into t select 'guess', id from r;
 select is((pg_temp.order_of('p2')).run_id, pg_temp.id('guess'), 'an unlinked run takes the next post order as a guess');
 update public.cmo_runs set status = 'failed', error = 'The model did not answer.' where id = pg_temp.id('guess');
@@ -138,7 +138,7 @@ select is((pg_temp.order_of('s1')).status, 'cancelled', 'a deleted draft cancels
 
 -- The state machine.
 insert into t select 'a', (public.work_order_create('e2030000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
-  pg_temp.id('root'), 'write_script', 'Video brief', '{}', 2)).id;
+  pg_temp.id('root'), 'write_script', 'Video brief', '{}', 250)).id;
 insert into t select 'b', (public.work_order_create('e2030000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
   pg_temp.id('root'), 'build_video', 'Long video', '{}', 0, null, array[pg_temp.id('a')], 'loop', null, 'studio')).id;
 select throws_ok($$ select public.work_order_move(pg_temp.id('b'), 'running') $$, 'P0001', 'This order waits on another order.', 'depends_on blocks the start');
@@ -146,18 +146,18 @@ select throws_ok($$ select public.work_order_move(pg_temp.id('a'), 'done') $$, '
 select public.work_order_move(pg_temp.id('a'), 'running');
 select throws_ok($$ select public.work_order_move(pg_temp.id('a'), 'done') $$, 'P0001', 'An order is done only with a deliverable or a reason.', 'done needs a deliverable or a reason');
 select throws_ok($$ select public.work_order_move(pg_temp.id('a'), 'failed') $$, '22023', 'A failed order needs an error code and message.', 'failed needs an error');
-select is(public.work_order_spend(pg_temp.id('a'), 1), true, 'spending within the budget');
+select is(public.work_order_spend(pg_temp.id('a'), 125), true, 'spending within the budget');
 create temp table t_root (spent int) on commit drop;
 insert into t_root select spent_credits from public.work_orders where id = pg_temp.id('root');
-select is(public.work_order_spend(pg_temp.id('a'), 2), false, 'an overrun is reported (review item 5)');
-select is((select spent_credits from public.work_orders where id = pg_temp.id('a')), 3, 'and recorded, not refused');
-select is((select spent_credits from public.work_orders where id = pg_temp.id('root')), (select spent + 2 from t_root), 'the week''s total stays true');
-select ok(exists (select 1 from public.work_order_events where order_id = pg_temp.id('a') and text = 'Over budget: “Video brief” used 3 of 2 credits'),
+select is(public.work_order_spend(pg_temp.id('a'), 250), false, 'an overrun is reported (review item 5)');
+select is((select spent_credits from public.work_orders where id = pg_temp.id('a')), 375, 'and recorded, not refused');
+select is((select spent_credits from public.work_orders where id = pg_temp.id('root')), (select spent + 250 from t_root), 'the week''s total stays true');
+select ok(exists (select 1 from public.work_order_events where order_id = pg_temp.id('a') and text = 'Over budget: “Video brief” used 0.38 of 0.25 credits'),
   'the overrun is a note in the log');
 select is((public.work_order_move(pg_temp.id('a'), 'done', null, null, 'Brief written')).status, 'done', 'done with a reason');
 select lives_ok($$ select public.work_order_move(pg_temp.id('b'), 'running') $$, 'the dependent order starts once its dependency is done');
 select throws_ok($$ select public.work_order_move(pg_temp.id('a'), 'running') $$, 'P0001', 'An order cannot go from done to running.', 'done is final');
-select throws_ok(format($$ select public.work_order_create(%L, date_trunc('week', current_date)::date, %L, 'x', 'Too big', '{}', 500) $$,
+select throws_ok(format($$ select public.work_order_create(%L, date_trunc('week', current_date)::date, %L, 'x', 'Too big', '{}', 62500) $$,
   'e2030000-0000-4000-8000-00000000000a', pg_temp.id('root')), 'P0001', null, 'a child cannot take more than the parent has left');
 
 select * from finish();

@@ -44,7 +44,7 @@ select throws_ok(
   $$ insert into public.cmo_runs (user_id, kind) values ('e1900000-0000-4000-8000-00000000000a', 'video_pack') $$,
   '23514', null, 'a video pack run is refused'
 );
-select is(public.cmo_job_price('video_pack'), 0, 'video packs have no price');
+select throws_ok($$ select public.cmo_job_price('video_pack') $$, '22023', 'Unknown task.', 'video packs have no price');
 select is(public.cmo_job_daily_limit('video_pack'), 0, 'and no daily allowance');
 select throws_ok(
   $$ select public.cmo_propose_goal('e1900000-0000-4000-8000-00000000000a', null, date_trunc('week', current_date)::date, 'Approve 3 clip packs', 'clips', 3) $$,

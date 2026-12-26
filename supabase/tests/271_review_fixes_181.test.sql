@@ -10,13 +10,13 @@ select plan(7);
 
 insert into auth.users (id, email) values ('e2710000-0000-4000-8000-00000000000a', 'rf-a@test.local');
 update public.profiles set timezone = 'UTC' where id = 'e2710000-0000-4000-8000-00000000000a';
-insert into public.credit_ledger (user_id, delta, reason) values ('e2710000-0000-4000-8000-00000000000a', 500, 'test grant');
+insert into public.credit_ledger (user_id, delta, reason) values ('e2710000-0000-4000-8000-00000000000a', 62500, 'test grant');
 
 -- ================================================================ R1
 create temp table t (name text primary key, id uuid) on commit drop;
 grant all on t to authenticated;
 insert into t select 'root', id from public.work_order_create('e2710000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
-  null, 'plan_week', 'Week', '{}', 1000);
+  null, 'plan_week', 'Week', '{}', 125000);
 -- As `cut_shorts_order_for` makes it: a budget of 0.
 insert into t select 'shorts', id from public.work_order_create('e2710000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
   (select id from t where name = 'root'), 'cut_shorts', 'Shorts', '{}', 0);

@@ -14,9 +14,8 @@ import { useSearchParams } from "next/navigation";
 import { Children, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { AllowanceBanner, FreeLockedCard, useUsageState } from "@/components/billing/UsageNotice";
 import { ConnectSheet } from "@/components/billing/ConnectSheet";
-import { PlanSheet } from "@/components/billing/PlanSheet";
+import { AddCredits } from "@/components/billing/AddCredits";
 import { ApprovalCard, type DecideHandler } from "@/components/cards/ApprovalCard";
 import { RatingSheet } from "@/components/cards/RatingSheet";
 import { fillChat } from "@/components/dashboard/TodayBlock";
@@ -41,6 +40,7 @@ import { CalendarView } from "./CalendarView";
 import { useHeldFirst } from "./live";
 import { Count, Pill, useListMotion } from "./motion";
 import { PageHeader } from "./PageHeader";
+import { SetupProgress } from "./SetupProgress";
 import { dayLabel, draftsLeftOver, draftsThisWeek } from "./week";
 
 import { Icon } from "@/components/icons";
@@ -350,7 +350,6 @@ export function Feed({ email }: { email?: string | null }) {
   const { state, decideCard, reload, planSheet, closePlanSheet } = useDashboard();
   const [week, reloadWeek] = useScreen("schedule");
   const [writer, reloadWriter] = useScreen("writer");
-  const usageState = useUsageState();
   const { focusChat, openLogs, workVersion } = useShellState();
   const { userId } = useShellAccount();
   const search = useSearchParams();
@@ -504,7 +503,7 @@ export function Feed({ email }: { email?: string | null }) {
             </span>
             {d.column === "waiting" ? (
               d.approvalId && queued.has(d.approvalId) ? (
-                <button type="button" className={ROW_DO} onClick={() => review(d.approvalId!)}>
+                <button type="button" className={ROW_DO} aria-expanded={false} onClick={() => review(d.approvalId!)}>
                   Review
                 </button>
               ) : (
@@ -562,7 +561,7 @@ export function Feed({ email }: { email?: string | null }) {
 
   return (
     <>
-      <PlanSheet open={planSheet} onClose={closePlanSheet} />
+      <AddCredits open={planSheet} onClose={closePlanSheet} />
       <ConnectSheet open={connecting} onClose={closeConnect} />
       <RatingSheet open={rating} onClose={closeRating} />
 
@@ -581,7 +580,7 @@ export function Feed({ email }: { email?: string | null }) {
             }
             actions={
               <>
-                <button type="button" className={buttonVariants({ variant: "ghost", size: "icon" })} aria-label="Refresh" title="Refresh" onClick={() => void reload()}>
+                <button type="button" className={buttonVariants({ variant: "ghost", size: "icon" })} aria-label="Refresh" title="Refresh" data-demo="ok" onClick={() => void reload()}>
                   <svg className={icon} viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
                     <path d="M21 3v5h-5" />
@@ -592,6 +591,8 @@ export function Feed({ email }: { email?: string | null }) {
               </>
             }
           />
+
+          <SetupProgress />
 
           {state.status === "error" ? (
             <div className={EMPTY_BOX} role="alert">
@@ -670,9 +671,7 @@ export function Feed({ email }: { email?: string | null }) {
             </>
           ) : null}
 
-          <AllowanceBanner state={usageState} />
-          <FreeLockedCard state={usageState} where="feed" />
-          <div className="mb-6 flex flex-wrap gap-2 max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:py-0.5 max-sm:[scrollbar-width:none]" role="group" aria-label="This week's workflow">
+          <div className="mb-6 flex flex-wrap gap-2 max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:py-0.5 max-sm:[scrollbar-width:none]" role="group" aria-label="This week's workflow" data-demo="ok">
             {steps.map((s) => (
               <button key={s.id} type="button" className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border bg-card py-1 pr-3 pl-2.5 text-sm leading-[1.3] transition-colors flex-none whitespace-nowrap text-muted-foreground [font-family:inherit] outline-none hover:border-input hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-primary-wash aria-pressed:text-primary-text pointer-coarse:min-h-11 max-sm:pr-2.5 max-sm:pl-2 [&_svg]:size-[15px] [&_svg]:flex-none [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:[stroke-width:1.8] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round] [&_b]:font-semibold [&_b]:text-foreground aria-pressed:[&_b]:text-inherit" aria-pressed={step === s.id} onClick={() => setStep(s.id)} data-testid={`flow-${s.id}`}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">

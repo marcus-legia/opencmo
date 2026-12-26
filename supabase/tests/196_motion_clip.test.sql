@@ -13,7 +13,7 @@ insert into auth.users (id, email) values
 insert into public.jobs (id, user_id, source_url, duration_seconds, status) values
   ('e1961000-0000-4000-8000-00000000000a', 'e1960000-0000-4000-8000-00000000000a', 'https://a', 600, 'done');
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1960000-0000-4000-8000-00000000000a', 100, 'test grant');
+  ('e1960000-0000-4000-8000-00000000000a', 12500, 'test grant');
 insert into storage.objects (bucket_id, name, owner) values
   ('media', 'e1960000-0000-4000-8000-00000000000a/brand/logo.png', 'e1960000-0000-4000-8000-00000000000a'),
   ('media', 'e1960000-0000-4000-8000-00000000000b/brand/logo.png', 'e1960000-0000-4000-8000-00000000000b');
@@ -46,16 +46,16 @@ create function pg_temp.balance() returns bigint language sql as $$
 $$;
 
 select is((select price->>'unit' from public.ai_models where id = 'motion-clip'), 'explainer', 'the catalog row is seeded');
-select is(public.ai_price((select m from public.ai_models m where id = 'motion-clip'), (select spec from t_spec where name = 'ok')), 1,
+select is(public.ai_price((select m from public.ai_models m where id = 'motion-clip'), (select spec from t_spec where name = 'ok')), 125,
   'a 5 s clip costs 1 credit: no voice');
-select is(public.ai_price((select m from public.ai_models m where id = 'motion-clip'), pg_temp.spec_with('{duration}', '25')), 3,
+select is(public.ai_price((select m from public.ai_models m where id = 'motion-clip'), pg_temp.spec_with('{duration}', '25')), 375,
   'one credit per started 10 s');
 
 create temporary table before as select pg_temp.balance() as credits;
 grant select on before to authenticated;
 select lives_ok($$ select pg_temp.create_with('motion-clip', (select spec from t_spec where name = 'ok')) $$,
   'a 5 s clip with 2 timed beats creates a generation');
-select is(pg_temp.balance(), (select credits from before) - 1, 'and holds 1 credit');
+select is(pg_temp.balance(), (select credits from before) - 125, 'and holds 1 credit');
 
 select throws_ok($$ select pg_temp.create_with('motion-clip', (select spec from t_spec where name = 'ok') || '{"voice":"Aria"}') $$,
   '22023', 'This request has settings the model does not take.', 'a clip with a voice');

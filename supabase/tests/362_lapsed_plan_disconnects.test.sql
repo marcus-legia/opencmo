@@ -15,6 +15,8 @@ insert into auth.users (id, email) values
   ('e3620000-0000-4000-8000-00000000000b', 'stillpaid@test.local');
 update public.profiles set plan = 'starter', timezone = 'UTC'
 where id in ('e3620000-0000-4000-8000-00000000000a', 'e3620000-0000-4000-8000-00000000000b');
+insert into public.credit_ledger (user_id, delta, reason) values
+  ('e3620000-0000-4000-8000-00000000000a', 5000, 'test grant'), ('e3620000-0000-4000-8000-00000000000b', 5000, 'test grant');
 select public.zernio_profile_save('e3620000-0000-4000-8000-00000000000a', 'prof-362a');
 select public.zernio_profile_save('e3620000-0000-4000-8000-00000000000b', 'prof-362b');
 select public.social_account_save('e3620000-0000-4000-8000-00000000000a', 'x', '@lapsed', null, 'acc-362-a');

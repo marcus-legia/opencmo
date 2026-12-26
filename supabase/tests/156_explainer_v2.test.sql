@@ -12,7 +12,7 @@ insert into auth.users (id, email) values ('e1560000-0000-4000-8000-00000000000a
 insert into public.jobs (id, user_id, source_url, duration_seconds, status) values
   ('e1561000-0000-4000-8000-00000000000a', 'e1560000-0000-4000-8000-00000000000a', 'https://a', 600, 'done');
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1560000-0000-4000-8000-00000000000a', 100, 'test grant');
+  ('e1560000-0000-4000-8000-00000000000a', 12500, 'test grant');
 
 create temp table t_spec (name text primary key, spec jsonb) on commit drop;
 grant all on t_spec to authenticated;
@@ -43,7 +43,7 @@ $$;
 
 -- ================================================================ theme and personality
 select is(public.ai_price((select m from public.ai_models m where id = 'motion-explainer'),
-  (select spec from t_spec where name = 'ok')), 2 + 5, 'theme and personality do not change the price');
+  (select spec from t_spec where name = 'ok')), 250 + 625, 'theme and personality do not change the price');
 select lives_ok($$ select pg_temp.create_with((select spec from t_spec where name = 'ok')) $$,
   'paper + playful is accepted');
 select lives_ok($$ select pg_temp.create_with(pg_temp.spec_with('{scene}',
@@ -83,7 +83,7 @@ select is((select payload->>'generation_id' from c1), (select r->'generation'->>
 select ok(
   public.complete_generation((select id from c1), (select attempt_id from c1),
     'e1560000-0000-4000-8000-00000000000a/e1561000-0000-4000-8000-00000000000a/gen-' || (select attempt_id from c1) || '.mp4',
-    'explainer.mp4', 30, 1920, 1080, 7,
+    'explainer.mp4', 30, 1920, 1080, 875,
     '[{"text":"A","start":0,"end":0.2},{"text":"virus","start":0.2,"end":0.7},{"text":"gets","start":0.7,"end":1}]'),
   'complete the explainer with its words'
 );
@@ -102,7 +102,7 @@ create temporary table c2 as select * from public.claim_next_task(array['generat
 select ok(
   public.complete_generation((select id from c2), (select attempt_id from c2),
     'e1560000-0000-4000-8000-00000000000a/e1561000-0000-4000-8000-00000000000a/gen-' || (select attempt_id from c2) || '.mp4',
-    'explainer.mp4', 35, 1920, 1080, 7, '[{"text":"bad","start":2,"end":1}]'),
+    'explainer.mp4', 35, 1920, 1080, 875, '[{"text":"bad","start":2,"end":1}]'),
   'an explainer with malformed words still completes'
 );
 select ok(
@@ -120,7 +120,7 @@ create temporary table c3 as select * from public.claim_next_task(array['generat
 select ok(
   public.complete_generation((select id from c3), (select attempt_id from c3),
     'e1560000-0000-4000-8000-00000000000a/e1561000-0000-4000-8000-00000000000a/gen-' || (select attempt_id from c3) || '.png',
-    'a cell.png', null, 1024, 1024, 1, '[{"text":"x","start":0,"end":1}]'),
+    'a cell.png', null, 1024, 1024, 125, '[{"text":"x","start":0,"end":1}]'),
   'complete an image with words'
 );
 select ok(

@@ -6,8 +6,8 @@
 
 type Entity = Record<string, unknown>;
 
-/** 1 credit/phút, làm tròn lên — cùng công thức `captions_credits` trong SQL. */
-export const captionCredits = (seconds: number) => Math.max(1, Math.ceil(seconds / 60));
+/** 0.125 credit a started minute, in thousandths: the same formula as `captions_credits` in SQL. */
+export const captionCredits = (seconds: number) => 125 * Math.max(1, Math.ceil(seconds / 60));
 
 /**
  * Nguồn media của phần tử: `video`/`audio` mang `src` thẳng; video thư viện là `rect` tô

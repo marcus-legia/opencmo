@@ -11,6 +11,7 @@ import { absoluteUrl, blogUrl } from "@/lib/site";
 export function MarketingNav({ section }: { section?: "blog" }) {
   const items = [
     { label: "How it works", href: absoluteUrl("/#how") },
+    { label: "Posts", href: absoluteUrl("/#posts") },
     { label: "Pricing", href: absoluteUrl("/#pricing") },
     { label: "FAQ", href: absoluteUrl("/#faq") },
     { label: "Blog", href: blogUrl(), current: section === "blog" },

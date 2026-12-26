@@ -1,9 +1,11 @@
 "use client";
 
+import { priceLabel } from "@/lib/billing/credits";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { isPlanRequired, PlanSheet } from "@/components/billing/PlanSheet";
+import { AddCredits } from "@/components/billing/AddCredits";
+import { isPlanRequired } from "@/lib/plan-required";
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { useLive } from "@/components/clipping/useLive";
 import { costLine } from "@/lib/cmo/jobs/price-card";
@@ -868,7 +870,7 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
             </span>
           ) : checkStep === "idle" ? (
             <button type="button" className={buttonVariants({ variant: "outline" })} disabled={!canCheck} onClick={() => setCheckStep("confirm")} data-testid="composer-check" title={inputBytes > CHECK_INPUT_MAX ? "The check reads posts up to about 3,800 characters" : undefined}>
-              Check against {platform === "reddit" ? `${where} rules` : `${LABEL[platform]}'s norms`} · {CHECK_CREDITS} {CHECK_CREDITS === 1 ? "credit" : "credits"}
+              Check against {platform === "reddit" ? `${where} rules` : `${LABEL[platform]}'s norms`} · {priceLabel(CHECK_CREDITS)}
             </button>
           ) : (
             <span className="inline-flex max-w-[560px] flex-wrap items-center justify-end gap-2 max-sm:justify-stretch" role="group" aria-label="Confirm the check">
@@ -951,7 +953,7 @@ export function Composer({ onClose, startPlatform = "reddit", embedded = false }
           {issues.length ? <IssueList issues={issues} onApply={apply} onIgnore={ignore} /> : <p className="text-sm leading-normal text-muted-foreground">{body ? "Nothing flagged so far." : "Checks show here as you write."}</p>}
         </section>
       </aside>
-      <PlanSheet open={planFor !== null} onClose={() => setPlanFor(null)} action={planFor ?? undefined} />
+      <AddCredits open={planFor !== null} onClose={() => setPlanFor(null)} action={planFor ?? undefined} />
     </div>
   );
 }

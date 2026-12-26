@@ -28,8 +28,8 @@ insert into auth.users (id, email) values
 -- Số dư: trigger đăng ký đã cấp quà, nhưng test dựng user bằng insert thẳng nên
 -- nạp tay cho chắc.
 insert into public.credit_ledger (user_id, delta, reason)
-values ('a0000000-0000-4000-8000-00000000000a', 100, 'Test top-up'),
-       ('b0000000-0000-4000-8000-00000000000b', 100, 'Test top-up');
+values ('a0000000-0000-4000-8000-00000000000a', 12500, 'Test top-up'),
+       ('b0000000-0000-4000-8000-00000000000b', 12500, 'Test top-up');
 
 insert into public.jobs (id, user_id, source_url, duration_seconds, status, error) values
   ('a1000000-0000-4000-8000-00000000000a', 'a0000000-0000-4000-8000-00000000000a', 'https://a', 600, 'failed', 'Processing failed. Please try again.'),
@@ -87,7 +87,7 @@ select is(
 select is(
   (select coalesce(-sum(delta), 0)::int from public.credit_ledger
    where job_id = 'a1000000-0000-4000-8000-00000000000a'),
-  10, 'credit được giữ lại đúng một lần cho lần chạy mới'
+  1250, 'credit được giữ lại đúng một lần cho lần chạy mới'
 );
 
 select throws_ok(
@@ -114,7 +114,7 @@ select lives_ok(
 select is(
   (select coalesce(-sum(delta), 0)::int from public.credit_ledger
    where job_id = 'a1000000-0000-4000-8000-00000000000a'),
-  10, 'và KHÔNG tính tiền lần hai'
+  1250, 'và KHÔNG tính tiền lần hai'
 );
 
 -- =================================================== register_media_asset v2

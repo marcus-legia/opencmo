@@ -16,15 +16,8 @@
  */
 import { execFileSync } from "node:child_process";
 
-const CREDITS_PER_MONTH = 580;
-
-/** `slug` is what the checkout route accepts from a client. Prices are in cents. */
-const CATALOG = [
-  { slug: "monthly", name: "Ferreto Monthly", kind: "plan", plan_id: "starter", interval: "month", billing_type: "recurring", billing_period: "every-month", price_cents: 6900, credits: CREDITS_PER_MONTH, sort: 10 },
-  { slug: "annual", name: "Ferreto Annual", kind: "plan", plan_id: "creator", interval: "year", billing_type: "recurring", billing_period: "every-year", price_cents: 69000, credits: CREDITS_PER_MONTH, sort: 20 },
-  { slug: "credits-200", name: "Ferreto 200 credits", kind: "pack", plan_id: null, interval: null, billing_type: "onetime", billing_period: "once", price_cents: 2500, credits: 200, sort: 30 },
-  { slug: "credits-400", name: "Ferreto 400 credits", kind: "pack", plan_id: null, interval: null, billing_type: "onetime", billing_period: "once", price_cents: 5000, credits: 400, sort: 40 },
-];
+/** One-time amounts, in dollars. 1 credit is $1; `billing_catalog_put_topup` writes the credits and the slug. */
+const AMOUNTS = [10, 20, 50, 100];
 
 const die = (message) => {
   console.error(`creem-catalog: ${message}`);
@@ -36,29 +29,30 @@ const MODE = LIVE ? "live" : "test";
 
 const creem = (...args) => JSON.parse(execFileSync("creem", [...args, "--environment", MODE, "--json"], { encoding: "utf8" }));
 
-function ensureProduct(item, existing) {
-  const found = existing.find((product) => product.name === item.name && product.status !== "archived");
+function ensureProduct(dollars, existing) {
+  const name = `Ferreto $${dollars} of credits`;
+  const cents = dollars * 100;
+  const found = existing.find((product) => product.name === name && product.status !== "archived");
   if (found) {
-    if (found.price !== item.price_cents) die(`${item.name} costs ${found.price} on Creem, expected ${item.price_cents}. A price change needs a new product.`);
+    if (found.price !== cents) die(`${name} costs ${found.price} on Creem, expected ${cents}. A price change needs a new product.`);
     return found.id;
   }
-  // The whole body through --data: with CLI 0.9.0 the same recurring product sent as flags was refused for a missing
-  // billing period. A one-time product must leave the period out; "once" gets that same misleading refusal.
+  // The whole body through --data: a one-time product must leave the billing period out; "once" gets refused for a
+  // missing period (CLI 0.9.0).
   const created = creem(
     "products", "create",
-    "--idempotency-key", `ferreto-${MODE}-${item.slug}`,
+    "--idempotency-key", `ferreto-${MODE}-topup-${dollars}`,
     "--data", JSON.stringify({
-      name: item.name,
-      description: item.kind === "plan" ? `${item.credits} credits per month` : `${item.credits} credits, one time`,
-      price: item.price_cents,
+      name,
+      description: `${dollars} credits for Ferreto, one payment, no subscription`,
+      price: cents,
       currency: "USD",
-      billingType: item.billing_type,
-      ...(item.billing_type === "recurring" ? { billingPeriod: item.billing_period } : {}),
+      billingType: "onetime",
       taxMode: "exclusive",
       taxCategory: "saas",
     }),
   );
-  console.log(`created ${item.name}`);
+  console.log(`created ${name}`);
   return created.id;
 }
 
@@ -70,17 +64,14 @@ async function writeCatalog(rows) {
   }));
   const host = new URL(env.API_URL ?? "http://invalid").hostname;
   if (host !== "127.0.0.1" && host !== "localhost") die(`refusing a database that is not local: ${host}`);
-  const response = await fetch(`${env.API_URL}/rest/v1/billing_catalog?on_conflict=creem_product_id`, {
-    method: "POST",
-    headers: {
-      apikey: env.SERVICE_ROLE_KEY,
-      authorization: `Bearer ${env.SERVICE_ROLE_KEY}`,
-      "content-type": "application/json",
-      prefer: "resolution=merge-duplicates",
-    },
-    body: JSON.stringify(rows),
-  });
-  if (!response.ok) die(`could not write billing_catalog: ${response.status} ${await response.text()}`);
+  for (const { id, dollars } of rows) {
+    const response = await fetch(`${env.API_URL}/rest/v1/rpc/billing_catalog_put_topup`, {
+      method: "POST",
+      headers: { apikey: env.SERVICE_ROLE_KEY, authorization: `Bearer ${env.SERVICE_ROLE_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({ p_product_id: id, p_dollars: dollars }),
+    });
+    if (!response.ok) die(`could not write billing_catalog: ${response.status} ${await response.text()}`);
+  }
 }
 
 const login = creem("whoami");
@@ -93,17 +84,10 @@ if (LIVE) {
 }
 
 const existing = creem("products", "list", "--all").items ?? [];
-const rows = CATALOG.map(({ name, billing_type, billing_period, ...row }) => ({
-  ...row,
-  creem_product_id: ensureProduct({ name, billing_type, billing_period, ...row }, existing),
-  on_sale: true,
-}));
+const rows = AMOUNTS.map((dollars) => ({ id: ensureProduct(dollars, existing), dollars }));
 
-const sql = (value) => (value === null ? "null" : typeof value === "string" ? `'${value.replace(/'/g, "''")}'` : String(value));
 if (LIVE) {
-  const columns = ["creem_product_id", "slug", "kind", "plan_id", "interval", "price_cents", "credits", "sort", "on_sale"];
-  console.log(`\n-- Production billing_catalog (run after review):\ninsert into public.billing_catalog (${columns.map((column) => (column === "interval" ? '"interval"' : column)).join(", ")}) values\n${rows
-    .map((row) => `  (${columns.map((column) => sql(row[column])).join(", ")})`)
-    .join(",\n")}\non conflict (creem_product_id) do nothing;\n`);
+  const calls = rows.map(({ id, dollars }) => `select public.billing_catalog_put_topup('${id.replace(/'/g, "''")}', ${dollars});`);
+  console.log(`\n-- Production billing_catalog (run after review):\n${calls.join("\n")}\n`);
 } else if (!process.argv.includes("--products-only")) await writeCatalog(rows);
-console.table(rows.map(({ slug, creem_product_id, price_cents, credits }) => ({ slug, creem_product_id, price_cents, credits })));
+console.table(rows);
