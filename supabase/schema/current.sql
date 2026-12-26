@@ -124,9 +124,25 @@ CREATE FUNCTION public.account_fee_owed(p_user uuid, p_ref uuid, p_kind text) RE
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  select public.credit_balance(p_user) < public.work_price(p_kind) and not exists (
+  select public.credit_balance(p_user) < public.work_price(p_kind) and not public.account_fee_paid(p_user, p_ref, p_kind);
+$$;
+
+
+--
+-- Name: account_fee_paid(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.account_fee_paid(p_user uuid, p_ref uuid, p_kind text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select exists (
     select 1 from public.credit_ledger l
-    where l.external_id = 'fee:' || p_kind || ':' || p_ref || ':' || (now() at time zone 'utc')::date);
+    where l.user_id = p_user and l.ref_kind = 'account_fee'
+      and l.external_id like 'fee:' || p_kind || ':%:' || (now() at time zone 'utc')::date
+      and (l.ref_id = p_ref or l.reason like (
+        select public.schedule_platform_label(a.platform) from public.social_accounts a where a.id = p_ref and a.user_id = p_user
+      ) || ' connected, %'));
 $$;
 
 
@@ -140,14 +156,12 @@ CREATE FUNCTION public.account_fee_take(p_user uuid, p_ref uuid, p_kind text, p_
     AS $$
 declare
   v_price integer := public.work_price(p_kind);
-  -- Zernio's day is UTC.
-  v_key text := 'fee:' || p_kind || ':' || p_ref || ':' || (now() at time zone 'utc')::date;
 begin
   if v_price = 0 then
     return true;
   end if;
   perform public.lock_credit_owner(p_user);
-  if exists (select 1 from public.credit_ledger where external_id = v_key) then
+  if public.account_fee_paid(p_user, p_ref, p_kind) then
     return true;
   end if;
   -- The reserve is there for this: the fee reads the whole balance.
@@ -155,7 +169,9 @@ begin
     return false;
   end if;
   insert into public.credit_ledger (user_id, delta, reason, ref_kind, ref_id, external_id)
-  values (p_user, -v_price, p_label || ' connected, ' || to_char(now() at time zone 'utc', 'Mon FMDD'), 'account_fee', p_ref, v_key);
+  values (p_user, -v_price, p_label || ' connected, ' || to_char(now() at time zone 'utc', 'Mon FMDD'), 'account_fee', p_ref,
+    -- Zernio's day is UTC.
+    'fee:' || p_kind || ':' || p_ref || ':' || (now() at time zone 'utc')::date);
   return true;
 end;
 $$;
@@ -3645,7 +3661,7 @@ begin
   -- Review R5: also when exactly 1 was held (every short upload once settle_job_credits ran), and under its own ref
   -- kind, so a Retry's hold and a later settle or refund of the job never absorb or return the fee.
   if v_was_running and v_refunded >= 125 then
-    perform public.credit_hold(v_user, 'job_fee', p_job_id, 125, 'Cancelled while running', p_job_id);
+    perform public.credit_settle(v_user, 'job_fee', p_job_id, public.credit_held('job_fee', p_job_id) + 125, 'Cancelled while running', p_job_id);
   end if;
   update public.tasks set status = 'cancelled', finished_at = now(), lease_until = null
   where status in ('queued', 'running') and (
@@ -9089,6 +9105,22 @@ $$;
 
 
 --
+-- Name: credit_fresh_count(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.credit_fresh_count() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  update public.creem_transactions set fresh_credits = greatest(fresh_credits + new.delta, 0)
+  where user_id = new.user_id and short_credits > 0;
+  return null;
+end;
+$$;
+
+
+--
 -- Name: credit_held(text, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -9258,7 +9290,7 @@ begin
     raise exception 'This job needs more credits than its estimate. Start it again.' using errcode = 'P0001';
   end if;
   perform public.credit_settle(v_order.user_id, 'credit_order', v_order.id, v_left - p_amount, 'Job hold moved', p_job_id);
-  perform public.credit_hold(v_order.user_id, p_ref_kind, p_ref_id, p_amount, p_reason, p_job_id);
+  perform public.credit_settle(v_order.user_id, p_ref_kind, p_ref_id, public.credit_held(p_ref_kind, p_ref_id) + p_amount, p_reason, p_job_id);
   return p_amount;
 end;
 $$;
@@ -9429,6 +9461,41 @@ begin
   insert into public.credit_ledger (user_id, delta, reason, job_id, ref_kind, ref_id)
   values (p_user, v_delta, p_reason, p_job_id, p_ref_kind, p_ref_id);
   return v_delta;
+end;
+$$;
+
+
+--
+-- Name: credit_short_take(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.credit_short_take() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_tran record;
+  v_take integer;
+begin
+  -- The common case, and no lock for it: nothing was ever refunded short.
+  if not exists (select 1 from public.creem_transactions where user_id = new.user_id and short_credits > 0) then
+    return null;
+  end if;
+  perform public.lock_credit_owner(new.user_id);
+  for v_tran in
+    select transaction_id, short_credits, fresh_credits from public.creem_transactions
+    where user_id = new.user_id and short_credits > 0 order by paid_at, transaction_id for update
+  loop
+    v_take := least(v_tran.short_credits, public.credit_balance(new.user_id) - v_tran.fresh_credits);
+    if v_take > 0 then
+      insert into public.credit_ledger (user_id, delta, reason, external_id)
+      values (new.user_id, -v_take, 'Refund', 'creem:late:' || gen_random_uuid());
+      update public.creem_transactions set clawed_credits = clawed_credits + v_take, short_credits = short_credits - v_take
+      where transaction_id = v_tran.transaction_id;
+    end if;
+  end loop;
+  perform public.recompute_plan(new.user_id);
+  return null;
 end;
 $$;
 
@@ -13680,6 +13747,7 @@ CREATE FUNCTION public.outreach_radar_finish(p_task uuid, p_status text, p_detai
 declare
   v_task public.tasks;
   v_found int;
+  v_billed int;
 begin
   if p_status not in ('enough', 'short') then
     raise exception 'A radar run ends enough or short.' using errcode = '22023';
@@ -13690,10 +13758,17 @@ begin
   end if;
   select count(*) into v_found from public.outreach_people where task_id = p_task and email is not null
     and state in ('waiting', 'unchecked');
+  -- Everyone this run found first, wherever the founder has moved them since. The free look counts too, so its people are
+  -- never charged for later.
+  update public.outreach_people set billed_task = p_task
+  where task_id = p_task and email is not null and state <> 'dropped' and billed_task is null;
+  select count(*) into v_billed from public.outreach_people where billed_task = p_task;
   -- The free look before the paywall held nothing.
   if coalesce(v_task.payload->>'preview', '') <> 'true' then
-    perform public.credit_settle(v_task.user_id, 'outreach_radar', p_task, v_found * public.outreach_radar_price(),
-      'Outreach radar');
+    perform public.lock_credit_owner(v_task.user_id);
+    -- Never past what is held: the founder agreed to that much, and after a refund nothing is.
+    perform public.credit_settle(v_task.user_id, 'outreach_radar', p_task,
+      least(v_billed * public.outreach_radar_price(), greatest(public.credit_held('outreach_radar', p_task), 0)), 'Outreach radar');
   end if;
   update public.outreach_settings
   set status = p_status, updated_at = now(),
@@ -16375,7 +16450,8 @@ begin
    get diagnostics v_rows=row_count;
    if v_rows=0 then v_clawed:=0; end if;
   end if;
-  update public.creem_transactions set refunded_amount=v_refund,clawed_credits=clawed_credits+v_clawed where transaction_id=v_tran_id;
+  update public.creem_transactions set refunded_amount=v_refund,clawed_credits=clawed_credits+v_clawed,
+   short_credits=greatest(v_target-clawed_credits-v_clawed,0),fresh_credits=0 where transaction_id=v_tran_id;
   perform public.recompute_plan(v_user);
   v_result := jsonb_build_object('ok',true,'credits',-v_clawed);
   insert into public.creem_webhook_receipts(event_id,event_type,occurred_at,user_id,result) values(p_event_id,p_event_type,p_event_at,v_user,v_result);
@@ -17934,7 +18010,7 @@ begin
   -- Topped up and not refunded in full: open for good, at any balance.
   if v_plan is null and exists (
     select 1 from public.creem_transactions t join public.billing_catalog c on c.creem_product_id = t.product_id and c.kind = 'pack'
-    where t.user_id = p_user and t.amount > 0 and t.refunded_amount < t.amount) then
+    where t.user_id = p_user and (t.refunded_amount < t.amount or (t.amount = 0 and t.granted_credits > t.clawed_credits))) then
     v_plan := 'starter';
   end if;
   update public.profiles set plan = coalesce(v_plan, 'free') where id = p_user;
@@ -22543,6 +22619,7 @@ CREATE FUNCTION public.tasks_outreach_radar_end() RETURNS trigger
 begin
   if new.kind = 'outreach_radar' and new.status in ('failed', 'cancelled') and old.status is distinct from new.status then
     perform public.credit_refund(new.user_id, 'outreach_radar', new.id, 'Outreach radar did not finish');
+    update public.outreach_people set billed_task = null where billed_task = new.id;
     update public.outreach_settings set status = 'failed', updated_at = now(),
       status_detail = jsonb_build_object('error', left(coalesce(new.error, ''), 300))
     where user_id = new.user_id and status = 'running';
@@ -24585,10 +24662,14 @@ CREATE TABLE public.creem_transactions (
     refunded_amount bigint DEFAULT 0 NOT NULL,
     paid_at timestamp with time zone NOT NULL,
     own_customer boolean DEFAULT false NOT NULL,
+    short_credits integer DEFAULT 0 NOT NULL,
+    fresh_credits integer DEFAULT 0 NOT NULL,
     CONSTRAINT creem_transactions_amount_check CHECK ((amount >= 0)),
     CONSTRAINT creem_transactions_clawed_credits_check CHECK ((clawed_credits >= 0)),
+    CONSTRAINT creem_transactions_fresh_credits_check CHECK ((fresh_credits >= 0)),
     CONSTRAINT creem_transactions_granted_credits_check CHECK ((granted_credits >= 0)),
-    CONSTRAINT creem_transactions_refunded_amount_check CHECK ((refunded_amount >= 0))
+    CONSTRAINT creem_transactions_refunded_amount_check CHECK ((refunded_amount >= 0)),
+    CONSTRAINT creem_transactions_short_credits_check CHECK ((short_credits >= 0))
 );
 
 
@@ -25081,6 +25162,7 @@ CREATE TABLE public.outreach_people (
     won_at timestamp with time zone,
     won_cents bigint,
     won_currency text,
+    billed_task uuid,
     CONSTRAINT outreach_people_about_check CHECK (((about IS NULL) OR ((char_length(about) >= 1) AND (char_length(about) <= 200)))),
     CONSTRAINT outreach_people_backups_check CHECK (((jsonb_typeof(backups) = 'array'::text) AND (octet_length((backups)::text) <= 4096))),
     CONSTRAINT outreach_people_draft_body_check CHECK (((draft_body IS NULL) OR ((char_length(draft_body) >= 1) AND (char_length(draft_body) <= 5000)))),
@@ -28377,6 +28459,20 @@ CREATE TRIGGER content_items_quote_card_gone BEFORE UPDATE OF photos ON public.c
 --
 
 CREATE TRIGGER content_items_skip_ingredients AFTER UPDATE OF status ON public.content_items FOR EACH ROW WHEN (((new.status = 'skipped'::text) AND (old.status = ANY (ARRAY['in_review'::text, 'approved'::text])) AND (jsonb_typeof((new.body -> 'pillar'::text)) = 'object'::text) AND (NOT (new.body ? 'replaced_in_composer'::text)) AND (NOT (new.body ? 'skip_reason'::text)))) EXECUTE FUNCTION public.content_items_skip_ingredients();
+
+
+--
+-- Name: credit_ledger credit_fresh_count; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER credit_fresh_count AFTER INSERT ON public.credit_ledger FOR EACH ROW WHEN (((new.ref_kind IS NULL) AND (new.job_id IS NULL) AND (COALESCE(new.external_id, ''::text) !~~ 'creem:late:%'::text))) EXECUTE FUNCTION public.credit_fresh_count();
+
+
+--
+-- Name: credit_ledger credit_short_take; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE CONSTRAINT TRIGGER credit_short_take AFTER INSERT ON public.credit_ledger DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (((new.delta > 0) AND (new.ref_kind IS NOT NULL))) EXECUTE FUNCTION public.credit_short_take();
 
 
 --

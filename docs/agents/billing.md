@@ -38,12 +38,17 @@ Owner decisions of 2026-11-04 and after. Creem's own docs are in `docs/creem-llm
 - **An account that never paid is deleted 12 months after sign-up** (`purge_unpaid_accounts`; owner, 2026-12-26). The demo
   bar shows the date in the last 30 days (`useDeletionDate`); no email goes out.
 - **Unused credits are refunded within 7 days** of a top-up.
+- **A hold is the most a piece of work costs.** The radar may find more people than it held for; the extra ones are free
+  (`outreach_radar_finish`), and a person is charged once (`outreach_people.billed_task`). Moving credits already held uses
+  `credit_settle`, never `credit_hold`, which asks for them again above the reserve.
 - **Prices are tested in production.**
   - Price and credits per product live in the billing catalogue (data), not in code or copy.
   - Pages read displayed prices from the catalogue. Never hardcode a price on the landing page or in docs.
   - `node scripts/creem-catalog.mjs` creates the four top-ups in Creem and puts them on sale. It never deletes a product
     id someone paid for.
-- **Credits are granted once per payment.** Top-ups grant on `checkout.completed`, keyed by order. A refund or dispute takes back the credits of that payment.
+- **Credits are granted once per payment.** Top-ups grant on `checkout.completed`, keyed by order. A refund or dispute takes back the credits of that payment:
+  what the balance has at once, and what running work gives back later when it commits (`credit_short_take`). Credits really used
+  stay used, and credits added after the refund are never taken for it.
 - **Every image or video generation prompt goes through the Creem Moderation API**, and only through it (no check of
   our own on prompts, D8). This is a Creem requirement for AI generation products: without it the account can be
   suspended.

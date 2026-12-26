@@ -60,7 +60,7 @@ export const LOOPS: Loop[] = [
   },
   {
     name: "competitor-research",
-    cadence: "Sunday, when competitors have X handles (2 credits)",
+    cadence: "Sunday, when competitors have X handles",
     when: (s) => s.socialReader && s.weekday === 0 && s.competitorHandles > 0,
     run: () => ({ loop: "competitor-research", kind: "competitor_research", input: { source: "schedule" } }),
   },

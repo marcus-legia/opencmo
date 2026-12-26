@@ -20,6 +20,8 @@ import {
 import { EXPLAINER_EXAMPLE, EXPLAINER_EXAMPLE_BEATS } from "@opencmo/clip-motion/guide-example";
 import { FONTS } from "@opencmo/editor-core";
 
+import { priceLabel } from "@/lib/billing/credits";
+import { captionCredits } from "@/lib/editor/captions-source";
 import { CREATE_VIDEO_HIDDEN } from "./hidden";
 import { EXPLAINER_MOTION } from "./motion-guide";
 
@@ -134,7 +136,7 @@ Times after cuts: get_transcript and find_silences use SOURCE seconds; everythin
 - Emphasis words (emphasize_words) are the payoff: at most one per phrase. flare lands on the emphasized word, slam slabs it; without emphasis they take the phrase's last (flare) or longest (slam) word.
 - Loud presets (slam, guinea, spotlight with pop) compete with an animation for the same beat: when explainers, charts or B-roll cover most of the clip, pick a quiet one.
 - set_caption_style {preset, colors, color?, font?, weight?}: applies to EVERY caption layer of the clip (video and voiceover captions share one style). colors are up to 3 hex values; the preset decides what each color does (usually highlight). color = the main text color, font = one of the editor fonts, weight 100-900; null resets to the preset, leaving a field out keeps it.
-- Captions for OTHER media (B-roll, an uploaded talk, a song): uploads are transcribed automatically for free, and a video's transcript is a hidden captions layer linked to it: show it with set_props {hidden: false}. add_captions {element_id} covers the rest (free when the file is already transcribed, otherwise 1 credit/min; the user approves the price). translate_captions {element_id, language} adds a translated copy as a new layer (1 credit/min).
+- Captions for OTHER media (B-roll, an uploaded talk, a song): uploads are transcribed automatically for free, and a video's transcript is a hidden captions layer linked to it: show it with set_props {hidden: false}. add_captions {element_id} covers the rest (free when the file is already transcribed, otherwise ${priceLabel(captionCredits(60))} a minute; the user approves the price). translate_captions {element_id, language} adds a translated copy as a new layer (${priceLabel(captionCredits(60))} a minute).
 - highlight: "block" (box behind the spoken word) or "pop" (the spoken word grows and turns yellow) with set_props on the captions element; censor: true masks swear words on screen (the transcript keeps them).
 - Fix misheard words with edit_words; split long lines with split_line and join short ones with merge_lines.
 - Keep captions off faces: they sit at the bottom by default; move them with set_props on the captions element (verticalAlign, offsetY).

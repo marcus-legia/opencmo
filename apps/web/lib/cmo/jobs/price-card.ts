@@ -11,11 +11,11 @@ const clip = (text: string, n: number) => (text.length > n ? `${text.slice(0, n 
 
 /**
  * The cost line on a confirm box (owner test 2026-11-23: "Start the scan" and "Write them" did not say what they use).
- * Runs are included in the plan and count against its monthly allowance; the free scan and 0-credit jobs use none.
+ * The free scan and work whose price is 0 use none.
  */
 export function costLine(credits: number, free = false): string {
-  if (free) return "Free: this scan uses none of your allowance.";
-  if (credits <= 0) return "Included: uses none of your allowance.";
+  if (free) return "Free: this scan uses no credits.";
+  if (credits <= 0) return "Uses no credits.";
   return `Uses ${priceLabel(credits)}.`;
 }
 

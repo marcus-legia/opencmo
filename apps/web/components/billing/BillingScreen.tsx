@@ -125,7 +125,7 @@ export function BillingScreen({ wallet: initial, postsPerDay, history, prices, p
                 <span className="h-2 overflow-hidden rounded-full bg-muted max-sm:order-3 max-sm:col-span-2" aria-hidden="true">
                   <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.max(2, (u.units / most) * 100)}%` }} />
                 </span>
-                <span className="text-right font-medium tabular-nums">{creditsText(u.units)}</span>
+                <span className="text-right font-medium tabular-nums">{priceText(u.units)}</span>
               </li>
             ))}
           </ul>

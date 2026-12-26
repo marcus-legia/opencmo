@@ -11,7 +11,7 @@
  * Rail chỉ liệt kê thứ đã chạy được — không có mục "Soon" (luật sản phẩm 1).
  */
 
-import { creditsText, priceLabel } from "@/lib/billing/credits";
+import { creditsText } from "@/lib/billing/credits";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -248,7 +248,7 @@ export function WorkspaceShell({
           </span>
         )}
         {entry.view === "billing" && credits !== null && credits !== undefined && (
-          <span className="rail-label rail-count" aria-label={`${priceLabel(credits)} left`}>
+          <span className="rail-label rail-count" aria-label={`${creditsText(credits)} credits left`}>
             {creditsText(credits)}
           </span>
         )}
@@ -342,7 +342,7 @@ export function WorkspaceShell({
               <Link
                 className="credit-chip"
                 href={hrefFor("billing")}
-                aria-label={`${priceLabel(credits)} left`}
+                aria-label={`${creditsText(credits)} credits left`}
                 title="1 credit is $1 of work"
               >
                 <Icon name="zap" size={15} />
