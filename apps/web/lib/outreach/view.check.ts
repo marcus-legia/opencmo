@@ -67,6 +67,7 @@ const view = (
   reading: over.reading ?? false,
   drafting: false,
   hasSite: over.hasSite ?? true,
+  needsServices: over.needsServices ?? false,
 });
 
 assert.equal(
@@ -241,8 +242,9 @@ assert.deepEqual(
 );
 
 // Spec 04: first emails are asked for on their own when someone waits without one and none are being written.
-assert.equal(shouldDraft({ people, drafting: false }), true);
-assert.equal(shouldDraft({ people, drafting: true }), false);
+assert.equal(shouldDraft({ people, drafting: false, needsServices: false }), true);
+assert.equal(shouldDraft({ people, drafting: true, needsServices: false }), false);
+assert.equal(shouldDraft({ people, drafting: false, needsServices: true }), false, "they say what they sell first");
 assert.equal(
   shouldDraft({
     people: people.map((p) => ({
@@ -250,6 +252,7 @@ assert.equal(
       draft: { subject: "s", body: "b", edited: false },
     })),
     drafting: false,
+    needsServices: false,
   }),
   false,
 );
@@ -257,6 +260,7 @@ assert.equal(
   shouldDraft({
     people: [person("gone", { state: "dropped" })],
     drafting: false,
+    needsServices: false,
   }),
   false,
   "nobody to write to",

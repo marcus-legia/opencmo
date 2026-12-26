@@ -15,7 +15,7 @@ import { drainCmoQueue } from "./runner";
 import type { Documents, OutreachDraftTarget } from "./types";
 
 const docs: Documents = {
-  product: { name: "Tentwise", one_liner: "Tents and tables for events." },
+  product: { name: "Tentwise", one_liner: "Tents and tables for events.", features: ["Tracks tents and tables"] },
 };
 const target = (
   i: number,
@@ -129,6 +129,22 @@ async function main() {
   await drainCmoQueue(free.store);
   assert.deepEqual(none.output, { drafted: 0, why: "no_plan" });
   assert.equal(free.outreach.drafts.size, 0);
+
+  // Nothing known about what they sell: no email is made up, and the free look still gets its emails.
+  const unknown: Documents = { product: { name: "Tentwise", one_liner: "Tents and tables for events.", features: [] } };
+  const bare = memoryStore(unknown);
+  bare.outreach.waiting = [target(1)];
+  const asks = bare.enqueue("outreach_draft");
+  await drainCmoQueue(bare.store);
+  assert.deepEqual(asks.output, { drafted: 0, why: "no_services" });
+  assert.equal(bare.outreach.drafts.size, 0);
+  const demo = memoryStore(unknown);
+  demo.account.paid = false;
+  demo.outreach.preview = "task-1";
+  demo.outreach.waiting = [target(1)];
+  demo.enqueue("outreach_draft");
+  await drainCmoQueue(demo.store);
+  assert.equal(demo.outreach.drafts.size, 1);
 
   // The free look before the paywall: its people are written to without a plan, and only one run of them.
   const look = memoryStore(docs);

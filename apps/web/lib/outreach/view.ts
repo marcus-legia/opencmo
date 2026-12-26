@@ -144,6 +144,8 @@ export type RadarView = {
   reading: boolean;
   /** The founder onboarded with a website, so there is something to read. */
   hasSite: boolean;
+  /** The Product document names nothing they sell, so no first email is written until they say (`outreach_draft`). */
+  needsServices: boolean;
 };
 
 export const DEFAULT_SETTINGS: RadarSettings = {
@@ -315,10 +317,11 @@ export function filterPeople(
 
 /** The page asks for first emails on its own (no button) when someone waits without one and none are being written. */
 export function shouldDraft(
-  view: Pick<RadarView, "people" | "drafting">,
+  view: Pick<RadarView, "people" | "drafting" | "needsServices">,
 ): boolean {
   return (
     !view.drafting &&
+    !view.needsServices &&
     view.people.some(
       (p) =>
         (p.state === "waiting" || p.state === "unchecked") && p.draft === null,
