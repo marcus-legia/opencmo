@@ -19,7 +19,7 @@ export function Desk({ head, list, children }: { head: ReactNode; list: ReactNod
       <div className={cn("grid items-stretch", list && "@min-[780px]:grid-cols-[300px_minmax(0,1fr)]")}>
         {list ? (
           <div className="order-2 border-t @min-[780px]:order-1 @min-[780px]:border-t-0 @min-[780px]:border-r">
-            <div data-demo="ok" className="@min-[780px]:sticky @min-[780px]:top-0 @min-[780px]:max-h-[calc(100vh-48px)] @min-[780px]:overflow-auto">{list}</div>
+            <div className="@min-[780px]:sticky @min-[780px]:top-0 @min-[780px]:max-h-[calc(100vh-96px)] @min-[780px]:overflow-auto">{list}</div>
           </div>
         ) : null}
         <div className="order-1 min-w-0 @min-[780px]:order-2">{children}</div>
@@ -92,6 +92,8 @@ export function DeskRow({
       type="button"
       onClick={onOpen}
       aria-current={open ? "true" : undefined}
+      // Opening one only shows it, so demo mode allows it.
+      data-demo="ok"
       data-testid={testId}
       className={cn(
         "flex w-full items-start gap-3 border-0 bg-transparent px-4 py-3 text-left text-foreground transition-colors outline-none hover:bg-accent/60 focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]",

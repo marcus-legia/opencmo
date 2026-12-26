@@ -58,12 +58,12 @@ function Row({
 }
 
 /** One control of the bar: its name, then the control. */
-function Item({ title, line, children }: { title: string; line?: string; children: ReactNode }) {
+function Item({ title, line, quiet, children }: { title: string; line?: string; /** The line is left out while the bar is narrow, so the bar stays one row. */ quiet?: boolean; children: ReactNode }) {
   return (
     <div className="flex min-h-11 min-w-0 items-center gap-2 px-3 max-sm:w-full max-sm:px-4 max-sm:justify-between">
       <p className="m-0 min-w-0 text-[13px]">
         <span className="font-medium">{title}</span>
-        {line ? <span className="ml-1.5 inline-block max-w-[17ch] @min-[1000px]:max-w-[26ch] truncate align-bottom text-muted-foreground max-sm:max-w-[20ch]" title={line}>{line}</span> : null}
+        {line ? <span className={cn("ml-1.5 inline-block max-w-[17ch] @min-[1000px]:max-w-[26ch] truncate align-bottom text-muted-foreground max-sm:max-w-[20ch]", quiet && "sm:hidden @min-[1000px]:inline-block")} title={line}>{line}</span> : null}
       </p>
       <div className="flex-none">{children}</div>
     </div>
@@ -205,7 +205,7 @@ export function RadarPanel({
               </Link>
             </Button>
         </Item>
-        <Item title="Gmail" line={view.mailbox ? (view.mailbox.disconnected ? "Lost its connection" : view.mailbox.address) : undefined}>
+        <Item title="Gmail" quiet={Boolean(view.mailbox && !view.mailbox.disconnected)} line={view.mailbox ? (view.mailbox.disconnected ? "Lost its connection" : view.mailbox.address) : undefined}>
           {gmail}
         </Item>
       </div>

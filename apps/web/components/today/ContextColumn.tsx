@@ -98,6 +98,7 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
         <button
           type="button"
           className="flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md border-0 bg-transparent px-1.5 py-1.5 text-left text-foreground no-underline [font:inherit] hover:bg-accent focus-visible:shadow-[var(--focus)] focus-visible:outline-none aria-[current=page]:bg-muted max-sm:min-h-11 [&>svg]:size-4 [&>svg]:flex-none [&>svg]:fill-none [&>svg]:stroke-current [&>svg]:text-muted-foreground [&>svg]:[stroke-width:1.8] [&>svg]:[stroke-linecap:round] [&>svg]:[stroke-linejoin:round] [&>span:not([title])]:flex [&>span:not([title])]:min-w-0 [&>span:not([title])]:flex-auto [&>span:not([title])]:items-baseline [&>span:not([title])]:justify-between [&>span:not([title])]:gap-2 [&_b]:text-sm [&_b]:font-medium"
+          data-demo="ok"
           onClick={() => router.push(`/app/business${missing ? `?d=${missing}` : ""}`)}
           data-testid="context-documents"
           title={missing ? "Your business: one document still to write" : `Your business: ${docCount} documents every step reads`}

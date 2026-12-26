@@ -34,7 +34,7 @@ import type { DepartmentName } from "./nav";
 import { Sash } from "./Sash";
 import { ShellStateContext, type ShellState } from "./ShellState";
 import { iconSm } from "@/components/shadcn/classes";
-import { ASSISTANT_COLUMN, CHAT_COLUMN, CHAT_DRAWER, FRAME_ROW, LEGACY_COLUMN, VIEW_COLUMN } from "@/components/today/frame";
+import { ASSISTANT_COLUMN, CHAT_COLUMN, CHAT_DRAWER, FRAME_ROW, FRAME_WINDOW, LEGACY_COLUMN, VIEW_COLUMN } from "@/components/today/frame";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -300,7 +300,7 @@ function TodayFrame({ credits, plan, email, userId, pending, wallet, planAsks, c
     <ShellAccountContext.Provider value={{ credits: account.credits, plan: account.plan, userId: userId ?? null, refreshAccount }}>
       <ShellStateContext.Provider value={state}>
         <WorkspaceProvider>
-          <DemoGate className={cn("group/frame k relative bg-background font-ui text-sm leading-[1.45] text-foreground antialiased", FRAME_SCOPE[screen.page] ?? "min-h-screen")} data-chat={chatOpen ? "open" : undefined} data-context={contextOpen ? "open" : undefined} data-screen={screen.page} data-demo={segment === "setup" ? "ok" : undefined}>
+          <DemoGate className={cn("group/frame k relative bg-background font-ui text-sm leading-[1.45] text-foreground antialiased", FRAME_SCOPE[screen.page] ?? "min-h-screen", screen.chat === "column" && FRAME_WINDOW)} data-chat={chatOpen ? "open" : undefined} data-context={contextOpen ? "open" : undefined} data-screen={screen.page} data-demo={segment === "setup" ? "ok" : undefined}>
             {screen.top ? (
               <TopBar variant={screen.top} email={email ?? null} editor={editorLive} logsOpen={logsOpen} onLogs={openLogs} onChat={focusChat} contextOpen={contextOpen} onContext={screen.chat === "column" ? () => setContextOpen((was) => !was) : undefined} />
             ) : null}
