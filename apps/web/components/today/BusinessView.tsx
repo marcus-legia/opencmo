@@ -11,14 +11,16 @@ import { useScreen } from "@/components/screens/useScreen";
 import { useShellState } from "@/components/shell-v2/ShellState";
 import { DOCUMENTS, DOCUMENT_KINDS, type DocumentKind, type Field } from "@/lib/cmo/documents";
 import type { CmoState, DocumentRow } from "@/lib/cmo/state";
+import type { WeekTopics } from "@/lib/cmo/week-topics";
 
 import { Rescan } from "./ConfirmBusiness";
 import { PageHeader } from "./PageHeader";
-import { PlanView } from "./PlanView";
+import { PlanCard } from "./PlanRow";
+import { PlanView, type PlanTab } from "./PlanView";
 import { siteLabel, useWorkspace } from "./workspace";
 
 import { buttonVariants } from "@/components/shadcn/button";
-import { chip, empty, emptyTitle, lineTabs, surface, surfaceHead } from "@/components/shadcn/classes";
+import { chip, empty, emptyTitle, lineTabs, surface } from "@/components/shadcn/classes";
 import { cn } from "@/lib/utils";
 
 /** What each document is for, in the order the founder reads them (canvas board Documents). */
@@ -245,27 +247,24 @@ function VoiceCard() {
   const [state] = useScreen("writer");
   const lines = state.status === "ready" ? state.data.voice.lines : [];
   return (
-    <section className={surface} aria-labelledby="business-voice" data-testid="business-voice">
-      <div className={surfaceHead}>
-        <h2 id="business-voice">How you write</h2>
-      </div>
-      {state.status === "loading" ? <p className="text-sm leading-normal text-muted-foreground">Loading…</p> : null}
-      {state.status === "ready" && lines.length === 0 ? (
-        <p className="text-sm leading-normal text-muted-foreground">Ferreto learns how you write from what you change in its drafts.</p>
-      ) : null}
-      <ul className="m-0 mb-3 list-none p-0 [&_li]:flex [&_li]:flex-col [&_li]:gap-0.5 [&_li]:border-b [&_li]:py-2 [&_li>span:first-child]:font-medium">
-        {lines.map((line) => (
-          <li key={line.text}>
-            <span>{line.text}</span>
-            <span className="text-xs leading-snug text-subtle">{line.source}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <PlanCard title="How you write" note="Ferreto learns this from what you change in its drafts." data-testid="business-voice">
+      {lines.length ? (
+        <ul className="m-0 list-none p-0">
+          {lines.map((line) => (
+            <li key={line.text} className="flex flex-col gap-0.5 border-t py-3">
+              <span className="font-medium">{line.text}</span>
+              <span className="text-[13px] text-muted-foreground">{line.source}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="border-t py-4 text-muted-foreground">{state.status === "loading" ? "Loading…" : state.status === "error" ? "Could not be read. Reload the page to try again." : "Nothing learned yet. Edit a draft and it shows up here."}</p>
+      )}
+    </PlanCard>
   );
 }
 
-export function BusinessView() {
+export function BusinessView({ week = null }: { week?: WeekTopics | null }) {
   const params = useSearchParams();
   const router = useRouter();
   const ws = useWorkspace();
@@ -293,6 +292,10 @@ export function BusinessView() {
   useEffect(() => {
     document.querySelector<HTMLElement>('[data-testid="business-doc"][aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [kind]);
+
+  // The tab of Posts is in the address too, so a link can open Context. Changed in place: the page has nothing new to read.
+  const planTab: PlanTab = params.get("tab") === "context" ? "context" : "write";
+  const pickTab = (next: PlanTab) => window.history.pushState(null, "", `/app/business?d=post_plan${next === "context" ? "&tab=context" : ""}`);
 
   const written = state?.documents[kind];
   const changed = draft !== null && JSON.stringify(draft) !== JSON.stringify(written?.body ?? {});
@@ -340,6 +343,7 @@ export function BusinessView() {
     setScanning(null);
     setDraft(null);
     setRescans((n) => n + 1);
+    router.refresh();
     ws.reload();
     toast("Your documents are written again.");
     setState(await api<CmoState>("/cmo/documents").catch(() => state));
@@ -352,21 +356,28 @@ export function BusinessView() {
       {/* One row of tabs for the five documents (it was a second sidebar inside the page, 28/11). Buttons, not links:
           leaving a document with unsaved changes asks first. */}
       <nav aria-label="Documents" className="flex flex-wrap items-end gap-3 border-b @max-[560px]/uip:flex-col @max-[560px]/uip:items-stretch @max-[560px]/uip:gap-0">
-        <div className={cn(lineTabs, "flex-auto border-b-0 @max-[560px]/uip:w-full")}>
-          {BUSINESS_KINDS.map((k) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={k === kind}
-              aria-current={k === kind ? "page" : undefined}
-              onClick={() => pick(k)}
-              data-testid="business-doc"
-              title={`Read by ${ABOUT[k].readers}`}
-            >
-              {ABOUT[k].title}
-            </button>
-          ))}
-        </div>
+        {/* Posts has tabs of its own: these would be a second row with none of them on. */}
+        {kind === "post_plan" ? (
+          <Link href="/app/business" className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "mb-1 mr-auto -ml-3 text-muted-foreground")}>
+            <span aria-hidden="true">←</span> Your business
+          </Link>
+        ) : (
+          <div className={cn(lineTabs, "flex-auto border-b-0 @max-[560px]/uip:w-full")}>
+            {BUSINESS_KINDS.map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={k === kind}
+                aria-current={k === kind ? "page" : undefined}
+                onClick={() => pick(k)}
+                data-testid="business-doc"
+                title={`Read by ${ABOUT[k].readers}`}
+              >
+                {ABOUT[k].title}
+              </button>
+            ))}
+          </div>
+        )}
         {site ? (
           <div className="flex items-center gap-2 pb-1 @max-[560px]/uip:justify-between @max-[560px]/uip:py-1.5">
             <span className="text-xs leading-snug text-muted-foreground">From {siteLabel(site)}</span>
@@ -392,11 +403,10 @@ export function BusinessView() {
       ) : null}
 
       {kind === "post_plan" ? (
-        <article aria-labelledby="business-title" className="flex min-w-0 flex-col gap-3 [&>div:first-child]:mb-0" data-testid="business-post-plan">
+        <article aria-labelledby="plan-title" className="min-w-0" data-testid="business-post-plan">
           {/* What to write about: the business's, not one channel's, so it lives
               with the business documents (owner, 2026-12-19). How often each channel posts is on that agent's page. */}
-          <PlanView embedded cadence={false} version={rescans} />
-          <VoiceCard />
+          <PlanView embedded cadence={false} version={rescans} week={week} tab={planTab} onTab={pickTab} onSaved={() => router.refresh()} context={<VoiceCard />} />
         </article>
       ) : (
       <article aria-labelledby="business-title" className="flex min-w-0 flex-col gap-3 [&>div:first-child]:mb-0">
