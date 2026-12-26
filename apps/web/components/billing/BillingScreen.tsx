@@ -113,7 +113,7 @@ export function BillingScreen({ wallet: initial, postsPerDay, history, prices, p
 
       {wallet.open ? <AutoTopUpCard key={`${payments.auto.enabled}${payments.auto.card}`} auto={payments.auto} onAddCredits={() => setOpen(true)} /> : null}
 
-      {payments.payments.length ? <PaymentList payments={payments.payments} hasPortal={hasPortal} /> : null}
+      {payments.payments.length ? <PaymentList payments={payments.payments} hasPortal={hasPortal} keepsCard={payments.auto.available} /> : null}
 
       {history.usage.length ? (
         <section className="flex flex-col gap-4" data-testid="billing-usage">
@@ -230,7 +230,7 @@ function useArrival(balance: number, open: boolean, lastPaidAt: string | undefin
   return state;
 }
 
-function PaymentList({ payments, hasPortal }: { payments: Payment[]; hasPortal: boolean }) {
+function PaymentList({ payments, hasPortal, keepsCard }: { payments: Payment[]; hasPortal: boolean; keepsCard: boolean }) {
   const [all, setAll] = useState(false);
   return (
     <section className="flex flex-col gap-3" data-testid="billing-payments">
@@ -261,7 +261,7 @@ function PaymentList({ payments, hasPortal }: { payments: Payment[]; hasPortal: 
           {all ? "Show less" : "Show more"}
         </Button>
       ) : null}
-      <p className={NOTE}>Creem takes the payment and keeps your card. Ferreto never sees the number.</p>
+      <p className={NOTE}>{keepsCard ? "Creem takes the payment and keeps your card." : "Creem takes the payment."} Ferreto never sees your card number.</p>
     </section>
   );
 }

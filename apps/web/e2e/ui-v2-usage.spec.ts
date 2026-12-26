@@ -133,6 +133,7 @@ test("payments are listed, and automatic top-ups turn on with three numbers and 
   await page.goto("/app/billing?paid=1");
   await expect(page.getByTestId("billing-arrival")).toHaveText("Your credits are here.");
   await expect(page.getByTestId("billing-payments")).toContainText("$21.60");
+  await expect(page.getByTestId("billing-payments")).toContainText("keeps your card");
   const auto = page.getByTestId("auto-topup");
   await expect(auto).toHaveAttribute("data-state", "off");
   await auto.getByLabel("When credits go under").fill("8");
