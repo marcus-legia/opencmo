@@ -12,6 +12,11 @@ Owner decisions of 2026-11-04 and after. Creem's own docs are in `docs/creem-llm
 - **What each piece of work costs is `work_prices`** (data). `price_list()` is what Billing and the landing page show:
   the Email agent as a day's total, never a price per person or per email. Never write "$10 a month" or "pay only for
   what you use": connected accounts are charged by the day.
+- **The answer Ferreto drafts when someone writes back is free** (`outreach_reply`, proposed 2026-12-26): one model call,
+  only for people already paid for as found, at most 40 a day.
+- **What came back is shown beside what it took.** Won asks what the customer is worth (`outreach_people.won_cents`, may be
+  left out). Numbers, the Feed and the won card show the sum per currency beside `outreach_spent`: the radar, the
+  connected Gmail and the agent's own runs, read from the ledger. Never estimate either side and never convert a currency.
 - **Demo mode (owner, 2026-12-22).** An account that never topped up keeps what its one setup made, reads all of it, and
   changes nothing. `withApi` refuses its writes with a 402 (`demo: "allowed"` only to get in, pay and leave) and the
   RPCs a browser can call check `cmo_require_paid`. In the app a press opens Add credits; what only changes the view

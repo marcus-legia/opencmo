@@ -193,7 +193,8 @@ insert into allowed values
   ('outreach_address_set(text)'),  -- 2026-12-25: the postal address under every cold email
   ('outreach_reply_alerts_set(boolean)'),  -- 2026-12-25: an email when someone writes back, on or off
   ('outreach_person_later(uuid,date)'),  -- 2026-12-25: Not now, with the day they come back
-  ('outreach_person_won(uuid)'),  -- 2026-12-25: Won
+  ('outreach_person_won(uuid,bigint,text)'),  -- 2026-12-26: Won, with what the customer is worth
+  ('outreach_reply_draft_redo(uuid)'),  -- 2026-12-26: draft the answer to a reply again
   ('outreach_person_reopen(uuid)'),  -- 2026-12-25: undo Won, Done or Not now
   ('outreach_todo()'),  -- 2026-12-25: what waits on the founder in the Email agent, for the Feed
   ('outreach_demo_people()'),  -- demo mode: the free look's people, the address masked

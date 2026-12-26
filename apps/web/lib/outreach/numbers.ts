@@ -10,6 +10,14 @@ export const NUMBER_WINDOW_LABEL: Record<NumberWindow, string> = {
   all: "All time",
 };
 
+/** The currencies a customer's worth can be in. Never converted, never added up across. */
+export const CURRENCIES = ["USD", "GBP", "EUR"] as const;
+export type Currency = (typeof CURRENCIES)[number];
+export const CURRENCY_SIGN: Record<Currency, string> = { USD: "$", GBP: "£", EUR: "€" };
+export type Money = { currency: Currency; cents: number };
+/** $100 million, as `outreach_people.won_cents` allows. */
+export const WORTH_MAX_CENTS = 10_000_000_000;
+
 export type ZoneNumbers = {
   /** Null: a zone the founder removed since. */
   id: string | null;
@@ -37,6 +45,11 @@ export type Numbers = {
   total: Omit<ZoneNumbers, "id" | "who" | "enabled" | "weight"> & {
     /** Customers won in the window, by the founder's own word. */
     won: number;
+    /** What the founder said those customers are worth, one sum per currency; `priced` of them have an amount. */
+    earned: Money[];
+    priced: number;
+    /** Credits the Email agent used in the window, in thousandths (`lib/billing/credits.ts`). */
+    spent: number;
     reasons: NotFitReasons;
     sure: { sent: number; bounced: number };
     unclear: { sent: number; bounced: number };
@@ -84,6 +97,13 @@ export function readNumbers(raw: unknown): Numbers {
       bounced: count(t.bounced),
       notFit: count(t.notFit),
       won: count(t.won),
+      earned: (Array.isArray(t.earned) ? t.earned : []).flatMap((e) => {
+        const row = obj(e);
+        const money = readMoney(row.cents, row.currency);
+        return money ? [money] : [];
+      }),
+      priced: count(t.priced),
+      spent: count(t.spent),
       reasons: {
         wrong_kind: count(reasons.wrong_kind),
         too_big: count(reasons.too_big),
@@ -97,6 +117,35 @@ export function readNumbers(raw: unknown): Numbers {
 }
 
 export const EMPTY_NUMBERS: Numbers = readNumbers(null);
+
+export function readMoney(cents: unknown, currency: unknown): Money | null {
+  const known = CURRENCIES.find((c) => c === currency);
+  return known && count(cents) > 0 ? { currency: known, cents: count(cents) } : null;
+}
+
+/** "$2,400", "£1,250.50". */
+export function moneyText(m: Money): string {
+  return `${CURRENCY_SIGN[m.currency]}${(m.cents / 100).toLocaleString("en-US", {
+    minimumFractionDigits: m.cents % 100 ? 2 : 0,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+/** "$2,400 and £900". */
+export const moneyList = (all: Money[]): string => all.map(moneyText).join(" and ");
+
+/** What the founder typed, in cents; null when it is not a plain amount ("2.4k", "2.400"), so nothing is guessed. */
+export function parseWorth(text: string): number | null {
+  const t = text.trim().replace(/^[$£€]\s*/, "");
+  if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(t)) return null;
+  const cents = Math.round(Number(t.replace(/,/g, "")) * 100);
+  return cents > 0 && cents <= WORTH_MAX_CENTS ? cents : null;
+}
+
+/** "2 of 3 customers have an amount.", or null when all do. */
+export function pricedLine(t: Pick<Numbers["total"], "won" | "priced">): string | null {
+  return t.priced < t.won ? `Counts the ${t.priced} of ${t.won} customers you gave an amount.` : null;
+}
 
 /** "12%", or "" when there is nothing to divide by. */
 export function percent(part: number, whole: number): string {

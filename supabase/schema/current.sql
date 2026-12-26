@@ -4032,7 +4032,7 @@ CREATE TABLE public.cmo_runs (
     CONSTRAINT cmo_runs_credits_check CHECK ((credits >= 0)),
     CONSTRAINT cmo_runs_error_check CHECK ((char_length(error) <= 500)),
     CONSTRAINT cmo_runs_input_check CHECK (((jsonb_typeof(input) = 'object'::text) AND (octet_length((input)::text) <= 4096))),
-    CONSTRAINT cmo_runs_kind_check CHECK ((kind = ANY (ARRAY['onboard'::text, 'plan_week'::text, 'post_draft'::text, 'sales_scan'::text, 'competitor_research'::text, 'pull_metrics'::text, 'summarize_memory'::text, 'review_week'::text, 'write_caption'::text, 'write_video_brief'::text, 'write_slides'::text, 'publish_post'::text, 'niche_video_research'::text, 'distill_ratings'::text, 'repurpose_post'::text, 'photo_caption'::text, 'sales_reply_drafts'::text, 'compose_check'::text, 'reddit_draft'::text, 'reddit_scan'::text, 'refresh_ingredients'::text, 'outreach_zones'::text, 'outreach_draft'::text]))),
+    CONSTRAINT cmo_runs_kind_check CHECK ((kind = ANY (ARRAY['onboard'::text, 'plan_week'::text, 'post_draft'::text, 'sales_scan'::text, 'competitor_research'::text, 'pull_metrics'::text, 'summarize_memory'::text, 'review_week'::text, 'write_caption'::text, 'write_video_brief'::text, 'write_slides'::text, 'publish_post'::text, 'niche_video_research'::text, 'distill_ratings'::text, 'repurpose_post'::text, 'photo_caption'::text, 'sales_reply_drafts'::text, 'compose_check'::text, 'reddit_draft'::text, 'reddit_scan'::text, 'refresh_ingredients'::text, 'outreach_zones'::text, 'outreach_draft'::text, 'outreach_reply'::text]))),
     CONSTRAINT cmo_runs_output_check CHECK (((output IS NULL) OR ((jsonb_typeof(output) = 'object'::text) AND (octet_length((output)::text) <= 16384)))),
     CONSTRAINT cmo_runs_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'running'::text, 'done'::text, 'failed'::text]))),
     CONSTRAINT cmo_runs_steps_check CHECK (((jsonb_typeof(steps) = 'array'::text) AND (octet_length((steps)::text) <= 16384)))
@@ -5371,6 +5371,8 @@ CREATE FUNCTION public.cmo_job_daily_limit(p_kind text) RETURNS integer
     -- One run drafts up to ten people and queues the next: 60 runs cover the 500 a day the radar allows, plus
     -- the founder's "write it again".
     when 'outreach_draft' then 60
+    -- One per reply that comes in, plus the founder's "write it again".
+    when 'outreach_reply' then 40
     else 0 end
 $$;
 
@@ -9429,7 +9431,8 @@ begin
     ('sales_reply_drafts', 0, null, null, null, false),
     ('write_slides', 0, null, null, null, false),
     ('outreach_zones', 0, null, null, null, false),
-    ('outreach_draft', 0, null, null, null, false);
+    ('outreach_draft', 0, null, null, null, false),
+    ('outreach_reply', 0, null, null, null, false);
   return true;
 end;
 $$;
@@ -10133,7 +10136,7 @@ begin
   -- The schedule's own jobs are free and spend provider money (the planner model, ScrapeCreators): only the schedule
   -- queues them (enqueue_cmo_run_for), never a direct call (review R5). The first emails are queued by the radar and
   -- by the founder's "write it again" (`outreach_draft_redo`), never directly.
-  if p_kind in ('publish_post', 'review_week', 'refresh_ingredients', 'pull_metrics', 'summarize_memory', 'distill_ratings', 'repurpose_post', 'photo_caption', 'outreach_draft') then
+  if p_kind in ('publish_post', 'review_week', 'refresh_ingredients', 'pull_metrics', 'summarize_memory', 'distill_ratings', 'repurpose_post', 'photo_caption', 'outreach_draft', 'outreach_reply') then
     raise exception 'Unknown task.' using errcode = '22023';
   end if;
   return public.cmo_enqueue(public.require_user(), p_kind, p_input);
@@ -12801,6 +12804,9 @@ begin
     update public.outreach_people set state = 'replied', replied_at = now(), next_followup_at = null, closed_at = null, return_at = null,
       updated_at = now()
     where id = v_person.id and state in ('sent', 'replied', 'done', 'not_now', 'won');
+    if found then
+      perform public.outreach_reply_draft_start(v_row.user_id, v_person.id);
+    end if;
   end if;
   return p_kind;
 end;
@@ -12893,6 +12899,20 @@ CREATE FUNCTION public.outreach_inbox_retry(p_id uuid) RETURNS void
   update public.outreach_inbox set tries = tries + 1,
     status = case when tries + 1 >= 5 then 'failed' else 'pending' end
   where id = p_id and status = 'pending'
+$$;
+
+
+--
+-- Name: outreach_latest_reply(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_latest_reply(p_person uuid) RETURNS uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select id from public.outreach_inbox
+  where person_id = p_person and event = 'reply' and status = 'done' and kind = 'reply'
+  order by received_at desc limit 1
 $$;
 
 
@@ -13027,7 +13047,13 @@ begin
 
   -- Won counts the day the founder said so, whenever the first email went out.
   v_total := v_total || jsonb_build_object('won', (select count(*) from public.outreach_people
-    where user_id = v_user and won_at >= v_since));
+    where user_id = v_user and won_at >= v_since),
+    -- Only amounts the founder typed, one sum per currency; `priced` says how many customers they cover.
+    'priced', (select count(*) from public.outreach_people where user_id = v_user and won_at >= v_since and won_cents is not null),
+    'earned', (select coalesce(jsonb_agg(jsonb_build_object('currency', e.won_currency, 'cents', e.cents) order by e.cents desc), '[]'::jsonb)
+      from (select won_currency, sum(won_cents)::bigint as cents from public.outreach_people
+        where user_id = v_user and won_at >= v_since and won_cents is not null group by won_currency) e),
+    'spent', public.outreach_spent(v_user, v_since));
   return jsonb_build_object('days', p_days, 'zones', v_zones, 'total', v_total);
 end;
 $$;
@@ -13165,7 +13191,9 @@ CREATE FUNCTION public.outreach_person_reopen(p_person uuid) RETURNS void
 declare
   v_user uuid := public.require_user();
 begin
-  update public.outreach_people set state = case when replied_at is null then 'sent' else 'replied' end, won_at = null,
+  update public.outreach_people set state = case when replied_at is null then 'sent' else 'replied' end, won_at = case when state = 'won' then null else won_at end,
+    won_cents = case when state = 'won' then null else won_cents end,
+    won_currency = case when state = 'won' then null else won_currency end,
     closed_at = null, return_at = null, next_followup_at = null, updated_at = now()
   where id = p_person and user_id = v_user and state in ('won', 'done', 'not_now');
   if not found then
@@ -13274,19 +13302,24 @@ $$;
 
 
 --
--- Name: outreach_person_won(uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: outreach_person_won(uuid, bigint, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.outreach_person_won(p_person uuid) RETURNS void
+CREATE FUNCTION public.outreach_person_won(p_person uuid, p_cents bigint DEFAULT NULL::bigint, p_currency text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 declare
   v_user uuid := public.require_user();
 begin
-  update public.outreach_people set state = 'won', won_at = now(), closed_at = now(), next_followup_at = null,
-    return_at = null, updated_at = now()
-  where id = p_person and user_id = v_user and state in ('sent', 'replied', 'not_now', 'done');
+  if (p_cents is null) <> (p_currency is null) or p_cents not between 1 and 10000000000
+    or p_currency not in ('USD', 'GBP', 'EUR') then
+    raise exception 'Write the amount as a number above zero, in dollars, pounds or euros.' using errcode = '22023';
+  end if;
+  update public.outreach_people set state = 'won', won_at = coalesce(won_at, now()), won_cents = p_cents,
+    won_currency = p_currency, closed_at = coalesce(closed_at, now()), next_followup_at = null, return_at = null,
+    updated_at = now()
+  where id = p_person and user_id = v_user and state in ('sent', 'replied', 'not_now', 'done', 'won');
   if not found then
     raise exception 'That person is not in a conversation with you.' using errcode = 'P0002';
   end if;
@@ -13630,6 +13663,9 @@ begin
   if char_length(coalesce(btrim(p_body), '')) not between 1 and 5000 then
     raise exception 'The email must be 1 to 5,000 characters.' using errcode = '22023';
   end if;
+  if p_body ~* '\[add [^]]{1,80}\]' then
+    raise exception 'Fill in the blanks in square brackets before you send this.' using errcode = '22023';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended(v_user::text || ':outreach_send', 1713));
   if not public.cmo_paid(v_user) then
     perform public.cmo_plan_required();
@@ -13755,6 +13791,76 @@ begin
   returning * into v_msg;
   return jsonb_build_object('message', v_msg.id, 'account', v_msg.zernio_account_id, 'to', v_msg.to_email,
     'body', v_msg.body, 'replyTo', v_msg.reply_to, 'thread', v_first.thread_id, 'from', v_box.address, 'kind', v_msg.kind);
+end;
+$$;
+
+
+--
+-- Name: outreach_reply_draft_redo(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_reply_draft_redo(p_person uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_reply uuid;
+begin
+  perform public.cmo_require_paid(v_user);
+  perform 1 from public.outreach_people where id = p_person and user_id = v_user and state in ('replied', 'not_now') for update;
+  if not found then
+    raise exception 'They have not written back.' using errcode = '22023';
+  end if;
+  v_reply := public.outreach_latest_reply(p_person);
+  if v_reply is null then
+    raise exception 'They have not written back.' using errcode = '22023';
+  end if;
+  perform public.cmo_enqueue(v_user, 'outreach_reply', jsonb_build_object('reply', v_reply));
+end;
+$$;
+
+
+--
+-- Name: outreach_reply_draft_save(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_reply_draft_save(p_user uuid, p_reply uuid, p_body text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if char_length(coalesce(btrim(p_body), '')) not between 1 and 5000 then
+    raise exception 'An answer needs some words.' using errcode = '22023';
+  end if;
+  update public.outreach_inbox i set answer_draft = btrim(p_body), answer_at = now()
+  from public.outreach_people p
+  where i.id = p_reply and i.user_id = p_user and p.id = i.person_id and p.state in ('replied', 'not_now')
+    and i.id = public.outreach_latest_reply(p.id);
+  return found;
+end;
+$$;
+
+
+--
+-- Name: outreach_reply_draft_start(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_reply_draft_start(p_user uuid, p_person uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_reply uuid := public.outreach_latest_reply(p_person);
+begin
+  if v_reply is null or not public.cmo_paid(p_user) or public.cmo_paused(p_user) then
+    return false;
+  end if;
+  perform public.cmo_enqueue(p_user, 'outreach_reply', jsonb_build_object('reply', v_reply));
+  return true;
+exception when others then
+  raise warning 'outreach_reply_draft_start: %', sqlerrm;
+  return false;
 end;
 $$;
 
@@ -14117,6 +14223,23 @@ CREATE FUNCTION public.outreach_sources() RETURNS text[]
     SET search_path TO ''
     AS $$ select array['maps', 'launches', 'hiring', 'google', 'instagram', 'youtube', 'meta_ads', 'fb_events',
                    'news', 'reddit', 'tiktok', 'similar'] $$;
+
+
+--
+-- Name: outreach_spent(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_spent(p_user uuid, p_since timestamp with time zone) RETURNS bigint
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select greatest(0, -coalesce(sum(l.delta), 0))::bigint from public.credit_ledger l
+  where l.user_id = p_user and l.created_at >= p_since
+    and (l.ref_kind = 'outreach_radar'
+      or (l.ref_kind = 'account_fee' and l.external_id like 'fee:mailbox\_day:%')
+      or (l.ref_kind = 'cmo_run' and exists (select 1 from public.cmo_runs r
+        where r.id = l.ref_id and r.kind in ('outreach_zones', 'outreach_draft', 'outreach_reply'))))
+$$;
 
 
 --
@@ -24449,6 +24572,9 @@ CREATE TABLE public.outreach_inbox (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     processed_at timestamp with time zone,
     alerted_at timestamp with time zone,
+    answer_draft text,
+    answer_at timestamp with time zone,
+    CONSTRAINT outreach_inbox_answer_draft_check CHECK (((answer_draft IS NULL) OR ((char_length(answer_draft) >= 1) AND (char_length(answer_draft) <= 5000)))),
     CONSTRAINT outreach_inbox_body_check CHECK (((body IS NULL) OR (char_length(body) <= 20000))),
     CONSTRAINT outreach_inbox_bounce_type_check CHECK (((bounce_type IS NULL) OR (bounce_type = ANY (ARRAY['hard'::text, 'soft'::text, 'undetermined'::text])))),
     CONSTRAINT outreach_inbox_event_check CHECK ((event = ANY (ARRAY['reply'::text, 'bounce'::text, 'unsubscribe'::text]))),
@@ -24555,6 +24681,8 @@ CREATE TABLE public.outreach_people (
     fit_reason text,
     return_at timestamp with time zone,
     won_at timestamp with time zone,
+    won_cents bigint,
+    won_currency text,
     CONSTRAINT outreach_people_about_check CHECK (((about IS NULL) OR ((char_length(about) >= 1) AND (char_length(about) <= 200)))),
     CONSTRAINT outreach_people_backups_check CHECK (((jsonb_typeof(backups) = 'array'::text) AND (octet_length((backups)::text) <= 4096))),
     CONSTRAINT outreach_people_draft_body_check CHECK (((draft_body IS NULL) OR ((char_length(draft_body) >= 1) AND (char_length(draft_body) <= 5000)))),
@@ -24580,7 +24708,10 @@ CREATE TABLE public.outreach_people (
     CONSTRAINT outreach_people_state_check CHECK ((state = ANY (ARRAY['unchecked'::text, 'waiting'::text, 'set_aside'::text, 'dropped'::text, 'sent'::text, 'skipped'::text, 'not_fit'::text, 'replied'::text, 'not_now'::text, 'won'::text, 'declined'::text, 'bounced'::text, 'done'::text]))),
     CONSTRAINT outreach_people_verify_check CHECK (((verify IS NULL) OR ((jsonb_typeof(verify) = 'object'::text) AND (octet_length((verify)::text) <= 8192)))),
     CONSTRAINT outreach_people_waiting_has_email CHECK (((state <> ALL (ARRAY['waiting'::text, 'sent'::text])) OR (email IS NOT NULL))),
-    CONSTRAINT outreach_people_why_check CHECK (((why IS NULL) OR ((char_length(why) >= 1) AND (char_length(why) <= 200))))
+    CONSTRAINT outreach_people_why_check CHECK (((why IS NULL) OR ((char_length(why) >= 1) AND (char_length(why) <= 200)))),
+    CONSTRAINT outreach_people_won_amount CHECK ((((won_cents IS NULL) = (won_currency IS NULL)) AND ((won_cents IS NULL) OR (won_at IS NOT NULL)))),
+    CONSTRAINT outreach_people_won_cents_check CHECK (((won_cents IS NULL) OR ((won_cents >= 1) AND (won_cents <= '10000000000'::bigint)))),
+    CONSTRAINT outreach_people_won_currency_check CHECK (((won_currency IS NULL) OR (won_currency = ANY (ARRAY['USD'::text, 'GBP'::text, 'EUR'::text]))))
 );
 
 

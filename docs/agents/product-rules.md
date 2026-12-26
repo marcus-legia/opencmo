@@ -5,6 +5,9 @@
 - **Assist, never act.** Anything that goes out (a reply, a DM, an email, a post) runs only after the founder approves
   it, on their own account. Never add automatic liking, following, commenting, several accounts or fake engagement.
   Sales has no send button: the founder opens the conversation and sends the draft themselves.
+- **A drafted answer promises nothing for the founder** (2026-12-26). When someone writes back, the Email agent drafts the
+  answer. A price, time, number or link the founder never wrote down is a blank, "[add your price]"
+  (`keepKnownFacts` in `lib/cmo/jobs/outreach-reply.ts`), and `outreach_reply_begin` refuses an email with a blank in it.
 - **Autopilot is the one exception, and it is narrow** (2026-11-12). A founder may turn it on per platform (X,
   Threads, LinkedIn) for single posts on an account they connected: the card says when it goes out, they can edit or
   skip it until then (6, 12 or 24 hours), and an untouched card is approved for them. Off by default, paid plans only.
