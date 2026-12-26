@@ -1,18 +1,17 @@
 # Ferreto
 
-**Find the people already asking for what you built.** Ferreto learns your business from its
-website, searches Reddit, Hacker News, Threads and Facebook groups for people describing the
-problem you solve, scores each conversation with quotes from it as evidence, and drafts a
-reply, a DM or an email that **you** send from your own account.
+**An email finder for small agencies that writes the email too.** Ferreto reads your agency's
+website, finds local businesses that could use your work, checks an email address for each one,
+and writes a cold email that **you** read and send from your own Gmail.
 
-- **Sales**: people asking, each with the thread's own words as proof, and drafts to reach them.
-  Each person is tracked from first contact to customer, so nobody is contacted twice.
-- **Post**: a week of posts for X, LinkedIn and Threads, written from what people said; you
-  approve it once.
-- **Video**: an editor for videos you record yourself: cut by editing the transcript, add
-  captions, B-roll and motion, export a version per platform.
+- **Email**: each business comes with what it does, why it is worth writing to, and a first
+  email. Two follow-ups are ready when they stay quiet, and a draft answer when they write back.
+- **Post**: five agents write posts for X, Threads, LinkedIn, Facebook and Reddit; nothing goes
+  out until you approve it, or turn on autopilot for a platform.
+- **Video**: an editor for videos you record yourself. It is off in the hosted version and works
+  when you run the code.
 
-Ferreto drafts and assists; it never sends, likes, follows or comments on its own.
+Ferreto drafts and assists; it never sends an email, likes, follows or comments on its own.
 
 The hosted version runs at [ferreto.io](https://ferreto.io). This repository is the full source
 of the web app, the editor and the video engine, released under the [GNU AGPL-3.0](LICENSE).
@@ -35,7 +34,8 @@ change must respect: **peak RAM per job < 2 GB**.
 
 ```
 apps/web/                  Next.js app: landing, blog, the app at /app, the editor, /api/v1
-  lib/cmo/                 Sales, Post and the job engine (jobs/, social/, writer/, loops.ts)
+  lib/cmo/                 the Email and Post agents' jobs and the job engine (jobs/, writer/, loops.ts)
+  lib/outreach/            the Email agent's screens, Gmail, replies and numbers
   lib/agent/               the editor Assistant: its tools are editor-core operations
   lib/departments/publish/ posting through Zernio
   lib/generate/            image, video and voice generation, with prompt moderation

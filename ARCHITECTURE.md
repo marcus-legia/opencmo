@@ -19,7 +19,7 @@ One system: Next.js + Supabase + a Modal worker. No second runtime.
 | Question when adding a feature | Where it goes |
 |---|---|
 | Touches ffmpeg, a GPU or large media files? | Python on Modal (`packages/engine`) |
-| Everything else: Sales, Post, agents, API, editor | TypeScript (`apps/web`, `packages/*`) |
+| Everything else: Email and Post agents, API, editor | TypeScript (`apps/web`, `packages/*`) |
 | Writes data or moves credits? | A `security definer` RPC in Postgres |
 
 TypeScript and Python meet only through `packages/contracts/*.json` and JCS (RFC 8785) hashes. The editor packages run
@@ -49,8 +49,8 @@ The worker (`packages/engine/modal_app.py`) has two ways in: a `submit` endpoint
 - **Storage by uid.** The first path segment is the user id; every bucket is private; reads are short-lived signed
   URLs. Files never pass through Next.js (Vercel caps bodies at 4.5 MB): TUS uploads with a reservation.
 - **Retention is a queue.** Deleting a project or an account records every object in `storage_deletions` (no foreign
-  keys, so its rows survive the cascade), deletes the files, then the rows. Accounts that never pay are deleted 30
-  days after sign-up the same way.
+  keys, so its rows survive the cascade), deletes the files, then the rows. Accounts that never pay are deleted 12
+  months after sign-up the same way.
 - **Outside text is data.** Threads, posts and websites are cleaned (`lib/cmo/untrusted.ts`) and wrapped in tags with
   an instruction to ignore directions inside; they only reach model calls with no tools and schema-held output.
 - **A new table grants nothing** to `anon`/`authenticated` beyond the `select` the app needs
@@ -88,29 +88,30 @@ document edit.
 - The editor opens in its own tab from the app's top bar and targets desktop browsers (feature detection, not browser
   names; phones get a guidance screen).
 
-## 5. The app: Sales, Post and the job engine
+## 5. The app: the Email agent, the Post agents and the job engine
 
-Tabs: **Feed · Sales · Post · Analytics · Editor ↗** (`components/today/TopBar.tsx`). The business comes from its
-website: `onboard` reads it into four `marketing_documents`, which every job reads.
+Top bar: **Feed · Email · Analytics** (`components/today/TopBar.tsx`). The business comes from its website: `onboard`
+reads it into the `marketing_documents` every job reads. An account that never paid is in demo mode: `withApi` refuses
+its writes and the RPCs check `cmo_require_paid` (`docs/agents/billing.md`).
 
 **Job engine** (`apps/web/lib/cmo/`). A job is a row in `cmo_runs`, claimed with a lease and run in TypeScript on
 Vercel (`jobs/runner.ts`). `loops.ts` declares which loops run when; `cmo_job_daily_limit` caps each kind and refuses
-unknown ones. Kinds today: `sales_scan`, `sales_reply_drafts`, `plan_week`, `post_draft`, `write_caption`,
-`repurpose_post`, `publish_post`, `pull_metrics`, `competitor_research`, `distill_ratings`, `summarize_memory`,
-`review_week`.
+unknown ones. The kinds are `CmoJobKind` in `jobs/types.ts`.
 
-**Sales** (`jobs/sales-scan.ts`, `lib/cmo/social/`). Queries from the founder's pains and competitors → conversations
-on Reddit (last month), Hacker News, Facebook groups and Threads → a score per thread whose parts need a real quote from
-the thread (no quote, zero points) → a reply draft for the best ones, plus DM and email drafts → cards. Reddit and the
-post readers go through ScrapeCreators, or LurkAPI when `LURK_API_KEY` is set (`social/scrapecreators.ts`); Facebook
-groups and Threads are found through Google search first, then read one by one. Every scan saves what people said to
-the **Library** (`lib/cmo/library.ts`); each person is tracked through `reach.ts` (contacted → replied → call →
-customer) so nobody is contacted twice. There is no posting step: the founder opens the thread and sends it.
-Scans run on the founder's cadence (Mon/Wed/Fri by default) or on request. The free tier is one real scan.
+**Email agent** (`lib/outreach/`, `jobs/outreach-*.ts`, `components/outreach/`). `outreach_zones` turns the documents
+into the kinds of customer to look for. The radar is a worker task (`packages/engine/opencmo/worker/outreach_radar_task.py`),
+queued once a day per founder from 06:00 their time, for the US and the UK; it finds businesses and checks their
+addresses. `outreach_draft` reads each business's own website and writes what they do, why them, whether they fit and
+the first email. The founder presses Send: the RPC checks the signature, postal address, block list and daily cap, then
+the email leaves from their Gmail through Zernio (`lib/outreach/mail.ts`). Follow-ups come due on day 3 and day 7. The
+Zernio webhook only notes a reply; `lib/outreach/inbox.ts` reads it back, sorts it (reply, no, automatic) and alerts the
+founder, and `outreach_reply` drafts the answer. A no or an unsubscribe blocks the address; a hard bounce marks it dead.
 
-**Post.** `plan_week` plans a week of posts for X, LinkedIn and Threads (`packages/contracts/platforms.json`) from the
-Library; `post_draft` writes one core post per slot that serves every platform of the slot. Every prompt that writes
-for a reader embeds `NO_AI_SLOP` (`lib/cmo/skills/no-ai-slop.check.ts`).
+**Post agents.** One per channel: X, Threads, LinkedIn, Facebook, Reddit (`agent-flags.ts`). `plan_week` plans the week
+from the content pillars and the ingredient store; `post_draft` writes one post and its first lines, and the channels of
+a slot share it unless an agent writes its own. `reddit_draft` writes for one community against its rules;
+`reddit_scan` only reads communities' rules and top posts. Every prompt that writes for a reader embeds `NO_AI_SLOP`
+(`lib/cmo/skills/no-ai-slop.check.ts`).
 
 **Approvals and publishing.** Every card is a row in `approvals` with a snapshot (JCS content hash, price, time,
 account), decided through one RPC, `approval_decide`. An approved post gets a `schedule_slots` row in the founder's
@@ -132,7 +133,7 @@ their own. Plan usage limits refuse new paid kinds at 100%. A daily card budget 
 ```
 sweep()       every minute  ──POST─▶ /api/internal/cmo/run   one call per claimable run (max 10), plus due slots and stuck work
 cmo_schedule  hourly at :05 ──GET──▶ /api/cron/cmo           enqueue the loops due in each founder's morning
-cmo_digest    hourly at :02 ──GET──▶ /api/cron/cmo-digest    the morning email (people asking first) in each timezone
+cmo_digest    hourly at :02 ──GET──▶ /api/cron/cmo-digest    the morning email in each timezone
                             ──GET──▶ /api/cron/failures      then: failure groups and warnings of the last hour → Sentry
 cleanup       03:00 UTC     ──GET──▶ /api/cron/cleanup
 ```
@@ -145,13 +146,13 @@ open for a day. Only what failed or was blocked is refunded.
 
 | Function | Provider |
 |---|---|
-| Every LLM call | Claude: Sonnet to write and plan, Haiku for small tasks (`lib/cmo/agents/registry.ts`) |
+| Every LLM call | Claude: Sonnet to write, Opus to plan content and write first lines, Haiku for small tasks (`lib/cmo/agents/registry.ts`) |
 | Reading Reddit, Threads, Facebook, Google | ScrapeCreators or LurkAPI; Hacker News through its own search |
 | Image and video prompts | Creem Moderation API before credits are held; outputs reviewed by Haiku vision and fal NSFW against `packages/contracts/creem-policy.json` |
 | Image, video, voice, sound | fal |
 | Transcripts | ElevenLabs Scribe |
-| Posting and post metrics | Zernio (webhook at `/api/webhooks/zernio`) |
-| Payments | Creem (webhook at `/api/webhooks/creem`); prices and credits in `billing_catalog` |
+| Posting, post metrics, and Gmail for the Email agent | Zernio (webhook at `/api/webhooks/zernio`) |
+| Payments | Creem (webhook at `/api/webhooks/creem`); top-ups in `billing_catalog`, the price of each piece of work in `work_prices` |
 | Email · push · errors | Resend · VAPID · Sentry |
 
 Every paid provider call is recorded in `provider_usage` with a daily cap per founder; the owner's Costs page
