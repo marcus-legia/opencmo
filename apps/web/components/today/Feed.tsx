@@ -447,6 +447,7 @@ export function Feed({ email: address }: { email?: string | null }) {
   // A slot that changes on its own (published, missed, moved from the Calendar in another tab).
   useLive("schedule_slots", userId ? `user_id=eq.${userId}` : null, reloadSide, Boolean(userId) && Boolean(live?.queue), false, "feed");
   const email = useEmailToday(data);
+  const [settingUp, setSettingUp] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 60_000);
@@ -619,7 +620,7 @@ export function Feed({ email: address }: { email?: string | null }) {
             }
           />
 
-          <SetupProgress />
+          <SetupProgress view={email.view} work={email.work} onShown={setSettingUp} />
 
           {state.status === "error" ? (
             <div className={EMPTY_BOX} role="alert">
@@ -634,7 +635,7 @@ export function Feed({ email: address }: { email?: string | null }) {
           ) : null}
 
           {/* The Email agent leads the page (owner, 2026-12-26); posts come with it, below. */}
-          {email.failed ? null : <EmailToday view={email.view} />}
+          {email.failed ? null : <EmailToday view={email.view} work={email.work} settingUp={settingUp} />}
 
           {/* The five channel agents (owner, 2026-12-17): what each is set to and what waits. Read only: every switch is
               on the agent's own page, so a tile is a link, never a control. One slim row above the drafts (owner,
