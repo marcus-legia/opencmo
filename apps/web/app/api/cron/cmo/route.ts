@@ -17,6 +17,9 @@ import { mailAdapter } from "@/lib/outreach/mail";
 import { enqueueDueLoops } from "@/lib/cmo/schedule";
 import { SITE_URL } from "@/lib/site";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { watchLive } from "@/lib/watch/flag";
+import { createReader } from "@/lib/watch/read";
+import { runWatch } from "@/lib/watch/run";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -65,6 +68,8 @@ async function run(request: NextRequest) {
   // Charge before writing: an account topped up now is not also told that it is low.
   await runAutoTopUps(admin);
   await sendCreditEmails(admin, emailSender(), { appUrl: SITE_URL });
+  // Competitors' public pages, a few each hour. Last of the hourly work, with its own time limit, and never fails it.
+  if (watchLive()) await runWatch(admin, createReader(), { budgetMs: 45_000, limit: 120 }).catch((error) => console.error("[cron] cmo watch", error));
   if (!loops) return NextResponse.json({ error: "Could not read users." }, { status: 500 });
   if (new Date().getUTCHours() !== 0) return NextResponse.json({ ...loops, expired, refreshed });
   const progress = await runProgressCheck(admin).catch((error) => {

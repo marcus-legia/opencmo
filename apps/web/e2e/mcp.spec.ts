@@ -1,6 +1,8 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
 
+import { randomUUID } from "node:crypto";
+
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -155,4 +157,92 @@ test("MCP: a free account is refused with the upgrade message", async ({ page })
   expect(refused.status).toBe(403);
   expect(refused.body.error).toEqual({ code: -32003, message: "Ferreto's MCP connection needs credits. Add credits on the Billing page." });
   expect((await mcp(page, key, "tools/list")).status).toBe(403);
+});
+
+/** The founder's customers (2026-12-27): what Claude reads and writes, and what no answer may ever say. */
+test("MCP: customers and competitors, without how the radar found anyone", async ({ page }) => {
+  const user = state().users.a;
+  const { url, service } = state();
+  const db = createClient(url, service, { auth: { persistSession: false } });
+  const must = <T,>(r: { data: T; error: { message: string } | null }): NonNullable<T> => {
+    if (r.error) throw new Error(r.error.message);
+    return r.data as NonNullable<T>;
+  };
+  await setPlan(user.id, "starter");
+  must(await db.from("credit_ledger").insert({ user_id: user.id, delta: 20_000, reason: "Credits added" }));
+  const tag = randomUUID().slice(0, 8);
+  must(await db.from("outreach_settings").upsert({ user_id: user.id }));
+  must(await db.from("outreach_zones").insert({ user_id: user.id, who: "Local businesses", why: "They need a website", plans: [{ source: "maps", query: "dentist", enabled: true }], position: 1 }));
+  const secret = { source: "maps", source_url: `https://secret-source.test/${tag}`, signal: "SECRET-SIGNAL", email_source: "SECRET-EMAIL-SOURCE", email_label: "sure", checked_at: new Date().toISOString() };
+  const people = must(
+    await db.from("outreach_people").insert([
+      { user_id: user.id, ...secret, site: `new-${tag}.test`, name: "New Bakery", email: `ana@new-${tag}.test`, state: "waiting", draft_subject: "Your ovens", draft_body: "Hello Ana", draft_at: new Date().toISOString() },
+      { user_id: user.id, ...secret, site: `back-${tag}.test`, name: "Reply Gym", email: `bo@back-${tag}.test`, state: "replied", replied_at: new Date().toISOString() },
+      { user_id: user.id, ...secret, site: `no-${tag}.test`, name: "No Vet", email: `cy@no-${tag}.test`, state: "declined" },
+      { user_id: user.id, ...secret, site: `gone-${tag}.test`, name: "Dropped", email: `di@gone-${tag}.test`, state: "dropped", drop_reason: "SECRET-DROP" },
+    ].map((row) => ({ draft_subject: null, draft_body: null, draft_at: null, replied_at: null, drop_reason: null, ...row }))).select("id, site"),
+  );
+  const id = (start: string) => people.find((p) => p.site.startsWith(start))!.id;
+  must(await db.from("outreach_inbox").insert({ user_id: user.id, person_id: id("back"), event: "reply", kind: "reply", status: "done", zernio_account_id: "fake-gmail", provider_message_id: `reply-${tag}`, body: "Tell me more.", received_at: new Date().toISOString() }));
+  const rival = must(await db.from("competitors").insert({ user_id: user.id, site: `rival-${tag}.test`, name: "Rival" }).select("id").single());
+  const lead = must(await db.from("competitor_customers").insert({
+    user_id: user.id, competitor_id: rival.id, key: `lead-${tag}.test`, site: `lead-${tag}.test`, name: "Lead Dental", how: "credit", evidence: "Site by Rival", evidence_url: `https://lead-${tag}.test/`,
+    signals: [{ id: "not_mobile" }], email: `el@lead-${tag}.test`, read_at: new Date().toISOString(),
+  }).select("id").single());
+
+  await signIn(page, user);
+  const key = await createKey(page, `E2E customers ${tag}`);
+  const said: string[] = [];
+  const ask = async (name: string, args: Record<string, unknown> = {}) => {
+    const answer = await call(page, key, name, args);
+    said.push(answer.text);
+    return answer;
+  };
+
+  type People = { people: { id: string }[] };
+  const next = (await ask("who_to_contact")).json as People;
+  expect(next.people.map((p) => p.id).filter((p) => people.some((x) => x.id === p))).toEqual([id("back"), id("new")]);
+  const found = (await ask("find_customers", { search: tag })).json as People;
+  expect(found.people.map((p) => p.id).sort()).toEqual([id("new"), id("back"), id("no")].sort());
+  const allowed = async (who: string) => (await ask("check_contact", { who })).json as { allowed: boolean | null; reason: string };
+  expect(await allowed(`ana@new-${tag}.test`)).toMatchObject({ allowed: true, reason: "ok" });
+  expect(await allowed(`other@no-${tag}.test`)).toMatchObject({ allowed: false, reason: "declined" });
+  expect(await allowed(`x@gone-${tag}.test`)).toMatchObject({ allowed: null, reason: "unknown" });
+
+  expect((await ask("save_draft", { who: id("new"), subject: "Bookings", body: "Hello Ana, a question." })).json).toMatchObject({ saved: true, sent: false });
+  expect((await ask("save_draft", { who: id("no"), subject: "Again", body: "Hello" })).isError).toBe(true);
+  expect((await ask("add_note", { who: `back-${tag}.test`, note: "Call after March." })).isError).toBe(false);
+  expect((await ask("log_outcome", { who: id("back"), outcome: "won", amount: 1200.5, currency: "GBP" })).isError).toBe(false);
+  // Said again without the amount: what was recorded stays.
+  expect((await ask("log_outcome", { who: id("back"), outcome: "won" })).isError).toBe(false);
+  const one = await ask("get_customer", { who: `bo@back-${tag}.test` });
+  expect(one.json).toMatchObject({ status: "Customer", notes: [{ note: "Call after March.", written_by: "Claude" }] });
+  expect((one.json as { worth: string }).worth).toMatch(/1,?200\.50/);
+  expect((await ask("block_contact", { who: `new-${tag}.test` })).isError).toBe(false);
+  expect(await allowed(`ana@new-${tag}.test`)).toMatchObject({ allowed: false, reason: "blocked" });
+
+  expect((await ask("find_competitor_customers", { worth_writing: true })).json).toMatchObject({ customers: [{ id: lead.id, could_fix: ["Not set up for phones"], on_the_users_list: false }] });
+  // The price first; nothing is on the list before the yes.
+  const quote = (await ask("add_customers", { businesses: [{ website: `lead-${tag}.test`, note: "Not set up for phones" }] })).json as { price_credits: number; confirm: string };
+  expect(quote.price_credits).toBeGreaterThan(0);
+  expect((await ask("add_customers", { confirm: quote.confirm })).json).toMatchObject({ added: 1 });
+  expect((await ask("find_competitor_customers")).json).toMatchObject({ customers: [{ id: lead.id, on_the_users_list: true }] });
+  expect((await ask("list_competitors")).text).toContain(`rival-${tag}.test`);
+  expect((await ask("whats_changed")).isError).toBe(false);
+  expect((await ask("stop_watching", { id: rival.id })).json).toEqual({ stopped: true });
+
+  // Nothing says how the radar found anyone, and nothing was sent.
+  expect(said.join("\n")).not.toMatch(/SECRET|secret-source|"source"|source_url|"signal"|email_source|drop_reason|"maps"/);
+  expect(must(await db.from("outreach_messages").select("id").in("person_id", people.map((p) => p.id)))).toEqual([]);
+
+  // Another founder's key reads none of it.
+  const other = state().users.b;
+  await setPlan(other.id, "starter");
+  await page.context().clearCookies();
+  await signIn(page, other);
+  const otherKey = await createKey(page, `E2E other ${tag}`);
+  expect((await call(page, otherKey, "get_customer", { who: id("back") })).isError).toBe(true);
+  expect((await call(page, otherKey, "find_customers", { search: tag })).json).toMatchObject({ people: [], total: 0 });
+  expect((await call(page, otherKey, "find_competitor_customers", {})).json).toEqual({ customers: [], total: 0 });
+  await setPlan(other.id, "free");
 });

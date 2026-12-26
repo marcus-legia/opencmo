@@ -89,9 +89,10 @@ apps/web/               Next.js app; app/api/v1 = API (reads under RLS, writes v
   lib/generate/         AI media generation
   lib/cmo/              the Email and Post agents' jobs, and the job engine
   lib/outreach/         the Email agent's screens, Gmail (through Zernio), replies and numbers
+  lib/watch/            competitors' public pages and whom they show as customers (cron and "Check now"), behind `OPENCMO_WATCH`; honours robots.txt
   lib/mcp/              MCP server (API keys → short-lived user JWT under RLS)
   app/api/webhooks/     inbound webhooks: payments (Creem) and Zernio, each → one atomic RPC
-  lib/supabase/admin.ts service role — only webhooks, crons, CMO runner, MCP key lookup, Assistant ledger, caption translation refunds, health probe (`lib/ops/health.ts`)
+  lib/supabase/admin.ts service role — only webhooks, crons, CMO runner, MCP key lookup, Assistant ledger, caption translation refunds, health probe (`lib/ops/health.ts`), the competitor watch (`lib/watch/run.ts`, after the route checked whose competitor it is)
 supabase/migrations/    at the repo ROOT; every migration needs a pgTAP test in supabase/tests/
 scripts/dev.mjs         one-command dev stack
 ```

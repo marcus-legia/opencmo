@@ -118,6 +118,8 @@ export type RadarPerson = {
 };
 
 export type RadarView = {
+  /** The founder can keep notes on a person (`lib/watch/flag.ts`). */
+  notes?: boolean;
   settings: RadarSettings;
   zones: RadarZone[];
   people: RadarPerson[];
