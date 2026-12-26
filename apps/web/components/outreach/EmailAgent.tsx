@@ -46,6 +46,8 @@ type DraftZone = Omit<RadarZone, "id"> & { id?: string; key: string };
 const toDraft = (zones: RadarZone[]): DraftZone[] =>
   zones.map((z) => ({ ...z, key: z.id }));
 const POLL_MS = 8000;
+/** With nothing running, a reply can still land: the page says it shows here as soon as someone writes back. */
+const IDLE_POLL_MS = 30_000;
 
 export type EmailTab = "drafts" | "replies" | "numbers" | "radar" | "settings";
 const EMAIL_TABS: { tab: EmailTab; label: string; href: string }[] = [
@@ -135,12 +137,13 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
   const work = useWork(working, () => void api<RadarView>("/outreach").then(take, () => undefined));
   const live = working || view?.conversations.some((c) => c.reply?.writing);
   useEffect(() => {
-    if (!live) return;
+    if (demo && !live) return;
     const timer = setInterval(() => {
+      if (!live && document.visibilityState !== "visible") return;
       void api<RadarView>("/outreach").then(take, () => undefined);
-    }, POLL_MS);
+    }, live ? POLL_MS : IDLE_POLL_MS);
     return () => clearInterval(timer);
-  }, [live, take]);
+  }, [demo, live, take]);
 
   /** Every control of the panel saves the moment it moves (as on the channel agents' panel). */
   const saveSettings = (next: RadarChange) => {

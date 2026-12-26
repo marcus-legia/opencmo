@@ -99,7 +99,7 @@ export function postWhen(proposed: NonNullable<Extract<Card["body"], { kind: "po
   return proposed.mode === "publish"
     ? `Goes out ${when} on ${where}${proposed.handle ? ` (${proposed.handle})` : ""}, your time.`
     // No account: nothing is scheduled until one is connected (20270206040000, 20270206090000).
-    : `No ${where} account is connected, so nothing goes out at ${when}. Connect ${where} on the Post page and it is scheduled, or post it yourself.`;
+    : `No ${where} account is connected, so nothing goes out at ${when}. Connect ${where} in Settings and it is scheduled, or post it yourself.`;
 }
 
 /**

@@ -41,6 +41,11 @@ for (const no of [
   "Don't email me",
   "do not email me",
   "Stop",
+  "No thanks, please remove me.",
+  "Hi, not interested. Thanks!",
+  "Sorry, we're not interested.",
+  "Please remove me from your list",
+  "No thanks\nPlease take me off your list",
   "No thanks\n\nSent from my iPhone",
   "no\n-- \nAna Lee\nCEO, Acme",
 ]) {
@@ -54,6 +59,9 @@ for (const real of [
   "Yes please",
   "How much is it?",
   "no thanks ana",
+  "No, how much is it?",
+  "Thanks, no rush",
+  "Hi, thanks!",
   "",
   "Stop by our booth next week!",
 ]) {

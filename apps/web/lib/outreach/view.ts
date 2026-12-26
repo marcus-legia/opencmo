@@ -192,7 +192,7 @@ export function statusLine(
         : `${head} It has read every place it can: add a place or a way to search.`;
     }
     case "failed":
-      return "Today's search stopped before it finished. It tries again tomorrow.";
+      return "The search stopped before it finished. It tries again on its own.";
     default:
       return "The first search starts soon.";
   }

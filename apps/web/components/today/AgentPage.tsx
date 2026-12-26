@@ -206,7 +206,9 @@ export function AgentPage({ channel, compact = false }: { channel: AgentChannel;
             line={
               agent.state === "paused"
                 ? "Paused: it drafts nothing and sends nothing."
-                : "Active: it drafts on its plan, and you approve every post."
+                : agent.state === "active"
+                  ? "Active: it drafts on its plan, and you approve every post."
+                  : "Off: turn it on and it drafts posts for you to approve."
             }
           >
             <label className="flex items-center gap-2 text-[13px] text-muted-foreground">

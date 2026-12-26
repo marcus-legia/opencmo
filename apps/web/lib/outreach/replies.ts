@@ -9,7 +9,7 @@ import type { Money } from "./numbers";
 
 export type ReplyKind = "reply" | "no" | "auto";
 
-/** The whole new text of a "no", once punctuation is gone and it is lower case. */
+/** The whole new text of a "no" (or each part of it), once punctuation is gone and it is lower case. */
 const NO_PHRASES = new Set([
   "no",
   "nope",
@@ -28,7 +28,24 @@ const NO_PHRASES = new Set([
   "do not email me",
   "please dont email me",
   "please do not email me",
+  "not interested thanks",
+  "im not interested",
+  "i am not interested",
+  "were not interested",
+  "we are not interested",
+  "please remove me from your list",
+  "remove me from your list",
+  "remove us",
+  "please remove us",
+  "unsubscribe me",
+  "please unsubscribe",
+  "please unsubscribe me",
+  "please stop",
+  "stop emailing me",
+  "please stop emailing me",
 ]);
+/** Said around a no, and nothing on their own. */
+const POLITE = new Set(["thanks", "thank you", "thx", "sorry", "hi", "hello", "hey"]);
 const NO_MAX = 60;
 
 const AUTO_SUBJECT =
@@ -88,7 +105,16 @@ export function plainWords(text: string): string {
 
 export function isNo(text: string): boolean {
   const words = plainWords(text);
-  return words.length > 0 && words.length <= NO_MAX && NO_PHRASES.has(words);
+  if (words.length === 0 || words.length > NO_MAX) return false;
+  if (NO_PHRASES.has(words)) return true;
+  // "No thanks, please remove me.": two plain noes. Every part must be one, so "No thanks, but ask Ana" stays a reply.
+  // A question is never a no.
+  if (text.includes("?")) return false;
+  const parts = text.split(/[.,;:!\n]+/).map(plainWords).filter(Boolean);
+  return (
+    parts.some((part) => NO_PHRASES.has(part)) &&
+    parts.every((part) => NO_PHRASES.has(part) || POLITE.has(part))
+  );
 }
 
 /** The reply's own words: a signature after "-- " and a phone's "Sent from my…" line are not part of it. */
@@ -103,7 +129,7 @@ export function newWords(text: string): string {
     if (/^\s*>/.test(line)) continue;
     if (line.trim()) lines.push(line.trim());
   }
-  return lines.join(" ");
+  return lines.join("\n");
 }
 
 /** `text`: the reply without the quoted email under it (Zernio's `clean.text`). */

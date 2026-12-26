@@ -239,7 +239,7 @@ export function AgentWriter({ channel }: { channel?: AgentChannel } = {}) {
 
   function write() {
     focusChat();
-    const prompt = channel ? `Write a ${PLATFORM_LABEL[channel]} post` : askPrompt.prompt;
+    const prompt = channel ? `Write ${channel === "x" ? "an" : "a"} ${PLATFORM_LABEL[channel]} post` : askPrompt.prompt;
     fillChat(`${prompt}${ask.trim() ? `: ${ask.trim()}` : "."}`);
     setAsk("");
   }
