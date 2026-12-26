@@ -116,6 +116,12 @@ function Layer({ piece, part, strict }: { piece: Piece; part: "Scene" | "Behind"
   );
 }
 
+/** `inset: "10px 5%"` as its four sides. */
+function insetBox(inset: string | number): React.CSSProperties {
+  const [top, right = top, bottom = top, left = right] = typeof inset === "number" ? [inset] : inset.trim().split(/\s+(?![^(]*\))/);
+  return { top, right, bottom, left };
+}
+
 export function Edit(scene: SceneProps) {
   const frame = useCurrentFrame();
   const { isRendering } = useRemotionEnvironment();
@@ -145,12 +151,15 @@ export function Edit(scene: SceneProps) {
     }
     Object.assign(moved, style, { transform: [moved.transform, style.transform].filter(Boolean).join(" ") || undefined });
   }
+  // One side at a time: React empties `inset` along with a `left` that the next frame no longer sets, and the video stays off its place.
+  const { inset, ...box } = moved;
   const still = scene.stills?.[frame];
-  const picture = { width: "100%", height: "100%", objectFit: scene.fit === "fit" ? "contain" : "cover", display: "block" } as const;
+  // A crop from above and below keeps the upper part, where the face is.
+  const picture = { width: "100%", height: "100%", objectFit: scene.fit === "fit" ? "contain" : "cover", objectPosition: "50% 30%", display: "block" } as const;
   return (
     <AbsoluteFill style={{ background: "#000" }}>
       {pieces.map((piece) => <Layer key={`behind-${piece.effect.id}`} piece={piece} part="Behind" strict={isRendering} />)}
-      <div style={{ position: "absolute", inset: 0, overflow: "hidden", ...moved }}>
+      <div style={{ position: "absolute", overflow: "hidden", ...insetBox(inset ?? 0), ...box }}>
         {scene.stills ? still ? <Img src={still} style={picture} /> : null : <OffthreadVideo src={Remotion.staticFile(scene.footage)} style={picture} pauseWhenBuffering />}
       </div>
       {pieces.map((piece) => <Layer key={piece.effect.id} piece={piece} part="Scene" strict={isRendering} />)}

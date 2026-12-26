@@ -14,6 +14,8 @@ import postcss from "postcss";
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const web = join(root, "../../apps/web");
 const dist = join(root, "dist");
+/** In the order the page shows them. */
+const STYLES = ["clean", "punch", "editorial", "product", "documentary", "collage", "podcast", "developer", "numbers", "question"];
 
 await rm(dist, { recursive: true, force: true });
 await mkdir(join(dist, "web"), { recursive: true });
@@ -58,6 +60,15 @@ async function page() {
   await cp(join(root, "src/web/index.html"), join(dist, "web/index.html"));
   await cp(join(root, "src/web/player.html"), join(dist, "web/player.html"));
   await cp(join(web, "public/icon.svg"), join(dist, "web/icon.svg"));
+  // What the page shows of each style; the scenes have no picture of their own.
+  await mkdir(join(dist, "web/styles"));
+  const styles = [];
+  for (const id of STYLES) {
+    const source = await readFile(join(root, `src/styles/${id}.md`), "utf8");
+    styles.push({ id, name: /^name: (.*)$/m.exec(source)[1], look: /^look: (.*)$/m.exec(source)[1] });
+    await cp(join(root, `src/styles/${id}.jpg`), join(dist, `web/styles/${id}.jpg`));
+  }
+  await writeFile(join(dist, "web/styles.json"), JSON.stringify(styles));
   for (const font of ["geist", "geist-mono"]) await cp(join(root, `../clip-media/fonts/${font}.woff2`), join(dist, `web/fonts/${font}.woff2`));
 }
 

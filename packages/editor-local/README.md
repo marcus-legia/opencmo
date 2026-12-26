@@ -42,8 +42,23 @@ install [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and set the first
 | Open | `open_video`, `list_projects`, `get_project`, `open_editor` |
 | Cut and frame | `find_quiet_parts`, `cut`, `set_frame` |
 | Words | `transcribe`, `add_transcript`, `get_transcript` |
+| Styles | `list_styles`, `use_style` |
 | Effects | `read_guide`, `write_effect`, `remove_effect`, `add_media`, `undo` |
 | Look and export | `look`, `export_video`, `export_status` |
+
+## Styles
+
+Ten looks for a whole video (Clean, Punch, Editorial, Product, Documentary, Paper cut, Podcast, Developer, Numbers,
+Question), each with a title, captions, points and more, on wide and vertical video. An eleventh set, `scenes`, holds the
+six finished clips of `packages/clip-motion/templates` (MIT, from OpusClip's remakes). The user names a style or Claude picks one.
+
+A style is one file, `src/styles/<id>.md`: its look, then each piece with the words it takes and its code. A piece becomes
+an ordinary effect, so its code is shown and can be changed. Everything in the ten was written for this package. To add
+one, write the file, name it in `src/styles.ts` and `scripts/build.mjs`, and draw it:
+
+```bash
+npm run build && node scripts/previews.mjs /tmp/styles clean    # sheets to look at, and the picture the page shows
+```
 
 ## What to know before changing it
 

@@ -2,7 +2,7 @@
 
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, extname, join, resolve } from "node:path";
 import { homedir } from "node:os";
@@ -67,11 +67,31 @@ export async function readSource(file: string): Promise<Source> {
   return { file, width: info.video.width, height: info.video.height, duration: await pictureLength(file, info.duration), hasAudio: info.channels > 0, needsPreview: !(await playable(file)) };
 }
 
+/**
+ * ffprobe reads a file called .jpg with `image2`, which is not in USER_INPUT because it also takes patterns of files:
+ * a file that starts as a JPEG is read as the one picture it is.
+ */
+async function jpegSize(file: string): Promise<{ width: number; height: number } | null> {
+  const start = Buffer.alloc(3);
+  const handle = openSync(file, "r");
+  try {
+    readSync(handle, start, 0, 3, 0);
+  } finally {
+    closeSync(handle);
+  }
+  if (start.toString("hex") !== "ffd8ff") return null;
+  const { stdout } = await run("ffprobe", ["-v", "error", ...USER_INPUT, "-f", "jpeg_pipe", "-show_entries", "stream=width,height", "-of", "csv=p=0", file]);
+  const [width, height] = stdout.trim().split(",").map(Number);
+  return width && height ? { width, height } : null;
+}
+
 /** A picture, a clip or a sound the code can show or play by name. */
 export async function readMedia(file: string, name: string): Promise<Media> {
   const type = typeOf(file);
   if (!type) throw new UserError(`${basename(file)} is not a video, image or sound file.`);
   await requireFfmpeg();
+  const jpeg = type === "image" ? await jpegSize(file).catch(() => null) : null;
+  if (jpeg) return { name, type, file, ...jpeg };
   const info = await probe(file).catch(() => null);
   if (!info || (type !== "audio" && !info.video)) throw new UserError(`${basename(file)} could not be read.`);
   if (type === "video" && !(await playable(file))) throw new UserError(`${basename(file)} is in a format a browser cannot play. Save it as an H.264 MP4 first.`);

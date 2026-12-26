@@ -315,18 +315,39 @@ function Track({ at, scene, selected, onSeek, onPick }: { at: number; scene: Sce
   );
 }
 
+type Look = { id: string; name: string; look: string };
+
 function Empty() {
   const [copied, setCopied] = useState<string | null>(null);
+  const [looks, setLooks] = useState<Look[]>([]);
+  useEffect(() => void fetch("/styles.json").then((response) => response.json()).then(setLooks, () => undefined), []);
+  const copy = (ask: string) => void navigator.clipboard.writeText(ask).then(() => setCopied(ask));
   return (
-    <div className="flex flex-1 flex-col gap-5 overflow-auto p-6">
+    <div className="flex flex-1 flex-col gap-6 overflow-auto p-5">
       <div className="flex flex-col gap-1.5">
-        <h2 className="text-base font-semibold">Tell Claude what you want</h2>
-        <p className="text-sm text-muted-foreground">Claude writes the edit as code. You see it here, and on your video, as soon as it is written.</p>
+        <h2 className="text-base font-semibold">Pick a style, or say what you want</h2>
+        <p className="text-sm text-muted-foreground">Click to copy, then paste it to Claude. The edit appears here as Claude writes it.</p>
       </div>
+      <ul className="grid grid-cols-2 gap-3">
+        {looks.map(({ id, name, look }) => {
+          const ask = `Edit this video in the ${name} style`;
+          return (
+            <li key={id}>
+              <button type="button" title={look} onClick={() => copy(ask)} className="group flex w-full cursor-pointer flex-col gap-2 rounded-lg text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                <span className="relative block overflow-hidden rounded-lg border">
+                  <img src={`/styles/${id}.jpg`} alt="" className="aspect-video w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                  {copied === ask ? <span className="absolute inset-0 flex items-center justify-center gap-1.5 bg-background/80 text-sm font-medium"><Check /> Copied</span> : null}
+                </span>
+                <span className="text-sm font-medium">{name}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
       <ul className="flex flex-col gap-2">
         {ASKS.map((ask) => (
           <li key={ask}>
-            <Button variant="outline" className="h-auto w-full justify-between gap-4 py-3 text-left font-normal whitespace-normal" onClick={() => void navigator.clipboard.writeText(ask).then(() => setCopied(ask))}>
+            <Button variant="outline" className="h-auto w-full justify-between gap-4 py-3 text-left font-normal whitespace-normal" onClick={() => copy(ask)}>
               {ask}
               <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">{copied === ask ? <><Check className="size-3.5" /> Copied</> : <><Copy className="size-3.5" /> Copy</>}</span>
             </Button>

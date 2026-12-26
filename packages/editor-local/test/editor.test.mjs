@@ -152,10 +152,35 @@ test("the guide's own examples work", async () => {
   await ok("write_effect", { name: "Push in", start: 4, end: 5, code: push });
 });
 
+test("a style's piece takes the user's words, and nothing of the example", async () => {
+  const { styles } = await ok("list_styles");
+  assert.equal(styles.length, 11);
+  for (const { style } of styles) {
+    const { pieces } = await ok("list_styles", { style });
+    assert.ok(pieces.length >= 5 && pieces.every((piece) => piece.what && piece.text), style);
+  }
+  const made = await ok("use_style", { style: "numbers", piece: "number", text: { to: 12, label: 'He said "yes"' }, start: 4, end: 7, accent: "#ff0000" });
+  assert.equal(made.saved.name, "Numbers number");
+  const { code } = await ok("get_project", { effect_id: made.saved.effect_id });
+  assert.match(code, /const accent = "#ff0000";/);
+  assert.match(code, /label: "He said \\"yes\\""/);
+  assert.doesNotMatch(code, /bookings/);
+  const again = await ok("use_style", { style: "numbers", piece: "number", text: { to: 13, label: "calls" }, effect_id: made.saved.effect_id });
+  assert.deepEqual(again.saved, made.saved);
+  await refused("use_style", { style: "clean", piece: "points", text: { title: "Only a title" } }, /still needs "points"/);
+  await refused("use_style", { style: "clean", piece: "title", text: { title: "Hi", colour: "red" } }, /has no "colour"/);
+  await refused("use_style", { style: "clean", piece: "title", text: { title: 5 } }, /must be a text/);
+  await refused("use_style", { style: "scenes", piece: "type-snap", text: {} }, /vertical/);
+  await refused("use_style", { style: "nothing", piece: "title" }, /There are: clean/);
+  await ok("remove_effect", { effect_id: made.saved.effect_id });
+});
+
 test("uses the user's own picture", async () => {
   const { name } = await ok("add_media", { path: join(dir, "logo.png") });
   const made = await ok("write_effect", { name: "Logo", start: 6, end: 7, code: `return function Scene() { return <kit.Image name="${name}" x={0} y={0} w={300} h={300} />; };` });
   near(colour(made.images[1], 0.05, 0.05), RED);
+  ffmpeg("-i", join(dir, "logo.png"), join(dir, "photo.jpg"));
+  assert.equal((await ok("add_media", { path: join(dir, "photo.jpg") })).name, "photo");
   await refused("add_media", { path: join(dir, "talk.srt") }, /./);
 });
 
@@ -198,13 +223,19 @@ test("the page reads the edit, plays its picture, undoes and removes", async () 
 });
 
 test("exports what the page shows, and never over a file", async () => {
+  // Once this ends the video is back in its place.
+  const moves = "return { footage: () => ({ left: 400, top: 200, width: 600, height: 400 }) };";
+  const { saved } = await ok("write_effect", { name: "Aside", code: moves, start: 3, end: 3.5 });
   const task = await exported({ resolution: "720p" });
+  await ok("remove_effect", { effect_id: saved.effect_id });
   assert.equal(task.status, "done", task.error);
   assert.equal(task.size, "1280x720");
   assert.ok(Math.abs(seconds(task.file) - 8) < 0.1, String(seconds(task.file)));
   near(colour(task.file, 0.5, 0.5, 0.5), GREEN);
   near(colour(task.file, 0.5, 0.5, 1.5), BLUE);
   near(colour(task.file, 0.05, 0.05, 6.5), RED);
+  near(colour(task.file, 0.05, 0.05, 3.2), [0, 0, 0]);
+  near(colour(task.file, 0.05, 0.05, 4.5), colour(task.file, 0.95, 0.95, 4.5));
   assert.notEqual((await exported({ resolution: "720p" })).file, task.file);
   await refused("export_video", { path: video }, /./);
   await refused("export_video", { path: join(dir, "out.txt") }, /mp4/);
@@ -234,7 +265,11 @@ test("takes hundreds of cuts, and an iPhone's file", async () => {
   assert.ok(opened.frame.height > opened.frame.width, JSON.stringify(opened.frame));
   const ranges = Array.from({ length: 140 }, (_, index) => ({ start: index * 0.07, end: index * 0.07 + 0.034 }));
   const { seconds: left } = await ok("cut", { ranges });
+  // Once this ends the video is back in its place.
+  const moves = "return { footage: () => ({ left: 400, top: 200, width: 600, height: 400 }) };";
+  const { saved } = await ok("write_effect", { name: "Aside", code: moves, start: 3, end: 3.5 });
   const task = await exported({ resolution: "720p" });
+  await ok("remove_effect", { effect_id: saved.effect_id });
   assert.equal(task.status, "done", task.error);
   assert.ok(Math.abs(seconds(task.file) - left) < 0.1, `${seconds(task.file)} instead of ${left}`);
 });
