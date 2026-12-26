@@ -24,27 +24,26 @@ test("AI CMO: lập lịch, soạn bài X, duyệt, đánh dấu đã đăng, qu
     strategy: { icp: "Freelancers who invoice 3 to 15 clients a month and hate chasing payments.", pains: ["Late payments", "Awkward follow-ups"], positioning: "Invoicing that follows up for you.", value_props: ["Get paid faster"] },
     brand: { voice: "Plain and friendly, a little dry.", avoid: ["revolutionary"] },
     competitors: { competitors: [{ name: "FreshBooks", website: "https://www.freshbooks.com", difference: "Simpler" }] },
-    post_plan: { topics: ["The 3-7-14 reminder rule", "Why invoices go unpaid"], channels: ["x"], rhythm: "Daily" },
+    post_plan: { topics: ["The 3-7-14 reminder rule", "Why invoices go unpaid"], channels: ["x"], rhythm: "Daily",
+      pillars: [{ name: "Late payments", promise: "Get paid without chasing", standing: "", proof: "reasoned", evidence: [], formats: [] }] },
   };
   for (const [kind, body] of Object.entries(docs)) {
     const { error: insertError } = await admin.from("marketing_documents").insert({ user_id: userId, kind, version: 1, body, created_by: "agent" });
     if (insertError) throw new Error(insertError.message);
   }
-  // Wave 3 B3: the week's posts are written from the Library, and an empty one plans none. Two conversations under one
-  // theme give the planner something to write from. They are dismissed, so the Sales feed below shows only
-  // the scan's own threads.
-  const { data: theme, error: themeError } = await admin.from("library_themes").insert({ user_id: userId, name: "Late payments" }).select("id").single();
-  if (themeError || !theme) throw new Error(themeError?.message ?? "no theme");
-  for (const n of [1, 2]) {
-    const { data: opp, error: oppError } = await admin
-      .from("opportunities")
-      .insert({ user_id: userId, platform: "reddit", url: `https://www.reddit.com/r/freelance/comments/e2e${n}${Date.now()}/late/`, community: "freelance", title: "Clients pay late", score: 70, reply: "", status: "dismissed" })
-      .select("id")
-      .single();
-    if (oppError || !opp) throw new Error(oppError?.message ?? "no opportunity");
-    const { error: entryError } = await admin.from("library_entries").insert({ opportunity_id: opp.id, user_id: userId, theme_id: theme.id,
-      summary: "Clients pay invoices weeks late", quotes: [{ kind: "pain", text: "I chase every invoice three times." }], platform: "reddit", community: "r/freelance" });
-    if (entryError) throw new Error(entryError.message);
+  // The week's posts are written from the pillars' ingredients (since 2026-12-20), and an empty shelf plans none.
+  const lines = ["The third reminder gets most late invoices paid", "A due date in the subject line is read first", "Freelancers wait to chase because it feels rude",
+    "A deposit filters out clients who pay late", "Friday reminders are opened on Monday", "One link to pay beats a bank transfer", "Clients forget invoices, they rarely refuse them"];
+  const { error: shelfError } = await admin.from("ingredients").insert(lines.map((line) => ({ user_id: userId, pillar: "Late payments", line, kind: "tip", origin: "founder" })));
+  if (shelfError) throw new Error(shelfError.message);
+
+  // Only a connected account gets posts of its own (since 2026-12-19).
+  for (const step of [
+    await admin.rpc("zernio_profile_save", { p_user: userId, p_profile: `prof-${userId}` }),
+    await admin.rpc("social_account_save", { p_user: userId, p_platform: "x", p_handle: "@founder", p_avatar_url: null, p_zernio_account_id: `acc-${userId}` }),
+    await admin.from("profiles").update({ posting_plan: { text: { x: 1, threads: 0, linkedin: 0, facebook: 0 }, video: { tiktok: 0, instagram: 0, youtube: 0 } } }).eq("id", userId),
+  ]) {
+    if (step.error) throw new Error(step.error.message);
   }
 
   await signIn(page, { email, password, id: userId });

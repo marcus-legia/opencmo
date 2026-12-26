@@ -469,6 +469,10 @@ async function main(): Promise<void> {
     assert.equal(created.status, 200, JSON.stringify(created.body));
     const { capture_id, status } = created.body as { capture_id: string; status: string };
     assert.equal(status, "pending");
+    // Claimed by hand at once: the E2E stack runs a real worker, which would take the task and fail on this address.
+    const { data: row } = await admin.from("page_captures").select("task_id").eq("id", capture_id).single();
+    const attempt = crypto.randomUUID();
+    assert.ifError((await admin.from("tasks").update({ status: "running", attempt_id: attempt }).eq("id", row!.task_id)).error);
     const again = await callApi(a, "/captures", { method: "POST", body: JSON.stringify({ url: "https://GITHUB.com/owner/repo#readme" }) });
     assert.equal((again.body as { capture_id: string }).capture_id, capture_id, "same page within 24 h: same capture");
     assert.equal(((await callApi(a, `/captures/${capture_id}`)).body as { status: string }).status, "pending");
@@ -476,9 +480,6 @@ async function main(): Promise<void> {
     assert.equal((await callApi(a, `/captures/${capture_id}/image?resolve=1`)).status, 404, "nothing to show before it is ready");
 
     // The worker's side, by hand: files at the fixed paths, then the completion RPC.
-    const { data: row } = await admin.from("page_captures").select("task_id").eq("id", capture_id).single();
-    const attempt = crypto.randomUUID();
-    assert.ifError((await admin.from("tasks").update({ status: "running", attempt_id: attempt }).eq("id", row!.task_id)).error);
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==", "base64");
     const boxes = { url: "https://github.com/owner/repo", title: "owner/repo", width: 1280, height: 900, scale: 2, runs: [{ text: "24", rect: [10, 20, 18, 20] }] };
     assert.ifError((await admin.storage.from("captures").upload(`${a.userId}/${capture_id}/page.png`, png, { contentType: "image/png" })).error);
