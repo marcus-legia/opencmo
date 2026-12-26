@@ -59,7 +59,7 @@ const cases: { label: string; founder: string; target: OutreachDraftTarget; site
 ];
 
 /** Claims the writer cannot know from a page's words, and words that only fit a software founder. */
-const DOUBTFUL = /\b(?:slow(?:ly)?|outdated|old-fashioned|rank(?:s|ing)?|traffic|page speed|losing (?:customers|patients|jobs)|founders?|startup|SaaS)\b/i;
+const DOUBTFUL = /\b(?:slow(?:ly)?|outdated|old-fashioned|rank(?:s|ing)?|traffic|page speed|losing (?:customers|patients|jobs)|pages I read|(?:did not|didn't) see|patient forms?|(?:free|open|available) (?:for|on) any|founders?|startup|SaaS)\b/i;
 
 await Promise.all(
   cases.map(async (c) => {
