@@ -1,6 +1,6 @@
 /**
  * Writes first cold emails with a real model, from made-up agencies to made-up businesses, and prints them to be read.
- * Nothing is read from or written to a database, and nothing is sent. COSTS API MONEY (one Sonnet call per email, and one or two Haiku calls to check it).
+ * Nothing is read from or written to a database, and nothing is sent. COSTS API MONEY (one Sonnet call per email, a short check of each, and one more per email that is mended).
  *
  *     cd apps/web && ANTHROPIC_API_KEY=… NODE_OPTIONS=--conditions=react-server npx tsx scripts/try-email.mts
  *
@@ -57,6 +57,25 @@ const cases: { label: string; founder: string; target: OutreachDraftTarget; site
     target: target("Lakeside Party Rentals", "lakesideparty.test", "Event rental shops", "rent@lakesideparty.test"),
     site: "Lakeside Party Rentals\nTents, tables and chairs\nWe set up 20 by 40 frame tents for weddings and reunions around Lake Travis. Call to check what is free on your date.",
   },
+  // Added after the prompts were tuned on the ones above, to see that they hold for others.
+  {
+    label: "web agency to a roofer (facts about one person and one kind of customer)",
+    founder: senders.web,
+    target: target("Bluebonnet Roofing", "bluebonnetroofing.test", "Roofers", "office@bluebonnetroofing.test"),
+    site: "Bluebonnet Roofing\nRoof repair and replacement in Waco\nRepairs | Replacement | Insurance claims\nOur foreman Dale Pruitt is a certified metal roof installer. Homeowners with storm damage get a free inspection. Commercial jobs are quoted by email within two working days.",
+  },
+  {
+    label: "agency with one line about itself to a restaurant",
+    founder: JSON.stringify({ product: { name: "Fernway", category: "Agency", one_liner: "We make short videos for restaurants." }, strategy: { icp: "Independent restaurants in Bristol" } }),
+    target: target("Quay Street Kitchen", "quaystreetkitchen.test", "Restaurants", "hello@quaystreetkitchen.test"),
+    site: "Quay Street Kitchen\nSmall plates by the harbour\nMenu | Private hire | Find us\nOpen Wednesday to Sunday. The upstairs room seats 24 for private hire. Head chef Imran Qureshi cooked in Lisbon for six years.",
+  },
+  {
+    label: "SEO agency to a dog groomer, no website read",
+    founder: senders.seo,
+    target: target("Muddy Paws", "muddypaws.test", "Dog groomers", "hi@muddypaws.test"),
+    site: "",
+  },
 ];
 
 /** Claims the writer cannot know from a page's words, and words that only fit a software founder. */
@@ -71,9 +90,9 @@ for (let run = 1; run <= RUNS; run++) {
     cases.map(async (c) => {
       const caught: string[] = [];
       let round = 0;
-      const draft = await writeFirstEmail(think, c.founder, c.target, c.site, (facts) => {
+      const draft = await writeFirstEmail(think, c.founder, c.target, c.site, (problems) => {
         round += 1;
-        for (const p of facts.problems) caught.push(`round ${round}, line ${p.line}: "${p.claim}" -> ${p.fix ? `"${p.fix}"` : "(line removed)"}`);
+        for (const p of problems) caught.push(`round ${round}, line ${p.line}: ${p.problem}`);
       });
       const { subject, body } = cleanDraft(draft, c.target, `${c.site}\n${c.target.name}`);
       const look = cleanLook(draft, c.target, c.site !== "");

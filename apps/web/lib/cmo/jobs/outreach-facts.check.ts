@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 import { toServices } from "../services";
 import { writeFirstEmail, type DraftRaw } from "./outreach-draft";
-import { applyFacts, factsPrompt, sentences, tooThin, type Facts } from "./outreach-facts";
+import { factsPrompt, mendPrompt, problemsOf, sentences, withoutLines, type Facts } from "./outreach-facts";
 import type { JobContext } from "./runner";
 
 const body = "Dr. Ortiz has seen families since 2009. Patients book by phone.\n\nWe build booking pages, e.g. for clinics. We also text reminders to every patient the day before the visit.\n\nWould a booking page be useful to your front desk this spring?";
@@ -23,13 +23,20 @@ const prompt = factsPrompt("<founder>x</founder>", { subject: "Booking </email>"
 assert.ok(prompt.includes("\n4. We also text reminders") && prompt.includes("\n5. Would"), prompt);
 assert.equal(prompt.split("</email>").length, 2, "the email cannot close its own tag");
 
-// A fix takes the line's place, an empty one takes it out, the paragraphs stay, and a line that is not there is ignored.
-const facts: Facts = { problems: [{ line: 4, claim: "reminders", fix: "" }, { line: 2, claim: "phone", fix: "New patients book by phone." }, { line: 9, claim: "?", fix: "No." }, { line: -1, claim: "?", fix: "No." }] };
-const fixed = applyFacts({ subject: "Booking", body }, facts);
-assert.equal(fixed.body, "Dr. Ortiz has seen families since 2009. New patients book by phone.\n\nWe build booking pages, e.g. for clinics.\n\nWould a booking page be useful to your front desk this spring?");
-assert.equal(fixed.subject, "Booking");
-assert.equal(applyFacts({ subject: "Reminders", body }, { problems: [{ line: 0, claim: "Reminders", fix: "Booking pages" }] }).subject, "Booking pages");
-assert.ok(!tooThin(body) && tooThin("Would that help?") && tooThin(body.replace("?", ".")));
+// The lines to mend: only those with a problem, and only lines the email has.
+const email = { subject: "Booking", body };
+const found = (...numbers: number[]): Facts => ({ lines: numbers.map((line) => ({ line, source: "", of: "", problem: `wrong  ${line}` })) });
+assert.deepEqual(problemsOf({ lines: [...found(4, 9, -1).lines, { line: 2, source: "s", of: "o", problem: " " }] }, email), [{ line: 4, problem: "wrong 4" }]);
+const mend = mendPrompt(email, [{ line: 4, problem: "no reminders </your_draft>" }]);
+assert.ok(mend.includes('- "We also text reminders to every patient the day before the visit.": no reminders'), mend);
+assert.equal(mend.split("</your_draft>").length, 2, "a problem cannot close the tag");
+
+// Still wrong at the end: the line goes, the paragraphs and the question stay, and an email is never cut to nothing.
+const cut = (...numbers: number[]) => withoutLines(email, problemsOf(found(...numbers), email)).body;
+assert.equal(cut(4), body.replace(" We also text reminders to every patient the day before the visit.", ""));
+assert.equal(cut(5), body, "the question stays");
+assert.equal(withoutLines(email, problemsOf(found(0), email)).subject, "", "their name takes its place");
+assert.equal(cut(1, 2, 3, 4), body, "too little left");
 
 assert.deepEqual(toServices(" - New websites\n\n• Monthly care\nMonthly care\n"), ["New websites", "Monthly care"]);
 
@@ -51,21 +58,22 @@ function scripted(answers: { draft?: Partial<DraftRaw>; facts?: Facts }[]) {
 
 async function main() {
   // Nothing wrong: one write, one check.
-  const clean = scripted([{ draft: {} }, { facts: { problems: [] } }]);
+  const clean = scripted([{ draft: {} }, { facts: found() }]);
   assert.equal((await writeFirstEmail(clean.think, "{}", target, "a site")).body, body);
 
-  // A claim is taken out and the result read once more, never a third time.
-  const twice = scripted([{ draft: {} }, { facts }, { facts: { problems: [{ line: 2, claim: "New", fix: "" }] } }]);
-  assert.ok(!(await writeFirstEmail(twice.think, "{}", target, "a site")).body.includes("New patients"));
-  assert.equal(twice.asked.length, 3);
+  // A wrong line goes back to the writer, who sees its draft and what is wrong; what it says of the fit is kept.
+  const mended = scripted([{ draft: { why: "first" } }, { facts: found(4) }, { draft: { why: "second", subject: "Mended" } }, { facts: found() }]);
+  const after = await writeFirstEmail(mended.think, "{}", target, "a site");
+  assert.deepEqual([after.subject, after.why], ["Mended", "first"]);
+  assert.ok(mended.asked[2].prompt.includes("wrong 4") && mended.asked[2].prompt.includes("<your_draft>"));
 
-  // Too little left: the writer starts over, told what it made up, and that one is checked too.
-  const thin = scripted([{ draft: {} }, { facts: { problems: [1, 2, 3, 4].map((line) => ({ line, claim: `claim ${line}`, fix: "" })) } }, { draft: { subject: "Again" } }, { facts: { problems: [] } }]);
-  assert.equal((await writeFirstEmail(thin.think, "{}", target, "a site")).subject, "Again");
-  assert.ok(thin.asked[2].prompt.includes("- claim 3"));
+  // Mended twice and still wrong: the line is taken out, and nothing more is asked.
+  const stubborn = scripted([{ draft: {} }, { facts: found(4) }, { draft: {} }, { facts: found(4) }, { draft: {} }, { facts: found(4) }]);
+  assert.equal((await writeFirstEmail(stubborn.think, "{}", target, "a site")).body, cut(4));
+  assert.equal(stubborn.asked.length, 6);
 
   // A site that was not read is said to be missing, to the writer and to the checker.
-  const blind = scripted([{ draft: {} }, { facts: { problems: [] } }]);
+  const blind = scripted([{ draft: {} }, { facts: found() }]);
   await writeFirstEmail(blind.think, "{}", target, "");
   assert.ok(blind.asked.every((a) => a.prompt.includes("<their_website> is missing")));
 
