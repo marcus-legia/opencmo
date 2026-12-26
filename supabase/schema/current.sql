@@ -2864,6 +2864,40 @@ $$;
 
 
 --
+-- Name: auto_topup_begin(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.auto_topup_begin(p_id uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  c public.auto_topup_charges%rowtype;
+  a public.auto_topups%rowtype;
+begin
+  -- The settings first, as everywhere else, so a stop and a charge wait for each other.
+  select t.* into a from public.auto_topups t
+    where t.user_id = (select x.user_id from public.auto_topup_charges x where x.id = p_id) for update;
+  select * into c from public.auto_topup_charges x where x.id = p_id for update;
+  if c.id is null or c.state <> 'pending' or c.charge_id is not null then
+    return false;
+  end if;
+  if a.enabled and c.cents = a.dollars * 100
+    and public.auto_topup_ready(c.user_id, c.id)
+    and public.saved_card_customer(c.user_id) is not distinct from c.customer_id
+    and public.auto_topup_month(c.user_id) <= a.monthly_cap * 100
+    and (c.sent_at is not null or public.credit_spendable(c.user_id) < a.below * 1000)
+  then
+    update public.auto_topup_charges x set sent_at = coalesce(x.sent_at, now()) where x.id = p_id;
+    return true;
+  end if;
+  update public.auto_topup_charges x set state = 'cancelled', settled_at = now() where x.id = p_id;
+  return false;
+end;
+$$;
+
+
+--
 -- Name: auto_topup_month(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2872,8 +2906,9 @@ CREATE FUNCTION public.auto_topup_month(p_user uuid) RETURNS integer
     SET search_path TO ''
     AS $$
   select coalesce(sum(c.cents), 0)::integer from public.auto_topup_charges c
-  where c.user_id = p_user and c.state in ('pending', 'charged')
-    and c.created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc';
+  where c.user_id = p_user
+    and (c.state = 'pending' or ((c.state = 'charged' or (c.state = 'cancelled' and c.sent_at is not null))
+      and greatest(c.created_at, c.settled_at) >= date_trunc('month', now() at time zone 'utc') at time zone 'utc'));
 $$;
 
 
@@ -2887,7 +2922,7 @@ CREATE FUNCTION public.auto_topup_news_claim(p_limit integer DEFAULT 50) RETURNS
     AS $$
   with due as (
     select c.id from public.auto_topup_charges c
-    where c.state <> 'pending' and c.told_at is null and c.settled_at > now() - interval '3 days'
+    where c.state in ('charged', 'failed') and c.told_at is null and c.settled_at > now() - interval '3 days'
     order by c.settled_at limit greatest(1, least(coalesce(p_limit, 50), 200))
     for update skip locked
   ), taken as (
@@ -2908,16 +2943,46 @@ CREATE FUNCTION public.auto_topup_news_release(p_id uuid) RETURNS void
 
 
 --
--- Name: auto_topup_revoked(text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: auto_topup_ready(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.auto_topup_revoked(p_customer text) RETURNS void
-    LANGUAGE sql SECURITY DEFINER
+CREATE FUNCTION public.auto_topup_ready(p_user uuid, p_except uuid DEFAULT NULL::uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  update public.auto_topups t set enabled = false, stopped = 'consent_revoked', updated_at = now()
+  select not exists (
+      select 1 from public.auto_topup_charges c
+      where c.user_id = p_user and c.id is distinct from p_except
+        and (c.state = 'pending' or ((c.state <> 'cancelled' or c.sent_at is not null)
+          and greatest(c.created_at, c.settled_at) > now() - interval '1 day')))
+    and not exists (
+      select 1 from (
+        select * from public.auto_topup_charges c where c.user_id = p_user and c.state = 'charged'
+        order by c.created_at desc limit 1) last
+      where not exists (select 1 from public.creem_transactions t where t.user_id = p_user
+        and (t.order_id = last.order_id or t.paid_at >= last.created_at)))
+    and not exists (select 1 from public.account_deletions d where d.user_id = p_user and d.done_at is null);
+$$;
+
+
+--
+-- Name: auto_topup_revoked(text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.auto_topup_revoked(p_customer text, p_at timestamp with time zone DEFAULT now()) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_users uuid[];
+begin
+  select array_agg(t.user_id) into v_users from public.auto_topups t
   where t.enabled and public.saved_card_customer(t.user_id) = p_customer;
-  delete from public.auto_topup_charges where customer_id = p_customer and state = 'pending' and charge_id is null;
+  update public.creem_customers c set card_stopped_at = greatest(c.card_stopped_at, p_at) where c.customer_id = p_customer;
+  -- A payment made after the stop saved a card again: that one stays on.
+  perform public.auto_topup_stop(u, 'consent_revoked') from unnest(v_users) u
+  where public.saved_card_customer(u) is distinct from p_customer;
+end;
 $$;
 
 
@@ -2938,11 +3003,57 @@ begin
   update public.auto_topup_charges c set state = p_state, charge_id = coalesce(p_charge_id, c.charge_id),
     order_id = coalesce(p_order_id, c.order_id), reason = left(p_reason, 60),
     settled_at = case when p_state = 'pending' then null else now() end
-  where c.id = p_id and c.state = 'pending'
+  where c.id = p_id and (c.state = 'pending' or (c.state = 'cancelled' and p_state = 'charged'))
   returning c.user_id into v_user;
   if v_user is not null and p_state = 'failed' then
     update public.auto_topups t set enabled = false, stopped = left(coalesce(p_reason, 'failed'), 60), updated_at = now() where t.user_id = v_user;
   end if;
+end;
+$$;
+
+
+--
+-- Name: auto_topup_stop(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.auto_topup_stop(p_user uuid, p_reason text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  update public.auto_topups t set enabled = false, stopped = p_reason, updated_at = now() where t.user_id = p_user and t.enabled;
+  update public.auto_topup_charges c set state = 'cancelled', settled_at = now()
+  where c.user_id = p_user and c.state = 'pending' and c.charge_id is null;
+end;
+$$;
+
+
+--
+-- Name: auto_topup_stop_on_deletion(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.auto_topup_stop_on_deletion() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  perform public.auto_topup_stop(new.user_id, null);
+  return null;
+end;
+$$;
+
+
+--
+-- Name: auto_topup_stop_on_refund(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.auto_topup_stop_on_refund() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  perform public.auto_topup_stop(new.user_id, 'refunded');
+  return null;
 end;
 $$;
 
@@ -2960,11 +3071,13 @@ declare
   v_customer text;
   v_product text;
 begin
+  -- Undecided for most of a day: Creem may not remember our key much longer, and the same request would then be a new
+  -- charge. If it did go through, its payment brings the credits.
+  update public.auto_topup_charges c set state = 'cancelled', settled_at = now()
+  where c.state = 'pending' and c.charge_id is null and c.created_at < now() - interval '20 hours';
   for a in
     select t.* from public.auto_topups t
-    where t.enabled
-      and not exists (select 1 from public.auto_topup_charges c where c.user_id = t.user_id
-        and (c.state = 'pending' or c.created_at > now() - interval '1 day'))
+    where t.enabled and public.auto_topup_ready(t.user_id)
     order by t.updated_at
     limit greatest(1, least(coalesce(p_limit, 50), 200))
     for update of t skip locked
@@ -2975,14 +3088,16 @@ begin
     select b.creem_product_id into v_product from public.billing_catalog b
       where b.kind = 'pack' and b.on_sale and b.saves_card_since is not null and b.price_cents = a.dollars * 100;
     if v_customer is null or v_product is null then
-      update public.auto_topups t set enabled = false, stopped = 'unavailable', updated_at = now() where t.user_id = a.user_id;
+      perform public.auto_topup_stop(a.user_id, 'unavailable');
       continue;
     end if;
-    insert into public.auto_topup_charges (user_id, customer_id, product_id, cents)
-    values (a.user_id, v_customer, v_product, a.dollars * 100);
+    insert into public.auto_topup_charges as c (user_id, customer_id, product_id, cents)
+    values (a.user_id, v_customer, v_product, a.dollars * 100)
+    on conflict do nothing;
   end loop;
+  -- New ones first: a charge Creem never settles must not keep the others waiting.
   return query select c.id, c.user_id, c.customer_id, c.product_id, c.cents, c.charge_id
-    from public.auto_topup_charges c where c.state = 'pending' order by c.created_at
+    from public.auto_topup_charges c where c.state = 'pending' order by (c.charge_id is not null), c.created_at
     limit greatest(1, least(coalesce(p_limit, 50), 200));
 end;
 $$;
@@ -16059,8 +16174,9 @@ begin
     raise exception 'Purchase belongs to another account.' using errcode='22023';
    end if;
    v_amount := coalesce((p_object#>>'{order,amount_paid}')::bigint,(p_object#>>'{order,amount}')::bigint,0);
-   insert into public.creem_transactions(transaction_id,order_id,customer_id,user_id,product_id,amount,currency,paid_at)
-   values(v_tran_id,v_order_id,v_customer,v_user,v_product,v_amount,p_object#>>'{order,currency}',p_event_at)
+   insert into public.creem_transactions(transaction_id,order_id,customer_id,user_id,product_id,amount,currency,own_customer,paid_at)
+   values(v_tran_id,v_order_id,v_customer,v_user,v_product,v_amount,p_object#>>'{order,currency}',
+    exists(select 1 from public.profiles p where p.id=v_user and lower(p.email)=lower(v_email)),p_event_at)
    on conflict(transaction_id) do nothing;
    insert into public.credit_ledger(user_id,delta,reason,external_id)
    values(v_user,v_catalog.credits,'Credits added','creem:order:'||v_order_id)
@@ -19413,7 +19529,10 @@ CREATE FUNCTION public.saved_card_customer(p_user uuid) RETURNS text
   select t.customer_id
   from public.creem_transactions t
   join public.billing_catalog b on b.creem_product_id = t.product_id
-  where t.user_id = p_user and t.amount > 0 and b.kind = 'pack' and t.paid_at >= b.saves_card_since
+  left join public.creem_customers c on c.customer_id = t.customer_id
+  where t.user_id = p_user and t.own_customer and t.amount > 0 and t.refunded_amount < t.amount
+    and b.kind = 'pack' and t.paid_at >= b.saves_card_since
+    and (c.card_stopped_at is null or t.paid_at > c.card_stopped_at)
   order by t.paid_at desc limit 1;
 $$;
 
@@ -20618,10 +20737,8 @@ begin
   end if;
   -- Turning it off always works.
   if not p_enabled then
-    update public.auto_topups set enabled = false, stopped = null, updated_at = now() where user_id = v_user;
-    -- A charge Creem has not taken yet must not be sent after the founder said stop. If it did go through and only the
-    -- answer was lost, the credits still arrive with its payment.
-    delete from public.auto_topup_charges where user_id = v_user and state = 'pending' and charge_id is null;
+    perform public.auto_topup_stop(v_user, null);
+    update public.auto_topups set stopped = null where user_id = v_user and stopped is not null;
     return;
   end if;
   perform public.cmo_require_paid(v_user);
@@ -20636,7 +20753,7 @@ begin
     raise exception 'The most in a month is between one top-up and $2,000.' using errcode = '22023';
   end if;
   if public.saved_card_customer(v_user) is null then
-    raise exception 'Add credits once by card first. That payment saves the card.' using errcode = 'P0001';
+    raise exception 'Add credits once by card first, with the email of this account. That payment saves the card.' using errcode = 'P0001';
   end if;
   insert into public.auto_topups (user_id, enabled, dollars, below, monthly_cap)
   values (v_user, true, p_dollars, p_below, p_monthly_cap)
@@ -23899,11 +24016,12 @@ CREATE TABLE public.auto_topup_charges (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     settled_at timestamp with time zone,
     told_at timestamp with time zone,
+    sent_at timestamp with time zone,
     CONSTRAINT auto_topup_charges_cents_check CHECK ((cents > 0)),
     CONSTRAINT auto_topup_charges_charge_id_check CHECK ((char_length(charge_id) <= 100)),
     CONSTRAINT auto_topup_charges_order_id_check CHECK ((char_length(order_id) <= 100)),
     CONSTRAINT auto_topup_charges_reason_check CHECK ((char_length(reason) <= 60)),
-    CONSTRAINT auto_topup_charges_state_check CHECK ((state = ANY (ARRAY['pending'::text, 'charged'::text, 'failed'::text])))
+    CONSTRAINT auto_topup_charges_state_check CHECK ((state = ANY (ARRAY['pending'::text, 'charged'::text, 'failed'::text, 'cancelled'::text])))
 );
 
 
@@ -24160,7 +24278,8 @@ CREATE TABLE public.credit_notices (
 
 CREATE TABLE public.creem_customers (
     customer_id text NOT NULL,
-    user_id uuid
+    user_id uuid,
+    card_stopped_at timestamp with time zone
 );
 
 
@@ -24208,6 +24327,7 @@ CREATE TABLE public.creem_transactions (
     clawed_credits integer DEFAULT 0 NOT NULL,
     refunded_amount bigint DEFAULT 0 NOT NULL,
     paid_at timestamp with time zone NOT NULL,
+    own_customer boolean DEFAULT false NOT NULL,
     CONSTRAINT creem_transactions_amount_check CHECK ((amount >= 0)),
     CONSTRAINT creem_transactions_clawed_credits_check CHECK ((clawed_credits >= 0)),
     CONSTRAINT creem_transactions_granted_credits_check CHECK ((granted_credits >= 0)),
@@ -27827,6 +27947,20 @@ CREATE TRIGGER approvals_sync AFTER INSERT OR DELETE OR UPDATE ON public.content
 --
 
 CREATE TRIGGER approvals_sync AFTER INSERT OR DELETE OR UPDATE ON public.opportunities FOR EACH ROW EXECUTE FUNCTION public.approvals_sync('opportunity');
+
+
+--
+-- Name: account_deletions auto_topup_stop_on_deletion; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER auto_topup_stop_on_deletion AFTER INSERT OR UPDATE ON public.account_deletions FOR EACH ROW WHEN ((new.done_at IS NULL)) EXECUTE FUNCTION public.auto_topup_stop_on_deletion();
+
+
+--
+-- Name: creem_transactions auto_topup_stop_on_refund; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER auto_topup_stop_on_refund AFTER UPDATE OF refunded_amount ON public.creem_transactions FOR EACH ROW WHEN (((new.user_id IS NOT NULL) AND (new.refunded_amount > old.refunded_amount))) EXECUTE FUNCTION public.auto_topup_stop_on_refund();
 
 
 --

@@ -53,7 +53,8 @@ export function moneyText(cents: number, currency = "USD"): string {
 
 /** Why automatic top-ups stopped, and what to do, in a sentence a founder can act on. */
 export function stoppedText(reason: string): string {
-  if (reason === "consent_revoked") return "They are off because you asked Creem to stop charging your card.";
+  if (reason === "consent_revoked") return "They are off because Creem can no longer charge your saved card. Add credits by card, then turn them on again.";
+  if (reason === "refunded") return "They are off because a payment was refunded or disputed.";
   if (reason.startsWith("over_") || reason === "reattempt_limit") return "They are off because the charge went over a limit on your card. Add credits yourself, then turn them on again.";
   if (["card_declined", "card_do_not_retry", "card_unavailable", "risk_declined"].includes(reason)) return "They are off because your card was declined. Add credits with another card, then turn them on again.";
   return "They are off because the last charge did not go through. Add credits yourself, then turn them on again.";
