@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { E2EUser } from "./global-setup";
 import { signIn, state } from "./helpers";
+import { givePlan } from "./ui-v2-seed";
 
 /**
  * P4 Schedule and Publish (sessions/C.md C4), on live rows with the fake Zernio (`OPENCMO_PUBLISH_FAKE=1`, set by
@@ -23,8 +24,8 @@ async function founder(db: SupabaseClient): Promise<E2EUser> {
   const created = await db.auth.admin.createUser({ email: user.email, password: user.password, email_confirm: true });
   expect(created.error).toBeNull();
   user.id = created.data.user!.id;
-  // Approving and posting need a plan (cmo-review-3 A3); these founders decide and post.
-  expect((await db.from("profiles").update({ plan: "starter" }).eq("id", user.id)).error).toBeNull();
+  // Approving, posting and connecting an account need credits; these founders decide and post.
+  await givePlan(db, user.id);
   const doc = await db
     .from("marketing_documents")
     .insert({ user_id: user.id, kind: "product", version: 1, created_by: "user", body: { name: "Ferreto", one_liner: "A customer-finding tool for founders." } });
