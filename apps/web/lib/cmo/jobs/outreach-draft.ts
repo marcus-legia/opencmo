@@ -145,7 +145,8 @@ export async function writeFirstEmail(
     const facts = await think({
       title: "Every claim of a first email against the data",
       fake: () => ({ lines: [] }),
-      agent: "checker",
+      // The writer's model, in a context of its own: the small one missed claims and flagged true lines (2026-12-26).
+      agent: "sales",
       system: FACTS_SYSTEM,
       prompt: factsPrompt(data, draft),
       schema: FactsSchema,

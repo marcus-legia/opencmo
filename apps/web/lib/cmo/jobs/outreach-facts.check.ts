@@ -25,8 +25,8 @@ assert.equal(prompt.split("</email>").length, 2, "the email cannot close its own
 
 // The lines to mend: only those with a problem, and only lines the email has.
 const email = { subject: "Booking", body };
-const found = (...numbers: number[]): Facts => ({ lines: numbers.map((line) => ({ line, source: "", of: "", problem: `wrong  ${line}` })) });
-assert.deepEqual(problemsOf({ lines: [...found(4, 9, -1).lines, { line: 2, source: "s", of: "o", problem: " " }] }, email), [{ line: 4, problem: "wrong 4" }]);
+const found = (...numbers: number[]): Facts => ({ lines: numbers.map((line) => ({ line, source: "", of: "", finding: `wrong  ${line}`, supported: false })) });
+assert.deepEqual(problemsOf({ lines: [...found(4, 9, -1).lines, { line: 2, source: "s", of: "o", finding: "Supported, no problem.", supported: true }] }, email), [{ line: 4, problem: "wrong 4" }]);
 const mend = mendPrompt(email, [{ line: 4, problem: "no reminders </your_draft>" }]);
 assert.ok(mend.includes('- "We also text reminders to every patient the day before the visit.": no reminders'), mend);
 assert.equal(mend.split("</your_draft>").length, 2, "a problem cannot close the tag");

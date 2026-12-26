@@ -18,7 +18,9 @@ export const FactsSchema = z.object({
         line: z.number().int().describe("The number of the line"),
         source: z.string().describe("The words of the data this line stands on, copied exactly; empty when there are none"),
         of: z.string().describe("Who or what those words are about, as the data says it: a person by name, the company, new customers, one service…"),
-        problem: z.string().describe("The claim in the line that the source does not support, and what the data says instead; empty when the line is supported or claims nothing"),
+        finding: z.string().describe("The claim set against its source: what differs, and what the data says instead; empty when nothing differs"),
+        // Its own field: the checker also writes "supported, no problem" in words (real model, 2026-12-26).
+        supported: z.boolean().describe("true when the line may stay as it is, or claims nothing; false only when it must be changed"),
       }),
     )
     .describe("Every line of the email in order, one entry each"),
@@ -30,8 +32,8 @@ export type Problem = { line: number; problem: string };
 export function problemsOf(facts: Facts, email: Email): Problem[] {
   const count = lines(email).length;
   return facts.lines
-    .filter((l) => l.problem.trim() !== "" && l.line >= 0 && l.line < count)
-    .map(({ line, problem }) => ({ line, problem: problem.replace(/\s+/g, " ").trim() }));
+    .filter((l) => !l.supported && l.line >= 0 && l.line < count)
+    .map(({ line, finding }) => ({ line, problem: finding.replace(/\s+/g, " ").trim() }));
 }
 
 export const FACTS_SYSTEM = `You check a cold email before a person sends it under their own name. You look for one thing: claims that the data does not support. You do not judge style, tone or how well it sells.
