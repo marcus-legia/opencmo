@@ -128,7 +128,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
               </a>
             ) : (
               <>
-                <span className="blog-byline-avatar" aria-hidden="true">{author.name.charAt(0)}</span>
+                <img className="blog-byline-avatar" src="/icon.svg" alt="" width={36} height={36} />
                 <span>
                   <strong>{author.name}</strong>
                   <span>{author.role}</span>

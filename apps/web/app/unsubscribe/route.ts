@@ -33,7 +33,7 @@ function page(title: string, body: string, status = 200): NextResponse {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${title} · Ferreto</title></head>
 <body style="margin:0;background:#f3f3ee;color:#2b2723;font:16px/1.55 Inter,system-ui,-apple-system,'Segoe UI',sans-serif">
 <main style="max-width:480px;margin:0 auto;padding:12vh 20px 40px">
-<a href="/" style="display:flex;align-items:center;gap:10px;margin:0 4px 18px;color:inherit;text-decoration:none;font-size:19px;font-weight:800;letter-spacing:-.03em"><img src="/email/logo.png" width="50" height="28" alt="">Ferreto</a>
+<a href="/" style="display:flex;align-items:center;gap:10px;margin:0 4px 18px;color:inherit;text-decoration:none;font-size:20px;font-weight:800;letter-spacing:-.03em"><img src="/logo.svg" width="57" height="32" alt="">Ferreto</a>
 <div style="background:#fff;border:1px solid #e3e1da;border-radius:18px;padding:32px 28px"><h1 style="font-size:26px;line-height:1.2;letter-spacing:-.025em;margin:0 0 12px">${title}</h1>${body}</div>
 <p style="color:#5f5f54;font-size:13px;margin:20px 8px 0">Questions: <a href="mailto:${SUPPORT_EMAIL}" style="color:#5f5f54">${SUPPORT_EMAIL}</a></p></main></body></html>`;
   return new NextResponse(html, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" } });
@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
   return page(
     LISTS[list].title,
     `<p style="margin:0">${LISTS[list].body}</p>
-<form method="post" style="margin:22px 0 0"><input type="hidden" name="token" value="${token}"><input type="hidden" name="list" value="${list}"><button type="submit" style="font:inherit;font-weight:700;font-size:15px;min-height:46px;padding:0 24px;border:0;background:#2b2723;color:#fff;border-radius:999px;cursor:pointer">Stop these emails</button></form>`,
+<form method="post" style="margin:22px 0 0"><input type="hidden" name="token" value="${token}"><input type="hidden" name="list" value="${list}"><button type="submit" style="font:inherit;font-weight:700;font-size:15px;min-height:46px;padding:0 24px;border:0;background:#2557d6;color:#fff;border-radius:999px;cursor:pointer">Stop these emails</button></form>`,
   );
 }
 

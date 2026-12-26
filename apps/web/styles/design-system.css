@@ -496,8 +496,6 @@ button, a, input, select { transition: var(--ds-transition-color); }
 button:not(:disabled) { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 
-.brand-lockup { display: inline-flex; align-items: center; gap: 10px; font-family: var(--ds-font-display); font-size: var(--ds-text-20); font-weight: 500; letter-spacing: var(--ds-tracking-brand); white-space: nowrap; }
-.brand-lockup img { flex: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

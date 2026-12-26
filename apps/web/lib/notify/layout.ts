@@ -6,7 +6,7 @@
  *
  * Mail clients are not browsers, so this is built the old way on purpose: tables for layout, every style inline (Gmail
  * drops <style> in many views), a 600px column that shrinks on a phone, a button made of a table cell so Outlook draws
- * it, a PNG logo (no client shows SVG reliably), and a hidden preheader for the inbox preview. Light only: the color
+ * it, a GIF logo that moves for five seconds and rests (no client shows SVG reliably), and a hidden preheader for the inbox preview. Light only: the color
  * scheme meta tells clients not to invert it into something unreadable.
  *
  * Every string a caller passes as `text` is escaped here; `html` parts are the caller's, built with the helpers below.
@@ -26,7 +26,9 @@ export const EMAIL = {
   quote: "#fdf0eb",
   font: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
   /** Always the production host: a mail client fetches it from anywhere, long after the email was sent. */
-  logo: "https://ferreto.io/email/logo.png",
+  logo: "https://ferreto.io/email/logo.gif",
+  /** The same picture, still: for a reader who asked their device for less motion (Apple Mail; Gmail drops the tag). */
+  logoStill: "https://ferreto.io/email/logo.png",
   site: "https://ferreto.io",
 } as const;
 
@@ -156,8 +158,8 @@ export function emailLayout(e: EmailLayout): string {
     `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;font-family:${EMAIL.font}">`,
     // Header: the ferret and the name, and the date.
     `<tr><td style="padding:0 4px 18px">${TABLE} width="100%"><tr>`,
-    `<td width="60" valign="middle"><a href="${EMAIL.site}" style="text-decoration:none"><img src="${EMAIL.logo}" width="50" height="28" alt="" style="display:block;border:0"></a></td>`,
-    `<td valign="middle" style="font-family:${EMAIL.font};font-size:19px;line-height:24px;font-weight:800;color:${EMAIL.ink};letter-spacing:-.03em">Ferreto</td>`,
+    `<td width="82" valign="middle"><a href="${EMAIL.site}" style="text-decoration:none"><picture><source media="(prefers-reduced-motion: reduce)" srcset="${EMAIL.logoStill}"><img src="${EMAIL.logo}" width="72" height="40" alt="" style="display:block;border:0"></picture></a></td>`,
+    `<td valign="middle" style="font-family:${EMAIL.font};font-size:21px;line-height:26px;font-weight:800;color:${EMAIL.ink};letter-spacing:-.03em">Ferreto</td>`,
     e.date ? `<td align="right" valign="middle" style="font-family:${EMAIL.font};font-size:13px;line-height:18px;color:${EMAIL.muted}">${esc(e.date)}</td>` : "",
     `</tr></table></td></tr>`,
     // The card.

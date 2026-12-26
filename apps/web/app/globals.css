@@ -41,7 +41,7 @@
 @theme inline {
   --font-sans: var(--ds-font-sans);
   --font-mono: "Geist Mono", ui-monospace, monospace;
-  --font-ui: Geist, ui-sans-serif, system-ui, sans-serif;
+  --font-ui: Inter, ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--bg);
   --color-foreground: var(--text);
   --color-card: var(--panel);
@@ -1210,12 +1210,6 @@ html[data-theme] .rail-avatar {
   background: var(--ds-panel);
   text-align: center;
 }
-.empty-mascot {
-  width: 140px;
-  height: 140px;
-  margin: 0 auto 18px;
-  object-fit: contain;
-}
 .library-empty-state .primary-button {
   margin-top: 22px;
 }
@@ -2346,10 +2340,6 @@ html[data-theme] .rail-avatar {
   color: var(--ds-muted);
   font-size: var(--ds-text-14);
   text-align: center;
-}
-.mascot-spinner {
-  display: block;
-  object-fit: contain;
 }
 
 /* ─────────────────────────────  khối giữ chỗ  ─────────────────────────────── */

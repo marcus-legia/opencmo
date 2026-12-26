@@ -4,54 +4,77 @@ import path from "node:path";
 import { ImageResponse } from "next/og";
 
 /**
- * Ảnh chia sẻ 1200×630 cho landing và từng bài, theo token của landing (`styles/landing.css`):
- * nền `--paper`, chữ `--ink`, cam `--brand`, font Inter như trang.
+ * The 1200×630 share card of the landing page, the SEO pages and every blog post: a big headline on the landing's paper,
+ * and the ferret at work on the brand orange, so it stands out in a feed, light or dark (docs/brand.md).
  *
- * Satori không đọc woff2, và đọc font BIẾN THIÊN (variable) thì vỡ
- * (`Cannot read properties of undefined (reading '257')`), nên `assets/fonts/inter.ttf` là bản TTF TĨNH (Inter 600,
- * OFL). Con chồn là `assets/og-logo.png`, ảnh tĩnh render từ `public/logo.svg` (Satori không chạy CSS của SVG);
- * đổi logo thì render lại file này.
- * Ảnh dựng lúc build (route tĩnh), không tốn compute khi bot lấy ảnh.
+ * Satori reads neither woff2 nor variable fonts, so the headline's face is a static cut of the site's Inter
+ * (`assets/fonts/inter-extrabold.ttf`, OFL). The pictures come from `scripts/build-brand.mts`: run it again when the logo
+ * changes. Drawn at build time on static routes, so a bot fetching a card costs nothing.
  */
 export const OG_SIZE = { width: 1200, height: 630 };
 
 const PAPER = "#f3f3ee";
 const INK = "#2b2723";
-const INK2 = "#69695d";
-const BRAND = "#ef4a1a";
-const LINE = "#d6d6c9";
+const INK2 = "#5f5f54";
+const BLUE = "#2557d6";
+
+const dataUrl = (type: string, file: Buffer) => `data:${type};base64,${file.toString("base64")}`;
 
 async function assets() {
-  const dir = path.join(process.cwd(), "assets");
-  const [inter, logo] = await Promise.all([
-    fs.readFile(path.join(dir, "fonts/inter.ttf")),
-    fs.readFile(path.join(dir, "og-logo.png")),
+  const read = (...p: string[]) => fs.readFile(path.join(process.cwd(), ...p));
+  const [bold, semibold, panel, lockup] = await Promise.all([
+    read("assets/fonts/inter-extrabold.ttf"),
+    read("assets/fonts/inter.ttf"),
+    read("assets/og-panel.png"),
+    read("assets/brand/lockup.svg"),
   ]);
   return {
-    fonts: [{ name: "Inter", data: inter, weight: 600 as const, style: "normal" as const }],
-    logo: `data:image/png;base64,${logo.toString("base64")}`,
+    fonts: [
+      { name: "Inter", data: semibold, weight: 600 as const, style: "normal" as const },
+      { name: "Inter", data: bold, weight: 800 as const, style: "normal" as const },
+    ],
+    panel: dataUrl("image/png", panel),
+    lockup: dataUrl("image/svg+xml", lockup),
   };
 }
 
-export async function ogCard({ kicker, title, footer }: { kicker: string; title: string; footer: string }) {
-  const size = title.length > 60 ? 54 : title.length > 40 ? 62 : 72;
-  const { fonts, logo } = await assets();
+/** The headline's size: as large as its length allows in a 600px column. */
+export function ogTitleSize(title: string): number {
+  const n = title.length;
+  return n <= 40 ? 76 : n <= 60 ? 64 : n <= 80 ? 56 : n <= 110 ? 47 : 40;
+}
+
+/** `keyword`: the words of the title in blue, as in the landing's headlines. Left out when the title does not hold them. */
+export async function ogCard({ kicker, title, footer, keyword }: { kicker: string; title: string; footer: string; keyword?: string }) {
+  const { fonts, panel, lockup } = await assets();
+  const from = keyword ? title.indexOf(keyword) : -1;
+  // Satori lays out whole boxes, not runs of text: one box per word lets a line break fall inside the keyword too.
+  const words = title.split(" ");
+  let at = 0;
+  const colored = words.map((word) => {
+    const start = at;
+    at += word.length + 1;
+    return { word, blue: from >= 0 && start >= from && start < from + keyword!.length };
+  });
+  const size = ogTitleSize(title);
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: PAPER, fontFamily: "Inter", color: INK, padding: "64px 72px 56px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 14, color: BRAND, fontSize: 22, letterSpacing: 3, textTransform: "uppercase" }}>
-          <div style={{ width: 12, height: 12, borderRadius: 6, background: BRAND }} />
-          {kicker}
-        </div>
-        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 32 }}>
-          <div style={{ display: "flex", width: 600, fontSize: size, lineHeight: 1.06, letterSpacing: -2 }}>{title}</div>
+      <div style={{ width: "100%", height: "100%", display: "flex", background: PAPER, fontFamily: "Inter", color: INK, padding: 32 }}>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "20px 32px 16px 28px" }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- Satori draws plain <img> only. */}
-          <img src={logo} width={440} height={246} alt="" />
+          <img src={lockup} width={235} height={56} alt="" />
+          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+            <div style={{ display: "flex", fontSize: 24, fontWeight: 600, color: INK2 }}>{kicker}</div>
+            <div style={{ display: "flex", flexWrap: "wrap", columnGap: size * 0.21, fontSize: size, fontWeight: 800, lineHeight: 1.05, letterSpacing: size * -0.042 }}>
+              {colored.map(({ word, blue }, i) => (
+                <span key={i} style={{ color: blue ? BLUE : INK }}>{word}</span>
+              ))}
+            </div>
+          </div>
+          <div style={{ display: "flex", fontSize: 24, fontWeight: 600, color: INK2 }}>{footer}</div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", borderTop: `2px solid ${LINE}`, paddingTop: 24, fontSize: 24, color: INK2 }}>
-          <span style={{ fontSize: 32, color: INK, letterSpacing: -1 }}>Ferreto</span>
-          <span>{footer}</span>
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element -- Satori draws plain <img> only. */}
+        <img src={panel} width={480} height={566} alt="" style={{ borderRadius: 32 }} />
       </div>
     ),
     { ...OG_SIZE, fonts },

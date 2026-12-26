@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { api, jsonBody } from "@/components/clipping/api";
+import { Brand } from "@/components/brand/Brand";
 import { useShellState } from "@/components/shell-v2/ShellState";
 import { SiteBoard } from "@/components/outreach/WorkScene";
 import { ConfirmBusiness, scanSite, type Scan } from "@/components/today/ConfirmBusiness";
@@ -102,10 +103,7 @@ export function SetupScreen() {
   return (
     <div className="flex min-h-dvh flex-col bg-background" data-testid="v2-setup">
       <header className="flex h-14 flex-none items-center gap-2.5 px-6 max-sm:px-4">
-        <span className="inline-flex size-6 items-center justify-center rounded-md bg-foreground text-[13px] font-bold text-background" aria-hidden="true">
-          F
-        </span>
-        <span className="font-semibold">Ferreto</span>
+        <Brand />
       </header>
       <main className="flex flex-auto flex-col items-center px-6 pt-[14vh] pb-16 max-sm:px-4 max-sm:pt-10">
         <div className="w-full max-w-[560px]">

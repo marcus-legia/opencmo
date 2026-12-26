@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { Mascot } from "@/components/brand/Brand";
 import { Icon } from "@/components/icons";
+import { LogoMark } from "@/components/landing/Glyphs";
 import { studioItemHref } from "@/components/screens/studio/href";
 
 import type { Project } from "@/lib/clipping-types";
@@ -151,7 +151,7 @@ export function ProjectLibrary({
         <PageSkeleton variant="library" />
       ) : projects.length === 0 ? (
         <div className="empty-state library-empty-state">
-          {!query && <Mascot className="empty-mascot" />}
+          {!query && <span className="mx-auto mb-4 block w-fit"><LogoMark size={64} /></span>}
           <p>{query ? "No projects match your search." : "No projects yet."}</p>
           {query ? (
             <button type="button" className="secondary-button" onClick={() => onQuery("")}>

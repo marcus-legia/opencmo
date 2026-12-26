@@ -154,6 +154,16 @@ function Project({ menu }: { menu: ReactNode }) {
   );
 }
 
+/** Ferreto's own mark, left of the business: the way back to the feed. A phone's bar has no room for it. */
+const Mark = () => (
+  <>
+    <Link href="/app" aria-label="Ferreto, your feed" className="inline-flex flex-none rounded-md focus-visible:shadow-[var(--focus)] focus-visible:outline-none max-sm:hidden">
+      <img src="/icon.svg" width={26} height={26} alt="" />
+    </Link>
+    <span className="ml-1 h-5 w-px flex-none bg-border max-sm:hidden" aria-hidden="true" />
+  </>
+);
+
 function Avatar({ email, editor }: { email: string | null; editor: boolean }) {
   const ref = useRef<HTMLDetailsElement>(null);
   return (
@@ -246,7 +256,8 @@ export function TopBar({
       },
     ] as const;
     return (
-      <header className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b bg-[var(--top,var(--panel))] px-3 [&_summary:focus-visible]:shadow-[var(--focus)] [&_summary:focus-visible]:outline-none max-sm:h-auto max-sm:min-h-12 max-sm:flex-wrap max-sm:gap-x-1 max-sm:gap-y-1.5 max-sm:px-2 max-sm:py-2 max-sm:[&>*]:min-w-0 max-sm:[&_summary]:min-h-11 max-sm:[&_summary]:min-w-11 max-sm:[&_summary]:justify-center group/bar max-sm:[&>details:first-child]:mr-auto max-sm:[&>details:first-child>summary]:px-1!">
+      <header className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b bg-[var(--top,var(--panel))] px-3 [&_summary:focus-visible]:shadow-[var(--focus)] [&_summary:focus-visible]:outline-none max-sm:h-auto max-sm:min-h-12 max-sm:flex-wrap max-sm:gap-x-1 max-sm:gap-y-1.5 max-sm:px-2 max-sm:py-2 max-sm:[&>*]:min-w-0 max-sm:[&_summary]:min-h-11 max-sm:[&_summary]:min-w-11 max-sm:[&_summary]:justify-center group/bar max-sm:[&>details:first-of-type]:mr-auto max-sm:[&>details:first-of-type>summary]:px-1!">
+        <Mark />
         <Project menu={MORE} />
         <div className="flex-auto max-sm:hidden" />
         <nav className="inline-flex gap-1 max-sm:rounded-md max-sm:border max-sm:bg-muted max-sm:p-0.5 max-sm:order-10 max-sm:flex-auto max-sm:basis-full max-[480px]:max-w-full max-[480px]:min-w-0 max-[480px]:justify-start max-[480px]:overflow-x-auto max-[480px]:[scrollbar-width:none] [&>a]:relative [&>a]:inline-flex [&>a]:h-8 [&>a]:items-center [&>a]:gap-1.5 [&>a]:rounded-sm [&>a]:px-2.5 [&>a]:text-[13.5px] [&>a]:font-medium [&>a]:text-muted-foreground [&>a]:no-underline [&>a:hover]:bg-accent [&>a:hover]:text-foreground [&>a:focus-visible]:shadow-[var(--focus)] [&>a:focus-visible]:outline-none [&>a[aria-current=page]]:font-semibold [&>a[aria-current=page]]:text-foreground sm:[&>a[aria-current=page]]:after:absolute sm:[&>a[aria-current=page]]:after:right-2.5 sm:[&>a[aria-current=page]]:after:-bottom-2 sm:[&>a[aria-current=page]]:after:left-2.5 sm:[&>a[aria-current=page]]:after:h-0.5 sm:[&>a[aria-current=page]]:after:rounded-xs sm:[&>a[aria-current=page]]:after:bg-primary sm:[&>a[aria-current=page]]:after:content-[''] max-sm:[&>a[aria-current=page]]:bg-card max-sm:[&>a[aria-current=page]]:shadow-[0_0_0_1px_var(--line-2)] max-[480px]:[&>a]:flex-none max-[480px]:[&>a]:px-[9px] max-[480px]:[&>a_svg]:hidden" aria-label="View">
@@ -281,6 +292,7 @@ export function TopBar({
 
   return (
     <header className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b bg-[var(--top,var(--panel))] px-3 [&_summary:focus-visible]:shadow-[var(--focus)] [&_summary:focus-visible]:outline-none max-sm:h-auto max-sm:min-h-12 max-sm:flex-wrap max-sm:gap-x-1 max-sm:gap-y-1.5 max-sm:px-2 max-sm:py-2 max-sm:[&>*]:min-w-0 max-sm:[&_summary]:min-h-11 max-sm:[&_summary]:min-w-11 max-sm:[&_summary]:justify-center">
+      <Mark />
       <Project menu={MORE} />
       {variant.trail.map((step, index) => (
         <span key={step.label} className={index === variant.trail.length - 1 ? "contents" : "contents max-sm:hidden"}>

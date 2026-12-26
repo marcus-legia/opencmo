@@ -95,7 +95,7 @@ function Consent({ title, text, children }: { title: string; text: string; child
           {children}
         </section>
       </div>
-      <p className="auth-footer">Ferreto · Find the people asking for what you built.</p>
+      <p className="auth-footer">Ferreto · Finds clients and writes the first email.</p>
     </main>
   );
 }

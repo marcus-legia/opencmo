@@ -65,7 +65,7 @@ export function DesignSheet() {
       </section>
 
       <section aria-label="Type" className="flex flex-col gap-3.5">
-        <MonoLabel muted>Type · Geist + Geist Mono</MonoLabel>
+        <MonoLabel muted>Type · Inter + Geist Mono</MonoLabel>
         <span className="text-[22px] font-semibold tracking-[-0.4px]">Page title 22 / 600</span>
         <span className="text-[20px] font-semibold tracking-[-0.01em]">Figure 20 / 600</span>
         <span className="text-[15px] font-semibold">Card title 15 / 600</span>
