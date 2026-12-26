@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { GUIDE_LIST } from "@/lib/guides";
 import { blogUrl, SUPPORT_EMAIL } from "@/lib/site";
 
 import { AccessForm } from "./AccessForm";
@@ -23,13 +24,14 @@ export function IconSprite() {
   );
 }
 
-export function LandingNav({ user }: { user: boolean }) {
+/** `home` is empty on the home page, whose bar jumps down the page, and "/" on every other page. */
+export function LandingNav({ user, home = "" }: { user: boolean; home?: "" | "/" }) {
   return (
     <div className="ln-nav"><div className="ln-wrap">
       <nav className="ln-bar" aria-label="Main">
-        <a className="ln-brandmark" href="#top" aria-label={`${BRAND} home`}><LogoMark size={26} />{BRAND}</a>
+        <a className="ln-brandmark" href={home || "#top"} aria-label={`${BRAND} home`}><LogoMark size={26} />{BRAND}</a>
         <div className="ln-links">
-          <a href="#how">How it works</a><a href="#posts">Posts</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a href={blogUrl()}>Blog</a>
+          <a href={`${home}#how`}>How it works</a><a href={`${home}#posts`}>Posts</a><a href={`${home}#pricing`}>Pricing</a><a href={`${home}#faq`}>FAQ</a><a href={blogUrl()}>Blog</a>
         </div>
         <div className="ln-end">
           <Link className="ln-login" href={user ? "/app" : "/login"}>{user ? "Open app" : "Log in"}</Link>
@@ -56,7 +58,7 @@ export function Hero() {
 }
 
 /** A CSS 3D film and its bar: play or pause, and a button for each chapter, like a video's. */
-function Film({ name, plan, label }: { name: "email" | "posts"; plan: Plan; label: string }) {
+export function Film({ name, plan, label }: { name: "email" | "posts"; plan: Plan; label: string }) {
   return (
     <Scene name={name} className={`ln-film ln-film-${name}`}>
       <div className="ln-stage" data-stage="" role="img" aria-label={label} />
@@ -128,11 +130,15 @@ export function AfterSection() {
 }
 
 export function FaqSection() {
+  return <Questions faqs={FAQS} />;
+}
+
+export function Questions({ faqs }: { faqs: { q: string; a: string }[] }) {
   return (
     <section id="faq" aria-labelledby="faq-title" style={{ paddingTop: 0 }}><div className="ln-wrap ln-faq">
       <h2 id="faq-title">Questions</h2>
       <div>
-        {FAQS.map((f, i) => <details key={f.q} open={i === 0}><summary>{f.q}</summary><p>{f.a}</p></details>)}
+        {faqs.map((f, i) => <details key={f.q} open={i === 0}><summary>{f.q}</summary><p>{f.a}</p></details>)}
       </div>
     </div></section>
   );
@@ -142,21 +148,24 @@ export function FaqSection() {
  * The closing band and the footer in one dark block. The four legal links and the support email are a Creem review
  * requirement: always visible while logged out, in a <footer> outside <main> so it is the page's contentinfo landmark.
  */
-export function ClosingFooter() {
+export function ClosingFooter({ home = "", title = "Who would you write to tomorrow?", line = "Leave your email and your website. We write when your access is open." }: { home?: "" | "/"; title?: string; line?: string }) {
   return (
     <div className="ln-night">
       <section aria-labelledby="closing-title" style={{ paddingBottom: 0 }}><div className="ln-wrap">
-        <div className="ln-top">
-          <h2 id="closing-title">Who would you write to tomorrow?</h2>
-          <p className="ln-lede">Leave your email and your website. We write when your access is open.</p>
+        <div className="ln-top" id={home ? "early-access" : undefined}>
+          <h2 id="closing-title">{title}</h2>
+          <p className="ln-lede">{line}</p>
           <AccessForm id="closing" />
         </div>
       </div></section>
       <div className="ln-wrap">
         <footer>
           <span>© {new Date().getFullYear()} {BRAND}</span>
+          <nav aria-label="Guides">
+            {GUIDE_LIST.map((g) => <Link key={g.path} href={g.path}>{g.name}</Link>)}
+          </nav>
           <nav aria-label="Footer">
-            <a href="#pricing">Pricing</a>
+            <a href={`${home}#pricing`}>Pricing</a>
             <a href={blogUrl()}>Blog</a>
             <a href="/terms">Terms</a>
             <a href="/privacy">Privacy</a>
