@@ -34,10 +34,8 @@ test("landing, đăng nhập và các màn workspace giữ bố cục và điề
     expect(response?.status()).toBe(200);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   }
-  await page.goto("/");
-  await page.locator("#hero-site").fill("example.com");
-  await page.locator(".ln-hero").getByRole("button", { name: "Start with your website" }).click();
-  await expect(page).toHaveURL(/\/login\?site=/);
+  // The landing page asks for early access until launch, so sign-up is reached by its address.
+  await page.goto("/login?site=example.com");
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("login-mobile.png"), fullPage: true });
 
@@ -72,7 +70,7 @@ test("landing, đăng nhập và các màn workspace giữ bố cục và điề
       const activeNavItem = workspaceNav.locator('[aria-current="page"]');
       const expectedLabel =
         name === "library" ? "My projects"
-        : name === "billing" ? "Credits & plan"
+        : name === "billing" ? "Credits"
         : "Settings";
       // Chỉ so nhãn: mục billing kèm số credit, mục projects kèm số việc đang chạy.
       await expect(activeNavItem.locator(".rail-label").first()).toHaveText(expectedLabel);
@@ -113,7 +111,7 @@ test("đổi tab trong workspace không tải lại trang", async ({ page }) => 
   const steps: [string, RegExp][] = [
     ["My projects", /\/app\/projects$/],
     ["Settings", /\/app\/settings$/],
-    ["Credits & plan", /\/app\/billing$/],
+    ["Credits", /\/app\/billing$/],
     ["Dashboard", /\/app$/],
   ];
   for (const [label, url] of steps) {

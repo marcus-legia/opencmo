@@ -121,6 +121,9 @@ begin
   -- Turning it off always works.
   if not p_enabled then
     update public.auto_topups set enabled = false, stopped = null, updated_at = now() where user_id = v_user;
+    -- A charge Creem has not taken yet must not be sent after the founder said stop. If it did go through and only the
+    -- answer was lost, the credits still arrive with its payment.
+    delete from public.auto_topup_charges where user_id = v_user and state = 'pending' and charge_id is null;
     return;
   end if;
   perform public.cmo_require_paid(v_user);
@@ -215,6 +218,7 @@ create function public.auto_topup_revoked(p_customer text) returns void
     as $$
   update public.auto_topups t set enabled = false, stopped = 'consent_revoked', updated_at = now()
   where t.enabled and public.saved_card_customer(t.user_id) = p_customer;
+  delete from public.auto_topup_charges where customer_id = p_customer and state = 'pending' and charge_id is null;
 $$;
 
 /** Settled charges the founder was not told about yet, each handed out once. */

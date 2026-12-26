@@ -93,6 +93,15 @@ select is((select count(*)::int from public.auto_topup_news_claim(200) where use
 set local role authenticated;
 select lives_ok($$ select public.set_auto_topup(true, 20, 5, 40) $$, 'and may turn it on again');
 reset role;
+insert into public.auto_topup_charges (user_id, customer_id, product_id, cents, charge_id) values
+  (pg_temp.u(1), 'cus_402_1', 'prod_402twenty', 2000, null);
+set local role authenticated;
+select public.set_auto_topup(false, null, null, null);
+reset role;
+select is_empty($$ select 1 from public.auto_topups_claim() where user_id = pg_temp.u(1) $$, 'a charge not sent yet is dropped when the founder turns it off');
+set local role authenticated;
+select public.set_auto_topup(true, 20, 5, 40);
+reset role;
 select public.auto_topup_revoked('cus_402_other');
 select is((select enabled from public.auto_topups where user_id = pg_temp.u(1)), true, 'another customer''s stop changes nothing');
 select public.auto_topup_revoked('cus_402_1');
