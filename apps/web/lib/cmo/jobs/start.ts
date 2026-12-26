@@ -28,6 +28,8 @@ export type StartedRun = { id: string; kind: CmoJobKind; status: "queued" | "run
  * stays queued and Modal's `sweep()` dispatches it again within a minute.
  */
 export function kickCmoQueue(runId?: string, budgetMs = 250_000): void {
+  // The switch holds here, so no caller can forget it: the run stays queued until Ferreto is back.
+  if (cmoPausedEverywhere()) return;
   after(async () => {
     try {
       const admin = createAdminClient();
