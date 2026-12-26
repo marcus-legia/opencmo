@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ApiError } from "@/lib/api/errors";
 import { withApi } from "@/lib/api/handler";
 import { supabaseStore } from "@/lib/cmo/jobs/store";
-import { LlmError } from "@/lib/cmo/jobs/llm";
+import { AiDownError, LlmError, notChargedMessage } from "@/lib/cmo/jobs/llm-error";
 import { think } from "@/lib/cmo/jobs/think";
 import { SocialReadError } from "@/lib/cmo/social/scrapecreators";
 import { postsIn, readiness } from "@/lib/composer/account";
@@ -53,6 +53,7 @@ export const GET = withApi({ rateLimit: { bucket: "composer", limit: 120, window
     } catch (error) {
       if (error instanceof RangeError) throw new ApiError(400, error.message);
       if (error instanceof SocialReadError) throw new ApiError(502, "Reddit did not answer. Try again in a minute.");
+      if (error instanceof AiDownError) throw new ApiError(503, notChargedMessage(error));
       if (error instanceof LlmError) throw new ApiError(503, "We could not read this community's rules. Try again in a minute.");
       throw error;
     }

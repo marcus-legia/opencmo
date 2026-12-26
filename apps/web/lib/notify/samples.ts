@@ -9,6 +9,7 @@ import { readTodo } from "../outreach/todo";
 
 import { accountNoticeMail } from "./account-notices";
 import { creditMail } from "./credits";
+import { outOfCreditMail } from "./ai-credit";
 import { accessRequest } from "./early-access";
 import { buildReplyAlert } from "./reply-alert";
 import { trialReminder } from "./trial-reminder";
@@ -90,4 +91,5 @@ export const EMAIL_SAMPLES: Record<string, Mail> = {
   "13-account-deletion": accountNoticeMail({ kind: "deletion", at: new Date("2028-01-11T00:00:00Z") }, APP),
   "14-early-access-to-us": accessRequest("sam@reyesweb.example", "reyesweb.example"),
   "15-trial-ends": trialReminder({ endsAt: new Date("2027-01-14T00:00:00Z"), priceCents: 6900, interval: "month", appUrl: APP }),
+  "16-ai-credit-to-us": outOfCreditMail(),
 };

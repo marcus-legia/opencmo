@@ -43,7 +43,7 @@ async function main() {
     const rows = await byId(bad, fetcher);
     for (const id of ["anthropic", "fal", "elevenlabs", "creem", "scrapecreators"]) assert.equal(rows[id]?.state, "invalid", `${id}: x is invalid`);
     assert.equal(seen.length, 5);
-    assert.ok(seen.some((call) => call.url === "https://api.anthropic.com/v1/models?limit=1"));
+    assert.ok(seen.some((call) => call.url === "https://api.anthropic.com/v1/messages" && JSON.parse(String(call.init?.body)).max_tokens === 1));
     assert.ok(seen.some((call) => call.url === "https://api.scrapecreators.com/v1/credit/balance"));
     assert.ok(seen.some((call) => call.url === "https://api.creem.io/v1/moderation/prompt" && call.init?.method === "POST"));
     assert.ok(!JSON.stringify(rows).includes('"x"'), "no key on the page");
@@ -128,14 +128,31 @@ async function main() {
     assert.equal(seen.length, 0);
   }
 
-  // A real Anthropic call that failed on the key since the last check wins over the cached "ok".
+  // Anthropic without credit: the key is good and the row says so, and a reload after paying asks again at once.
+  clearProviderCache();
+  {
+    let paid = false;
+    const { seen, fetcher } = fakeProviders(() =>
+      paid ? { status: 200 } : { status: 400, body: '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}' },
+    );
+    const row = (await byId({ ANTHROPIC_API_KEY: "sk-ant-good" }, fetcher, 0)).anthropic;
+    assert.equal(row?.state, "no_credit");
+    assert.match(row?.detail ?? "", /Add credit/);
+    paid = true;
+    assert.equal((await byId({ ANTHROPIC_API_KEY: "sk-ant-good" }, fetcher, 1)).anthropic?.state, "ok");
+    assert.equal(seen.length, 2);
+  }
+
+  // A real Anthropic call that failed since the last check: the cached "ok" is not trusted.
   clearProviderCache();
   clearHealth();
   {
-    const { fetcher } = fakeProviders();
+    let revoked = false;
+    const { fetcher } = fakeProviders(() => ({ status: revoked ? 401 : 200 }));
     assert.equal((await byId({ ANTHROPIC_API_KEY: "sk-ant-good" }, fetcher, 0)).anthropic?.state, "ok");
+    revoked = true;
     markDown("anthropic", "account", "claude-sonnet", 10);
-    assert.equal((await byId({ ANTHROPIC_API_KEY: "sk-ant-good" }, fetcher, 20)).anthropic?.state, "failing", "not called an invalid key: it may be the credit");
+    assert.equal((await byId({ ANTHROPIC_API_KEY: "sk-ant-good" }, fetcher, 20)).anthropic?.state, "invalid");
     clearHealth();
   }
 

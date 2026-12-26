@@ -13,6 +13,7 @@ import { ApiError } from "@/lib/api/errors";
 import { clampBusiness, type Business } from "./business";
 import { siteForPrompt } from "./generate";
 import { fakeAllowed, LlmError, structured } from "./jobs/llm";
+import { notChargedMessage } from "./jobs/llm-error";
 import { readSite, SiteError, type SiteSnapshot } from "./site";
 
 export type Scan = { site: string; business: Business };
@@ -59,7 +60,7 @@ export async function scanBusiness(input: string): Promise<Scan> {
     return { site: site.url, business: await scanSnapshot(site) };
   } catch (error) {
     if (error instanceof SiteError) throw new ApiError(422, error.message);
-    if (error instanceof LlmError) throw new ApiError(502, error.message);
+    if (error instanceof LlmError) throw new ApiError(502, notChargedMessage(error));
     throw error;
   }
 }

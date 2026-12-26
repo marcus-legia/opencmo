@@ -29,6 +29,7 @@ import "server-only";
 
 import { ApiError } from "@/lib/api/errors";
 import { markDown, outage } from "@/lib/llm-health";
+import { tellOwnerOutOfCredit } from "@/lib/notify/ai-credit";
 import { rpcOrThrow, type SupabaseClient } from "@/lib/api/handler";
 
 import { canonicalJson } from "@opencmo/clip-doc";
@@ -602,7 +603,10 @@ export async function runTurn(env: TurnEnv): Promise<void> {
     console.error("[agent] turn failed", err);
     // Claude itself could not answer: remember it, so the CMO's brain and the next caller know.
     const kind = outage(err);
-    if (kind && provider.kind === "anthropic" && !provider.ownKey) markDown("anthropic", kind, provider.model);
+    if (kind && provider.kind === "anthropic" && !provider.ownKey) {
+      markDown("anthropic", kind, provider.model);
+      await tellOwnerOutOfCredit(err);
+    }
     const message = provider.failureMessage(err);
     try {
       await finish(env, "failed", message);

@@ -12,13 +12,14 @@ import { z } from "zod";
 
 import { agentCandidates, type AgentId, type ResolvedAgent } from "@/lib/cmo/agents/registry";
 
+import { tellOwnerOutOfCredit } from "@/lib/notify/ai-credit";
 import { outage, withFailover } from "@/lib/llm-health";
 
-import { LlmError } from "./llm-error";
+import { AiDownError, LlmError } from "./llm-error";
 import { agentFakeAllowed } from "@/lib/production";
 import { assertSpendAllowed, recordSpend, spendProviderOf } from "@/lib/spend/record";
 
-export { LlmError };
+export { AiDownError, LlmError };
 
 /** The fake for CI and e2e. Never on in production. */
 export const fakeAllowed = agentFakeAllowed;
@@ -104,7 +105,9 @@ export async function structured<S extends z.ZodType>(input: StructuredOptions<S
     const kind = outage(error);
     if (!kind) throw error;
     console.error(`[cmo] ${opts.label} (${opts.agent}): no provider could answer`, error instanceof Error ? error.message : error);
-    throw new LlmError(kind === "account" ? opts.failure : "Our AI is busy right now. Try again in a minute.");
+    if (kind !== "account") throw new LlmError("Our AI is busy right now. Try again in a minute.");
+    if (!candidates[0]!.ownKey) await tellOwnerOutOfCredit(error);
+    throw new AiDownError();
   }
 }
 
