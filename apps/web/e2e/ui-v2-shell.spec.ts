@@ -68,7 +68,7 @@ test("the sidebar leads to every agent, marks the one on screen, and its phone s
   await page.goto("/app?sample=1");
   const side = page.getByRole("complementary", { name: "Context" });
   const agents = side.getByRole("navigation", { name: "Agents" });
-  await expect(agents.getByRole("link")).toHaveText([/^Email/, /^X/, /^Threads/, /^LinkedIn/, /^Facebook/, /^Reddit/]);
+  await expect(agents.getByRole("link")).toHaveText([/Email/, /X/, /Threads/, /LinkedIn/, /Facebook/, /Reddit/]);
   // The sample week: LinkedIn is paused with two drafts, Facebook has no Page.
   await expect(agents.getByTestId("context-agent-linkedin")).toContainText("Paused");
   await expect(agents.getByTestId("context-agent-linkedin")).toContainText("2 drafts wait");

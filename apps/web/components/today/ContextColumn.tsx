@@ -14,7 +14,7 @@ import type { AgentCard } from "@/lib/screens/dashboard";
 import { ContextDrawer, DOC_ROWS, isDocId, missingDocument, type DocId } from "./ContextDrawer";
 import { CompanyLogo } from "./company-logo";
 import { siteLabel, useWorkspace } from "./workspace";
-import { LEFT_COLUMN } from "./frame";
+import { LEFT_COLUMN, SIDE_HINT } from "./frame";
 import { SideAgents } from "./SideAgents";
 
 import { iconSm } from "@/components/shadcn/classes";
@@ -148,7 +148,7 @@ export function ContextColumn({
                     </svg>
                   </span>
                   <span className="shrink-0">Business</span>
-                  {updatedToday ? <span className="ml-auto min-w-0 truncate text-xs font-normal text-success">Updated today</span> : null}
+                  {updatedToday ? <span className={cn(SIDE_HINT, "text-success")}>Updated today</span> : null}
                   {missing ? <SidebarMenuBadge className="ml-auto bg-warning-wash text-warning">1 to write</SidebarMenuBadge> : null}
                 </Link>
               </SidebarMenuButton>
@@ -162,7 +162,7 @@ export function ContextColumn({
                     </svg>
                   </span>
                   <span className="shrink-0">Library</span>
-                  <span className="ml-auto min-w-0 truncate text-xs font-normal text-subtle">Post ideas</span>
+                  <span className={SIDE_HINT}>Post ideas</span>
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>

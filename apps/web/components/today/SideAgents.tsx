@@ -11,6 +11,7 @@ import type { AgentCard } from "@/lib/screens/dashboard";
 import { cn } from "@/lib/utils";
 
 import { Count } from "./motion";
+import { SIDE_HINT } from "./frame";
 import { PlatformBadge } from "./platform-logos";
 
 const TILE = "transition-transform duration-200 group-hover/menu-item:scale-108 motion-reduce:transform-none motion-reduce:transition-none";
@@ -69,8 +70,8 @@ export function SideAgents({ agents, email, onNavigate }: { agents: AgentCard[];
                         {agent?.state === "active" ? <span className="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-success ring-2 ring-card" aria-hidden="true" /> : null}
                       </span>
                     </span>
-                    <span className={cn("shrink-0", idle && "text-muted-foreground")}>{PLATFORM_LABEL[channel]}</span>
-                    {idle ? <span className="ml-auto min-w-0 truncate text-xs font-normal text-subtle">{idle}</span> : agent ? <span className="sr-only">On</span> : null}
+                    <span className={cn("shrink-0", idle && !at(channel) && "text-muted-foreground")}>{PLATFORM_LABEL[channel]}</span>
+                    {idle ? <span className={SIDE_HINT}>{idle}</span> : agent ? <span className="sr-only">On</span> : null}
                     {agent?.waiting ? (
                       <SidebarMenuBadge className={idle ? undefined : "ml-auto"}>
                         <Count value={agent.waiting} />
