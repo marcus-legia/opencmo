@@ -81,9 +81,9 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
         <span style={{ flex: "1", minWidth: "0", display: "flex", flexDirection: "column", gap: "2px" }}>
           <b>{name}</b>
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            {site ? <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{site}</span> : null}
+            {site ? <span className="max-w-full flex-none truncate">{site}</span> : null}
             {site && ws.category ? <span aria-hidden="true">·</span> : null}
-            {ws.category ? <span style={{ flex: "0 0 auto" }}>{ws.category}</span> : null}
+            {ws.category ? <span className="min-w-0 truncate">{ws.category}</span> : null}
           </span>
         </span>
         <button type="button" className="inline-flex size-7 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:shadow-[var(--focus)] focus-visible:outline-none max-sm:size-11" aria-label="Edit context" title="Edit context" onClick={() => openDoc("product")}>
@@ -109,7 +109,7 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
           </svg>
           <span>
             <b>Business</b>
-            <span className="text-xs text-subtle tabular-nums" style={{ color: missing ? "var(--warn)" : undefined }}>{missing ? "1 to write" : docCount}</span>
+            <span className="text-xs text-subtle tabular-nums" style={{ color: missing ? "var(--warn)" : undefined }}>{missing ? "Not finished" : docCount}</span>
           </span>
           {DOC_ROWS.some((row) => (DOCUMENT_KINDS as readonly string[]).includes(row.id) && isToday(ws.documents[row.id as DocumentKind]?.at)) ? <span className="relative inline-block size-1.5 rounded-full bg-success after:absolute after:-inset-[3px] after:animate-live after:rounded-full after:bg-success after:opacity-35 after:content-[''] motion-reduce:after:animate-none" title="Updated today" style={{ marginLeft: "auto" }}></span> : null}
         </button>
@@ -186,7 +186,7 @@ export function ContextColumn({ goal, onClose }: { goal: { text: string | null; 
           </a>
         ) : ws.ready && kept !== null && rivals.length === 0 ? (
           <a href="/app/research" className="inline-flex rounded-sm p-1 text-xs text-primary-text no-underline hover:underline focus-visible:shadow-[var(--focus)] focus-visible:outline-none max-sm:min-h-11 max-sm:items-center">
-            Add the tools your customers compare you with
+            Add who your customers compare you with
           </a>
         ) : null}
       </div>
