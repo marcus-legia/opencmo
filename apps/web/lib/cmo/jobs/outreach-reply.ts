@@ -37,6 +37,7 @@ The answer:
 - Sounds like one person answering another. Do not thank them for their interest, do not repeat the first email, do not push.
 - Only what they asked about. Never bring up a price, a free trial, a refund or a discount they did not ask about.
 - Never correct, take back or apologise for anything the founder wrote in <conversation>. It is right, whatever <founder> says: <founder> can be out of date.
+- Never ask for their email address, or which one to send an invite to: they are writing from it. An invite, when there is one, goes to this address.
 - When they say they are not the right person, ask who is. When they say the timing is wrong, ask when to write again and leave it there. When they are annoyed, apologise in one line and offer to stop.
 
 What you do not know, you leave blank:
@@ -114,16 +115,23 @@ const ASKED = /[$£€]|\b(?:price[sd]?|pricing|costs?|charge[sd]?|fees?|rates?|
 const CORRECTS =
   /\bcorrection\b|\bmix[- ]?up\b|\bmy mistake\b|\b(?:not|instead of|rather than)\s+[^.!?\n]{0,30}\bas i (?:wrote|said|mentioned)\b|\bi (?:wrote|said|quoted|gave you) [^.!?\n]{0,30}\b(?:wrong|by mistake|in error)\b/i;
 
+/** "What's the best email for the invite?", to someone who is writing from it. A colleague's address is fair to ask. */
+const ASKS_EMAIL =
+  /\b(?:(?:best|right|preferred|good) e-?mail\b|(?:what|which)(?:'s|\u2019s| is)? (?:your )?e-?mail\b|(?:send|share|give|tell|drop|confirm)(?: me| us)? your e-?mail\b(?! (?:to|over|on|with)\b))(?![^.!?\n]*\b(?:for|of) (?:them|him|her|your (?:colleague|partner|manager|boss|team))\b)/i;
+
 /** What a first draft got wrong, told to the model once: null when it can stay. */
 export function slip(answer: string, target: OutreachReplyTarget): string | null {
+  const wrong: string[] = [];
   if (CORRECTS.test(answer))
-    return "Your last draft corrected something the founder had written. Write it again without correcting or apologising for it.";
+    wrong.push("corrected something the founder had written. Write it again without correcting or apologising for it.");
   // Everything they wrote since the founder last did.
   const last = target.turns.map((t) => t.who).lastIndexOf("founder");
   const asked = target.turns.slice(last + 1).map((t) => t.text).join("\n");
   if (OFFER.test(answer) && !ASKED.test(asked))
-    return "Your last draft brought up a price, a trial, a refund or a discount they did not ask about. Write it again without it, unless their email does ask.";
-  return null;
+    wrong.push("brought up a price, a trial, a refund or a discount they did not ask about. Write it again without it, unless their email does ask.");
+  if (ASKS_EMAIL.test(answer))
+    wrong.push("asked for their email address, and they are writing from it. Write it again without asking; an invite goes to this address.");
+  return wrong.length ? wrong.map((w) => `Your last draft ${w}`).join("\n") : null;
 }
 
 /** A correction that is still there after that is taken out, with the apology that follows it. */

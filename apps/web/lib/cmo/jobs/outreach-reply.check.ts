@@ -77,6 +77,11 @@ assert.equal(cleanAnswer(bad, meeting, facts), "Hi Ana,\n\nI can do [add the day
 assert.match(slip("There is a free trial and a full refund.", meeting)!, /did not ask/);
 assert.match(slip("It is [add your price].", meeting)!, /did not ask/);
 assert.equal(slip("[add the day and time] works for me.", meeting), null);
+for (const ask of ["What's the best email for the invite?", "Which email should I send the invite to?", "Share your email and I will send it."])
+  assert.match(slip(`[add the day and time] works for me. ${ask}`, meeting)!, /writing from it/, ask);
+for (const fine of ["I will send the invite to this email.", "Who is the right person, and what is the best email for them?", "I can share your email with my designer.", "I read your email twice."])
+  assert.equal(slip(fine, meeting), null, fine);
+assert.equal(slip(`${bad} What is the best email for you?`, meeting)!.split("\n").length, 3, "every mistake is told at once");
 assert.equal(slip("It is $1,200.", target()), null, "they asked what it costs");
 assert.equal(cleanAnswer("It is $69 a month.", meeting, facts), "It is $69 a month.");
 assert.equal(cleanAnswer("It is $49 a month.", meeting, facts), "It is [add your price] a month.");
