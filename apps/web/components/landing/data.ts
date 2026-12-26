@@ -2,9 +2,12 @@
  * The landing page's words that more than one place reads. No "use client": the server page builds the FAQPage JSON-LD
  * from the same list the page shows, so the two never disagree.
  *
- * The page is short on purpose (owner, 2026-12-22): six agents, cold email, posts, one price, six questions. The
- * keywords it carries: all-in-one sales and marketing platform, email finder, social media scheduler. The video editor
- * is off in production, so it is not on the page.
+ * The words people search for come from DataForSEO (Google US and UK, 2026-12-26; the list and where each one goes is in
+ * the internal note "17 SEO landing page").
+ *
+ * The page sells one thing, the Email agent, to one customer: small agencies in the US and the UK that sell to local
+ * businesses (owner, 2026-12-26). Posts come with the plan. Every claim here has to be true of the code: it connects
+ * Gmail only, and most sources give a business's own address, not a named decision maker's.
  */
 import { AUTHORS } from "@/content/blog/authors";
 import { CATEGORIES } from "@/content/blog/categories";
@@ -25,40 +28,14 @@ export const TOKEN = {
   url: "https://www.orynth.dev/projects/ferreto",
 } as const;
 
-/** The six agents under the hero scene, in the order their desks stand, each with how its example night ends. */
-export const AGENTS: { k: SocialKey | "email"; name: string; night: string }[] = [
-  { k: "email", name: "Email", night: "Sent to Dana" },
-  { k: "linkedin", name: "LinkedIn", night: "Posted 07:40" },
-  { k: "x", name: "X", night: "Posted 08:15" },
-  { k: "threads", name: "Threads", night: "Posted 08:15" },
-  { k: "facebook", name: "Facebook", night: "Goes out 12:00" },
-  { k: "reddit", name: "Reddit", night: "Ready to paste" },
-];
-
-/** The buttons under the post carousel, in the order of `POSTS` in `scenes/posts.ts`. */
-export const POST_PICKS: { k: SocialKey; name: string; when: string }[] = [
-  { k: "x", name: "X", when: "08:15" },
-  { k: "linkedin", name: "LinkedIn", when: "07:40" },
-  { k: "threads", name: "Threads", when: "08:15" },
-  { k: "facebook", name: "Facebook", when: "12:00" },
-  { k: "reddit", name: "Reddit", when: "You paste it" },
-];
-
 /** What the plan includes, on the landing page's pricing. The app's own offer card keeps `INCLUDED`. */
 export const PLAN_LINES = [
-  "AI sales agent and email finder",
-  "Cold emails with follow-ups",
-  "Posts for X, Threads, LinkedIn, Facebook and Reddit",
-  "Social media scheduler",
-  "Monthly credits for the AI work",
+  "Local businesses to write to, up to 30 a day",
+  "A first email written for each one",
+  "Follow-ups, and answers drafted when they reply",
+  "Every address checked before you see it",
+  "A social media scheduler, with posts written for LinkedIn, X, Threads, Facebook and Reddit",
   "Full refund within 7 days of your first charge",
-];
-
-/** The closing band's example night. */
-export const HOURS = [
-  { at: "23:02", what: "You close the laptop" },
-  { at: "06:58", what: "Cold emails are ready for you to send" },
-  { at: "07:40", what: "Your LinkedIn post goes up" },
 ];
 
 /**
@@ -108,12 +85,15 @@ export const INCLUDED = [
 
 /** The questions on the page and in its FAQPage JSON-LD (app/page.tsx), from one list. */
 export const FAQS: { q: string; a: string }[] = [
-  { q: `What is ${BRAND}?`, a: "An all-in-one sales and marketing platform for B2B SaaS founders. An AI sales agent finds buyers and writes cold emails. Five AI marketing agents write your posts for X, Threads, LinkedIn, Facebook and Reddit." },
-  { q: `Does ${BRAND} send or post without me?`, a: "Emails, never: you press send on each one. Posts go out after you approve them. You can turn on autopilot for X, Threads or LinkedIn if you want it." },
-  { q: "Who is it for?", a: "Founders and tiny teams who sell software to other businesses. It's a poor fit for consumer apps." },
-  { q: `Is ${BRAND} an email finder?`, a: `Yes, and it writes the email too. ${BRAND} starts with the company, finds who owns the budget, then finds their work email and checks it. If it can't confirm one, it says so.` },
-  { q: "Can it help with Reddit marketing without getting me banned?", a: `It lowers the risk, but no tool can promise you won't be banned. ${BRAND} reads each community's rules before it writes, and you decide what to post.` },
-  { q: "Can I cancel?", a: "Anytime, from Settings. We email you the day before your trial ends." },
+  { q: `Does ${BRAND} send emails without me?`, a: "No. Each email waits until you read it and press Send, and it leaves from your own Gmail. Follow-ups wait for you too." },
+  { q: "Where do the businesses come from?", a: `From public pages, mostly their own websites. You choose the places, in the US and the UK, and ${BRAND} keeps looking there. It doesn't sell you a list. When a business clearly isn't a fit, it's set aside with the reason.` },
+  { q: "Is cold email legal?", a: `In the US you can email a business that hasn't asked, if you follow CAN-SPAM: an honest subject, a postal address and a way to say no. In the UK you can email companies, but sole traders and some partnerships have to agree first. ${BRAND} won't send without your signature and address, and it never writes again to someone who says no. You're responsible for who you email, and this isn't legal advice.` },
+  { q: "Will it hurt my domain?", a: "Any cold email carries some risk. You send one at a time to addresses that were checked, and when an address can't be confirmed, the card says so. If your mailbox has never sent cold email, start with a few a day." },
+  { q: `Is ${BRAND} an email finder?`, a: `Yes, and it finds the business first. You choose the places, ${BRAND} looks for businesses that could use your work, finds an email address for each one and checks it. Most are the business's own address, like hello@, rather than a named person's.` },
+  { q: "How do I get clients for a web design agency?", a: `Most agencies wait for referrals: 85% get clients that way and 33% write to businesses first, in AgencyAnalytics' 2026 survey of 494 agency people. ${BRAND} is for the second way. It looks for businesses whose site has something you could fix, and writes the first email about that.` },
+  { q: `Is ${BRAND} a social media scheduler too?`, a: `Yes, it's in the same plan. Five agents write posts for LinkedIn, X, Threads, Facebook and Reddit. Approve them and the first four go out at your hours, from the accounts you connect. Reddit posts are yours to copy and paste.` },
+  { q: "Who is it for?", a: "Agencies of one to five people that sell websites, ads or SEO to local businesses. It's a poor fit if you sell to consumers, or outside the US and the UK." },
+  { q: "What does early access mean?", a: "We're setting up the first agencies one by one. Leave your email and website, and Marcus, who builds Ferreto, writes back. You don't need a card to ask." },
 ];
 
 export type FootLink = { t: string; href: string; social?: SocialKey };
@@ -133,8 +113,7 @@ export const FOOTER_COLUMNS: { title: string; links: FootLink[] }[] = [
   {
     title: "Product",
     links: [
-      fl("Cold email", "#email"),
-      fl("Posts", "#posts"),
+      fl("How it works", "#how"),
       fl("Pricing", "#pricing"),
       fl("FAQ", "#faq"),
       fl("Log in", "/login"),

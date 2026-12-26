@@ -200,11 +200,9 @@ html:has(.site) { background: #f3f3ee; }
 /* Dark surfaces (covers, code, the storyboard, the closing call to action) wrote their light text as `--ds-marble-50`,
    which is now the page colour and turns dark in dark mode: inside them it is the light ink of a dark surface. */
 .site :is(.post-cover, .blog-run pre, .bk-storyboard, .blog-cta, .bk-callout-glyph, .bk-compare-label span) { --ds-marble-50: var(--char-ink); }
-.site .blog-cta-form { background: var(--char-ink); }
-.site .blog-cta-form input { color: #2b2723; }
-.site .blog-cta-form button { background: var(--brand); color: #fff; }
-.site .blog-cta-form button:hover { background: var(--brand-deep); }
 /* The in-post call to action reads like the site's section labels: mono kicker with the brand square, ink link. */
+.site .blog-cta-link { background: var(--brand-deep); color: #fff; }
+.site .blog-cta-link:hover { background: var(--brand); }
 .site .blog-cta-inline { border-top-color: var(--ink); border-bottom-color: var(--line); }
 .site .blog-cta-inline-kicker { display: flex; align-items: center; gap: 10px; height: fit-content; white-space: nowrap; font: 400 11px var(--mono); letter-spacing: .12em; color: var(--ink2); }
 .site .blog-cta-inline-kicker::before { content: ""; flex: none; width: 7px; height: 7px; background: var(--brand); }
