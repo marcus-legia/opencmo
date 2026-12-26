@@ -1,0 +1,23 @@
+{
+  "name": "@opencmo/editor-local",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "The Ferreto editor on the user's own computer: an MCP server for Claude, and the web app's editor on 127.0.0.1.",
+  "type": "module",
+  "bin": {
+    "ferreto-editor": "dist/main.mjs"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "tsc --noEmit -p .",
+    "test": "node scripts/build.mjs && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.1",
+    "zod": "4.6.7"
+  }
+}

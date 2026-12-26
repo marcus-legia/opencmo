@@ -1,0 +1,11 @@
+@import "../../../../apps/web/app/globals.css";
+@import "../../../../apps/web/styles/root-legacy.css";
+@import "../../../../apps/web/styles/app-legacy.css";
+@source "./";
+@source "../../../../apps/web/components/editor";
+
+/* Parts of the web app that have no meaning here. */
+.beta-badge,
+[data-testid="clip-picker-new-slideshow"] {
+  display: none;
+}
