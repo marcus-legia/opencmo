@@ -67,8 +67,9 @@ test("library image as first frame, B-roll in one approval card, save_frame", as
   const low = await panel.getByTestId("generate-price").innerText();
   await panel.getByTestId("generate-resolution").selectOption("720p");
   const high = await panel.getByTestId("generate-price").innerText();
-  const credits = (text: string) => Number(/(\d+)/.exec(text)?.[1] ?? NaN);
-  expect(credits(high), `${low} → ${high}`).toBe(credits(low) * 2);
+  const credits = (text: string) => Number(/([\d.]+)/.exec(text)?.[1] ?? NaN);
+  // Twice the price, give or take the rounding to cents.
+  expect(Math.abs(credits(high) - credits(low) * 2), `${low} → ${high}`).toBeLessThan(0.02);
   await panel.getByTestId("generate-resolution").selectOption("480p");
   await panel.getByTestId("generate-first-frame").selectOption({ label: "Start on still.png" });
   await panel.getByTestId("generate-prompt").fill("a slow push in on a red wall");
@@ -114,7 +115,7 @@ test("library image as first frame, B-roll in one approval card, save_frame", as
   // Phần tử hỏng vẫn đang được chọn (ô Generate chọn phần tử vừa đặt).
   await leftTab(page, /media/i);
   await page.getByTestId("library").click({ button: "right", position: { x: 8, y: 8 } });
-  await expect(page.getByTestId("ai-regenerate")).toHaveText(/^Regenerate · \d+ credits?$/);
+  await expect(page.getByTestId("ai-regenerate")).toHaveText(/^Regenerate · [\d.]+ credits?$/);
   const beforeRegenerate = posts;
   await page.getByTestId("ai-regenerate").click();
   await expect.poll(() => posts, { timeout: 30_000 }).toBeGreaterThan(beforeRegenerate);
@@ -180,8 +181,8 @@ test("library image as first frame, B-roll in one approval card, save_frame", as
   // --- G4: Upscale cùng clip video AI ------------------------------------------------
   await page.getByTestId(`clip-${pushIn![1]}`).click();
   await page.getByTestId("library").click({ button: "right", position: { x: 8, y: 8 } });
-  await expect(page.getByTestId("ai-upscale-2160p")).toHaveText(/^Upscale to 4K · \d+ credits$/);
-  await expect(page.getByTestId("ai-upscale-1080p")).toHaveText(/^Upscale to 1080p · \d+ credits$/);
+  await expect(page.getByTestId("ai-upscale-2160p")).toHaveText(/^Upscale to 4K · [\d.]+ credits?$/);
+  await expect(page.getByTestId("ai-upscale-1080p")).toHaveText(/^Upscale to 1080p · [\d.]+ credits?$/);
   await page.getByTestId("ai-upscale-1080p").click();
   await expect
     .poll(async () => JSON.stringify(await (await page.request.get(`/api/v1/editor/document?clip_id=${clipId}`)).json()), { timeout: 30_000 })
@@ -193,7 +194,7 @@ test("library image as first frame, B-roll in one approval card, save_frame", as
   const seed = JSON.stringify(current.document).match(/"prompt":"a slow push in on a red wall"[^}]*"seed":(\d+)/)![1];
   await page.getByTestId(`clip-${pushIn![1]}`).click();
   await page.getByTestId("library").click({ button: "right", position: { x: 8, y: 8 } });
-  await expect(page.getByTestId("ai-enhance-720p")).toHaveText(/^Enhance to 720p · \d+ credits$/);
+  await expect(page.getByTestId("ai-enhance-720p")).toHaveText(/^Enhance to 720p · [\d.]+ credits?$/);
   await page.getByTestId("ai-enhance-720p").click();
   await expect
     .poll(async () => JSON.stringify(await (await page.request.get(`/api/v1/editor/document?clip_id=${clipId}`)).json()), { timeout: 30_000 })
@@ -206,7 +207,7 @@ test("library image as first frame, B-roll in one approval card, save_frame", as
   await expect(starter).toBeVisible();
   await starter.click();
   await expect(page.getByTestId("assistant-approval")).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByTestId("assistant-approval-total")).toHaveText(/Total: \d+ credits/);
+  await expect(page.getByTestId("assistant-approval-total")).toHaveText(/Total: [\d.]+ credits?/);
   // Thẻ dài vẫn thấy tổng và nút Approve mà không phải cuộn.
   await expect(page.getByTestId("assistant-approval-total")).toBeInViewport();
   await expect(page.getByTestId("assistant-approve")).toBeInViewport();
@@ -277,7 +278,7 @@ test("library image as first frame, B-roll in one approval card, save_frame", as
   await page.keyboard.press("ArrowDown");
   await page.locator("[data-testid=editor-v2]").click({ button: "right", position: { x: 640, y: 300 } });
   await page.getByTestId("cut-shape").hover({ timeout: 30_000 });
-  await expect(page.getByTestId("cut-ai-transition")).toHaveText(/^AI transition · \d+ credits$/);
+  await expect(page.getByTestId("cut-ai-transition")).toHaveText(/^AI transition · [\d.]+ credits?$/);
   await page.getByTestId("cut-ai-transition").click();
   // Hai khung quanh chỗ cắt vào thư viện, rồi một video first+last phủ chỗ cắt, tắt tiếng, tua vừa 1,2 s.
   await expect
@@ -291,7 +292,7 @@ test("library image as first frame, B-roll in one approval card, save_frame", as
   // --- G2: Extend clip video vừa sinh (đang được chọn) -----------------------------
   await leftTab(page, /media/i);
   await page.getByTestId("library").click({ button: "right", position: { x: 8, y: 8 } });
-  await expect(page.getByTestId("ai-extend")).toHaveText(/^Extend · \d+ credits$/);
+  await expect(page.getByTestId("ai-extend")).toHaveText(/^Extend · [\d.]+ credits?$/);
   await page.getByTestId("ai-extend").click();
   await expect
     .poll(async () => JSON.stringify(await (await page.request.get(`/api/v1/editor/document?clip_id=${clipId}`)).json()), { timeout: 120_000 })
