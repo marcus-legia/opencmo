@@ -20,6 +20,7 @@ import { Switch } from "@/components/shadcn/switch";
 import { useShellState } from "@/components/shell-v2/ShellState";
 import { Pill } from "@/components/today/motion";
 import { cn } from "@/lib/utils";
+import { replyCounts } from "@/lib/outreach/replies";
 import {
   shouldDraft,
   shouldReadSite,
@@ -29,6 +30,7 @@ import {
 } from "@/lib/outreach/view";
 
 import { MailSettings } from "./MailSettings";
+import { EmailMark } from "./EmailToday";
 import { NumbersView } from "./NumbersView";
 import { PeopleList, type PersonAction } from "./PeopleList";
 import { PlacePicker } from "./PlacePicker";
@@ -198,7 +200,9 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
   };
 
   const panel =
-    tab === "settings" ? null : (
+    tab === "settings" ? null : tab !== "radar" ? (
+      <RadarPanel view={view} busy={busy} compact save={saveSettings} connectGmail={connectGmail} />
+    ) : (
       <aside
         className="sticky top-0 @max-[860px]:static"
         aria-label="The radar's controls"
@@ -206,7 +210,7 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
         <RadarPanel
           view={view}
           busy={busy}
-          compact={tab !== "radar"}
+          compact={false}
           save={saveSettings}
           connectGmail={connectGmail}
         />
@@ -221,13 +225,37 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
           status={error ?? "Loading the radar…"}
           enabled={null}
         />
-        <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-5 @max-[860px]:grid-cols-1">
-          <div className="flex min-w-0 flex-col gap-3" aria-busy="true">
-            <Skeleton height={44} radius={12} />
-            <Skeleton height={220} radius={16} />
+        {tab === "radar" || tab === "settings" ? (
+          <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-5 @max-[860px]:grid-cols-1">
+            <div className="flex min-w-0 flex-col gap-3" aria-busy="true">
+              <Skeleton height={44} radius={12} />
+              <Skeleton height={220} radius={16} />
+            </div>
+            {panel}
           </div>
-          {panel}
-        </div>
+        ) : (
+          <div className="flex flex-col gap-4" aria-busy="true">
+            {panel}
+            <div className="grid h-[440px] rounded-xl border bg-card shadow-sm @min-[780px]:grid-cols-[300px_minmax(0,1fr)]" aria-hidden="true">
+              <div className="flex animate-pulse flex-col gap-6 p-4 motion-reduce:animate-none @min-[780px]:border-r">
+                {[70, 54, 82, 61, 47].map((width) => (
+                  <span key={width} className="flex items-center gap-3">
+                    <span className="size-7 shrink-0 rounded-md bg-muted" />
+                    <span className="flex flex-auto flex-col gap-2">
+                      <span className="h-2.5 w-2/5 rounded-full bg-muted" />
+                      <span className="h-2.5 rounded-full bg-muted" style={{ width: `${width}%` }} />
+                    </span>
+                  </span>
+                ))}
+              </div>
+              <div className="flex animate-pulse flex-col gap-4 p-6 motion-reduce:animate-none max-sm:hidden">
+                <span className="h-5 w-1/3 rounded-full bg-muted" />
+                <span className="h-14 rounded-lg bg-muted" />
+                <span className="h-52 rounded-lg bg-muted" />
+              </div>
+            </div>
+          </div>
+        )}
       </>
     );
   }
@@ -241,6 +269,7 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
         tab={tab}
         status={statusLine(view)}
         enabled={view.settings.enabled}
+        toAnswer={replyCounts(view.conversations, new Date()).replies}
       />
       {error ? (
         <p
@@ -290,21 +319,20 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
             )
           }
         />
+      ) : tab !== "radar" ? (
+        <div className="flex min-w-0 flex-col gap-4">
+          {panel}
+          {tab === "drafts" ? (
+            <PeopleList view={view} busy={busy} act={act} connectGmail={connectGmail} />
+          ) : tab === "replies" ? (
+            <ReplyList view={view} busy={busy} act={act} />
+          ) : (
+            <NumbersView view={view} />
+          )}
+        </div>
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-5 @max-[860px]:grid-cols-1">
           <div className="flex min-w-0 flex-col gap-5">
-            {tab === "drafts" ? (
-              <PeopleList
-                view={view}
-                busy={busy}
-                act={act}
-                connectGmail={connectGmail}
-              />
-            ) : tab === "replies" ? (
-              <ReplyList view={view} busy={busy} act={act} />
-            ) : tab === "numbers" ? (
-              <NumbersView view={view} />
-            ) : (
               <Card data-testid="radar-zones">
                 <CardHeader className="flex flex-row items-start justify-between gap-3">
                   <div>
@@ -429,7 +457,6 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
                   ) : null}
                 </CardContent>
               </Card>
-            )}
           </div>
           {panel}
         </div>
@@ -442,23 +469,21 @@ function Header({
   tab,
   status,
   enabled,
+  toAnswer = 0,
 }: {
   tab: EmailTab;
   status: string;
+  /** People who wrote back and wait for an answer. */
+  toAnswer?: number;
   enabled: boolean | null;
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-4 max-sm:mb-5">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
       <div className="flex min-w-0 items-center gap-3">
-        <span
-          className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"
-          aria-hidden="true"
-        >
-          <Icon name="mail" size={20} />
-        </span>
+        <EmailMark size={44} />
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h1 className="font-sans text-xl font-semibold tracking-tight text-foreground">
+            <h1 className="m-0 font-sans text-2xl leading-tight font-semibold tracking-tight text-foreground">
               Email
             </h1>
             {enabled === null ? null : (
@@ -507,6 +532,9 @@ function Header({
             )}
           >
             {t.label}
+            {t.tab === "replies" && toAnswer > 0 ? (
+              <span className="ml-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand px-1 text-xs leading-none font-semibold text-brand-foreground tabular-nums">{toAnswer}</span>
+            ) : null}
           </Link>
         ))}
       </nav>

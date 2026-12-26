@@ -17,7 +17,7 @@ export default function EmailNumbersPage() {
       className="flex min-w-0 flex-[999_1_520px] flex-col"
       data-testid="agent-email"
     >
-      <div className="relative mx-auto min-h-0 w-full max-w-[1240px] flex-auto overflow-auto px-6 pt-6 pb-10 [container-type:inline-size] max-sm:px-4 max-sm:pt-4 max-sm:pb-8">
+      <div className="relative mx-auto min-h-0 w-full max-w-[1240px] flex-auto px-6 pt-6 pb-10 [container-type:inline-size] max-sm:px-4 max-sm:pt-4 max-sm:pb-8">
         <EmailAgent tab="numbers" />
       </div>
     </main>

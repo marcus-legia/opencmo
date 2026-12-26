@@ -33,13 +33,11 @@ export type RadarChange = {
 function Row({
   title,
   line,
-  hideLine,
   stacked,
   children,
 }: {
   title: string;
   line: ReactNode;
-  hideLine?: boolean;
   stacked?: boolean;
   children: ReactNode;
 }) {
@@ -52,13 +50,22 @@ function Row({
     >
       <div className="min-w-0 max-w-[60ch]">
         <p className="text-sm font-medium text-foreground">{title}</p>
-        {hideLine ? null : (
-          <p className="text-[13px] leading-snug text-muted-foreground">
-            {line}
-          </p>
-        )}
+        <p className="text-[13px] leading-snug text-muted-foreground">{line}</p>
       </div>
       <div className={stacked ? "w-full min-w-0" : "flex-none"}>{children}</div>
+    </div>
+  );
+}
+
+/** One control of the bar: its name, then the control. */
+function Item({ title, line, children }: { title: string; line?: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-11 min-w-0 items-center gap-2 px-3 max-sm:w-full max-sm:px-4 max-sm:justify-between">
+      <p className="m-0 min-w-0 text-[13px]">
+        <span className="font-medium">{title}</span>
+        {line ? <span className="ml-1.5 inline-block max-w-[17ch] @min-[1000px]:max-w-[26ch] truncate align-bottom text-muted-foreground max-sm:max-w-[20ch]" title={line}>{line}</span> : null}
+      </p>
+      <div className="flex-none">{children}</div>
     </div>
   );
 }
@@ -66,9 +73,8 @@ function Row({
 const ROWS = ["Radar", "Emails a day", "Where", "Gmail"];
 
 /**
- * The Email agent's controls, at the head of the right column on its tabs, as every channel agent has (owner,
- * 2026-12-20: "panel hiện ở mỗi page agent"). Each control saves the moment it moves; there is no Save button. The
- * Radar tab shows the full panel; the others the same controls without their sentences. Marcus 2026-12-25: the
+ * The Email agent's controls, on each of its tabs as every channel agent has (owner, 2026-12-20: "panel hiện ở mỗi page
+ * agent"): the full panel on Radar, one slim bar on the others, so the emails get the page's width (2026-12-26). Each control saves the moment it moves; there is no Save button. Marcus 2026-12-25: the
  * founder picks only where to look; Ferreto picks the ways to search.
  */
 export function RadarPanel({
@@ -84,6 +90,11 @@ export function RadarPanel({
   save: (change: RadarChange) => void;
   connectGmail: () => void;
 }) {
+  // Always the day's total, never a price per person.
+  const person = useOptionalShellState()?.wallet.prices.outreach_radar;
+  if (!view && compact) {
+    return <div className="h-[46px] animate-pulse rounded-lg border bg-card motion-reduce:animate-none" aria-busy="true" data-testid="radar-settings" />;
+  }
   if (!view) {
     return (
       <Card
@@ -109,8 +120,6 @@ export function RadarPanel({
   }
 
   const { enabled, perDay, scope, location } = view.settings;
-  // Always the day's total, never a price per person.
-  const person = useOptionalShellState()?.wallet.prices.outreach_radar;
   const fewer = Math.max(1, perDay - STEP);
   const more = Math.min(PER_DAY_MAX, perDay < STEP ? STEP : perDay + STEP);
   const where = scope.length
@@ -119,18 +128,7 @@ export function RadarPanel({
       ? `Around ${location}`
       : "Nowhere chosen yet";
 
-  return (
-    <Card className="gap-0 py-1" data-testid="radar-settings">
-      <CardContent className="px-4">
-        <Row
-          title="Radar"
-          hideLine={compact}
-          line={
-            enabled
-              ? "Searches every morning on its own. Nothing is sent: you send each email from your own Gmail."
-              : "Off: it finds nobody new until you turn it on."
-          }
-        >
+  const toggle = (
           <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
             <Switch
               checked={enabled}
@@ -141,17 +139,11 @@ export function RadarPanel({
             />
             {enabled ? "On" : "Off"}
           </label>
-        </Row>
-        <Separator />
-
-        <Row
-          title="Emails a day"
-          hideLine={compact}
-          line={`About this many new people a day, less the ones still waiting for you.${person ? ` A full day uses about ${priceLabel(person * perDay)}.` : ""}`}
-        >
+  );
+  const stepper = (
           <div className="flex items-center gap-1" data-testid="radar-per-day">
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon-sm"
               aria-label="Fewer emails a day"
               disabled={busy || perDay <= 1}
@@ -166,7 +158,7 @@ export function RadarPanel({
               <Count value={perDay} />
             </span>
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon-sm"
               aria-label="More emails a day"
               disabled={busy || perDay >= PER_DAY_MAX}
@@ -175,49 +167,11 @@ export function RadarPanel({
               +
             </Button>
           </div>
-        </Row>
-        <Separator />
-
-        {compact ? (
-          <Row title="Where" line={where}>
-            <Button asChild variant="outline" size="sm">
-              <Link
-                href="/app/agents/email/radar"
-                data-testid="radar-where-edit"
-              >
-                Edit
-              </Link>
-            </Button>
-          </Row>
-        ) : (
-          <Row
-            title="Where"
-            stacked
-            line="A country, a state or a city. The radar goes city by city inside it, the nearest first. US and UK for now."
-          >
-            <PlacePicker
-              id="radar-where"
-              value={scope}
-              onChange={(next) => save({ scope: next })}
-              disabled={busy}
-              empty={location ? `Around ${location}` : "Nowhere chosen yet"}
-            />
-          </Row>
-        )}
-        <Separator />
-
-        <Row
-          title="Gmail"
-          line={
-            view.mailbox
-              ? view.mailbox.disconnected
-                ? `${view.mailbox.address}: connect it again to send.`
-                : view.mailbox.address
-              : "Not connected yet."
-          }
-        >
+  );
+  const gmail = (
+    <>
           {view.mailbox && !view.mailbox.disconnected ? (
-            <Button asChild variant="outline" size="sm">
+            <Button asChild variant="ghost" size="sm">
               <Link href="/app/agents/email/settings" data-testid="radar-gmail">
                 Change
               </Link>
@@ -233,6 +187,80 @@ export function RadarPanel({
               Connect
             </Button>
           )}
+    </>
+  );
+
+  if (compact) {
+    return (
+      <div className="flex flex-wrap items-center rounded-lg border bg-card px-1 py-px max-sm:order-last max-sm:px-0 sm:divide-x" data-testid="radar-settings">
+        <Item title="Radar">{toggle}</Item>
+        <Item title="Emails a day">{stepper}</Item>
+        <Item title="Where" line={where}>
+            <Button asChild variant="ghost" size="sm">
+              <Link
+                href="/app/agents/email/radar"
+                data-testid="radar-where-edit"
+              >
+                Edit
+              </Link>
+            </Button>
+        </Item>
+        <Item title="Gmail" line={view.mailbox ? (view.mailbox.disconnected ? "Lost its connection" : view.mailbox.address) : undefined}>
+          {gmail}
+        </Item>
+      </div>
+    );
+  }
+
+  return (
+    <Card className="gap-0 py-1" data-testid="radar-settings">
+      <CardContent className="px-4">
+        <Row
+          title="Radar"
+          line={
+            enabled
+              ? "Searches every morning on its own. Nothing is sent: you send each email from your own Gmail."
+              : "Off: it finds nobody new until you turn it on."
+          }
+        >
+          {toggle}
+        </Row>
+        <Separator />
+
+        <Row
+          title="Emails a day"
+          line={`About this many new people a day, less the ones still waiting for you.${person ? ` A full day uses about ${priceLabel(person * perDay)}.` : ""}`}
+        >
+          {stepper}
+        </Row>
+        <Separator />
+
+          <Row
+            title="Where"
+            stacked
+            line="A country, a state or a city. The radar goes city by city inside it, the nearest first. US and UK for now."
+          >
+            <PlacePicker
+              id="radar-where"
+              value={scope}
+              onChange={(next) => save({ scope: next })}
+              disabled={busy}
+              empty={location ? `Around ${location}` : "Nowhere chosen yet"}
+            />
+          </Row>
+        <Separator />
+
+        <Row
+          title="Gmail"
+          line={
+            view.mailbox
+              ? view.mailbox.disconnected
+                ? `${view.mailbox.address}: connect it again to send.`
+                : view.mailbox.address
+              : "Not connected yet."
+          }
+        >
+          {gmail}
         </Row>
       </CardContent>
     </Card>

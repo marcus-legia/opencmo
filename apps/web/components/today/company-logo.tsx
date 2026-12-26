@@ -20,6 +20,7 @@ function letterColor(name: string): string {
 export function CompanyLogo({ name, site, size = 22, you = false }: { name: string; site?: string | null; size?: number; you?: boolean }) {
   const src = logoSrc(site);
   const [broken, setBroken] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const radius = Math.round(size * 0.27);
   const cls = you ? "co-logo co-you" : "co-logo";
   if (!name.trim()) return <span className={cls} data-wait="" aria-hidden="true" style={{ width: size, height: size, borderRadius: radius }} />;
@@ -31,8 +32,28 @@ export function CompanyLogo({ name, site, size = 22, you = false }: { name: stri
     );
   }
   return (
-    <span className={cls} aria-hidden="true" style={{ width: size, height: size, borderRadius: radius, padding: Math.max(1, Math.round(size * 0.1)) }}>
-      <img src={src} alt="" width={size} height={size} loading="lazy" onError={() => setBroken(true)} />
+    <span className={cls} aria-hidden="true" style={{ width: size, height: size, borderRadius: radius, padding: Math.max(1, Math.round(size * 0.1)), position: "relative" }}>
+      {/* A slow icon leaves an empty tile: after a moment the letter stands in until it arrives. */}
+      {loaded ? null : (
+        <span
+          className="absolute inset-0 flex animate-[fade_0.2s_ease-out_0.6s_both] items-center justify-center font-semibold text-white"
+          style={{ background: letterColor(name), fontSize: Math.round(size * 0.5), borderRadius: "inherit" }}
+        >
+          {name.trim().charAt(0).toUpperCase()}
+        </span>
+      )}
+      <img
+        src={src}
+        alt=""
+        width={size}
+        height={size}
+        loading="lazy"
+        ref={(img) => {
+          if (img?.complete && img.naturalWidth > 0) setLoaded(true);
+        }}
+        onLoad={() => setLoaded(true)}
+        onError={() => setBroken(true)}
+      />
     </span>
   );
 }

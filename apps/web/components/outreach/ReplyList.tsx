@@ -5,16 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/shadcn/card";
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
-import { Separator } from "@/components/shadcn/separator";
 import { Textarea } from "@/components/shadcn/textarea";
 import { cn } from "@/lib/utils";
 import {
@@ -36,6 +28,7 @@ import {
 import { emailTail, senderMissing, type RadarView } from "@/lib/outreach/view";
 
 import { ConfirmSent } from "./ConfirmSent";
+import { DESK_ACTIONS, Desk, DeskEmpty, DeskHeader, DeskRow, DeskTabs, SHEET, SHEET_FIELD } from "./Desk";
 import type { PersonAction } from "./PeopleList";
 
 /**
@@ -56,8 +49,11 @@ export function ReplyList({
   const [openId, setOpenId] = useState<string | null>(null);
   // The Feed and the emails link to one tab (`?tab=follow_ups`).
   useEffect(() => {
-    const asked = new URLSearchParams(window.location.search).get("tab");
+    const query = new URLSearchParams(window.location.search);
+    const asked = query.get("tab");
     const known = REPLY_TABS.find((t) => t === asked);
+    // One person (`?person=`), from the Feed's "Answer".
+    if (query.get("person")) setOpenId(query.get("person"));
     if (known) setTab(known);
   }, []);
   // Read once per load: a follow-up that falls due while the page is open shows on the next refresh.
@@ -73,33 +69,37 @@ export function ReplyList({
   const open = rows.find((r) => r.c.id === openId) ?? rows[0] ?? null;
 
   return (
-    <div className="flex max-w-[860px] min-w-0 flex-col gap-4">
-      <div
-        role="tablist"
-        aria-label="Which conversations"
-        className="inline-flex h-9 w-fit max-w-full items-center overflow-x-auto rounded-lg bg-muted p-[3px] [scrollbar-width:none]"
-        data-testid="reply-filters"
-      >
-        {REPLY_TABS.map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            aria-selected={tab === t}
-            data-testid={`reply-tab-${t}`}
-            onClick={() => setTab(t)}
-            className={cn(
-              "inline-flex h-full items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground",
-              "hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-              tab === t && "bg-background text-foreground shadow-sm",
-            )}
-          >
-            {REPLY_TAB_LABEL[t]}
-            <span className="font-mono text-xs tabular-nums">{counts[t]}</span>
-          </button>
-        ))}
-      </div>
-
+    <Desk
+      head={
+        <DeskTabs
+          label="Which conversations"
+          testId="reply-tab"
+          current={tab}
+          choose={setTab}
+          tabs={REPLY_TABS.map((t) => ({ id: t, label: REPLY_TAB_LABEL[t], count: counts[t] }))}
+        />
+      }
+      list={
+        rows.length > 1 ? (
+          <ul className="m-0 flex list-none flex-col p-0 [&>li+li]:border-t" data-testid="reply-rows">
+            {rows.map(({ n, c }) => (
+              <li key={c.id}>
+                <DeskRow
+                  n={n}
+                  name={c.name || c.site}
+                  site={c.site}
+                  line={c.reply?.body.split("\n")[0] ?? c.subject}
+                  mark={c.state === "sent" || c.state === "replied" ? null : <StateBadge c={c} now={now} />}
+                  open={open?.c.id === c.id}
+                  onOpen={() => setOpenId(c.id)}
+                  testId="reply-row"
+                />
+              </li>
+            ))}
+          </ul>
+        ) : null
+      }
+    >
       {open ? (
         <ConversationCard
           key={`${open.c.id}:${open.c.state}:${open.c.messages.length}:${open.c.reply?.receivedAt ?? ""}`}
@@ -112,48 +112,9 @@ export function ReplyList({
           act={act}
         />
       ) : (
-        <Card>
-          <CardContent
-            className="py-8 text-center text-sm text-muted-foreground"
-            data-testid="reply-empty"
-          >
-            {EMPTY[tab]}
-          </CardContent>
-        </Card>
+        <DeskEmpty testId="reply-empty">{EMPTY[tab]}</DeskEmpty>
       )}
-
-      {rows.length > 1 ? (
-        <Card className="py-2" data-testid="reply-rows">
-          <ul className="flex list-none flex-col p-0">
-            {rows.map(({ n, c }) => (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  onClick={() => setOpenId(c.id)}
-                  aria-current={open?.c.id === c.id ? "true" : undefined}
-                  data-testid="reply-row"
-                  className={cn(
-                    "flex w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-muted/60 focus-visible:bg-muted focus-visible:outline-none",
-                    open?.c.id === c.id && "bg-muted",
-                  )}
-                >
-                  <span className="w-8 shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
-                    #{n}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate font-medium">
-                    {c.name || c.site}
-                  </span>
-                  <span className="hidden max-w-[45%] min-w-0 truncate text-muted-foreground sm:block">
-                    {c.reply?.body.split("\n")[0] ?? c.subject}
-                  </span>
-                  <StateBadge c={c} now={now} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ) : null}
-    </div>
+    </Desk>
   );
 }
 
@@ -242,108 +203,91 @@ function ConversationCard({
           ? `From ${mailbox.address} to ${c.reply.from}`
           : `From ${mailbox.address}`;
 
+  const unconfirmed = c.messages.some((m) => m.unconfirmed);
+  const writing = !unconfirmed && (tab === "replies" || tab === "follow_ups");
+
   return (
-    <Card data-testid="conversation">
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-xs text-muted-foreground tabular-nums">
-            #{n}
-          </span>
-          <CardTitle className="truncate leading-snug">{c.name || c.site}</CardTitle>
-          <StateBadge c={c} now={now} />
-        </div>
-        <CardDescription className="truncate">
-          {c.personName ? `${c.personName} · ` : ""}
-          {c.email ?? c.site}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+    <article data-testid="conversation" aria-label={c.name || c.site}>
+      <DeskHeader n={n} name={c.name || c.site} site={c.site} title={c.personName ? `${c.personName}, ${c.name || c.site}` : c.name || c.site}>
+        <span className="[overflow-wrap:anywhere]">{c.email ?? c.site}</span>
+        <StateBadge c={c} now={now} />
+      </DeskHeader>
+      <div className="flex flex-col gap-4 px-6 pt-4 pb-6 max-sm:px-4">
         {back ? (
-          <p className="text-sm" data-testid="back-line">
+          <p className="m-0 text-sm" data-testid="back-line">
             You picked today to write to them again.
           </p>
         ) : null}
+        {/* What they said comes first and largest, then the answer; the emails before it are below. */}
         {c.reply && c.state !== "declined" ? (
-          <div
-            className="flex flex-col gap-1.5 rounded-md border bg-muted/40 p-3 text-sm"
-            data-testid="their-reply"
-          >
-            <p
-              className="text-xs text-muted-foreground"
-              data-testid="reply-from"
-            >
+          <div className="rounded-lg bg-brand-wash px-4 py-3.5" data-testid="their-reply">
+            <p className="m-0 text-[13px] text-muted-foreground" data-testid="reply-from">
               {c.reply.from && c.reply.from !== c.email
                 ? `${c.reply.from} wrote`
                 : "They wrote"}
               {c.reply.receivedAt ? ` on ${day(c.reply.receivedAt)}` : ""}
             </p>
-            <p className="whitespace-pre-wrap">{c.reply.body || "(no text)"}</p>
+            <p className="m-0 mt-1 text-base leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{c.reply.body || "(no text)"}</p>
           </div>
         ) : null}
 
-        <div className="flex flex-col gap-3" data-testid="our-messages">
-          <p className="text-sm font-medium">{c.subject}</p>
-          {c.messages.map((m, i) => (
-            <div key={i} className="flex flex-col gap-1 text-sm">
-              <p className="text-xs text-muted-foreground">
-                {KIND_LABEL[m.kind]}
-                {m.sending
-                  ? " · going out"
-                  : m.sentAt
-                    ? ` · ${day(m.sentAt)}`
-                    : ""}
-              </p>
-              <p className="whitespace-pre-wrap text-muted-foreground">
-                {m.body}
-              </p>
-            </div>
-          ))}
-        </div>
-
         {tab === "waiting" ? (
-          <p
-            className="text-sm text-muted-foreground"
-            data-testid="waiting-line"
-          >
+          <p className="m-0 text-sm" data-testid="waiting-line">
             {waitingLine(c)}
           </p>
         ) : null}
 
-        {c.messages.some((m) => m.unconfirmed) ? (
+        {writing ? (
+          <div className={SHEET}>
+            <Label htmlFor={`reply-${c.id}`} className="border-b px-4 py-2.5 font-medium">
+              {tab === "replies" ? "Your answer" : `Follow-up ${step}`}
+            </Label>
+            <div className="px-4 pt-3 pb-4">
+              <Textarea
+                id={`reply-${c.id}`}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                rows={tab === "replies" ? 5 : 3}
+                maxLength={5000}
+                placeholder={tab === "replies" ? "Write back in your own words." : undefined}
+                className={cn(SHEET_FIELD, "resize-none py-0 leading-relaxed md:text-[15px]", tab === "replies" && "min-h-28")}
+                data-testid="reply-text"
+              />
+              <p className="m-0 mt-3 text-[13px] leading-relaxed whitespace-pre-wrap text-muted-foreground" data-testid="reply-tail">
+                {emailTail(view, tab === "follow_ups") || "Your signature goes here once you add one in Settings."}
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="flex flex-col gap-3" data-testid="our-messages">
+          <p className="m-0 text-sm font-medium">{c.subject}</p>
+          {c.messages.map((m, i) => (
+            <div key={i} className="flex flex-col gap-1 text-sm">
+              <p className="m-0 text-[13px] text-muted-foreground">
+                {KIND_LABEL[m.kind]}
+                {m.sending ? " · going out" : m.sentAt ? ` · ${day(m.sentAt)}` : ""}
+              </p>
+              <p className="m-0 leading-relaxed whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">{m.body}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {tab === "closed" && c.state !== "won" && c.state !== "done" ? null : (
+        <div className={cn(DESK_ACTIONS, "flex flex-col gap-3")}>
+        {picking ? (
+          <LaterPicker busy={busy} choose={(on) => act(c.id, { action: "later", on })} />
+        ) : null}
+        {unconfirmed ? (
           <ConfirmSent
             email={c.email}
             mailbox={mailbox?.address ?? null}
             busy={busy}
             settle={(body) => act(c.id, body)}
           />
-        ) : tab === "replies" || tab === "follow_ups" ? (
+        ) : writing ? (
           <>
-            <Separator />
-            <div className="flex flex-col gap-2">
-              <Label htmlFor={`reply-${c.id}`}>
-                {tab === "replies" ? "Your answer" : `Follow-up ${step}`}
-              </Label>
-              <Textarea
-                id={`reply-${c.id}`}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                rows={tab === "replies" ? 6 : 3}
-                maxLength={5000}
-                placeholder={
-                  tab === "replies"
-                    ? "Write back in your own words."
-                    : undefined
-                }
-                data-testid="reply-text"
-              />
-              <p
-                className="text-xs whitespace-pre-wrap text-muted-foreground"
-                data-testid="reply-tail"
-              >
-                {emailTail(view, tab === "follow_ups") ||
-                  "Your signature goes here once you add one in Settings."}
-              </p>
-            </div>
             {missing ? (
               <p className="text-sm" role="status" data-testid="sender-missing">
                 Add your {missing} in{" "}
@@ -358,7 +302,8 @@ function ConversationCard({
             ) : null}
             <div className="flex flex-wrap items-center gap-2">
               <Button
-                size="sm"
+                variant="brand"
+                className="px-6"
                 disabled={busy || blocked || sending || !text.trim()}
                 onClick={() =>
                   act(
@@ -427,10 +372,6 @@ function ConversationCard({
           </div>
         ) : null}
 
-        {picking ? (
-          <LaterPicker busy={busy} choose={(on) => act(c.id, { action: "later", on })} />
-        ) : null}
-
         {c.state === "won" || c.state === "done" ? (
           <div>
             <Button
@@ -466,8 +407,9 @@ function ConversationCard({
             </Button>
           </div>
         ) : null}
-      </CardContent>
-    </Card>
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -529,7 +471,7 @@ function LaterPicker({
   const [on, setOn] = useState("");
   return (
     <div
-      className="flex animate-rise flex-col gap-3 rounded-lg border px-3.5 py-3"
+      className="flex animate-rise flex-col gap-3"
       data-testid="later-picker"
     >
       <p className="text-sm">When should they come back to you?</p>
