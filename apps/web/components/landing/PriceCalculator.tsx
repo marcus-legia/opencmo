@@ -1,34 +1,19 @@
 "use client";
 
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import type { WorkPrice } from "@/lib/billing/credits";
 import { type DailyMost, dollars, estimateMonth, mostPosts, type Network, NETWORKS } from "@/lib/billing/estimate";
 
-import { gsap, prefersReducedMotion } from "./motion";
 import { type Step, usePilot } from "./Pilot";
+import { Slide } from "./Slide";
+import { useCount } from "./useCount";
 
 const NAMES: Record<Network, string> = { x: "X", threads: "Threads", linkedin: "LinkedIn", facebook: "Facebook" };
 const EMAILS = 1000;
 /** A post a day on each of the four networks. */
 const POSTS = 120;
 const STEP = 10;
-
-/** Counts to `value`, or jumps there without motion. */
-function useCount(value: number): number {
-  const [shown, setShown] = useState(value);
-  const at = useRef({ n: value });
-  useEffect(() => {
-    if (prefersReducedMotion()) {
-      at.current.n = value;
-      setShown(value);
-      return;
-    }
-    const tween = gsap.to(at.current, { n: value, duration: 0.45, ease: "power2.out", onUpdate: () => setShown(Math.round(at.current.n)) });
-    return () => { tween.kill(); };
-  }, [value]);
-  return shown;
-}
 
 /**
  * How much a month of work comes to. It opens on the example with the smallest total, then the cursor adds posts to it.
@@ -46,9 +31,9 @@ export function PriceCalculator({ prices, most, perDay, logos }: { prices: WorkP
   const root = useRef<HTMLDivElement>(null);
   const round = (value: number) => Math.round(value / STEP) * STEP;
   const tour: Step[] = [
-    { on: "[data-emails]", drag: { to: EMAILS, set: (v) => setEmails(round(v)) }, rest: 1600 },
+    { on: '[data-slide="emails"]', drag: { to: EMAILS, set: (v) => setEmails(round(v)) }, rest: 1600 },
     ...NETWORKS.map((n): Step => ({ on: `[data-network="${n}"]`, rest: 250 })),
-    { on: "[data-posts]", drag: { to: POSTS, set: (v) => setPosts(round(v)) }, rest: 1200 },
+    { on: '[data-slide="posts"]', drag: { to: POSTS, set: (v) => setPosts(round(v)) }, rest: 1200 },
   ];
   const pilot = usePilot(root, tour, () => { setEmails(100); setPosts(0); setNetworks([]); });
   if (!month) return null;
@@ -76,19 +61,13 @@ export function PriceCalculator({ prices, most, perDay, logos }: { prices: WorkP
       {pilot.cursor}
       <div className="ln-calc-work">
         <div className="ln-calc-top"><h3>What would your month cost?</h3>{pilot.control}</div>
-        <label className="ln-slide">
-          <span>Emails you send a month <b>{emails.toLocaleString("en-US")}</b></span>
-          <input type="range" className="ln-range" data-emails="" min={0} max={EMAILS * 2} step={STEP} value={emails} style={{ "--at": `${(emails / (EMAILS * 2)) * 100}%` } as CSSProperties} onChange={(e) => setEmails(Number(e.target.value))} />
-        </label>
+        <Slide name="emails" label="Emails you send a month" value={emails} max={EMAILS * 2} step={STEP} set={setEmails} />
         <div className="ln-nets" role="group" aria-label="Networks you post on">
           {NETWORKS.map((n) => (
             <button key={n} type="button" data-network={n} aria-pressed={networks.includes(n)} onClick={() => toggle(n)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={logos[n]} /></svg>{NAMES[n]}</button>
           ))}
         </div>
-        <label className="ln-slide">
-          <span>Posts you publish a month <b>{posts}</b></span>
-          <input type="range" className="ln-range" data-posts="" min={0} max={limit || POSTS} step={STEP} value={posts} disabled={!limit} style={{ "--at": `${(posts / (limit || POSTS)) * 100}%` } as CSSProperties} onChange={(e) => setPosts(Number(e.target.value))} />
-        </label>
+        <Slide name="posts" label="Posts you publish a month" value={posts} max={limit || POSTS} step={STEP} set={setPosts} disabled={!limit} />
         <div className="ln-examples" role="group" aria-label="Examples">
           {examples.map((x) => (
             <button key={x.label} type="button" onClick={() => pick(x.emails, x.posts)}>
