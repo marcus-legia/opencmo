@@ -4,7 +4,13 @@
  * `--td-col-chat`, components/today/columns.ts), the middle keeping at least 420 px. Below that they stack, the page
  * first; on a phone Context becomes a sheet the top bar opens (the frame's `data-context`).
  */
-export const FRAME_ROW = "flex min-h-[calc(100vh-48px)] flex-wrap min-[901px]:h-[calc(100vh-48px)] min-[901px]:flex-nowrap";
+export const FRAME_ROW = "flex min-h-[calc(100vh-48px)] flex-wrap min-[901px]:min-h-0 min-[901px]:flex-1 min-[901px]:flex-nowrap";
+
+/**
+ * The frame around that row, exactly one window tall from 901 px. The row takes what the bars above it leave, so the
+ * demo and out-of-credits bar never pushes the page past the window.
+ */
+export const FRAME_WINDOW = "min-[901px]:flex min-[901px]:h-screen min-[901px]:flex-col [&>header]:flex-none";
 
 /** The page's column. Also the box a view scrolls in; on a phone the window scrolls instead. */
 export const MID_COLUMN =

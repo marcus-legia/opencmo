@@ -19,7 +19,7 @@ export function Desk({ head, list, children }: { head: ReactNode; list: ReactNod
       <div className={cn("grid items-stretch", list && "@min-[780px]:grid-cols-[300px_minmax(0,1fr)]")}>
         {list ? (
           <div className="order-2 border-t @min-[780px]:order-1 @min-[780px]:border-t-0 @min-[780px]:border-r">
-            <div data-demo="ok" className="@min-[780px]:sticky @min-[780px]:top-0 @min-[780px]:max-h-[calc(100vh-48px)] @min-[780px]:overflow-auto">{list}</div>
+            <div data-demo="ok" className="@min-[780px]:sticky @min-[780px]:top-0 @min-[780px]:max-h-[calc(100vh-96px)] @min-[780px]:overflow-auto">{list}</div>
           </div>
         ) : null}
         <div className="order-1 min-w-0 @min-[780px]:order-2">{children}</div>
