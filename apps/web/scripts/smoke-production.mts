@@ -137,10 +137,10 @@ async function main() {
 
   const home = await get("/");
   if (check(home?.status === 200, "/: 200", String(home?.status ?? "no answer")) && home) {
-    // The offer box is drawn only from a catalogue row (app/page.tsx); without one the section says "after you sign
-    // in" and shows no price. The stack-comparison prices beside it are hard-coded, so they do not count.
-    const offer = /class="lv-offer-price"[\s\S]{0,400}?<strong>\$(?:<!-- -->)?(\d+(?:\.\d+)?)<\/strong>/.exec(home.body);
-    check(home.body.includes('id="pricing"') && !!offer, "/: pricing section shows a catalogue price", offer ? `$${offer[1]}` : "no offer price");
+    // The top-ups come only from the catalogue (app/page.tsx), so an offer proves the catalogue reached the page. The
+    // estimator's prices beside it are worked out from the price list and do not count.
+    const offers = [...home.body.matchAll(/"@type":"Offer","name":"\$(\d+) of credits"/g)].map((match) => `$${match[1]}`);
+    check(home.body.includes('id="pricing"') && offers.length > 0, "/: the catalogue's top-ups are on the page", offers.join(", ") || "no top-up");
     headerChecks("/", home.headers);
     await sentryCheck(home.body);
   }
