@@ -304,7 +304,7 @@ ${(Object.keys(NEEDS) as FormulaNeed[]).map((need) => `- ${need}: ${NEEDS[need]}
 If the post does not have what a formula needs, take another formula. Never invent the thing it asks for.
 
 Two rules that matter more than the list:
-- Name who it is for. "Most founders" is weak; "a solo founder who has shipped and has no users yet" is strong.
+- Name who it is for. "Most businesses" is weak; "a two-person web agency that lives on referrals" is strong. Take the reader from the documents.
 - The test: if your first line could open a post in any other industry, it is not specific enough. Rewrite it.
 
 ${HOOK_FORMULAS.map((f, i) => `${i + 1}. [${f.needs}] ${f.pattern}`).join("\n")}

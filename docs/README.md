@@ -6,11 +6,11 @@ page in the same PR.
 
 | Path | What | Read it when |
 |---|---|---|
-| [`../ARCHITECTURE.md`](../ARCHITECTURE.md) | The system: shape, data and security, media budget, editor, Sales/Post and the job engine, clock, providers, deploy order | Before touching a part you have not worked on |
+| [`../ARCHITECTURE.md`](../ARCHITECTURE.md) | The system: shape, data and security, media budget, editor, the Email and Post agents, the job engine, clock, providers, deploy order | Before touching a part you have not worked on |
 | [`agents/`](agents/) | Rules for agents: [strategy](agents/strategy.md), [product rules](agents/product-rules.md), [engineering](agents/engineering.md), [billing](agents/billing.md), [working style](agents/working-style.md) | Every session, for the parts your task touches (`CLAUDE.md`) |
 | [`emails.md`](emails.md) | Every email a founder gets: when, from where, how to look at them all | Before changing or adding an email |
 | [`runbooks/incident.md`](runbooks/incident.md) | What to do when something is broken for founders | During an incident |
-| [`cmo/2026-11-20-scan-quality.md`](cmo/2026-11-20-scan-quality.md) | Sales scan quality measured on real products | Before changing the scan's queries or scores |
+| [`cmo/2026-11-20-scan-quality.md`](cmo/2026-11-20-scan-quality.md) | Search quality of the old Sales scan (retired 2026-12-18), kept for the numbers code comments cite | Before changing how Reddit is searched |
 | [`research/`](research/README.md) | Weekly research reports (in Vietnamese), one folder per track | Before proposing work in that track |
 | `creem-llm.txt`, `zernio.txt` | The providers' own docs, saved for agents | Before changing billing or posting |
 | `shots/` (git-ignored) | Screenshots the e2e specs write | After an e2e run; `git add -f` the ones a PR shows |

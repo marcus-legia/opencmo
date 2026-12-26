@@ -8,32 +8,42 @@ now in `docs/agents/`.
 
 ## Read first, every session
 
-1. [[internal:docs/cmo/2026-11-20-viec-truoc-launch]]: **the work note**, what is open before the 30/11 launch, what
-   the owner must decide, what is done. Tick an item there when you finish it; add new work to it.
+1. [[internal:docs/cmo/2026-11-20-viec-truoc-launch]]: **the work note**, what is open before the launch on
+   2027-01-11, what the owner must decide, what is done. Tick an item there when you finish it; add new work to it.
 2. [[internal:research/0_writing/Strategy_opencmo/12 Ket luan du an]]: the project's conclusions (customer, product,
    price, marketing). It wins when anything here disagrees.
 3. [[internal:research/0_writing/Strategy_opencmo/13 Landing page content]]: **the source of every word on the
-   landing page.** Read it before changing landing copy. Keep the lines the owner chose; change only what the product
-   changed since.
+   landing page** (its newest version is at the top). Read it before changing landing copy. Keep the lines the owner
+   chose; change only what the product changed since.
 4. Whatever below touches your task: [[docs/agents/strategy]], [[docs/agents/product-rules]],
    [[docs/agents/engineering]], [[docs/agents/billing]], [[docs/agents/working-style]].
 
 Write the owner's decisions into the work note (or the session's memory), not only into a plan: a decision buried in a
-plan gets lost.
+plan gets lost. **This repo is public:** strategy, costs, margins and how the radar finds people go in the internal
+repo, never in a file, commit message or PR here.
 
 ## Project
 
-**Ferreto** (renamed from OpenCMO on 2026-11-18) finds the people already asking for what a founder built. It learns
-the business from its website, searches Reddit, Hacker News, Threads and Facebook groups for people describing the
-problem, scores each thread with quotes from it as evidence, and drafts a reply, a DM or an email that the founder
-sends from their own account. **Post** (a week of posts for X, LinkedIn and Threads, approved once) comes with it;
-**Video** (the editor for videos the founder records) is secondary.
+**Ferreto** (renamed from OpenCMO on 2026-11-18) finds small agencies their next clients by email. It reads the
+agency's website, looks every morning for local businesses that could use their work, checks an email address for each
+one, and writes the first email, two follow-ups and a draft answer when someone writes back. The user reads each email
+and presses Send; it leaves from their own Gmail.
 
+- **Customer (owner, 2026-12-26):** small agencies in the US and the UK that sell websites, ads or SEO to local
+  businesses (the landing page says one to five people). Code, SQL and older docs say "founder" for the user; new copy and prompts speak to an agency.
+- **Email agent leads; Post comes with it.** Email (`/app/agents/email`: Drafts, Replies, Numbers, Radar, Settings) is
+  first in the app and on the landing page. Five Post agents write for the agency's own X, Threads, LinkedIn, Facebook
+  and Reddit. The video editor is off in production (`lib/editor-flag.ts`); its code stays.
+- **Gone, do not bring back:** the Sales tab and its scan for people asking on social networks (`sales_scan`, reply
+  ideas, DM drafts), the $69 plan, the trial.
+- **Price:** credits, pay as you go, no subscription. An account that never paid is in demo mode: it reads what its one
+  setup made and changes nothing ([[docs/agents/billing]]).
 - Domains: one domain, **no subdomains** (owner, 2026-12-01): `ferreto.io`, app at `/app`, blog at `/blog` (`lib/site.ts` `blogUrl`,
-  never a hard-coded `/blog`; `blog.ferreto.io` only 308s there), SEO pages as paths; `ferreto.app` redirects (308) to `ferreto.io`; `opencmo.io` is no longer served (removed 2026-11-22). Package, SQL and env
-  names (`@opencmo/*`, `OPENCMO_*`) keep the old name; everything a user reads says Ferreto.
+  never a hard-coded `/blog`; `blog.ferreto.io` only 308s there), SEO pages as paths; `ferreto.app` redirects (308) to
+  `ferreto.io`. `opencmo.io` is gone. Package, SQL and env names (`@opencmo/*`, `OPENCMO_*`) keep the old name;
+  everything a user reads says Ferreto.
 - One system: Next.js + Supabase + a Modal worker. No second runtime. Motion is one renderer (Remotion,
-  `clip-motion`); the editor is one runtime (`clip-render`). No three.js or Lottie.
+  `clip-motion`); the editor is one runtime (`clip-render`). No three.js or Lottie in the app or the editor.
 - `docs/` holds only what stays current ([[docs/README]]); a wave's plan goes in its PR or the work note. The owner's
   own notes live in `../opencmo-internal`.
 
@@ -41,20 +51,23 @@ sends from their own account. **Post** (a week of posts for X, LinkedIn and Thre
 
 Details and the reasons: [[docs/agents/product-rules]], [[docs/agents/strategy]], [[docs/agents/billing]].
 
-- **Assist, never act.** Nothing goes out (reply, DM, email, post) unless the founder sends or approves it, from their
-  own account. No automatic liking, following, commenting, several accounts or fake engagement. The one exception is
-  narrow per-platform autopilot for single posts (X, Threads, LinkedIn); do not widen it.
-- **One customer:** founders selling B2B/prosumer software. B2B channels only: no TikTok, Instagram, slideshows or video
-  scripts (deleted in wave 4b).
-- **Copy:** software, not a service ("drafts you approve and publish"). No "AI CMO", "in your voice", "marketing team",
-  model names as features, "every day" for scans, or "coming soon". Name only the platforms the scan really reads.
-  Every word a person reads goes through `NO_AI_SLOP`.
+- **Assist, never act.** Nothing goes out (email, follow-up, answer, post) unless the user sends or approves it, from
+  their own account. No automatic liking, following, commenting, several accounts or fake engagement. The one exception
+  is narrow per-platform autopilot for single posts (X, Threads, LinkedIn); do not widen it.
+- **Cold email stays lawful and honest.** No first email or follow-up without the sender's signature and postal
+  address; someone who says no is never written to again; a drafted answer never invents a price, time, number or link.
+- **How the radar finds people is secret.** An email, the app, the landing page or this repo's docs never say it.
+- **Copy:** software, not a service ("drafts you approve and send"). No "AI CMO", "in your voice", "marketing team",
+  model names as features, or "coming soon". Every claim must be true of the code. Landing words are built on keywords
+  pulled from DataForSEO, never on what the model already knows (owner, 2026-12-26). Every word a person reads goes
+  through `NO_AI_SLOP`.
 - **Video is the user's own:** upload only, no link import, no clipping tool.
-- **Creem is the only payment provider.** Prices live in `billing_catalog`, never in code or copy. Image and video
-  prompts go through Creem's Moderation API. Check a feature or a claim against Creem's prohibited and restricted
-  lists before building it ([[docs/agents/billing]]).
-- **Charge before running:** one estimate, one confirmation, then the job runs to the end.
-- **One model provider: Claude** (Sonnet to write and plan, Haiku for small tasks).
+- **Creem is the only payment provider.** Prices live in `billing_catalog` and `work_prices`, never in code or copy.
+  Image and video prompts go through Creem's Moderation API. Check a feature or a claim against Creem's prohibited and
+  restricted lists before building it ([[docs/agents/billing]]).
+- **Charge before running:** the price is known before the work starts, credits are held, and work that fails is given
+  back.
+- **One model provider: Claude** (Sonnet to write, Opus to plan content and write first lines, Haiku for small tasks).
 
 ## Engineering essentials
 

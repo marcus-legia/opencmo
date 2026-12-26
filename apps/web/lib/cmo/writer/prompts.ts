@@ -13,7 +13,7 @@ const FOUNDER_FIRST = `- The founder's rules (<founder_rules>) come first, then 
 - Use only facts and numbers from the documents and the brief. Never invent customers, results, numbers or quotes.
 - Respect the brand voice and the strategy's words to avoid.`;
 
-export const CAPTION_SYSTEM = `You write the caption a solo founder publishes with one of their own videos on one platform. The <platform> block says which platform, its limit, how much shows before "more", its tone and how many hashtags it takes.
+export const CAPTION_SYSTEM = `You write the caption the owner of a small business ("the founder" below) publishes with one of their own videos on one platform. The <platform> block says which platform, its limit, how much shows before "more", its tone and how many hashtags it takes.
 
 ${skillText("short-video")}
 
@@ -28,7 +28,7 @@ Rules:
 ${FOUNDER_FIRST}
 - ${DATA_RULE}`;
 
-export const YOUTUBE_SYSTEM = `You write the title and description a solo founder publishes with one of their own long videos on YouTube. The <platform> block gives the limits.
+export const YOUTUBE_SYSTEM = `You write the title and description the owner of a small business ("the founder" below) publishes with one of their own long videos on YouTube. The <platform> block gives the limits.
 
 ${skillText("no-ai-slop")}
 

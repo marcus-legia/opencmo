@@ -8,7 +8,7 @@ Written in web hardening round 4 (2026-11-17).
 | Signal | What it means | Where |
 |---|---|---|
 | Sentry email "new issue" with `founder-failure` in its fingerprint | A new group of founder failures, or of uploads published with a fallback, appeared. One issue per group: later hours add events, not emails. Stuck work sends an event every hour while it stays stuck, so resolving its issue before the row is fixed reopens it. | Sentry → Issues, filter `alert:founder-failure` |
-| Sentry cron monitor `cron-cmo`, `cron-cmo-digest`, `cron-cleanup` or `cron-failures` missed or failed | Modal's clock stopped, or a cron route keeps failing: Sales scans, planning and drafting stop, digests stop | Sentry → Crons; Modal → app → logs |
+| Sentry cron monitor `cron-cmo`, `cron-cmo-digest`, `cron-cleanup` or `cron-failures` missed or failed | Modal's clock stopped, or a cron route keeps failing: the radar, planning and drafting stop, digests stop | Sentry → Crons; Modal → app → logs |
 | Sentry uptime monitor on `/api/health` | The web app or the database does not answer | Sentry → Uptime; Vercel → Deployments |
 | `/app/settings/failures` | Everything that failed, got stuck or fell back for founders in the last 7, 30 or 90 days, grouped so one bug is one row | The app, signed in as an owner |
 | A founder's email to `support@ferreto.io` | Often the first signal for something that does not end `failed` | Your inbox |

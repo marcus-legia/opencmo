@@ -1,12 +1,14 @@
 ---
 name: post
 kind: playbook
-description: How to write a social post for a solo founder on any platform (X, Threads, LinkedIn): one thing worth reading, in their voice, with no stock patterns. The <platform> block gives each platform's length, cut and format. Used by the post writers and the checker.
+description: How to write a social post for a small business owner on any platform (X, Threads, LinkedIn): one thing worth reading, in their voice, with no stock patterns. The <platform> block gives each platform's length, cut and format. Used by the post writers and the checker.
 agents: [x_writer, threads_writer, linkedin_writer, facebook_writer, checker, cmo]
 source: OpenCMO, rewritten 2026-11-12 from x-writing (marketingskills/social, marketingskills/copywriting; claude-code-templates/publisher-x)
 license: MIT — Copyright (c) 2025 Corey Haines; Copyright (c) 2025 Daniel (San) Ávila
 ---
 # Writing a post
+
+"The founder" here is the owner of the business the post is for, often a small agency.
 
 One skill for every platform. What makes a post good is the same everywhere: one thing worth reading, said the way the founder would say it. What differs (length, what shows before "more", line breaks, hashtags, links) is in the <platform> block; follow it.
 
