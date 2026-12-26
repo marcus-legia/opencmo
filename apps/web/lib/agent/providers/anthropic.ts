@@ -8,6 +8,8 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 
+import { outage } from "@/lib/llm-health";
+
 import { MAX_TOKENS } from "../limits";
 import type { ToolSpec } from "../tools";
 import { IMAGE_OMITTED, StepAborted, streamedTokens, type Delta, type Format, type Provider, type Step, type StepRequest, type StoredMessage, type ToolCall, type ToolResult } from "./types";
@@ -337,6 +339,7 @@ function failureMessage(err: unknown): string {
     return "The assistant is busy right now. Try again in a moment.";
   }
   if (err instanceof Anthropic.APIConnectionError) return "The assistant could not be reached. Try again in a moment.";
+  if (outage(err) === "account") return "Our AI is down right now. The problem is on our side, not yours. You pay only for what it finished. Try again later.";
   if (err instanceof Anthropic.APIError) return "The assistant could not process this request.";
   return "Something went wrong. Please try again.";
 }

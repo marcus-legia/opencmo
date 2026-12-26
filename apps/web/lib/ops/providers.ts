@@ -6,12 +6,14 @@
  * server, and keeps the answer for a few minutes so a page reload does not call again. The key never leaves this
  * module: a row carries a state and a sentence, never the key or the provider's body.
  *
- * The outage memory of `lib/llm-health.ts` is read too: a key that failed on a real call in the last minutes is shown
- * as failing even when the cached check is older.
+ * Anthropic's row makes a real one-token call, because an account with no credit still lists models and counts tokens as
+ * if all were well (2026-12-26). When a real call failed in the last minutes (`lib/llm-health.ts`) the cached answer is
+ * not trusted and the check runs again.
  */
+import { resolveAgent } from "@/lib/cmo/agents/registry";
 import { accountDown } from "@/lib/llm-health";
 
-export type ProviderState = "unset" | "invalid" | "test_key" | "unreachable" | "failing" | "ok";
+export type ProviderState = "unset" | "invalid" | "test_key" | "unreachable" | "no_credit" | "ok";
 
 export type ProviderRow = {
   id: "anthropic" | "fal" | "elevenlabs" | "motion" | "creem" | "scrapecreators" | "lurk";
@@ -34,8 +36,8 @@ const value = (env: Env, ...names: string[]): string => names.map((name) => env[
 const live = (env: Env) => env.VERCEL_ENV === "production" || env.OPENCMO_ENV === "production";
 
 type Probe = { url: string; init: RequestInit };
-/** `invalid` for an answer that says the key is wrong; null when the answer says the key works. */
-type Judge = (status: number, body: string) => "invalid" | null;
+/** `invalid` for an answer that says the key is wrong, `no_credit` for an empty balance; null when the key works. */
+type Judge = (status: number, body: string) => "invalid" | "no_credit" | null;
 
 const authFailed: Judge = (status) => (status === 401 || status === 403 ? "invalid" : null);
 
@@ -50,7 +52,8 @@ async function probe(fetcher: Fetcher, { url, init }: Probe, judge: Judge): Prom
   let body = "";
   if (response.ok) await response.body?.cancel().catch(() => undefined);
   else body = (await response.text().catch(() => "")).slice(0, 2_000);
-  if (judge(response.status, body) === "invalid") return { state: "invalid", status: response.status };
+  const refused = judge(response.status, body);
+  if (refused) return { state: refused, status: response.status };
   // Any other answer below 500 came from a provider that knows the key (a missing scope, a rate limit).
   return { state: response.status < 500 ? "ok" : "unreachable", status: response.status };
 }
@@ -77,15 +80,19 @@ const SPECS: Spec[] = [
     key: (env) => value(env, "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"),
     unset: "Set ANTHROPIC_API_KEY. Without it no agent can answer.",
     probe: (key, env) => ({
-      url: "https://api.anthropic.com/v1/models?limit=1",
+      url: "https://api.anthropic.com/v1/messages",
       init: {
+        method: "POST",
+        // One token of the cheapest model: under a thousandth of a cent, and only when the owner opens the page.
+        body: JSON.stringify({ model: resolveAgent("checker").model, max_tokens: 1, messages: [{ role: "user", content: "Hi" }] }),
         headers: {
+          "content-type": "application/json",
           ...(value(env, "ANTHROPIC_API_KEY") ? { "x-api-key": key } : { authorization: `Bearer ${key}` }),
           "anthropic-version": "2023-06-01",
         },
       },
     }),
-    judge: authFailed,
+    judge: (status, body) => (status === 402 || (status === 400 && /credit balance|billing/i.test(body)) ? "no_credit" : authFailed(status, body)),
   },
   {
     id: "fal",
@@ -150,6 +157,7 @@ const SPECS: Spec[] = [
   },
 ];
 
+const NO_CREDIT = "The key works but the account has no credit, so every agent has stopped. Add credit at platform.claude.com/settings/billing, then reload this page.";
 const INVALID = "The provider refused the key. Replace it, then reload this page.";
 
 /**
@@ -167,28 +175,27 @@ async function check(spec: Spec, env: Env, fetcher: Fetcher): Promise<ProviderRo
   if (!spec.probe) return { ...base, state: "ok", detail: spec.okDetail?.(undefined) ?? "On." };
   const { state, status } = await probe(fetcher, spec.probe(key, env), spec.judge ?? authFailed);
   if (state === "invalid") return { ...base, state, detail: INVALID };
+  if (state === "no_credit") return { ...base, state, detail: NO_CREDIT };
   if (state === "unreachable") return { ...base, state, detail: `The provider did not answer${status ? ` (status ${status})` : ""}. It may be down; check again later.` };
   return { ...base, state, detail: spec.okDetail?.(status) ?? "The key is accepted." };
 }
 
 export async function providerRows({ env = process.env, fetcher = fetch, now = Date.now() }: { env?: Env; fetcher?: Fetcher; now?: number } = {}): Promise<ProviderRow[]> {
-  const rows = await Promise.all(
+  return Promise.all(
     SPECS.map((spec) => {
       // The key itself stays in this module's memory, as process.env does; it never reaches a row.
       const key = `${spec.key(env)}|${spec.testKey ? (live(env) ? "live" : "dev") : ""}`;
       const hit = cache.get(spec.id);
-      if (hit && hit.key === key && now - hit.at < CACHE_MS) return hit.row;
+      const doubted = spec.id === "anthropic" && accountDown("anthropic", now);
+      if (hit && hit.key === key && now - hit.at < CACHE_MS && !doubted) return hit.row;
       const row = check(spec, env, fetcher);
       cache.set(spec.id, { at: now, key, row });
+      // The owner adds credit and reloads: that reload must ask again.
+      void row.then((done) => {
+        if (done.state === "no_credit" && cache.get(spec.id)?.row === row) cache.delete(spec.id);
+      });
       return row;
     }),
-  );
-  // A real call that failed on the key or its credit since the check: say so instead of an old "ok". llm-health cannot
-  // tell a refused key from an empty balance, so the row names both.
-  return rows.map((row) =>
-    row.id === "anthropic" && row.state === "ok" && accountDown("anthropic", now)
-      ? { ...row, state: "failing", detail: "A real call failed in the last minutes on the key or the account's credit. Check the Anthropic console's billing first, then the key." }
-      : row,
   );
 }
 
@@ -201,6 +208,6 @@ export const STATE_LABEL: Record<ProviderState, string> = {
   invalid: "Invalid key",
   test_key: "Test key in production",
   unreachable: "No answer",
-  failing: "Key or credit failing",
+  no_credit: "Out of credit",
   ok: "OK",
 };

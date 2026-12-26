@@ -1,7 +1,7 @@
 /**
  * Sending an email (P6 C0). The emails themselves: the morning email and the weekly report (`send.ts`), the welcome,
  * "someone wrote back" (`reply-alert.ts`), credits (`credits.ts`), the trial reminder, and a lost connection or an account
- * about to be deleted (`account-notices.ts`). `docs/emails.md` lists them.
+ * about to be deleted (`account-notices.ts`), and to us when Anthropic is out of credit (`ai-credit.ts`). `docs/emails.md` lists them.
  * An email only opens a card behind login; nothing in it decides (mail scanners open links), so there is no approve
  * link, and the unsubscribe link asks before it acts.
  *

@@ -18,6 +18,10 @@ export type Outage = "account" | "busy" | "quota";
 
 const SKIP_MS: Record<Outage, number> = { account: 10 * 60_000, busy: 60_000, quota: 10 * 60_000 };
 
+/** Anthropic reports an empty balance as a 400 invalid_request_error (and 402 on some accounts). */
+export const outOfCredit = (error: unknown): boolean =>
+  error instanceof Anthropic.APIError && (error.status === 402 || (error.status === 400 && /credit balance|billing/i.test(error.message)));
+
 /** The kind of outage an SDK error means, or null when the provider answered and the request is at fault. */
 export function outage(error: unknown): Outage | null {
   // A timeout belongs to the request, not to the provider: retrying it elsewhere would double its
@@ -26,9 +30,7 @@ export function outage(error: unknown): Outage | null {
   if (error instanceof Anthropic.APIConnectionError) return "busy";
   if (error instanceof Anthropic.APIError) {
     const status = error.status ?? 0;
-    if (status === 401 || status === 403 || status === 402) return "account";
-    // Anthropic reports an empty balance as a 400 invalid_request_error.
-    if (status === 400 && /credit balance|billing/i.test(error.message)) return "account";
+    if (status === 401 || status === 403 || outOfCredit(error)) return "account";
     return status === 429 || status >= 500 ? "busy" : null;
   }
   return null;
