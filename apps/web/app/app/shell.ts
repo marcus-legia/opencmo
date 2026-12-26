@@ -1,6 +1,7 @@
-import { parseWallet, UNKNOWN_WALLET, type Wallet } from "@/lib/billing/credits";
+import { parseWallet, UNKNOWN_WALLET, withDays, type Wallet } from "@/lib/billing/credits";
 import { cmoPending } from "@/lib/cmo/pending";
 import { postPlanAsks } from "@/lib/cmo/plan-asks";
+import { postsPerDay } from "@/lib/cmo/read-posting-plan";
 import type { createServerClient } from "@/lib/supabase/server";
 import type { SignedInUser } from "@/lib/supabase/user";
 
@@ -41,13 +42,14 @@ export async function shellAccount(
   supabase: ServerClient,
   user: SignedInUser,
 ): Promise<ShellAccount> {
-  const [{ data: balance }, { data: profile }, pending, { data: wallet }, planAsks] = await Promise.all([
+  const [{ data: balance }, { data: profile }, pending, { data: wallet }, planAsks, posts] = await Promise.all([
     supabase.rpc("credit_balance", { p_user_id: user.id }),
     supabase.from("profiles").select("plan, timezone, timezone_source").eq("id", user.id)
       .maybeSingle<{ plan: string; timezone: string; timezone_source: string }>(),
     cmoPending(supabase),
     supabase.rpc("my_credits"),
     postPlanAsks(supabase),
+    postsPerDay(supabase).catch(() => null),
   ]);
 
   return {
@@ -56,7 +58,7 @@ export async function shellAccount(
     email: user.email ?? null,
     userId: user.id,
     pending,
-    wallet: parseWallet(wallet) ?? UNKNOWN_WALLET,
+    wallet: withDays(parseWallet(wallet), posts) ?? UNKNOWN_WALLET,
     // A profile that could not be read is left alone: `chosen` stops the sync.
     timezone: { saved: profile?.timezone ?? "UTC", chosen: !profile || profile.timezone_source === "founder" },
     planAsks,

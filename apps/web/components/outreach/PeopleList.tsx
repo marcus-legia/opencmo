@@ -23,6 +23,7 @@ import {
   NOT_FIT_REASONS,
   PEOPLE_TABS,
   PEOPLE_TAB_LABEL,
+  tabCount,
   emailTail,
   filterPeople,
   senderMissing,
@@ -115,8 +116,9 @@ export function PeopleList({
               label="Which people"
               testId="people-tab"
               current={filter.tab}
-              choose={(tab) => setFilter({ ...filter, tab })}
-              tabs={PEOPLE_TABS.map((tab) => ({ id: tab, label: PEOPLE_TAB_LABEL[tab], count: view.counts[tab] }))}
+              // Set aside has no label filter, so none stays on out of sight.
+              choose={(tab) => setFilter({ ...filter, tab, label: tab === "set_aside" ? "all" : filter.label })}
+              tabs={PEOPLE_TABS.map((tab) => ({ id: tab, label: PEOPLE_TAB_LABEL[tab], count: tabCount(view.counts, tab) }))}
             />
             {/* A short list needs no filters. */}
             {view.people.length > 8 || filter.zone !== "all" || filter.label !== "all" ? (
@@ -142,7 +144,7 @@ export function PeopleList({
               ))}
             </SelectContent>
           </Select>
-          {filter.tab === "dropped" ? null : (
+          {filter.tab === "set_aside" ? null : (
             <Select
               value={filter.label}
               onValueChange={(label) =>
@@ -177,7 +179,7 @@ export function PeopleList({
                     n={n}
                     name={p.name || p.site}
                     site={p.site}
-                    line={p.state === "set_aside" ? (p.fitReason ?? "") : (p.why ?? p.about ?? p.draft?.subject ?? p.email ?? "")}
+                    line={rowLine(p)}
                     mark={p.label === "unclear" ? <LabelBadge label="unclear" /> : null}
                     open={open?.person.id === p.id}
                     onOpen={() => setOpenId(p.id)}
@@ -214,6 +216,14 @@ export function PeopleList({
   );
 }
 
+/** The line under a name on the list: why they are off it, else why they are worth an email. */
+function rowLine(p: RadarPerson): string {
+  if (p.state === "set_aside" && p.fitReason) return p.fitReason;
+  if (p.state === "dropped") return "No email address that works";
+  if (p.state === "not_fit") return p.notFitReason ? `Not a fit: ${NOT_FIT_LABEL[p.notFitReason].toLowerCase()}` : "Not a fit";
+  return p.why ?? p.about ?? p.draft?.subject ?? p.email ?? "";
+}
+
 function emptyLine(filter: PeopleFilter, view: RadarView): string {
   if (filter.zone !== "all" || filter.label !== "all")
     return "Nobody here with these filters.";
@@ -225,13 +235,9 @@ function emptyLine(filter: PeopleFilter, view: RadarView): string {
         ? "Nobody waiting. The radar searches every morning."
         : "Nobody waiting. The radar is off.";
     case "set_aside":
-      return "Nobody set aside. People whose website shows they are not a fit land here.";
-    case "skipped":
-      return "Nobody skipped.";
-    case "not_fit":
-      return "Nobody marked not a fit.";
+      return "Nobody set aside. People who are not a fit, or have no address that works, land here.";
     default:
-      return "Nobody dropped.";
+      return "Nobody skipped. People you skip or mark not a fit land here.";
   }
 }
 
@@ -373,6 +379,13 @@ function PersonCard({
             Ferreto found nothing to use on their website, so this email is
             general and it could not tell if they fit. Look at their site
             before you send it.
+          </p>
+        ) : null}
+
+        {p.state === "dropped" ? (
+          <p className="text-sm text-muted-foreground" data-testid="dropped-reason">
+            Ferreto found no email address that works for them, so there is
+            nothing to send.
           </p>
         ) : null}
 

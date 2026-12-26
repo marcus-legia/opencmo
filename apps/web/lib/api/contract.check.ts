@@ -74,6 +74,10 @@ async function signIn(label: string): Promise<Session> {
     email_confirm: true,
   });
   if (error || !created.user) throw new Error(`Không tạo được user: ${error?.message}`);
+  // An account that never added credits is a demo and every write answers 402 (`handler.check.ts` covers that). A tenth
+  // of a credit (1 credit is 1000 units) opens this one, and is too little for a turn of the Assistant.
+  const opened = await admin.from("credit_ledger").insert({ user_id: created.user.id, delta: 100, reason: "contract check: opened" });
+  if (opened.error) throw new Error(`Could not add credits: ${opened.error.message}`);
 
   const anon = createClient(URL_!, ANON!, { auth: { persistSession: false } });
   const { data, error: signInError } = await anon.auth.signInWithPassword({ email, password });
@@ -1082,11 +1086,11 @@ async function main(): Promise<void> {
 
   await check("Assistant: thiếu credit bị chặn trước khi stream mở", async () => {
     const res = await callSse(a, `/agent/sessions/${agentSession}/turns`, { prompt: "Make it vertical" });
-    assert.equal(res.status, 409, JSON.stringify(res.body));
+    assert.equal(res.status, 402, JSON.stringify(res.body));
     assert.match(JSON.stringify(res.body), /Not enough credits/);
   });
 
-  await admin.from("credit_ledger").insert({ user_id: a.userId, delta: 20, reason: "contract check grant" });
+  await admin.from("credit_ledger").insert({ user_id: a.userId, delta: 20_000, reason: "contract check grant" });
 
   await check("Assistant: một lượt gọi set_frame qua op, chốt credit thật, stream đủ event", async () => {
     // Các check ops ở trên đã để clip ở 1:1: "vertical" chắc chắn đổi khung.
@@ -1107,9 +1111,9 @@ async function main(): Promise<void> {
     assert.equal(result.ok, true);
     const done = res.events.at(-1)!.data;
     assert.equal(done.status, "done");
-    // Hai bước × (1200 vào + 80 ra) = 16 000 micro-USD → 1 credit.
-    assert.equal(done.credits, 1);
-    assert.equal(await balance(a.userId), before - 1, "giữ 5, hoàn 4");
+    // Two steps × (1200 in + 80 out) = 16,000 micro-USD, at 2.5 units per 1,000 → 40 units ($0.04).
+    assert.equal(done.credits, 40);
+    assert.equal(await balance(a.userId), before - 40, "held 300, 260 back");
 
     const project = (await callApi(a, `/editor/project?clip_id=${clipId}`)).body as { document: Doc; version: number };
     assert.equal(frameOf(project.document), "1080x1920");
@@ -1186,7 +1190,7 @@ async function main(): Promise<void> {
     assert.equal(card.credits, 0);
     assert.match(card.changes[0]!, /^Export 9:16 \(Reels, TikTok, Shorts\) at (720|1080)p$/);
     assert.match(card.changes[1]!, /^Export a 1:1 \(square feed\) copy at (720|1080)p\. Your project stays as it is\.$/);
-    assert.match(card.changes[2]!, /^Uses 2 of your \d+ exports a day on the \w+ plan\. No credits\.$/);
+    assert.match(card.changes[2]!, /^Uses 2 of your \d+ exports a day\. No credits\.$/);
 
     const declined = await callSse(a, `/agent/sessions/${agentSession}/approvals`, { decisions: [{ tool_use_id: request.data.id, approved: false }] });
     assert.equal(declined.events.at(-1)!.data.status, "done");
@@ -1288,7 +1292,7 @@ async function main(): Promise<void> {
   });
 
   // ------------------------------------------------ Agent editor (AE1–AE3)
-  await admin.from("credit_ledger").insert({ user_id: a.userId, delta: 40, reason: "contract check grant agent editor" });
+  await admin.from("credit_ledger").insert({ user_id: a.userId, delta: 40_000, reason: "contract check grant agent editor" });
   type AgentView = {
     session: {
       id: string;
@@ -1374,24 +1378,24 @@ async function main(): Promise<void> {
     assert.match(String(listed.summary), /^Read the library/);
   });
 
-  await check("Hết credit giữ: dừng chờ gia hạn; continue thường 409; extend giữ thêm 10 rồi chạy tiếp", async () => {
-    // Còn đủ số dư thì `agent_auto_extend` tự giữ thêm 10 một lần tới trần 60 và
-    // lượt không dừng. Muốn lượt dừng hỏi "Continue?" thì sau phần giữ 5 đầu phải
-    // còn dưới 10: đặt số dư đúng 14, rồi nạp 10 trước khi bấm extend.
+  await check("Hết credit giữ: dừng chờ gia hạn; continue thường 409; extend giữ thêm 500 rồi chạy tiếp", async () => {
+    // With enough balance `agent_auto_extend` holds 500 units more at a time, up to 7,500, and the turn never stops.
+    // For it to stop and ask "Continue?", less than 500 must be left after the first hold of 300: set the balance to
+    // 799, then add 500 before extending.
     const start = await balance(a.userId);
     const grant = async (delta: number, reason: string) => {
       if (delta === 0) return;
       const { error } = await admin.from("credit_ledger").insert({ user_id: a.userId, delta, reason });
       if (error) throw new Error(`${reason}: ${error.message}`);
     };
-    await grant(14 - start, "contract check: budget pause");
-    const before = 14;
+    await grant(799 - start, "contract check: budget pause");
+    const before = 799;
     const first = await callSse(a, `/agent/sessions/${agentSession}/turns`, { prompt: "Do something expensive" });
     assert.equal(first.status, 200, JSON.stringify(first.body));
     const done = first.events.at(-1)!.data as { status: string; reason: string; extend: number };
-    assert.deepEqual([done.status, done.reason, done.extend], ["awaiting_continue", "budget", 10]);
-    assert.equal(await balance(a.userId), before - 5, "mới giữ 5, không tự gia hạn khi thiếu số dư");
-    await grant(10, "contract check: top up to extend");
+    assert.deepEqual([done.status, done.reason, done.extend], ["awaiting_continue", "budget", 500]);
+    assert.equal(await balance(a.userId), before - 300, "mới giữ 300, không tự gia hạn khi thiếu số dư");
+    await grant(500, "contract check: top up to extend");
     const waiting = (await agentView()).session.turns.at(-1)!;
     assert.deepEqual([waiting.status, waiting.pause_reason], ["awaiting_continue", "budget"]);
 
@@ -1404,9 +1408,9 @@ async function main(): Promise<void> {
     assert.equal(more.status, 200, JSON.stringify(more.body));
     assert.equal(more.events.at(-1)!.data.status, "done");
     // Every credit used is billed, up to what the user has (owner, 2026-11-05; `agent_close_turn`): the hold is the
-    // gate between steps, not a cap. This turn used far more than its 5 + 10, so it takes the whole balance, no more.
+    // gate between steps, not a cap. This turn used far more than its 300 + 500, so it takes the whole balance, no more.
     const settled = (await agentView()).session.turns.at(-1)!;
-    assert.equal(settled.credits, before + 10, "billed past the hold (5 + 10) up to the balance, never below zero");
+    assert.equal(settled.credits, before + 500, "billed past the hold (300 + 500) up to the balance, never below zero");
     assert.equal(await balance(a.userId), 0);
     // The cases after this one count on the old balance minus this turn.
     await grant(start - settled.credits, "contract check: restore balance");
@@ -1419,7 +1423,7 @@ async function main(): Promise<void> {
 
   // ------------------------------------- Assistant dùng Generate (AI Studio P9)
   // Server chạy với OPENCMO_AGENT_FAKE=1 VÀ OPENCMO_AI_FAKE=1.
-  await admin.from("credit_ledger").insert({ user_id: a.userId, delta: 20, reason: "contract check grant p9" });
+  await admin.from("credit_ledger").insert({ user_id: a.userId, delta: 20_000, reason: "contract check grant p9" });
   const lastGeneration = async () =>
     (await admin.from("generations").select("id, spec, model, credits_reserved, status").eq("clip_id", clipId).order("created_at", { ascending: false }).limit(1).maybeSingle()).data as
       | { id: string; spec: { prompt: string; voice: string; seed: number }; model: string; credits_reserved: number; status: string }
@@ -1432,8 +1436,8 @@ async function main(): Promise<void> {
     const request = first.events.find((event) => event.event === "approval_request");
     assert.ok(request, JSON.stringify(first.events.map((event) => event.event)));
     const card = request.data.card as { changes: string[]; credits: number };
-    assert.equal(card.credits, 1);
-    assert.match(card.changes[0]!, /^Generate a voice-over: ".*" with (?:the voice .+|Test voice) · 1 credit$/);
+    assert.equal(card.credits, 125);
+    assert.match(card.changes[0]!, /^Generate a voice-over: ".*" with (?:the voice .+|Test voice) · 0.13 credits$/);
     assert.equal(first.events.at(-1)!.data.status, "awaiting_approval");
 
     const declined = await callSse(a, `/agent/sessions/${agentSession}/approvals`, {
@@ -1450,11 +1454,11 @@ async function main(): Promise<void> {
       decisions: [{ tool_use_id: request.data.id, approved: true }],
     });
     assert.ok(res.events.some((event) => event.event === "project_changed"));
-    assert.ok(res.events.some((event) => event.event === "tool_result" && event.data.summary === "Started voice-over (1 credit)"));
+    assert.ok(res.events.some((event) => event.event === "tool_result" && event.data.summary === "Started voice-over (0.13 credits)"));
 
     const generation = (await lastGeneration())!;
     assert.equal(generation.model, "fake-voice");
-    assert.equal(generation.credits_reserved, 1);
+    assert.equal(generation.credits_reserved, 125);
     const declared = everything(await documentOf(a, clipId)).find((node) => node.generate === "voice");
     assert.deepEqual(
       declared && { prompt: declared.prompt, voice: declared.voice, seed: declared.seed },
@@ -1498,7 +1502,7 @@ async function main(): Promise<void> {
   });
 
   await check("B-roll pack: an AI image with 3 variants on one card; Approve holds every variant, places one element", async () => {
-    await admin.from("credit_ledger").insert({ user_id: a.userId, delta: 20, reason: "contract check grant b-roll pack" });
+    await admin.from("credit_ledger").insert({ user_id: a.userId, delta: 20_000, reason: "contract check grant b-roll pack" });
     const created = await callApi(a, "/editor/new", { method: "POST", body: JSON.stringify({ aspect: "9:16" }) });
     const packClip = (created.body as { clip_id: string }).clip_id;
     const packJob = ((await admin.from("clips").select("job_id").eq("id", packClip).single()).data as { job_id: string }).job_id;
@@ -1509,7 +1513,7 @@ async function main(): Promise<void> {
     const request = first.events.find((event) => event.event === "approval_request");
     assert.ok(request, `no approval card: ${JSON.stringify(first.events.map((event) => event.event))}`);
     const card = request!.data.card as { changes: string[]; credits: number };
-    assert.match(card.changes[0]!, / × 3 variants · \d+ credits$/, card.changes[0]);
+    assert.match(card.changes[0]!, / × 3 variants · [\d.]+ credits?$/, card.changes[0]);
     const res = await callSse(a, `/agent/sessions/${session}/approvals`, { decisions: [{ tool_use_id: request!.data.id, approved: true }] });
     assert.ok(res.events.some((event) => event.event === "project_changed"));
     const { data: made } = await admin.from("generations").select("id, credits_reserved").eq("clip_id", packClip);
@@ -1541,7 +1545,7 @@ async function main(): Promise<void> {
   });
 
   await check("Replace background: one card prices the cut-out and the background; Approve reads the clip's own video", async () => {
-    await admin.from("credit_ledger").insert({ user_id: a.userId, delta: 20, reason: "contract check grant background" });
+    await admin.from("credit_ledger").insert({ user_id: a.userId, delta: 20_000, reason: "contract check grant background" });
     // A fresh project: earlier checks cut the shared clip down to about a second.
     const fresh = await seedProject(a.userId);
     const clipId = fresh.clipId;
@@ -1554,7 +1558,7 @@ async function main(): Promise<void> {
     const request = first.events.find((event) => event.event === "approval_request");
     assert.ok(request, `no approval card: ${JSON.stringify(first.events.map((event) => [event.event, event.data]))}`);
     const card = request!.data.card as { changes: string[]; credits: number };
-    assert.match(card.changes[0]!, /^Replace the background from 2s to 6s · \d+ credits$/, card.changes.join(" | "));
+    assert.match(card.changes[0]!, /^Replace the background from 2s to 6s · [\d.]+ credits?$/, card.changes.join(" | "));
     assert.equal(card.changes.length, 4, card.changes.join(" | "));
     const res = await callSse(a, `/agent/sessions/${agentSession}/approvals`, { decisions: [{ tool_use_id: request!.data.id, approved: true }] });
     assert.ok(res.events.some((event) => event.event === "project_changed"), JSON.stringify(res.events.map((event) => [event.event, event.data])));
@@ -1581,7 +1585,7 @@ async function main(): Promise<void> {
   });
 
   await check("Edit your video: one card prices the edit; Approve places it over the speaker, reading the clip's own video", async () => {
-    await admin.from("credit_ledger").insert({ user_id: a.userId, delta: 20, reason: "contract check grant edit" });
+    await admin.from("credit_ledger").insert({ user_id: a.userId, delta: 20_000, reason: "contract check grant edit" });
     const fresh = await seedProject(a.userId);
     const clipId = fresh.clipId;
     assert.equal((await callApi(a, `/editor/project?clip_id=${clipId}`)).status, 200);
@@ -1591,7 +1595,7 @@ async function main(): Promise<void> {
     const request = first.events.find((event) => event.event === "approval_request");
     assert.ok(request, `no approval card: ${JSON.stringify(first.events.map((event) => [event.event, event.data]))}`);
     const card = request!.data.card as { changes: string[]; credits: number };
-    assert.match(card.changes[0]!, /^Edit your video from 2s to 6s \(.+\) · \d+ credits$/, card.changes.join(" | "));
+    assert.match(card.changes[0]!, /^Edit your video from 2s to 6s \(.+\) · [\d.]+ credits?$/, card.changes.join(" | "));
     const res = await callSse(a, `/agent/sessions/${agentSession}/approvals`, { decisions: [{ tool_use_id: request!.data.id, approved: true }] });
     assert.ok(res.events.some((event) => event.event === "project_changed"), JSON.stringify(res.events.map((event) => [event.event, event.data])));
     const { data: made } = await admin.from("generations").select("id, model, spec, credits_reserved").eq("clip_id", clipId).eq("model", "fake-edit");
@@ -1611,7 +1615,7 @@ async function main(): Promise<void> {
   });
 
   await check("/video on a blank edit: storyboard card, Approve starts every shot, the voice and the music at once", async () => {
-    await admin.from("credit_ledger").insert({ user_id: a.userId, delta: 40, reason: "contract check grant video" });
+    await admin.from("credit_ledger").insert({ user_id: a.userId, delta: 40_000, reason: "contract check grant video" });
     const created = await callApi(a, "/editor/new", { method: "POST", body: JSON.stringify({ aspect: "9:16" }) });
     const videoClip = (created.body as { clip_id: string }).clip_id;
     const videoJob = ((await admin.from("clips").select("job_id").eq("id", videoClip).single()).data as { job_id: string }).job_id;
@@ -1634,7 +1638,7 @@ async function main(): Promise<void> {
     assert.ok(request, `no approval card: ${JSON.stringify(first.events.map((event) => [event.event, event.data]))}`);
     assert.equal(request!.data.name, "create_video");
     const card = request!.data.card as { changes: string[]; credits: number; storyboard: { beats: unknown[]; columns: string[] } };
-    assert.match(card.changes[0]!, /^Create a 15s 9:16 video: 3 AI shots, voice-over \(Test A\), music · \d+ credits/, card.changes[0]);
+    assert.match(card.changes[0]!, /^Create a 15s 9:16 video: 3 AI shots, voice-over \(Test A\), music · [\d.]+ credits?/, card.changes[0]);
     assert.equal(card.storyboard.beats.length, 3);
     assert.deepEqual(card.storyboard.columns, ["Shot", "Voice"]);
     const res = await callSse(a, `/agent/sessions/${session}/approvals`, { decisions: [{ tool_use_id: request!.data.id, approved: true }] });
@@ -1716,7 +1720,7 @@ async function main(): Promise<void> {
     const request = first.events.find((event) => event.event === "approval_request");
     assert.ok(request, JSON.stringify(first.events.map((event) => event.event)));
     const card = request.data.card as { changes: string[]; credits: number };
-    assert.match(card.changes[0]!, /^Replace the voice: ".*" with (?:the voice .+|Test voice) · 1 credit$/);
+    assert.match(card.changes[0]!, /^Replace the voice: ".*" with (?:the voice .+|Test voice) · 0.13 credits$/);
     const res = await callSse(a, `/agent/sessions/${agentSession}/approvals`, {
       decisions: [{ tool_use_id: request.data.id, approved: true }],
     });
@@ -1811,10 +1815,11 @@ async function main(): Promise<void> {
     assert.equal(created.status, 200, JSON.stringify(created.body));
     const first = created.body as { generation: { id: string; status: string; credits: number; spec: { prompt: string } }; reused: boolean };
     assert.equal(first.reused, false);
-    assert.equal(first.generation.credits, 1);
+    // The fake image costs 125 units ($0.125).
+    assert.equal(first.generation.credits, 125);
     assert.equal(first.generation.spec.prompt, spec.prompt.trim(), "prompt được chuẩn hoá trước khi băm");
     generationId = first.generation.id;
-    assert.equal(await balance(a.userId), before - 1);
+    assert.equal(await balance(a.userId), before - 125);
 
     // Khác khoảng trắng đầu/cuối và thứ tự khoá: vẫn là cùng một spec.
     const again = await callApi(a, "/generations", genBody({ seed: 3, aspectRatio: "9:16", prompt: spec.prompt.trim() }));
@@ -1822,7 +1827,7 @@ async function main(): Promise<void> {
       [(again.body as typeof first).reused, (again.body as typeof first).generation.id],
       [true, generationId],
     );
-    assert.equal(await balance(a.userId), before - 1, "không trừ lần hai");
+    assert.equal(await balance(a.userId), before - 125, "không trừ lần hai");
 
     // Worker dev đang chạy có thể đã nhận task: queued hay running đều đúng ở đây.
     const { data: task } = await admin.from("tasks").select("kind, status").eq("payload->>generation_id", generationId).single();
@@ -1855,7 +1860,7 @@ async function main(): Promise<void> {
     assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body));
     assert.equal((cancelled.body as { status: string }).status, "cancelled");
     await callApi(a, `/generations/${id}/cancel`, { method: "POST" });
-    assert.equal(await balance(a.userId), before + 1, "hoàn đúng một lần");
+    assert.equal(await balance(a.userId), before + 125, "hoàn đúng một lần");
 
     const { data: won } = await admin.rpc("complete_generation", {
       p_task_id: taskId, p_attempt_id: attempt,

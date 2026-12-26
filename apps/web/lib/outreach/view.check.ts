@@ -15,7 +15,12 @@ import {
   shouldDraft,
   shouldReadSite,
   siteNotUsed,
+  ANYWHERE,
+  PEOPLE_TABS,
+  radarState,
   statusLine,
+  tabCount,
+  whereLabel,
   type RadarPerson,
   type RadarView,
   type RadarZone,
@@ -105,6 +110,36 @@ assert.match(
   "switched-off zones search nothing",
 );
 
+// The word beside the name and the place never claim more, or less, than the radar does.
+assert.equal(radarState(view()), "Active");
+assert.equal(radarState(view({ status: "waiting_for_you" })), "Active");
+assert.equal(radarState(view({ status: "no_credits" })), "Stopped");
+assert.equal(radarState(view({ zones: [] })), "Not set up");
+assert.equal(radarState(view({ zones: [], reading: true })), "Active");
+assert.equal(
+  radarState(view({ settings: { ...DEFAULT_SETTINGS, enabled: false } })),
+  "Off",
+);
+const texas = {
+  id: "tx",
+  name: "Texas",
+  level: "region" as const,
+  label: "Texas",
+};
+assert.equal(whereLabel(view()), ANYWHERE, "no place chosen still searches");
+assert.equal(
+  whereLabel(view({ settings: { ...DEFAULT_SETTINGS, location: "Austin" } })),
+  "Around Austin",
+);
+assert.equal(
+  whereLabel(view({ settings: { ...DEFAULT_SETTINGS, scope: [texas] } })),
+  "Texas",
+);
+assert.equal(
+  whereLabel(view({ zones: [{ ...zone, scope: [texas] }] })),
+  "Set for each zone",
+);
+
 // Reading the site on its own: only with a site, no zones, nothing running, and a list the founder never edited.
 assert.equal(shouldReadSite(view({ zones: [] })), true);
 assert.equal(shouldReadSite(view({ zones: [], reading: true })), false);
@@ -176,16 +211,33 @@ assert.deepEqual(
   ["other-zone", "old"],
 );
 assert.deepEqual(
-  filterPeople(people, { ...ALL_PEOPLE, tab: "dropped" }).map(
-    ({ person: p }) => p.id,
-  ),
-  ["gone"],
+  filterPeople(
+    [...people, person("bad-fit", { state: "set_aside" })],
+    { ...ALL_PEOPLE, tab: "set_aside" },
+  )
+    .map(({ person: p }) => p.id)
+    .sort(),
+  ["bad-fit", "gone"],
+  "both are Ferreto's choice",
 );
 assert.deepEqual(
-  filterPeople(people, { ...ALL_PEOPLE, tab: "skipped" }).map(
-    ({ person: p }) => p.id,
+  PEOPLE_TABS.map((tab) =>
+    tabCount(
+      { waiting: 6, set_aside: 1, skipped: 2, not_fit: 4, dropped: 8 },
+      tab,
+    ),
   ),
-  ["skipped"],
+  [6, 9, 6],
+  "nobody is lost when lists are joined",
+);
+assert.deepEqual(
+  filterPeople(
+    [...people, person("no", { state: "not_fit" })],
+    { ...ALL_PEOPLE, tab: "skipped" },
+  )
+    .map(({ person: p }) => p.id)
+    .sort(),
+  ["no", "skipped"],
 );
 
 // Spec 04: first emails are asked for on their own when someone waits without one and none are being written.

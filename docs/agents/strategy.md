@@ -16,10 +16,10 @@ work is in `opencmo-internal/docs/cmo/2026-11-20-viec-truoc-launch.md`. Launch: 
   email draft, always sent by the founder) → follow up and track each person (contacted → replied → call → customer)
   → learn (their pains feed the posts) → a weekly report on that funnel. Measure people and conversations, not posts
   and views.
-- **Free tier = one real scan:** a few cards with the thread's own words as proof; reply drafts after a plan. The
-  paywall sits where the value is seen, never before it.
-- **Price:** one plan, **$69/month**, with a cheaper annual plan; credits for the AI work, read from
-  `billing_catalog`. No per-lead pricing, no lifetime deal. A price test is a new Creem product.
+- **Free = demo mode (owner, 2026-12-22):** one real setup of the founder's own business, read in full; pressing
+  anything asks for credits. No trial, no sample data.
+- **Price (owner, 2026-12-23):** pay as you go, no subscription. "Just $10 to start"; 1 credit is $1, prices are data
+  (`work_prices`). No per-lead pricing, no lifetime deal. Details: [[docs/agents/billing]].
 - **Category:** software (SaaS) to Creem; "signal-based customer finding" in the market; "a customer-finding tool for
   founders" in copy. Not "AI CMO", not "Reddit monitoring", not a video tool.
 - **Never:** sending anything automatically (replies, DMs, emails), several accounts, scraping Product Hunt or

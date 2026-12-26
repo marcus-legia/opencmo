@@ -7,7 +7,7 @@
  *   GET  /healthz                               Modal's readiness probe and uptime checks
  *
  * Every POST is authenticated, then admitted by one `mcp_admit` call: free accounts get 403 (MCP is
- * part of the paid plans), and every JSON-RPC message of the body counts against the user's 600 an
+ * open to accounts with credits), and every JSON-RPC message of the body counts against the user's 600 an
  * hour, so a batch cannot slip past the limit. One database call per request, whatever its size.
  */
 
@@ -21,7 +21,7 @@ export const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_MESSAGES = 20;
 
 /** The answer to every request from a free account, `initialize` included: the client shows it at connect time. */
-export const PAID_PLAN_ERROR = { code: -32003, message: "Ferreto's MCP connection is part of the paid plans. Pick a plan on the Billing page." };
+export const PAID_PLAN_ERROR = { code: -32003, message: "Ferreto's MCP connection needs credits. Add credits on the Billing page." };
 
 const CORS = {
   // Bearer tokens, never cookies: any origin may call, as with any public API (MCP Inspector runs in a browser).
