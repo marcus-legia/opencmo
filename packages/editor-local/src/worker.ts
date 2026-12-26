@@ -1,15 +1,14 @@
-/** The render process: `worker export <task.json> <folder>` or `worker look <look.json>`. */
+/** The render process: `worker <task.json> <folder>`. */
 
 import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { exportJob } from "../../clip-export/src/export.ts";
-import { lookJob, readLookJob } from "../../clip-export/src/look.ts";
 import { probe } from "../../clip-export/src/probe.ts";
-import type { Task } from "./exporter.ts";
+import type { ExportJob, Task } from "./exporter.ts";
+import { renderVideo } from "./render.ts";
 import { writeJson } from "./store.ts";
 
-const [command, file, work] = process.argv.slice(2);
+const [file, work] = process.argv.slice(2);
 
 async function exportTask(taskPath: string, folder: string): Promise<void> {
   const read = () => JSON.parse(readFileSync(taskPath, "utf8")) as Task;
@@ -18,14 +17,13 @@ async function exportTask(taskPath: string, folder: string): Promise<void> {
     if (task.status === "running") writeJson(taskPath, { ...task, ...patch });
   };
   update({ pid: process.pid });
-  const job = JSON.parse(readFileSync(join(folder, "job.json"), "utf8")) as { out: string };
+  const job = JSON.parse(readFileSync(join(folder, "job.json"), "utf8")) as ExportJob;
   let written = 0;
   try {
-    const result = await exportJob(job, (line) => {
-      const match = /^progress (\d+)\/(\d+)/.exec(line);
-      if (!match || Date.now() - written < 500) return;
+    const result = await renderVideo(job.project, job.out, folder, job.short, (done) => {
+      if (Date.now() - written < 500) return;
       written = Date.now();
-      update({ progress: Math.min(0.99, Number(match[1]) / Number(match[2])) });
+      update({ progress: Math.min(0.99, done) });
     });
     const { duration } = await probe(job.out);
     const task = read();
@@ -41,6 +39,5 @@ async function exportTask(taskPath: string, folder: string): Promise<void> {
   }
 }
 
-if (command === "export" && file && work) await exportTask(file, work);
-else if (command === "look" && file) process.stdout.write(JSON.stringify(await lookJob(readLookJob(file))));
+if (file && work) await exportTask(file, work);
 else process.exitCode = 2;

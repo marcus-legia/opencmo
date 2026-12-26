@@ -1,4 +1,4 @@
-/** The built server over stdio, on a real video: open, cut, add words, look, edit by hand over HTTP, undo, export. */
+/** The built server over stdio, on a real video: open, cut, write effects, look, use the page's API, undo, export. */
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -13,6 +13,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 const main = fileURLToPath(new URL("../dist/main.mjs", import.meta.url));
+const guide = readFileSync(new URL("../src/guide.md", import.meta.url), "utf8");
 const dir = mkdtempSync(join(tmpdir(), "ferreto-editor-"));
 const video = join(dir, "talk.mp4");
 const client = new Client({ name: "test", version: "1" });
@@ -23,27 +24,51 @@ let cookie;
 const call = async (name, input) => {
   const result = await client.callTool({ name, arguments: input }, undefined, { timeout: 120_000 });
   const text = result.content.find((item) => item.type === "text").text;
-  return { ...result, text, json: () => JSON.parse(text) };
+  return { ...result, text, images: result.content.filter((item) => item.type === "image").map((item) => Buffer.from(item.data, "base64")) };
 };
-const ok = async (name, input) => {
-  const result = await call(name, input);
+const ok = async (name, input = {}) => {
+  const result = await call(name, { ...(project ? { project_id: project } : {}), ...input });
   assert.ok(!result.isError, `${name}: ${result.text}`);
-  return result;
+  return { ...JSON.parse(result.text), images: result.images };
+};
+const refused = async (name, input, pattern) => {
+  const result = await call(name, { project_id: project, ...input });
+  assert.ok(result.isError, `${name} should have been refused: ${result.text}`);
+  assert.match(result.text, pattern);
 };
 /** `fetch` will not send a Host of our choosing. */
 const raw = (path, headers) =>
   new Promise((resolve, reject) => request(new URL(path, link), { headers }, (response) => (response.resume(), resolve(response))).on("error", reject).end());
-const api = (path, init = {}) => fetch(new URL(`/api/v1${path}`, link), { ...init, headers: { cookie, "content-type": "application/json", ...init.headers } });
-const editorProject = async () => (await api(`/editor/project?clip_id=${project}`)).json();
+const api = (path, body) => fetch(new URL(`/api/projects/${project}${path}`, link), { headers: { cookie, "content-type": "application/json" }, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) });
+const ffmpeg = (...args) => execFileSync("ffmpeg", ["-v", "error", "-y", ...args], { maxBuffer: 1 << 28 });
 const seconds = (file) => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file]).toString());
+/** The colour at a point (0 to 1) of a picture or of a second of a video. */
+const colour = (source, x, y, at = 0) => {
+  const file = Buffer.isBuffer(source) ? join(dir, "look.jpg") : source;
+  if (Buffer.isBuffer(source)) writeFileSync(file, source);
+  return [...ffmpeg(...(at ? ["-ss", String(at)] : []), "-i", file, "-frames:v", "1", "-vf", `crop=8:8:(iw-8)*${x}:(ih-8)*${y},scale=1:1`, "-f", "rawvideo", "-pix_fmt", "rgb24", "-")];
+};
+const near = (got, wanted) => assert.ok(got.length === 3 && got.every((value, index) => Math.abs(value - wanted[index]) < 40), `${got} is not ${wanted}`);
+const GREEN = [0, 128, 0];
+const RED = [255, 0, 0];
+const BLUE = [0, 0, 255];
+const box = (color) => `return function Scene() { return <R.AbsoluteFill style={{ background: "${color}" }} />; };`;
+const exported = async (input) => {
+  const { export_id, file } = await ok("export_video", input);
+  for (;;) {
+    const task = (await ok("export_status")).exports.find((item) => item.export_id === export_id);
+    if (task.status !== "running") return { ...task, file };
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+};
 
 before(async () => {
-  // Ten seconds: sound at 0-3, 5-7 and 9-10, so two pauses of two seconds.
-  execFileSync("ffmpeg", [
-    "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=10", "-f", "lavfi", "-i", "sine=f=300:r=48000:d=10",
+  // Ten green seconds. Sound at 0-3, 5-7 and 9-10: two pauses of two seconds.
+  ffmpeg(
+    "-f", "lavfi", "-i", "color=green:s=640x360:r=30:d=10", "-f", "lavfi", "-i", "sine=f=300:r=48000:d=10",
     "-af", "volume='if(between(t,3,5)+between(t,7,9),0,1)':eval=frame", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", video,
-  ]);
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=400x400", "-frames:v", "1", join(dir, "logo.png")]);
+  );
+  ffmpeg("-f", "lavfi", "-i", "color=red:s=400x400", "-frames:v", "1", join(dir, "logo.png"));
   writeFileSync(join(dir, "talk.srt"), "1\n00:00:00,200 --> 00:00:02,800\nHello from my computer\n\n2\n00:00:05,200 --> 00:00:06,800\nThis is the second part\n");
   // Stands in for whisper.cpp: same arguments, same output file.
   const whisper = join(dir, "whisper");
@@ -59,10 +84,10 @@ after(async () => {
 
 test("opens a video once and leaves the file alone", async () => {
   const mtime = statSync(video).mtimeMs;
-  const first = (await ok("open_video", { path: video })).json();
+  const first = await ok("open_video", { path: video });
   project = first.project_id;
   assert.equal(first.seconds, 10);
-  const again = (await ok("open_video", { path: video })).json();
+  const again = await ok("open_video", { path: video });
   assert.deepEqual([again.project_id, again.existing], [project, true]);
   assert.equal(statSync(video).mtimeMs, mtime);
   assert.ok((await call("open_video", { path: join(dir, "nothing.mp4") })).isError);
@@ -70,115 +95,146 @@ test("opens a video once and leaves the file alone", async () => {
 });
 
 test("cuts the pauses with no transcript, and undoes it", async () => {
-  const quiet = (await ok("find_quiet_parts", { project_id: project })).json();
+  const quiet = await ok("find_quiet_parts");
   assert.equal(quiet.pauses, 2);
   assert.ok(Math.abs(quiet.seconds_saved - 3.5) < 0.3, String(quiet.seconds_saved));
-  await ok("edit", { project_id: project, label: "Cut the pauses", operations: [{ op: "remove_ranges", ranges: quiet.ranges }] });
-  assert.match((await ok("get_project", { project_id: project })).text, /"duration":6\.[45]/);
-  assert.equal((await ok("undo", { project_id: project })).json().undone, "Cut the pauses");
-  assert.match((await ok("get_project", { project_id: project })).text, /"duration":10[,.}]/);
-  await ok("edit", { project_id: project, label: "Cut the pauses", operations: [{ op: "remove_ranges", ranges: quiet.ranges }] });
+  const cut = await ok("cut", { ranges: quiet.ranges });
+  assert.ok(Math.abs(cut.seconds - 6.5) < 0.3, String(cut.seconds));
+  assert.equal((await ok("undo")).seconds, 10);
+  await ok("cut", { ranges: quiet.ranges });
+  assert.equal((await ok("cut", { ranges: [], replace: true })).seconds, 10);
+  await refused("cut", { ranges: [{ start: 0, end: 10 }] }, /./);
 });
 
-test("puts words on a video that is already cut", async () => {
-  await ok("add_transcript", { project_id: project, path: join(dir, "talk.srt") });
-  assert.match((await ok("get_project", { project_id: project })).text, /"duration":6\.[45]/);
-  const hit = (await ok("get_transcript", { project_id: project, find: "phrase", phrase: "second" })).text;
-  assert.match(hit, /second/);
-  assert.match((await ok("get_transcript", { project_id: project })).text, /Hello/);
+test("words come from a file or from whisper, on the edit's time", async () => {
+  assert.equal((await ok("add_transcript", { path: join(dir, "talk.srt") })).words, 9);
+  await ok("transcribe");
+  await ok("cut", { ranges: [{ start: 3, end: 5 }] });
+  const { words } = await ok("get_transcript");
+  assert.deepEqual(words.map(([text]) => text), ["Hello", "there.", "Um", "bye"]);
+  assert.ok(Math.abs(words[2][1] - 3.2) < 0.05, String(words[2]));
 });
 
-test("an edit is all or nothing", async () => {
-  const { version } = await (async () => JSON.parse((await ok("get_project", { project_id: project })).text.split("\n")[0]).untrusted_data)();
-  const refused = await call("edit", { project_id: project, label: "Half", operations: [{ op: "add_text", text: "Title", start: 0, end: 2 }, { op: "delete_element", element_id: "nobody" }] });
-  assert.ok(refused.isError);
-  assert.match(refused.text, /Operation 2/);
-  assert.equal(JSON.parse((await ok("get_project", { project_id: project })).text.split("\n")[0]).untrusted_data.version, version);
-  assert.ok((await call("edit", { project_id: project, label: "Paid", operations: [{ op: "add_generated" }] })).isError);
+test("draws an effect before saving it, and refuses code that fails", async () => {
+  const made = await ok("write_effect", { name: "Red wall", start: 1, end: 2, code: box("red") });
+  assert.equal(made.images.length, 3);
+  near(colour(made.images[1], 0.5, 0.5), RED);
+  const id = made.saved.effect_id;
+  await refused("write_effect", { name: "Broken", code: "return function Scene() { return <div>; };" }, /./);
+  await refused("write_effect", { name: "Crash", code: "return function Scene() { return <p>{nothing.here}</p>; };" }, /nothing/);
+  await refused("write_effect", { name: "Phones home", code: 'fetch("https://example.com"); return function Scene() { return null; };' }, /fetch/);
+  await refused("write_effect", { effect_id: id, code: "return 5;" }, /./);
+  const now = await ok("get_project");
+  assert.deepEqual(now.effects.map((effect) => effect.name), ["Red wall"]);
+  assert.equal((await ok("get_project", { effect_id: id })).code, box("red"));
+  near(colour((await ok("write_effect", { effect_id: id, code: box("blue") })).images[1], 0.5, 0.5), BLUE);
+  near(colour((await ok("look", { times: [0.5] })).images[0], 0.5, 0.5), GREEN);
 });
 
-test("places a picture and shows the frames", async () => {
-  const media = (await ok("add_media", { project_id: project, path: join(dir, "logo.png") })).json();
-  await ok("edit", { project_id: project, label: "Title and logo", operations: [{ op: "add_text", text: "My title", start: 0, end: 2 }, { op: "insert_asset", path: media.path, start: 3, end: 4, fit: "native" }] });
-  const seen = await ok("look", { project_id: project, times: [1, 3.5] });
-  assert.equal(seen.content[0].type, "image");
-  assert.match(seen.text, /My title|text/);
-  await ok("look_at_file", { project_id: project, path: "assets/master.mp4", count: 2 });
+test("an effect stays on its moment after a cut, and goes when its moment does", async () => {
+  await ok("cut", { ranges: [{ start: 0, end: 0.5 }] });
+  assert.deepEqual((await ok("get_project")).effects.map(({ start, end }) => [start, end]), [[0.5, 1.5]]);
+  assert.deepEqual((await ok("cut", { ranges: [{ start: 0.5, end: 2.5 }] })).removed_effects, ["Red wall"]);
+  await ok("undo");
+  await ok("undo");
+  assert.deepEqual((await ok("get_project")).effects.map(({ start }) => start), [1]);
 });
 
-test("the editor answers only to its own link", async () => {
-  link = (await ok("open_editor", { project_id: project })).json().link;
-  const opened = await fetch(link, { redirect: "manual" });
-  assert.equal(opened.status, 302);
-  assert.doesNotMatch(opened.headers.get("location"), /key/);
-  cookie = opened.headers.get("set-cookie").split(";")[0];
-  const host = new URL(link).host;
-  assert.equal((await raw("/api/v1/editor/clips", { host })).statusCode, 403);
-  assert.equal((await raw("/api/v1/editor/clips", { host: "evil.example", cookie })).statusCode, 403);
-  assert.equal((await raw("/api/v1/editor/clips", { host, cookie, origin: "https://evil.example" })).statusCode, 403);
-  assert.equal((await raw("/api/v1/editor/clips", { host, cookie })).statusCode, 200);
-  assert.equal((await raw("/..%2f..%2fmain.mjs", { host, cookie })).statusCode, 404);
-  const part = await raw(`/media/${project}/master`, { host, cookie, range: "bytes=0-99" });
-  assert.deepEqual([part.statusCode, part.headers["content-length"]], [206, "100"]);
+test("the guide's own examples work", async () => {
+  const [captions, card] = [...guide.slice(guide.indexOf("## Examples")).matchAll(/```tsx\n([\s\S]*?)```/g)].map((match) => match[1]);
+  const push = /`(return \{ footage[\s\S]*?\};)`/.exec(guide)[1];
+  await ok("write_effect", { name: "Captions", code: captions });
+  const { images, saved } = await ok("write_effect", { name: "Card", start: 4, end: 7, code: card });
+  // The video has moved to the left third and what is behind it shows.
+  near(colour(images[1], 0.28, 0.5), GREEN);
+  near(colour(images[1], 0.95, 0.1), [16, 25, 80]);
+  await ok("remove_effect", { effect_id: saved.effect_id });
+  await ok("write_effect", { name: "Push in", start: 4, end: 5, code: push });
 });
 
-test("an edit by hand and one by Claude never overwrite each other", async () => {
-  const seen = await editorProject();
-  await ok("edit", { project_id: project, label: "Fade", operations: [{ op: "add_text", text: "From Claude", start: 4, end: 5 }] });
-  const late = await api("/editor/document", { method: "PUT", body: JSON.stringify({ clip_id: project, expected_version: seen.version, document: seen.document }) });
-  assert.equal(late.status, 409);
-  const current = (await late.json()).detail.current;
-  const changed = structuredClone(current.document);
-  changed.stage.children[0].name = "By hand";
-  const saved = await api("/editor/document", { method: "PUT", body: JSON.stringify({ clip_id: project, expected_version: current.version, document: changed }) });
-  assert.equal(saved.status, 200);
-  const undone = await call("undo", { project_id: project });
-  assert.ok(undone.isError);
-  assert.match(undone.text, /user has changed/);
+test("uses the user's own picture", async () => {
+  const { name } = await ok("add_media", { path: join(dir, "logo.png") });
+  const made = await ok("write_effect", { name: "Logo", start: 6, end: 7, code: `return function Scene() { return <kit.Image name="${name}" x={0} y={0} w={300} h={300} />; };` });
+  near(colour(made.images[1], 0.05, 0.05), RED);
+  await refused("add_media", { path: join(dir, "talk.srt") }, /./);
 });
 
-test("tells an open tab when Claude saves", async () => {
-  const stop = new AbortController();
-  const stream = (await api(`/local/events?clip_id=${project}`, { signal: stop.signal })).body.pipeThrough(new TextDecoderStream()).getReader();
-  const first = JSON.parse((await stream.read()).value.slice(6)).version;
-  await ok("edit", { project_id: project, label: "One more", operations: [{ op: "add_text", text: "Live", start: 0, end: 1 }] });
-  assert.equal(JSON.parse((await stream.read()).value.slice(6)).version, first + 1);
-  stop.abort();
+test("the page needs the key, this address and its own origin", async () => {
+  link = (await ok("open_editor")).link;
+  assert.match(link, /^http:\/\/127\.0\.0\.1:\d+\/editor\/[0-9a-f-]+\?key=/);
+  const entered = await fetch(link, { redirect: "manual" });
+  assert.equal(entered.status, 302);
+  cookie = entered.headers.get("set-cookie").split(";")[0];
+  assert.match(entered.headers.get("set-cookie"), /HttpOnly/);
+  const { host } = new URL(link);
+  assert.equal((await fetch(new URL("/", link))).status, 403);
+  assert.equal((await raw("/", { cookie, host })).statusCode, 200);
+  assert.equal((await raw("/", { cookie, host: "evil.example" })).statusCode, 403);
+  assert.equal((await raw("/api/projects", { cookie, host, origin: "https://evil.example" })).statusCode, 403);
+  assert.equal((await raw("/public/../../main.mjs", { cookie, host })).statusCode, 404);
+  assert.equal((await raw("/%2e%2e/main.mjs", { cookie, host })).statusCode, 404);
+  // Only the frame that plays the video may evaluate code.
+  assert.doesNotMatch((await raw("/", { cookie, host })).headers["content-security-policy"], /unsafe-eval/);
+  assert.match((await raw("/player", { cookie, host })).headers["content-security-policy"], /unsafe-eval.*frame-ancestors 'self'/);
 });
 
-test("a phone video gets a copy the browser can play, and local speech to text", async () => {
-  const phone = join(dir, "phone.mov");
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-i", video, "-t", "6", "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=none", "-c:a", "copy", phone]);
-  const opened = (await ok("open_video", { path: phone })).json();
-  assert.match(opened.note, /preview copy/);
-  const file = join(dir, "preview.mp4");
-  const response = await fetch(new URL(`/media/${opened.project_id}/master`, link), { headers: { cookie } });
-  writeFileSync(file, Buffer.from(await response.arrayBuffer()));
-  assert.match(execFileSync("ffprobe", ["-v", "error", "-select_streams", "v", "-show_entries", "stream=codec_name", "-of", "csv=p=0", file]).toString(), /h264/);
-  assert.equal((await ok("transcribe", { project_id: opened.project_id })).json().words, 4);
-  assert.match((await ok("get_transcript", { project_id: opened.project_id, find: "fillers" })).text, /Um/);
-  assert.match((await ok("get_project", { project_id: opened.project_id })).text, /"check":\{"ok":true/);
+test("the page reads the edit, plays its picture, undoes and removes", async () => {
+  assert.equal((await api("/ready")).status, 200);
+  const view = await (await api("")).json();
+  assert.deepEqual(view.scene.effects.map((effect) => effect.name), ["Red wall", "Captions", "Push in", "Logo"]);
+  const picture = await fetch(new URL(`/public/${view.scene.footage}`, link), { headers: { cookie, range: "bytes=0-99" } });
+  assert.deepEqual([picture.status, picture.headers.get("content-length")], [206, "100"]);
+
+  const events = await fetch(new URL(`/api/projects/${project}/events`, link), { headers: { cookie } });
+  const reader = events.body.getReader();
+  await reader.read();
+  const after = await (await api("/remove-effect", { effect_id: view.scene.effects[3].id })).json();
+  assert.equal(after.scene.effects.length, 3);
+  assert.match(new TextDecoder().decode((await reader.read()).value), /changed/);
+  await reader.cancel();
+  assert.equal((await (await api("/undo", {})).json()).scene.effects.length, 4);
+  assert.equal((await (await api("/redo", {})).json()).scene.effects.length, 3);
+  await api("/undo", {});
 });
 
-test("stops an export", async () => {
-  const { export_id, file } = (await ok("export_video", { project_id: project, path: join(dir, "stopped.mp4") })).json();
-  await new Promise((resolve) => setTimeout(resolve, 700));
-  assert.equal((await ok("export_status", { project_id: project, cancel: export_id })).json().status, "cancelled");
+test("exports what the page shows, and never over a file", async () => {
+  const task = await exported({ resolution: "720p" });
+  assert.equal(task.status, "done", task.error);
+  assert.equal(task.size, "1280x720");
+  assert.ok(Math.abs(seconds(task.file) - 8) < 0.1, String(seconds(task.file)));
+  near(colour(task.file, 0.5, 0.5, 0.5), GREEN);
+  near(colour(task.file, 0.5, 0.5, 1.5), BLUE);
+  near(colour(task.file, 0.05, 0.05, 6.5), RED);
+  assert.notEqual((await exported({ resolution: "720p" })).file, task.file);
+  await refused("export_video", { path: video }, /./);
+  await refused("export_video", { path: join(dir, "out.txt") }, /mp4/);
+});
+
+test("stops an export and leaves nothing behind", async () => {
+  const { export_id, file } = await ok("export_video", { path: join(dir, "stopped.mp4") });
+  assert.equal((await ok("export_status", { cancel: export_id })).status, "cancelled");
   await new Promise((resolve) => setTimeout(resolve, 500));
-  assert.equal(existsSync(file), false);
+  assert.ok(!existsSync(file));
 });
 
-test("exports an MP4 of the edited length, and never over a file", async () => {
-  await ok("export_video", { project_id: project, resolution: "720p" });
-  let state;
-  for (let index = 0; index < 240; index++) {
-    state = (await ok("export_status", { project_id: project })).json().exports[0];
-    if (state.status !== "running") break;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  assert.equal(state.status, "done", JSON.stringify(state));
-  assert.equal(state.file, join(dir, "talk-edited.mp4"));
-  assert.ok(Math.abs(seconds(state.file) - 6.5) < 0.3, String(seconds(state.file)));
-  assert.ok((await call("export_video", { project_id: project, path: video })).isError);
-  assert.ok(existsSync(video) && readFileSync(video).length > 0);
+test("changes the frame, and effects follow it", async () => {
+  await ok("set_frame", { aspect: "9:16", fit: "fit" });
+  const { images } = await ok("look", { times: [0.1, 1.5] });
+  near(colour(images[0], 0.5, 0.5), GREEN);
+  near(colour(images[0], 0.5, 0.02), [0, 0, 0]);
+  near(colour(images[1], 0.5, 0.02), BLUE);
+});
+
+test("takes hundreds of cuts, and an iPhone's file", async () => {
+  const phone = join(dir, "phone.mov");
+  ffmpeg("-display_rotation", "90", "-i", video, "-map", "0", "-c", "copy", "-tag:v", "avc1", phone);
+  project = undefined;
+  const opened = await ok("open_video", { path: phone });
+  project = opened.project_id;
+  assert.ok(opened.frame.height > opened.frame.width, JSON.stringify(opened.frame));
+  const ranges = Array.from({ length: 140 }, (_, index) => ({ start: index * 0.07, end: index * 0.07 + 0.034 }));
+  const { seconds: left } = await ok("cut", { ranges });
+  const task = await exported({ resolution: "720p" });
+  assert.equal(task.status, "done", task.error);
+  assert.ok(Math.abs(seconds(task.file) - left) < 0.1, `${seconds(task.file)} instead of ${left}`);
 });

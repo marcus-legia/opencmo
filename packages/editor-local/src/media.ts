@@ -1,19 +1,20 @@
-/** Everything that runs ffmpeg on the user's files: measuring, previews, pauses and speech to text. */
+/** Everything that runs ffmpeg on the user's files: measuring, cutting, pauses and speech to text. */
 
 import { execFile, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, extname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
 
-import type { AssetRecord, AssetType } from "@opencmo/clip-assets";
 import { readTranscriptText, subtitleMime } from "@opencmo/clip-render";
-import { normalize, type Range, type Transcript } from "@opencmo/editor-core";
+import { normalize, type Transcript } from "@opencmo/editor-core";
 
 import { USER_INPUT } from "../../clip-export/src/inputs.ts";
 import { probe } from "../../clip-export/src/probe.ts";
-import { dirOf, UserError, type Source } from "./store.ts";
+import { dirOf, UserError, type Media, type Project, type Source } from "./store.ts";
+import { FPS, keptSpans, lengthOf, type Range, type Span, type Word } from "./timeline.ts";
 
 const run = promisify(execFile);
 
@@ -21,15 +22,12 @@ const MIME: Record<string, string> = {
   ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".mkv": "video/x-matroska", ".avi": "video/x-msvideo",
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
   ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg", ".flac": "audio/flac",
-  ".srt": "application/x-subrip", ".vtt": "text/vtt", ".json": "application/json", ".cube": "application/x-cube",
+  ".srt": "application/x-subrip", ".vtt": "text/vtt", ".json": "application/json",
 };
 export const mimeOf = (file: string) => MIME[extname(file).toLowerCase()] ?? "application/octet-stream";
-export const typeOf = (file: string): AssetType | null => {
-  const mime = mimeOf(file);
-  if (mime.startsWith("video/")) return "VIDEO";
-  if (mime.startsWith("image/")) return "IMAGE";
-  if (mime.startsWith("audio/")) return "AUDIO";
-  return subtitleMime(file) ? "TRANSCRIPT" : extname(file).toLowerCase() === ".cube" ? "LUT" : null;
+export const typeOf = (file: string): Media["type"] | null => {
+  const [kind] = mimeOf(file).split("/");
+  return kind === "video" || kind === "image" || kind === "audio" ? kind : null;
 };
 
 /** The absolute path of a file the user named, checked before anything reads it. */
@@ -47,7 +45,7 @@ export async function requireFfmpeg(): Promise<void> {
   }
 }
 
-/** What every desktop browser plays. iPhone video (HEVC), ProRes and MKV get a preview copy; the export still reads the original. */
+/** What every desktop browser plays. For iPhone video (HEVC), ProRes and MKV the page gets a copy. */
 async function playable(file: string): Promise<boolean> {
   if (![".mp4", ".m4v", ".mov", ".webm"].includes(extname(file).toLowerCase())) return false;
   const { stdout } = await run("ffprobe", ["-v", "error", ...USER_INPUT, "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt", "-of", "csv=p=0", file]);
@@ -69,40 +67,72 @@ export async function readSource(file: string): Promise<Source> {
   return { file, width: info.video.width, height: info.video.height, duration: await pictureLength(file, info.duration), hasAudio: info.channels > 0, needsPreview: !(await playable(file)) };
 }
 
-export async function describeFile(file: string, id: string): Promise<{ record: AssetRecord; needsPreview: boolean }> {
+/** A picture, a clip or a sound the code can show or play by name. */
+export async function readMedia(file: string, name: string): Promise<Media> {
   const type = typeOf(file);
-  if (!type) throw new UserError(`${basename(file)} is not a video, image, sound, caption or .cube file.`);
-  const record: AssetRecord = {
-    id, path: basename(file), source: `assets/${basename(file)}`, type, mimeType: mimeOf(file), createdAt: new Date().toISOString(),
-    cloud: { state: "synced", mediaId: id },
-  };
-  if (type === "TRANSCRIPT" || type === "LUT") return { record, needsPreview: false };
+  if (!type) throw new UserError(`${basename(file)} is not a video, image or sound file.`);
   await requireFfmpeg();
   const info = await probe(file).catch(() => null);
-  if (!info || (type !== "AUDIO" && !info.video)) throw new UserError(`${basename(file)} could not be read.`);
-  if (info.video && type !== "AUDIO") Object.assign(record, { width: info.video.width, height: info.video.height });
-  if (type !== "IMAGE") record.duration = Math.round((type === "VIDEO" ? await pictureLength(file, info.duration) : info.duration) * 1000) / 1000;
-  return { record, needsPreview: type === "VIDEO" && !(await playable(file)) };
+  if (!info || (type !== "audio" && !info.video)) throw new UserError(`${basename(file)} could not be read.`);
+  if (type === "video" && !(await playable(file))) throw new UserError(`${basename(file)} is in a format a browser cannot play. Save it as an H.264 MP4 first.`);
+  return {
+    name, type, file, ...(info.video && type !== "audio" ? { width: info.video.width, height: info.video.height } : {}),
+    ...(type === "image" ? {} : { seconds: Math.round((type === "video" ? await pictureLength(file, info.duration) : info.duration) * 1000) / 1000 }),
+  };
 }
 
-const previews = new Map<string, Promise<string>>();
+/**
+ * The original with its cuts made, as one plain file at 30 frames a second: `short` pixels on its short side. The page
+ * plays a small one, the export draws on a large one. Sound is cut in pieces of exactly one picture frame.
+ */
+export async function writeFootage(source: Source, spans: Span[], out: string, options: { short: number; quality: number }, onProgress?: (done: number) => void): Promise<void> {
+  const total = lengthOf(spans);
+  if (!total) throw new UserError("Nothing is left of this video.");
+  const keep = spans.map((span) => `between(n,${span.from},${span.to - 1})`).join("+");
+  const [w, h] = source.width >= source.height ? ["-2", `min(${options.short},ih)`] : [`min(${options.short},iw)`, "-2"];
+  const graph = [
+    `[0:v:0]fps=${FPS},select='${keep}',setpts=N/${FPS}/TB,scale='${w}':'${h}',setsar=1,format=yuv420p[v]`,
+    ...(source.hasAudio ? [`[0:a:0]aresample=48000:async=1:first_pts=0,asetnsamples=n=${48000 / FPS}:p=1,aselect='${keep}',asetpts=N/SR/TB[a]`] : []),
+  ].join(";");
+  const partial = `${out}.${process.pid}.partial.mp4`;
+  try {
+    await new Promise<void>((done, fail) => {
+      const child = spawn("ffmpeg", [
+        "-v", "error", "-y", "-nostdin", "-progress", "pipe:1", ...USER_INPUT, "-i", source.file, "-filter_complex", graph, "-map", "[v]", ...(source.hasAudio ? ["-map", "[a]"] : []),
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", String(options.quality), "-g", "30", ...(source.hasAudio ? ["-c:a", "aac", "-b:a", "192k"] : []),
+        "-t", (total / FPS).toFixed(4), "-movflags", "+faststart", partial,
+      ], { stdio: ["ignore", "pipe", "pipe"] });
+      let errors = "";
+      child.stdout.on("data", (chunk: Buffer) => {
+        const frame = [...chunk.toString().matchAll(/^frame=\s*(\d+)/gm)].at(-1);
+        if (frame) onProgress?.(Math.min(1, Number(frame[1]) / total));
+      });
+      child.stderr.on("data", (chunk: Buffer) => (errors = (errors + chunk.toString()).slice(-2000)));
+      child.on("error", fail);
+      child.on("close", (code) => (code === 0 ? done() : fail(new Error(`The video could not be cut. ${errors.trim().split("\n").at(-1) ?? ""}`))));
+    });
+    renameSync(partial, out);
+  } finally {
+    rmSync(partial, { force: true });
+  }
+}
 
-/** A light copy the browser can play, made once per file. Same length and shape, so every time in the project still fits. */
-export function previewOf(projectId: string, key: string, file: string): Promise<string> {
-  const out = join(dirOf(projectId), "media", `preview-${key}.mp4`);
+const making = new Map<string, Promise<string>>();
+
+/** The video the page plays: the original itself when nothing is cut and a browser can play it. */
+export function previewOf(project: Project): Promise<string> {
+  const { master, cuts } = project;
+  if (!cuts.length && !master.needsPreview) return Promise.resolve(master.file);
+  const out = join(dirOf(project.id), "media", `${previewKey(project)}.mp4`);
   if (existsSync(out)) return Promise.resolve(out);
-  const running = previews.get(out);
+  const running = making.get(out);
   if (running) return running;
-  const partial = `${out}.partial.mp4`;
-  const made = run("ffmpeg", [
-    "-v", "error", "-y", "-nostdin", ...USER_INPUT, "-i", file, "-map", "0:v:0", "-map", "0:a:0?",
-    "-vf", "scale='if(gt(iw,ih),-2,min(720,iw))':'if(gt(iw,ih),min(720,ih),-2)',format=yuv420p",
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-g", "30", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", partial,
-  ], { maxBuffer: 1 << 20 }).then(() => (renameSync(partial, out), out));
-  previews.set(out, made);
-  made.catch(() => undefined).then(() => previews.delete(out));
+  const made = requireFfmpeg().then(() => writeFootage(master, keptSpans(master.duration, cuts), out, { short: 720, quality: 23 })).then(() => out);
+  making.set(out, made);
+  made.catch(() => undefined).then(() => making.delete(out));
   return made;
 }
+export const previewKey = ({ cuts }: Pick<Project, "cuts">) => createHash("sha256").update(JSON.stringify(cuts)).digest("hex").slice(0, 16);
 
 /** Quiet stretches measured from the sound itself, so pauses can be cut with no transcript. */
 export async function findPauses(source: Source, options: { minSeconds: number; keep: number; threshold: number }): Promise<(Range & { cut: Range | null })[]> {
@@ -188,3 +218,5 @@ export async function transcribe(source: Source, language: string): Promise<Tran
     rmSync(work, { recursive: true, force: true });
   }
 }
+
+export const wordsOf = (transcript: Transcript): Word[] => transcript.flatMap((line) => line.words.map(({ text, start, end }) => ({ text, start, end })));

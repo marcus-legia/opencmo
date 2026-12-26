@@ -1,14 +1,8 @@
 # Ferreto editor, on your computer
 
-An MCP server that lets Claude edit a video already on your disk, and the web app's editor running on `127.0.0.1` so you
-can watch, correct and take over. The video is never uploaded, and nothing here calls a paid service.
-
-Claude and the editor work on the same project: an edit by Claude appears in the open tab, an edit by hand is what Claude
-reads next, and either can be undone.
-
-It is the same editor as the web app (`apps/web/components/editor`), the same edit operations (`packages/editor-core`)
-and the same renderer (`packages/clip-export`). This package only replaces what needed the server: storage, sign-in,
-uploads and the export worker.
+An MCP server that lets Claude edit a video already on your disk by writing [Remotion](https://remotion.dev) code on top
+of it, and a page on `127.0.0.1` that shows the video and the code as it is written. The user edits nothing by hand:
+they watch, tell Claude what to change, and export. The video is never uploaded, and nothing here calls a paid service.
 
 ## Install
 
@@ -21,48 +15,51 @@ npm ci && npm run build
 claude mcp add ferreto-editor -- node "$PWD/dist/main.mjs"
 ```
 
-Then ask Claude: *"Open ~/Movies/demo.mov, cut the pauses, add a title and show me."*
+Then ask Claude: *"Open ~/Movies/demo.mov, cut the pauses, add an opening title and show me."* The first effect downloads
+Remotion's own browser, once.
 
 Without Claude: `node dist/main.mjs open ~/Movies/demo.mov`.
 
-### Speech to text (optional)
+**Filming it:** "Play it being written", under the code, types the chosen effect again and then plays it on the video.
 
-Cutting pauses works from the sound alone. Captions and "cut the part where I say…" need the words. Either give Claude an
-`.srt`, `.vtt` or transcript file, or install [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and set:
+### Settings
+
+Cutting pauses works from the sound alone. Captions need the words: give Claude an `.srt`, `.vtt` or transcript file, or
+install [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and set the first two.
 
 | Variable | |
 |---|---|
 | `FERRETO_WHISPER_MODEL` | Path to a whisper.cpp model file |
 | `FERRETO_WHISPER` | The command, when it is not `whisper-cli` |
+| `FERRETO_CHROME` | A `chrome-headless-shell` to render with, instead of Remotion's download |
 | `FERRETO_EDITOR_DIR` | Where projects are kept; default `~/.ferreto/editor` |
-| `FERRETO_NO_BROWSER` | Set to anything to print the editor's link and not open it |
+| `FERRETO_NO_BROWSER` | Set to anything to return the page's link and not open it |
 
 ## Tools
 
 | | |
 |---|---|
 | Open | `open_video`, `list_projects`, `get_project`, `open_editor` |
-| Words and pauses | `transcribe`, `add_transcript`, `get_transcript`, `find_quiet_parts` |
-| Edit | `list_operations`, `read_guide`, `edit`, `undo`, `add_media` |
-| Look | `look`, `look_at_file`, `measure_color` |
-| Export | `export_video`, `export_status` |
+| Cut and frame | `find_quiet_parts`, `cut`, `set_frame` |
+| Words | `transcribe`, `add_transcript`, `get_transcript` |
+| Effects | `read_guide`, `write_effect`, `remove_effect`, `add_media`, `undo` |
+| Look and export | `look`, `export_video`, `export_status` |
 
 ## What to know before changing it
 
-- **The original video is only read.** An export never replaces a file; it picks a new name.
-- An `edit` call is all or nothing, and saves on top of the version it read. If someone edited meanwhile it is tried
-  again on the new version.
+- **A project is the cuts plus the effects.** An effect is one piece of code with a start and an end; `src/guide.md` is
+  what Claude reads before writing one. `src/scene/Edit.tsx` draws them, on the page and in the export alike.
+- **`write_effect` draws the effect before it saves it** and answers with pictures. Code that fails changes nothing.
+- The compiler, the guard and `kit` come from `packages/clip-motion`. This package imports them and never changes them.
+- **The code panel is read-only, and must stay so.** Remotion's licence does not let a product take its users' own
+  Remotion code. It is free for companies of up to three people; check remotion.dev/license before growing past that.
+- The original video is only read. An export never replaces a file; it picks a new name.
 - The page server listens on `127.0.0.1` only, checks `Host` and `Origin`, and needs a key that the link carries once.
-- Videos a browser cannot play (iPhone HEVC, ProRes, MKV) get a small preview copy. The export reads the original.
-- `src/web/shims/` holds the stand-ins for modules of the web app that need the server. The build fails when one is no
-  longer imported, which is how a change in the web editor shows up here.
+  Effects run in a frame of their own (`/player`) and cannot reach another address, there or in a render.
+- Do not add `@remotion/player` to this package's dependencies: it would bring a second copy of `remotion`, and the
+  player and the scene would no longer share a clock.
 - The package is not in the root `workspaces`: it has its own lockfile for the two packages it adds and takes the rest
   from the root install.
 
-## Not here yet
-
-Following a speaker's face, generated images, video and voice, and an installer. Tested on Linux only.
-
-```bash
-npm run check && npm test    # needs ffmpeg
-```
+Limits: 30 frames a second, no face tracking, and an edit with effects renders in a browser, so a long video takes a
+while. With cuts alone, ffmpeg does it many times faster.

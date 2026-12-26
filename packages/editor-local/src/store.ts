@@ -1,52 +1,47 @@
 /**
  * Projects on this computer: one folder per video under ~/.ferreto/editor. The user's video is only ever read, never
- * copied or changed. Plays the part `editor_projects`, `editor_revisions` and `editor_transcripts` play on the web.
+ * copied or changed.
  */
 
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import type { Manifest } from "@opencmo/clip-assets";
-import { canonicalJson, validate, type ClipDocument } from "@opencmo/clip-doc";
-import type { Transcript } from "@opencmo/editor-core";
+import type { Range, Word } from "./timeline.ts";
 
 /** A sentence for the user or Claude, as opposed to a bug. */
 export class UserError extends Error {}
-export class Conflict extends Error {
-  constructor(readonly current: Project) {
-    super("This clip was changed somewhere else.");
-  }
-}
 
-export type Author = "claude" | "editor";
 export type Source = { file: string; width: number; height: number; duration: number; hasAudio: boolean; needsPreview: boolean };
-export type Project = {
+export const ASPECTS = ["original", "16:9", "9:16", "1:1", "4:5"] as const;
+export type Aspect = (typeof ASPECTS)[number];
+export type Media = { name: string; type: "image" | "video" | "audio"; file: string; width?: number; height?: number; seconds?: number };
+/** One piece of Remotion code on the video, in frames of the edit. */
+export type Effect = { id: string; name: string; from: number; to: number; code: string; accent?: string; theme?: "blueprint" | "paper" };
+
+/** What an edit changes, and what Undo brings back. */
+export type Edit = { cuts: Range[]; effects: Effect[]; words: Word[]; aspect: Aspect; fit: "fill" | "fit"; media: Media[] };
+export type Project = Edit & {
   id: string;
   name: string;
   version: number;
-  saved_by: Author;
   updated_at: string;
-  document: ClipDocument;
-  original: ClipDocument;
-  manifest: Manifest;
   master: Source;
-  /** Library files by media id: where the bytes are on this computer. */
-  files: Record<string, { file: string; needsPreview: boolean }>;
+  /** What Claude is doing right now, for the open page. */
+  activity: { text: string; at: string } | null;
+  /** What the last change did, e.g. "Title". */
+  last: string | null;
+  can_undo: boolean;
+  can_redo: boolean;
 };
-export type Revision = { id: string; number: number; kind: "agent" | "manual" | "export"; label: string | null; created_at: string; document: ClipDocument;
-  /** Claude's edits: fingerprint of the document right after, so Undo can tell the user has not edited since. */
-  after_hash?: string;
-};
+type Step = { label: string; edit: Edit };
+type History = { past: Step[]; future: Step[] };
 
-export const TRANSCRIPT = "assets/transcript.json";
-const EDITED = /^assets\/transcripts\/([0-9a-f]{64})\.json$/;
 const ID = /^[0-9a-f-]{36}$/;
-const MAX_REVISIONS = 100;
+const MAX_STEPS = 50;
 
 export const root = () => process.env.FERRETO_EDITOR_DIR?.trim() || join(homedir(), ".ferreto", "editor");
-export const hashOf = (value: unknown) => createHash("sha256").update(canonicalJson(value)).digest("hex");
 
 export function dirOf(id: string): string {
   // Ids reach here from the browser and from Claude: nothing else may name a folder.
@@ -54,6 +49,7 @@ export function dirOf(id: string): string {
   return join(root(), id);
 }
 export const projectFile = (id: string) => join(dirOf(id), "project.json");
+const historyFile = (id: string) => join(dirOf(id), "history.json");
 
 /** Written beside and renamed over, so a crash never leaves half a file. */
 export function writeJson(file: string, value: unknown): void {
@@ -76,22 +72,21 @@ export function listProjects(): Project[] {
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
 
-export function createProject(name: string, master: Source, document: ClipDocument): Project {
+export function createProject(name: string, master: Source, frame: Pick<Edit, "aspect" | "fit">): Project {
   const id = randomUUID();
-  for (const folder of ["transcripts", "revisions", "media", "exports"]) mkdirSync(join(dirOf(id), folder), { recursive: true, mode: 0o700 });
+  for (const folder of ["media", "exports"]) mkdirSync(join(dirOf(id), folder), { recursive: true, mode: 0o700 });
   const project: Project = {
-    id, name, version: 1, saved_by: "claude", updated_at: new Date().toISOString(), document, original: document,
-    manifest: { version: 1, folders: [], assets: [] }, master, files: {},
+    id, name, version: 1, updated_at: new Date().toISOString(), master, ...frame,
+    cuts: [], effects: [], words: [], media: [], activity: null, last: null, can_undo: false, can_redo: false,
   };
-  // Empty until the video is transcribed: the captions layer that reads it is also what carries the cuts.
-  writeJson(join(dirOf(id), "transcript.json"), []);
+  writeJson(historyFile(id), { past: [], future: [] } satisfies History);
   writeJson(projectFile(id), project);
   return project;
 }
 
 /**
  * Two Claude windows are two processes on the same folder: a read and the write after it hold this lock, so one can
- * never drop the other's version. `work` is synchronous, so it is held for milliseconds; an older lock is a crash.
+ * never drop the other's change. `work` is synchronous, so it is held for milliseconds; an older lock is a crash.
  */
 function locked<T>(id: string, work: () => T): T {
   const lock = join(dirOf(id), "lock");
@@ -114,68 +109,43 @@ function locked<T>(id: string, work: () => T): T {
   }
 }
 
-export type Change = { document?: ClipDocument; manifest?: Manifest; files?: Project["files"]; name?: string };
+const editOf = ({ cuts, effects, words, aspect, fit, media }: Project): Edit => ({ cuts, effects, words, aspect, fit, media });
+const readHistory = (id: string) => JSON.parse(readFileSync(historyFile(id), "utf8")) as History;
 
-/** Saves on top of `expected`, or throws Conflict with what is stored now. */
-export function saveProject(id: string, expected: number, by: Author, change: Change): Project {
-  const document = change.document ? { document: validate(change.document) } : {};
+function save(current: Project, edit: Partial<Edit>, history: History, last: string | null): Project {
+  const next: Project = {
+    ...current, ...edit, version: current.version + 1, updated_at: new Date().toISOString(), activity: null, last,
+    can_undo: history.past.length > 0, can_redo: history.future.length > 0,
+  };
+  writeJson(historyFile(current.id), history);
+  writeJson(projectFile(current.id), next);
+  return next;
+}
+
+/** One step of the edit, on top of whatever is stored now. `build` must not wait for anything. */
+export function change(id: string, label: string, build: (current: Project) => Partial<Edit>): Project {
   return locked(id, () => {
     const current = readProject(id);
-    if (current.version !== expected) throw new Conflict(current);
-    const next: Project = { ...current, ...change, ...document, version: current.version + 1, saved_by: by, updated_at: new Date().toISOString() };
-    writeJson(projectFile(id), next);
-    return next;
+    const { past } = readHistory(id);
+    return save(current, build(current), { past: [...past, { label, edit: editOf(current) }].slice(-MAX_STEPS), future: [] }, label);
   });
 }
 
-/** Names and file locations are not part of what the editor tab holds, so they do not bump the version it saves against. */
-export function patchProject(id: string, patch: (current: Project) => Pick<Change, "files" | "name">): Project {
+/** Steps back or forward, whoever made the change. */
+export function step(id: string, direction: "undo" | "redo"): { project: Project; label: string } {
   return locked(id, () => {
     const current = readProject(id);
-    const next = { ...current, ...patch(current) };
-    writeJson(projectFile(id), next);
-    return next;
+    const { past, future } = readHistory(id);
+    const [from, to] = direction === "undo" ? [past, future] : [future, past];
+    const target = from.at(-1);
+    if (!target) throw new UserError(`There is nothing to ${direction}.`);
+    from.pop();
+    to.push({ label: target.label, edit: editOf(current) });
+    return { project: save(current, target.edit, { past, future }, past.at(-1)?.label ?? null), label: target.label };
   });
 }
 
-// ------------------------------------------------------------------ transcripts
-
-export const transcriptFile = (id: string, hash?: string) => {
-  if (hash !== undefined && !/^[0-9a-f]{64}$/.test(hash)) throw new UserError("That transcript does not exist.");
-  return hash ? join(dirOf(id), "transcripts", `${hash}.json`) : join(dirOf(id), "transcript.json");
-};
-
-/** The file behind a captions `src`: the video's own transcript or an edited copy; null for a library file. */
-export function transcriptPath(id: string, src: string): string | null {
-  if (src === TRANSCRIPT) return transcriptFile(id);
-  const hash = EDITED.exec(src)?.[1];
-  return hash ? transcriptFile(id, hash) : null;
-}
-
-export function saveTranscript(id: string, transcript: Transcript): string {
-  const hash = createHash("sha256").update(JSON.stringify(transcript)).digest("hex");
-  const file = transcriptFile(id, hash);
-  if (!existsSync(file)) writeJson(file, transcript);
-  return hash;
-}
-
-// ------------------------------------------------------------------ revisions
-
-export function listRevisions(id: string): Revision[] {
-  const folder = join(dirOf(id), "revisions");
-  return readdirSync(folder)
-    .filter((name) => /^\d{6}\.json$/.test(name))
-    .sort()
-    .reverse()
-    .slice(0, MAX_REVISIONS)
-    .map((name) => JSON.parse(readFileSync(join(folder, name), "utf8")) as Revision);
-}
-
-export function addRevision(id: string, revision: Pick<Revision, "kind" | "label" | "document" | "after_hash">): Revision {
-  return locked(id, () => {
-    const number = (listRevisions(id)[0]?.number ?? 0) + 1;
-    const row: Revision = { id: randomUUID(), number, created_at: new Date().toISOString(), ...revision };
-    writeJson(join(dirOf(id), "revisions", `${String(number).padStart(6, "0")}.json`), row);
-    return row;
-  });
+/** Shown on the open page, not part of the edit. */
+export function setActivity(id: string, text: string | null): void {
+  locked(id, () => writeJson(projectFile(id), { ...readProject(id), activity: text ? { text, at: new Date().toISOString() } : null }));
 }

@@ -1,9 +1,9 @@
 {
   "name": "@opencmo/editor-local",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
-  "description": "The Ferreto editor on the user's own computer: an MCP server for Claude, and the web app's editor on 127.0.0.1.",
+  "description": "Claude edits videos on the user's own computer by writing Remotion code, and a page on 127.0.0.1 shows the code and the video.",
   "type": "module",
   "bin": {
     "ferreto-editor": "dist/main.mjs"

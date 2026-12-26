@@ -1,28 +1,21 @@
 /**
- * Exports and looks, drawn by `@opencmo/clip-export` in a process of its own: a render takes minutes and up to 2 GB,
- * and must not stop because Claude was closed. The task file is the only thing both sides share.
+ * Exports run in a process of their own: a render takes minutes, and must not stop because Claude was closed. The task
+ * file is the only thing both sides share.
  */
 
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { homedir } from "node:os";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 
-import type { ClipDocument } from "@opencmo/clip-doc";
-import type { LookResult } from "../../clip-export/src/look.ts";
-
+import { HERE } from "./files.ts";
 import { requireFfmpeg } from "./media.ts";
-import { renderInputs } from "./project.ts";
 import { dirOf, UserError, writeJson, type Project } from "./store.ts";
 
-const run = promisify(execFile);
-const HERE = dirname(fileURLToPath(import.meta.url));
 const WORKER = join(HERE, "worker.mjs");
-export const FONTS = join(HERE, "fonts");
+
+export type ExportJob = { project: Project; short: 720 | 1080; out: string };
 
 export type Task = {
   id: string;
@@ -83,9 +76,9 @@ function freePath(wanted: string): string {
 }
 
 /** Where the export goes: beside the user's video unless they named a place. */
-export function outputPath(project: Project, asked: string | undefined, suffix = "edited"): string {
+export function outputPath(project: Project, asked: string | undefined): string {
   const source = project.master.file;
-  if (!asked) return freePath(join(dirname(source), `${basename(source, extname(source))}-${suffix}.mp4`));
+  if (!asked) return freePath(join(dirname(source), `${basename(source, extname(source))}-edited.mp4`));
   const file = resolve(dirname(source), asked.trim().replace(/^~(?=$|[\\/])/, homedir()));
   if (extname(file).toLowerCase() !== ".mp4") throw new UserError("The export is an MP4: give a path that ends in .mp4.");
   if (!existsSync(dirname(file))) throw new UserError(`There is no folder ${dirname(file)}.`);
@@ -93,10 +86,9 @@ export function outputPath(project: Project, asked: string | undefined, suffix =
   return file;
 }
 
-export async function startExport(project: Project, document: ClipDocument, options: { out?: string; resolution?: 720 | 1080; suffix?: string } = {}): Promise<Task> {
+export async function startExport(project: Project, options: { out?: string; short?: 720 | 1080 } = {}): Promise<Task> {
   await requireFfmpeg();
-  const { media, transcripts } = renderInputs(project, document);
-  const file = outputPath(project, options.out, options.suffix);
+  const file = outputPath(project, options.out);
   const id = randomUUID();
   const work = join(dirOf(project.id), "exports", id);
   mkdirSync(work, { recursive: true });
@@ -105,16 +97,9 @@ export async function startExport(project: Project, document: ClipDocument, opti
     created_at: new Date().toISOString(), finished_at: null, pid: null,
   };
   writeJson(taskFile(project.id, id), task);
-  const job = {
-    document, media, fonts: FONTS, resolution: options.resolution ?? 1080, out: join(dirname(file), `.${basename(file, ".mp4")}-${id.slice(0, 8)}.partial.mp4`),
-    transcripts: transcripts.map(({ src, transcript }, index) => {
-      const path = join(work, `transcript-${index}.json`);
-      writeFileSync(path, JSON.stringify(transcript));
-      return { src, file: path };
-    }),
-  };
-  writeJson(join(work, "job.json"), job);
-  const child = spawn(process.execPath, [WORKER, "export", taskFile(project.id, id), work], { detached: true, stdio: "ignore", windowsHide: true });
+  // The project as it is now: what is edited while this runs is not in this file.
+  writeJson(join(work, "job.json"), { project, short: options.short ?? 1080, out: join(dirname(file), `.${basename(file, ".mp4")}-${id.slice(0, 8)}.partial.mp4`) } satisfies ExportJob);
+  const child = spawn(process.execPath, [WORKER, taskFile(project.id, id), work], { detached: true, stdio: "ignore", windowsHide: true });
   child.on("error", (error) => writeJson(taskFile(project.id, id), { ...task, status: "failed", error: error.message }));
   child.unref();
   return task;
@@ -134,28 +119,7 @@ export function cancelExport(projectId: string, id: string): Task {
   const cancelled: Task = { ...task, status: "cancelled", finished_at: new Date().toISOString() };
   writeJson(taskFile(projectId, id), cancelled);
   const job = join(dirOf(projectId), "exports", id, "job.json");
-  if (existsSync(job)) rmSync((JSON.parse(readFileSync(job, "utf8")) as { out: string }).out, { force: true });
+  if (existsSync(job)) rmSync((JSON.parse(readFileSync(job, "utf8")) as ExportJob).out, { force: true });
+  rmSync(dirname(job), { recursive: true, force: true });
   return cancelled;
-}
-
-/** Frames of the project exactly as the export draws them, or colour numbers, or frames of one file (`lookJob`). */
-export async function look(project: Project, request: Record<string, unknown>): Promise<Exclude<LookResult, { error: string }>> {
-  await requireFfmpeg();
-  const work = mkdtempSync(join(tmpdir(), "ferreto-look-"));
-  try {
-    const { media, transcripts } = renderInputs(project, project.document);
-    const files = transcripts.map(({ src, transcript }, index) => {
-      const file = join(work, `transcript-${index}.json`);
-      writeFileSync(file, JSON.stringify(transcript));
-      return { src, file };
-    });
-    const job = join(work, "look.json");
-    writeFileSync(job, JSON.stringify({ document: project.document, media, transcripts: files, fonts: FONTS, ...request }));
-    const { stdout } = await run(process.execPath, [WORKER, "look", job], { maxBuffer: 64 << 20 });
-    const result = JSON.parse(stdout) as LookResult;
-    if ("error" in result) throw new UserError(result.error);
-    return result;
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-  }
 }

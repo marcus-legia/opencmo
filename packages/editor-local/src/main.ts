@@ -5,10 +5,12 @@ export {};
 
 // Standard output belongs to the protocol: one stray log line there ends the session.
 console.log = console.info = console.debug = console.error;
+// Remotion's download of its browser can fail outside any call we wait for. That must not end the session.
+process.on("unhandledRejection", (error) => console.error("[unhandled]", error));
 
 const [command, file] = process.argv.slice(2);
 if (command === "open" && file) {
-  const [{ openVideo }, { startServer }] = await Promise.all([import("./project.ts"), import("./http.ts")]);
+  const [{ openVideo }, { startServer }] = await Promise.all([import("./edit.ts"), import("./http.ts")]);
   try {
     const { project } = await openVideo(file, {});
     const editor = await startServer();
