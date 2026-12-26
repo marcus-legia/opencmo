@@ -168,8 +168,9 @@ function Avatar({ email, editor }: { email: string | null; editor: boolean }) {
   const ref = useRef<HTMLDetailsElement>(null);
   return (
     <details className="relative [&>summary::-webkit-details-marker]:hidden [&:not([open])>div]:hidden [&>div]:right-0 [&>div]:left-auto" ref={ref} onClick={(e) => (e.target as HTMLElement).closest("a") && ref.current?.removeAttribute("open")}>
-      <summary aria-label="Account" className="inline-flex size-7 cursor-pointer list-none items-center justify-center rounded-full border border-input bg-muted text-[13px] font-semibold text-foreground">
-        {(email ?? "?").charAt(0).toUpperCase()}
+      <summary aria-label="Account" className="inline-flex size-7 cursor-pointer list-none items-center justify-center rounded-full text-[13px] font-semibold text-foreground">
+        {/* The press area grows on a phone; the circle stays the size of the buttons beside it. */}
+        <span className="inline-flex size-7 items-center justify-center rounded-full border border-input bg-muted max-sm:size-9">{(email ?? "?").charAt(0).toUpperCase()}</span>
       </summary>
       <div className="absolute top-[calc(100%+6px)] left-0 z-50 flex min-w-[200px] flex-col gap-0.5 rounded-lg border bg-card p-1.5 shadow-[var(--shadow-pop)] max-sm:max-w-[calc(100vw-24px)] [&_form]:m-0 [&_hr]:my-1 [&_hr]:border-0 [&_hr]:border-t [&_:is(a,button)]:flex [&_:is(a,button)]:h-8 [&_:is(a,button)]:w-full [&_:is(a,button)]:cursor-pointer [&_:is(a,button)]:items-center [&_:is(a,button)]:rounded-sm [&_:is(a,button)]:border-0 [&_:is(a,button)]:bg-transparent [&_:is(a,button)]:px-2 [&_:is(a,button)]:text-left [&_:is(a,button)]:text-sm [&_:is(a,button)]:text-foreground [&_:is(a,button)]:no-underline [&_:is(a,button):hover]:bg-accent [&_:is(a,button):focus-visible]:shadow-[inset_0_0_0_2px_var(--accent)] [&_:is(a,button):focus-visible]:outline-none">
         <span className="truncate px-2 py-1.5 text-[12.5px] text-subtle">{email ?? "Signed in"}</span>

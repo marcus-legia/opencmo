@@ -149,7 +149,7 @@ export function ContextColumn({
                   </span>
                   <span className="shrink-0">Business</span>
                   {updatedToday ? <span className={cn(SIDE_HINT, "text-success")}>Updated today</span> : null}
-                  {missing ? <SidebarMenuBadge className="ml-auto bg-warning-wash text-warning">1 to write</SidebarMenuBadge> : null}
+                  {missing ? <SidebarMenuBadge className="ml-auto bg-warning-wash text-warning">Not finished</SidebarMenuBadge> : null}
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>

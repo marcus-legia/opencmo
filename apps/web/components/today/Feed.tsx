@@ -27,6 +27,7 @@ import { useScreen } from "@/components/screens/useScreen";
 import { REACH_LEVEL_LABEL } from "@/lib/cmo/reach";
 import { isTodayPrompt } from "@/lib/cmo/today";
 import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
+import { cardKey, cardSubject } from "@/lib/screens/card-subject";
 import { PLATFORM_LABEL } from "@/lib/screens/common";
 import type { WriterScreen } from "@/lib/screens/writer";
 import type { AgentCard, TodayRowData } from "@/lib/screens/dashboard";
@@ -269,6 +270,7 @@ function CardRow({ card, open, onToggle, onLater, onDecide, sample }: { card: Ca
   return (
     <Row
       cardId={card.id}
+      motionId={cardSubject(card)}
       icon={cardIcon(card)}
       kind={label}
       shortKind={cardShortKind(card)}
@@ -375,12 +377,13 @@ export function Feed({ email: address }: { email?: string | null }) {
   const { state, decideCard, reload, planSheet, closePlanSheet } = useDashboard();
   const [week, reloadWeek] = useScreen("schedule");
   const [writer, reloadWriter] = useScreen("writer");
-  const { focusChat, openLogs, workVersion } = useShellState();
+  const { focusChat, openLogs, workVersion, demo, wallet } = useShellState();
   const { userId } = useShellAccount();
   const search = useSearchParams();
   const [step, setStep] = useState<Step>("waiting");
   // The whole week, every channel at once: the one view a single channel's page cannot give (owner, 2026-12-19).
   const [weekView, setWeekView] = useState<"list" | "week">("list");
+  // The open card by what it is about (`cardSubject`): a post raised again under a new id stays open.
   const [open, setOpen] = useState<string | null>(null);
   const [later, setLater] = useState<ReadonlySet<string>>(new Set());
 
@@ -502,16 +505,17 @@ export function Feed({ email: address }: { email?: string | null }) {
     if (card) ordered.push({ type: "card", card });
   }
   for (const card of cards) if (!inToday.has(card.id)) ordered.push({ type: "card", card });
-  const firstCardId = useHeldFirst(ordered.flatMap((item) => (item.type === "card" ? [item.card.id] : [])));
-  const openId = open ?? firstCardId;
+  const firstCard = useHeldFirst(ordered.flatMap((item) => (item.type === "card" ? [cardSubject(item.card)] : [])));
+  const openCard = open ?? firstCard;
   // A card opened below the fifth row (from This week's Review) opens the Today frame whole, so it is on screen.
-  const openBeyond = openId !== null && ordered.findIndex((item) => item.type === "card" && item.card.id === openId) >= BOX_ROWS;
+  const openBeyond = openCard !== null && ordered.findIndex((item) => item.type === "card" && cardSubject(item.card) === openCard) >= BOX_ROWS;
 
   /** Opens a waiting card where it sits in the list above and brings it into view. */
   const review = (approvalId: string) => {
     setStep("waiting");
     setLater((was) => new Set([...was].filter((id) => id !== approvalId)));
-    setOpen(approvalId);
+    const card = data?.queue.find((c) => c.id === approvalId);
+    setOpen(card ? cardSubject(card) : approvalId);
     requestAnimationFrame(() => document.querySelector(`[data-testid="feed-row"][data-card-id="${CSS.escape(approvalId)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   };
   const queued = new Set((data?.queue ?? []).filter((c) => c.status === "waiting").map((c) => c.id));
@@ -587,6 +591,7 @@ export function Feed({ email: address }: { email?: string | null }) {
   const postedRows = slotRows("posted");
   const working = data?.team.nodes.filter((n) => n.state === "working") ?? [];
   const agents = data?.agents ?? [];
+  const lost = state.status === "error";
   const emailReady = data?.today.email?.ready ?? 0;
   const agentsWaiting = agents.reduce((n, a) => n + a.waiting, 0);
   const agentsActive = agents.filter((a) => a.state === "active").length;
@@ -603,14 +608,18 @@ export function Feed({ email: address }: { email?: string | null }) {
             title={<span data-testid="dash-headline">{name ? `Hi, ${name}.` : "Hi."}</span>}
             status={
               state.status === "loading"
-                ? "Loading your team…"
-                : needs === 0
+                ? "Loading…"
+                : lost
+                  ? "This page could not be loaded."
+                  : needs === 0
                   ? held > 0
                     ? `Nothing in the queue today. ${held} ${held === 1 ? "card is" : "cards are"} held until tomorrow.`
                     : emailReady > 0
                       ? `${emailReady} ${emailReady === 1 ? "email is" : "emails are"} ready to send.`
                       : "Nothing waits on you."
-                  : `${needs} ${needs === 1 ? "item needs" : "items need"} your attention today.`
+                  : emailReady > 0
+                    ? `${emailReady} ${emailReady === 1 ? "email is" : "emails are"} ready to send, and ${needs} more ${needs === 1 ? "item needs" : "items need"} you.`
+                    : `${needs} ${needs === 1 ? "item needs" : "items need"} your attention today.`
             }
             actions={
               <>
@@ -628,7 +637,7 @@ export function Feed({ email: address }: { email?: string | null }) {
 
           <SetupProgress view={email.view} work={email.work} onShown={setSettingUp} />
 
-          {state.status === "error" ? (
+          {lost && state.status === "error" ? (
             <div className={EMPTY_BOX} role="alert">
               <div className={cn(ROW, "text-muted-foreground")}>
                 {state.message}
@@ -641,7 +650,7 @@ export function Feed({ email: address }: { email?: string | null }) {
           ) : null}
 
           {/* The Email agent leads the page (owner, 2026-12-26); posts come with it, below. */}
-          {email.failed ? null : <EmailToday view={email.view} work={email.work} settingUp={settingUp} />}
+          {email.failed ? null : <EmailToday demo={demo} view={email.view} work={email.work} settingUp={settingUp} />}
 
           {/* The five channel agents (owner, 2026-12-17): what each is set to and what waits. Read only: every switch is
               on the agent's own page, so a tile is a link, never a control. One slim row above the drafts (owner,
@@ -687,87 +696,92 @@ export function Feed({ email: address }: { email?: string | null }) {
             </>
           ) : null}
 
-          <div className="mb-2 flex items-center justify-between gap-3">
-            <h2 className="sr-only">{step === "waiting" ? "Today" : steps.find((s) => s.id === step)!.label.replace(/^./, (c) => c.toUpperCase())}</h2>
-            <div className="-ml-2 flex min-w-0 gap-0.5 max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-2 max-sm:[scrollbar-width:none]" role="group" aria-label="This week's workflow" data-demo="ok">
-              {steps.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className="inline-flex h-8 flex-none items-center gap-1 rounded-md border-0 bg-transparent px-2 text-[13px] whitespace-nowrap text-muted-foreground transition-colors [font-family:inherit] outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:bg-primary-wash aria-pressed:font-medium aria-pressed:text-primary-text pointer-coarse:min-h-11 [&_b]:font-semibold"
-                  aria-pressed={step === s.id}
-                  onClick={() => setStep(s.id)}
-                  data-testid={`flow-${s.id}`}
-                >
-                  <b>
-                    <Count value={counts[s.id]} />
-                  </b>
-                  <span>{s.label}</span>
-                </button>
-              ))}
-            </div>
-            {step === "waiting" && total > 0 ? (
-              <span className="text-[12.5px] whitespace-nowrap text-subtle max-sm:sr-only" data-testid="today-count">
-                {done} of {total} done
-              </span>
-            ) : null}
-          </div>
-
-          <Box testId="approval-queue" keep={openBeyond} scope={step}>
-            {state.status === "loading" ? <Waiting rows={3} /> : null}
-            {step === "waiting" && data && live ? (
-              ordered.length === 0 ? (
-                <div className={EMPTY_BOX}>
-                  <div className={cn(ROW, "justify-center text-muted-foreground")}>
-                    {ICON_SPARK}
-                    {held > 0 ? (
-                      <span>
-                        {held} {held === 1 ? "card is" : "cards are"} held until tomorrow (about ten new cards a day).
-                        {" "}They are in this week's list below.
-                      </span>
-                    ) : (
-                      <>No posts wait on you. Tomorrow&apos;s post is written overnight.</>
-                    )}
-                  </div>
+          {/* Nothing was read: zeros would say there is nothing to do. */}
+          {lost ? null : (
+            <>
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <h2 className="sr-only">{step === "waiting" ? "Today" : steps.find((s) => s.id === step)!.label.replace(/^./, (c) => c.toUpperCase())}</h2>
+                <div className="-ml-2 flex min-w-0 gap-0.5 max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-2 max-sm:[scrollbar-width:none]" role="group" aria-label="This week's workflow" data-demo="ok">
+                  {steps.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className="inline-flex h-8 flex-none items-center gap-1 rounded-md border-0 bg-transparent px-2 text-[13px] whitespace-nowrap text-muted-foreground transition-colors [font-family:inherit] outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:bg-primary-wash aria-pressed:font-medium aria-pressed:text-primary-text pointer-coarse:min-h-11 [&_b]:font-semibold"
+                      aria-pressed={step === s.id}
+                      onClick={() => setStep(s.id)}
+                      data-testid={`flow-${s.id}`}
+                    >
+                      <b>
+                        <Count value={counts[s.id]} />
+                      </b>
+                      <span>{s.label}</span>
+                    </button>
+                  ))}
                 </div>
-              ) : (
-                ordered.map((item) =>
-                  item.type === "card" ? (
-                    <CardRow
-                      key={item.card.id}
-                      card={item.card}
-                      open={openId === item.card.id}
-                      onToggle={() => setOpen(openId === item.card.id ? "" : item.card.id)}
-                      onLater={() => setLater((was) => new Set([...was, item.card.id]))}
-                      onDecide={decideCard}
-                      sample={!live.queue}
-                    />
+                {step === "waiting" && total > 0 ? (
+                  <span className="text-[12.5px] whitespace-nowrap text-subtle max-sm:sr-only" data-testid="today-count">
+                    {done} of {total} done
+                  </span>
+                ) : null}
+              </div>
+
+              <Box testId="approval-queue" keep={openBeyond} scope={step}>
+                {state.status === "loading" ? <Waiting rows={3} /> : null}
+                {step === "waiting" && data && live ? (
+                  ordered.length === 0 ? (
+                    <div className={EMPTY_BOX}>
+                      <div className={cn(ROW, "justify-center text-muted-foreground")}>
+                        {held > 0 ? (
+                          <span>
+                            {held} {held === 1 ? "card is" : "cards are"} held until tomorrow (about ten new cards a day).
+                            {" "}They are in this week's list below.
+                          </span>
+                        ) : (
+                          // Without credits nothing is written overnight, so nothing is promised.
+                          <>No posts wait on you.{demo || wallet.out ? null : <> Tomorrow&apos;s post is written overnight.</>}</>
+                        )}
+                      </div>
+                    </div>
                   ) : (
-                    <Row key={item.row.id} motionId={item.row.id} icon={item.row.reason === "email" ? <Icon name="mail" size={15} /> : ICON_SPARK} kind={item.row.reason === "email" ? "Email" : item.row.department === "brain" ? "Ferreto" : item.row.department.charAt(0).toUpperCase() + item.row.department.slice(1)} title={item.row.title} meta={item.row.reason === "email" && item.row.detail ? <span className="block max-w-[320px] min-w-0 truncate max-sm:max-w-full" title={item.row.detail}>{item.row.detail}</span> : (item.row.detail ?? undefined)} actions={<TodayAction row={item.row} onAsk={focusChat} />} />
-                  ),
-                )
-              )
-            ) : null}
-            {step === "scheduled" ? (scheduledRows.length ? scheduledRows : emptyRow("Nothing is scheduled yet. Approve a post and it shows here with its time.")) : null}
-            {step === "posted" ? (postedRows.length ? postedRows : emptyRow("Nothing went out this week yet.")) : null}
-            {step === "planned" ? (drafts.length ? drafts.map(weekRow) : emptyRow(writer.status === "loading" ? "Loading this week…" : "Nothing is planned for this week yet. Ask Ferreto to plan the week.")) : null}
-            {step === "making" && data
-              ? working.length
-                ? working.map((n) => (
-                    <Row
-                      key={n.department}
-                      icon={KIND_ICON.post}
-                      kind={n.department.charAt(0).toUpperCase() + n.department.slice(1)}
-                      title={n.line}
-                      meta={<span className="relative inline-block size-1.5 rounded-full bg-success after:absolute after:-inset-[3px] after:animate-live after:rounded-full after:bg-success after:opacity-35 after:content-[''] motion-reduce:after:animate-none"></span>}
-                    />
-                  ))
-                : emptyRow("Nobody is making anything right now.")
-              : null}
-          </Box>
+                    ordered.map((item) =>
+                      item.type === "card" ? (
+                        <CardRow
+                          key={cardKey(item.card)}
+                          card={item.card}
+                          open={openCard === cardSubject(item.card)}
+                          onToggle={() => setOpen(openCard === cardSubject(item.card) ? "" : cardSubject(item.card))}
+                          onLater={() => setLater((was) => new Set([...was, item.card.id]))}
+                          onDecide={decideCard}
+                          sample={!live.queue}
+                        />
+                      ) : (
+                        <Row key={item.row.id} motionId={item.row.id} icon={item.row.reason === "email" ? <Icon name="mail" size={15} /> : ICON_SPARK} kind={item.row.reason === "email" ? "Email" : item.row.department === "brain" ? "Ferreto" : item.row.department.charAt(0).toUpperCase() + item.row.department.slice(1)} title={item.row.title} meta={item.row.reason === "email" && item.row.detail ? <span className="block max-w-[320px] min-w-0 truncate max-sm:max-w-full" title={item.row.detail}>{item.row.detail}</span> : (item.row.detail ?? undefined)} actions={<TodayAction row={item.row} onAsk={focusChat} />} />
+                      ),
+                    )
+                  )
+                ) : null}
+                {step === "scheduled" ? (scheduledRows.length ? scheduledRows : emptyRow("Nothing is scheduled yet. Approve a post and it shows here with its time.")) : null}
+                {step === "posted" ? (postedRows.length ? postedRows : emptyRow("Nothing went out this week yet.")) : null}
+                {step === "planned" ? (drafts.length ? drafts.map(weekRow) : emptyRow(writer.status === "loading" ? "Loading this week…" : "Nothing is planned for this week yet. Ask Ferreto to plan the week.")) : null}
+                {step === "making" && data
+                  ? working.length
+                    ? working.map((n) => (
+                        <Row
+                          key={n.department}
+                          icon={KIND_ICON.post}
+                          kind={n.department.charAt(0).toUpperCase() + n.department.slice(1)}
+                          title={n.line}
+                          meta={<span className="relative inline-block size-1.5 rounded-full bg-success after:absolute after:-inset-[3px] after:animate-live after:rounded-full after:bg-success after:opacity-35 after:content-[''] motion-reduce:after:animate-none"></span>}
+                        />
+                      ))
+                    : emptyRow("Nobody is making anything right now.")
+                  : null}
+              </Box>
+            </>
+          )}
 
           {/* The week, every piece with where it stands: what the founder approved stays on the feed. */}
-          {step === "waiting" && (drafts.length > 0 || writer.status === "error") ? (
+          {step === "waiting" && !lost && (drafts.length > 0 || writer.status === "error") ? (
             <>
               <div className={SEC}>
                 <h2>This week</h2>

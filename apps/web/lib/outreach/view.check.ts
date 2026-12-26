@@ -112,6 +112,14 @@ assert.match(
 );
 
 // The word beside the name and the place never claim more, or less, than the radar does.
+// Demo mode had its one free search: nothing says it is active or searches tomorrow. A failed one does run again.
+assert.match(statusLine(view({ status: "enough", detail: { found: 3 } }), true), /^Your free search is done\. Add credits/);
+assert.match(statusLine(view({ status: "short" }), true), /found nobody/);
+assert.match(statusLine(view({ status: "no_credits", waiting: 3 }), true), /^Your free search is done/, "people waiting were found");
+assert.match(statusLine(view({ status: "waiting_for_you", detail: { waiting: 10 } }), true), /^Your free search is done/);
+assert.match(statusLine(view({ status: "failed" }), true), /tries again on its own/);
+assert.equal(radarState(view({ status: "enough" }), true), "Demo");
+assert.equal(radarState(view({ status: "running" }), true), "Active");
 assert.equal(radarState(view()), "Active");
 assert.equal(radarState(view({ status: "waiting_for_you" })), "Active");
 assert.equal(radarState(view({ status: "no_credits" })), "Stopped");
