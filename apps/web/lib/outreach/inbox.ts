@@ -168,7 +168,7 @@ export async function findUnsubscribes(
   return blocked;
 }
 
-/** The hourly part of spec 06: replies still to read, unsubscribe mail, silent threads closed. Never throws. */
+/** The hourly part of spec 06: replies still to read, unsubscribe mail, silent threads closed, follow-ups written. Never throws. */
 export async function outreachHourly(
   db: InboxDb,
   mail: Mail | null,
@@ -182,6 +182,18 @@ export async function outreachHourly(
   } catch (err) {
     console.error(
       "[outreach] silent threads not closed",
+      err instanceof Error ? err.message : err,
+    );
+  }
+  try {
+    const { data, error } = await db.rpc("outreach_followups_start");
+    if (error)
+      throw new Error(`outreach_followups_start: ${error.code ?? error.message}`);
+    if (Number(data) > 0)
+      console.info(`[outreach] follow-ups queued for ${data} accounts`);
+  } catch (err) {
+    console.error(
+      "[outreach] follow-ups not queued",
       err instanceof Error ? err.message : err,
     );
   }

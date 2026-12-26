@@ -197,16 +197,17 @@ async function main() {
     hourly.calls.map((c) => c.name),
     [
       "outreach_close_silent",
+      "outreach_followups_start",
       "outreach_inbox_pending",
       "outreach_unsubscribe_boxes",
     ],
   );
-  // Sending not switched on: only the silent threads close.
+  // Sending not switched on: no mail is read.
   const off = fakeDb();
   await outreachHourly(off.db, null);
   assert.deepEqual(
     off.calls.map((c) => c.name),
-    ["outreach_close_silent"],
+    ["outreach_close_silent", "outreach_followups_start"],
   );
 
   console.log("outreach inbox: ok");

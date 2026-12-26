@@ -127,6 +127,7 @@ const base: Conversation = {
   state: "sent",
   followups: 0,
   nextFollowupAt: "2026-12-27T12:00:00Z",
+  followUpDraft: null,
   returnAt: null,
   subject: "Hello",
   threadId: "th-1",
@@ -184,6 +185,7 @@ const talk: Conversation = {
   ...base,
   state: "replied",
   nextFollowupAt: null,
+  followUpDraft: null,
   reply: { id: "r1", from: "hi@one.test", body: "How much?", receivedAt: "2026-12-24T09:00:00Z", draft: null, writing: false, },
   messages: [
     { kind: "answer", body: "$69", at: "2026-12-24T10:00:00Z", sentAt: "2026-12-24T10:00:05Z", sending: false, unconfirmed: false },

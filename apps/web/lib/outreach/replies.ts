@@ -182,7 +182,7 @@ export function addressOf(from: unknown): string | null {
 
 export const MAILER = /^(mailer-daemon|postmaster)@/i;
 
-/** Follow-ups (spec 06 §5): short and the same each time is normal; the founder edits them. */
+/** Days between them (spec 06 §5). */
 export const FOLLOW_UP_DAYS = { 1: 3, 2: 4, close: 7 } as const;
 
 export function greetingName(personName: string | null): string {
@@ -190,6 +190,7 @@ export function greetingName(personName: string | null): string {
   return /^[\p{L}][\p{L}'-]{0,39}$/u.test(first) ? first : "there";
 }
 
+/** The follow-up when Ferreto wrote none for this person (`outreach-followup`); the founder edits it. */
 export function followUpText(step: 1 | 2, personName: string | null): string {
   const hi = `Hi ${greetingName(personName)},`;
   return step === 1
@@ -246,6 +247,8 @@ export type Conversation = {
   state: ConversationState;
   followups: number;
   nextFollowupAt: string | null;
+  /** The next follow-up as Ferreto wrote it for them; null: not yet, or nothing new to say (`followUpText`). */
+  followUpDraft: string | null;
   /** "Not now": the day they come back to the top of Replies. */
   returnAt: string | null;
   subject: string;

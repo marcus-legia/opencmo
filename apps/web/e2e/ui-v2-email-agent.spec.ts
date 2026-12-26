@@ -303,12 +303,18 @@ test("a no blocks for good, a hard bounce closes, a silent person gets a follow-
   await expect((await conversation(page, "Two Catering")).getByTestId("conversation-closed")).toHaveText("Said no");
   await expect((await conversation(page, "Three Events")).getByTestId("conversation-closed")).toHaveText("Bounced");
 
-  // Four stays silent: once the follow-up is due, it waits under Follow-ups, written from the template.
+  // Four stays silent: once the follow-up is due, it waits under Follow-ups: the short sentence until Ferreto wrote one for them.
   expect((await db.from("outreach_people").update({ next_followup_at: new Date(Date.now() - 60_000).toISOString() }).eq("id", ids["four.test"])).error).toBeNull();
   await page.reload();
   await page.getByTestId("reply-tab-follow_ups").click();
-  const four = await conversation(page, "Four Agency");
+  let four = await conversation(page, "Four Agency");
   await expect(four.getByTestId("reply-text")).toHaveValue(/^Hi Bo, just bringing this back/);
+  const written = "Hi Bo,\n\nYour site also lists private events. We build pages for those too.\n\nWould that help?";
+  expect((await db.rpc("outreach_followup_save", { p_user: user.id, p_person: ids["four.test"], p_step: 1, p_body: written })).data).toBe(true);
+  await page.reload();
+  await page.getByTestId("reply-tab-follow_ups").click();
+  four = await conversation(page, "Four Agency");
+  await expect(four.getByTestId("reply-text")).toHaveValue(written);
   await expect(four.getByTestId("reply-tail")).toContainText("reply \"no\"");
   await four.getByTestId("reply-send").click();
   await expect.poll(async () => (await db.from("outreach_messages").select("status, step, to_email")

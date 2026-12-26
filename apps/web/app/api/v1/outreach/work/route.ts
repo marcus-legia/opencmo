@@ -17,6 +17,7 @@ export const GET = withApi({}, async ({ supabase, user }) => {
     supabase.from("tasks").select("status").eq("user_id", user.id).eq("kind", "outreach_radar").in("status", LIVE).limit(1)
       .maybeSingle<{ status: string }>(),
     supabase.from("cmo_runs").select("kind, status, steps").eq("user_id", user.id).in("kind", ["outreach_zones", "outreach_draft"]).in("status", LIVE)
+      .is("input->follow_ups", null)
       .order("created_at", { ascending: true }).limit(10)
       .returns<{ kind: string; status: string; steps: unknown }[]>(),
     supabase.from("outreach_people").select("name, site", { count: "exact" }).eq("user_id", user.id).in("state", ["waiting", "unchecked"]).is("draft_at", null)

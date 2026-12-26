@@ -390,6 +390,29 @@ export function supabaseStore(admin: BaseClient): CmoStore {
       }).then((ok) => ok === true),
     queueOutreachDrafts: (userId, after) =>
       rpc<boolean>("outreach_drafts_start", { p_user: userId, p_input: { after } }).then((ok) => ok === true),
+    async outreachFollowUpTargets(userId, limit) {
+      type Due = { person_id: string; name: string; site: string; person_name: string | null; zone: string | null; step: number };
+      const due = (await rpc<Due[]>("outreach_followup_targets", { p_user: userId, p_limit: limit })) ?? [];
+      if (due.length === 0) return [];
+      const { data, error } = await admin
+        .from("outreach_messages")
+        .select("person_id, subject, body")
+        .in("person_id", due.map((d) => d.person_id))
+        .in("kind", ["first", "follow_up"])
+        .eq("status", "sent")
+        .order("sent_at", { ascending: true });
+      if (error) throw new Error(`outreach_messages: ${error.message}`);
+      const messages = (data ?? []) as { person_id: string; subject: string; body: string }[];
+      return due.map((d) => {
+        const sent = messages.filter((m) => m.person_id === d.person_id);
+        return {
+          id: d.person_id, name: d.name, site: d.site, personName: d.person_name, zone: d.zone, step: d.step === 2 ? 2 : 1,
+          subject: sent[0]?.subject ?? "", sent: sent.map(({ body }) => ({ body })),
+        };
+      });
+    },
+    saveOutreachFollowUp: (userId, personId, step, body) =>
+      rpc<boolean>("outreach_followup_save", { p_user: userId, p_person: personId, p_step: step, p_body: body }).then((ok) => ok === true),
     async outreachReplyTarget(userId, replyId) {
       type Reply = { id: string; person_id: string | null; body: string | null; received_at: string | null };
       const { data: reply, error } = await admin

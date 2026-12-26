@@ -39,6 +39,17 @@ export type CmoJobKind =
   | "outreach_draft"
   /** Someone wrote back: the answer, drafted for the founder (2026-12-26). */
   | "outreach_reply";
+/** Someone who stayed silent and whose next follow-up is due; `sent` is what they got so far, oldest first. */
+export type OutreachFollowUpTarget = {
+  id: string;
+  name: string;
+  site: string;
+  personName: string | null;
+  zone: string | null;
+  step: 1 | 2;
+  subject: string;
+  sent: { body: string }[];
+};
 /** One person the radar found who waits for a first email (cold outreach spec 04). */
 export type OutreachDraftTarget = { id: string; name: string; site: string; signal: string; personName: string | null; email: string; zone: string | null };
 
@@ -496,6 +507,10 @@ export interface CmoStore {
   outreachPreviewTask(userId: string): Promise<string | null>;
   saveOutreachDraft(userId: string, personId: string, subject: string, body: string, look: OutreachLook): Promise<boolean>;
   queueOutreachDrafts(userId: string, after: string): Promise<boolean>;
+  /** Follow-ups that are due and not written yet (`outreach_followup_targets`). */
+  outreachFollowUpTargets(userId: string, limit: number): Promise<OutreachFollowUpTarget[]>;
+  /** `outreach_followup_save`: an empty body says there was nothing new; false when they wrote back or it went out. */
+  saveOutreachFollowUp(userId: string, personId: string, step: number, body: string): Promise<boolean>;
   /** A reply that waits for an answer; null when the conversation closed or they wrote again since. */
   outreachReplyTarget(userId: string, replyId: string): Promise<OutreachReplyTarget | null>;
   /** `outreach_reply_draft_save`: false when the conversation moved on meanwhile. */

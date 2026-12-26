@@ -222,6 +222,8 @@ export async function loadRadar(
         .select("id")
         .eq("user_id", userId)
         .eq("kind", "outreach_draft")
+        // Follow-ups are written by the same job; the Drafts tab waits for first emails only.
+        .is("input->follow_ups", null)
         .in("status", ["queued", "running"])
         .limit(1),
       supabase
@@ -414,6 +416,8 @@ type ConversationRow = {
   state: ConversationState;
   followups: number;
   next_followup_at: string | null;
+  followup_draft_step: number | null;
+  followup_draft: string | null;
   return_at: string | null;
   won_cents: number | null;
   won_currency: string | null;
@@ -451,7 +455,7 @@ async function loadConversations(
   const { data: rows, error } = await supabase
     .from("outreach_people")
     .select(
-      "id, name, site, person_name, email, state, followups, next_followup_at, return_at, won_cents, won_currency, updated_at",
+      "id, name, site, person_name, email, state, followups, next_followup_at, followup_draft_step, followup_draft, return_at, won_cents, won_currency, updated_at",
     )
     .eq("user_id", userId)
     .in("state", CONVERSATION_STATES)
@@ -518,6 +522,7 @@ async function loadConversations(
       state: p.state,
       followups: p.followups,
       nextFollowupAt: p.next_followup_at,
+      followUpDraft: p.followup_draft_step === p.followups + 1 ? p.followup_draft : null,
       returnAt: p.return_at,
       subject: first?.subject ?? "",
       threadId: first?.thread_id ?? null,
