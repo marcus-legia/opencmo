@@ -7,6 +7,7 @@
  * it (owner decision D9). One moment is changed later with `redo_keyframe`, at its own price.
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import { createHash, randomInt, randomUUID } from "node:crypto";
 
 import { z } from "zod";
@@ -274,7 +275,7 @@ export function pickMusicModel(): AiModel | undefined {
   return id ? availableModel(id) : undefined;
 }
 
-export const credits = (value: number) => `${value} ${value === 1 ? "credit" : "credits"}`;
+export const credits = (value: number) => priceLabel(value);
 /** A wait in half minutes under 90 s, whole minutes above: both cards say it the same way. */
 export const minutes = (value: number) => (value < 90 ? `about ${Math.max(1, Math.round(value / 30) / 2)} min`.replace(".5 min", "½ min") : `about ${Math.round(value / 60)} min`);
 

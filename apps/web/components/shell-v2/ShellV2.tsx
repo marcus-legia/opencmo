@@ -15,7 +15,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { api } from "@/components/clipping/api";
-import { FREE_USAGE, type PlanUsage } from "@/lib/billing/usage";
+import { AddCredits } from "@/components/billing/AddCredits";
+import { CreditsBar, DemoGate } from "@/components/billing/DemoGate";
+import { UNKNOWN_WALLET, type Wallet } from "@/lib/billing/credits";
 import { useActiveJobs } from "@/components/clipping/ActiveJobs";
 import { Toast } from "@/components/clipping/ui";
 import { ShellAccountContext, WebShell, type AccountSummary } from "@/components/clipping/web/WebShell";
@@ -41,7 +43,7 @@ type Props = {
   email?: string | null;
   userId?: string | null;
   pending?: number | null;
-  usage?: PlanUsage;
+  wallet?: Wallet;
   /** Post > Plan still waits on the founder's two answers: the shell reminds them once a day. */
   planAsks?: boolean;
   /** False when no CMO chat model is configured: the chat says so itself. */
@@ -112,15 +114,15 @@ export function ShellV2(props: Props) {
   // landing page) needs the hook, or every artboard's dark tokens never apply and "System" ignores a dark Mac.
   useApplyTheme();
   if (segment !== null && CLASSIC.has(segment)) {
-    const { hideSample: _hideSample, chatLive: _chatLive, usage: _usage, editorLive: _editorLive, planAsks: _planAsks, ...account } = props;
+    const { hideSample: _hideSample, chatLive: _chatLive, wallet: _wallet, editorLive: _editorLive, planAsks: _planAsks, ...account } = props;
     return <WebShell {...account} />;
   }
   return <TodayFrame {...props} segment={segment} />;
 }
 
-function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, chatLive, editorLive, children, segment }: Props & { segment: string | null }) {
+function TodayFrame({ credits, plan, email, userId, pending, wallet, planAsks, chatLive, editorLive, children, segment }: Props & { segment: string | null }) {
   const router = useRouter();
-  const [account, setAccount] = useState({ credits: credits ?? null, plan: plan ?? null, pending: pending ?? null, usage: usage ?? FREE_USAGE });
+  const [account, setAccount] = useState({ credits: credits ?? null, plan: plan ?? null, pending: pending ?? null, wallet: wallet ?? UNKNOWN_WALLET });
   // The feed's queue, once it has reported one: it wins over the server count so every number on screen agrees.
   const [queue, setQueue] = useState<{ pending: number; stuck: DepartmentName[] } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -132,7 +134,7 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
     reading.current = true;
     void api<AccountSummary>("/account")
       .then((summary) => {
-        setAccount((was) => ({ credits: summary.credits, plan: summary.plan, pending: summary.cmo_pending, usage: summary.usage ?? was.usage }));
+        setAccount((was) => ({ credits: summary.credits, plan: summary.plan, pending: summary.cmo_pending, wallet: summary.wallet ?? was.wallet }));
         setAsks(summary.post_plan_asks === true);
       })
       .catch(() => {
@@ -243,6 +245,11 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
 
   const chatSource = useMemo<ChatSource>(() => ({ live: { chat: chatLive }, chat: [], chatTitle: null, demo: false }), [chatLive]);
 
+  // Demo mode, until the first top-up. Setup is where a demo starts, so nothing is locked there.
+  const demo = !account.wallet.open;
+  const [adding, setAdding] = useState<{ action?: string } | null>(null);
+  const addCredits = useCallback((action?: string) => setAdding({ action }), []);
+
   const state = useMemo<ShellState>(
     () => ({
       pending: queue?.pending ?? account.pending,
@@ -254,16 +261,18 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
       workVersion,
       workChanged,
       clipAssistantSlot,
-      usage: account.usage,
+      wallet: account.wallet,
+      demo,
+      addCredits,
     }),
-    [queue, account.pending, reportQueue, focusChat, openLogs, workVersion, workChanged, clipAssistantSlot, account.usage],
+    [queue, account.pending, reportQueue, focusChat, openLogs, workVersion, workChanged, clipAssistantSlot, account.wallet, demo, addCredits],
   );
 
   // The reminder for Post > Plan's two questions (owner, 2026-12-11). Once a day at most, never on the page it points
   // at, and never during setup; the day it was last shown lives in localStorage, because a nudge is not worth a table.
   // Skipping is not an answer: a founder who ignores it sees it again tomorrow, and it stops for good once answered.
   useEffect(() => {
-    if (!asks || segment === "plan" || segment === "setup") return;
+    if (!asks || demo || segment === "plan" || segment === "setup") return;
     const today = new Date().toISOString().slice(0, 10);
     try {
       if (window.localStorage.getItem(PLAN_ASKS_KEY) === today) return;
@@ -272,7 +281,7 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
       // Private mode or storage off: show it this once rather than not at all.
     }
     setMessage(PLAN_ASKS_TOAST);
-  }, [asks, segment]);
+  }, [asks, demo, segment]);
 
   const toastText = message ?? jobToast?.text ?? null;
   const jobAction = useMemo(
@@ -291,10 +300,11 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
     <ShellAccountContext.Provider value={{ credits: account.credits, plan: account.plan, userId: userId ?? null, refreshAccount }}>
       <ShellStateContext.Provider value={state}>
         <WorkspaceProvider>
-          <div className={cn("group/frame k relative bg-background font-ui text-sm leading-[1.45] text-foreground antialiased", FRAME_SCOPE[screen.page] ?? "min-h-screen")} data-chat={chatOpen ? "open" : undefined} data-context={contextOpen ? "open" : undefined} data-screen={screen.page}>
+          <DemoGate className={cn("group/frame k relative bg-background font-ui text-sm leading-[1.45] text-foreground antialiased", FRAME_SCOPE[screen.page] ?? "min-h-screen")} data-chat={chatOpen ? "open" : undefined} data-context={contextOpen ? "open" : undefined} data-screen={screen.page} data-demo={segment === "setup" ? "ok" : undefined}>
             {screen.top ? (
-              <TopBar variant={screen.top} usage={account.usage} email={email ?? null} editor={editorLive} logsOpen={logsOpen} onLogs={openLogs} onChat={focusChat} contextOpen={contextOpen} onContext={screen.chat === "column" ? () => setContextOpen((was) => !was) : undefined} />
+              <TopBar variant={screen.top} email={email ?? null} editor={editorLive} logsOpen={logsOpen} onLogs={openLogs} onChat={focusChat} contextOpen={contextOpen} onContext={screen.chat === "column" ? () => setContextOpen((was) => !was) : undefined} />
             ) : null}
+            {screen.top ? <CreditsBar /> : null}
             <div className={screen.chat === "column" ? FRAME_ROW : cn("relative", screen.page === "editor" && "flex min-h-screen")}>
               {screen.chat === "column" ? <WorkspaceSide onClose={closeContext} /> : null}
               {screen.view ? (
@@ -352,7 +362,8 @@ function TodayFrame({ credits, plan, email, userId, pending, usage, planAsks, ch
             {chatOpen && screen.chat === "drawer" ? <div className="fixed inset-x-0 top-12 bottom-0 z-44 bg-[rgb(25_24_22/.28)] dark:bg-black/50" aria-hidden="true" onClick={() => setChatOpen(false)} /> : null}
             {contextOpen ? <div className="hidden bg-[rgb(25_24_22/.28)] dark:bg-black/50 max-sm:fixed max-sm:inset-0 max-sm:z-45 max-sm:block" aria-hidden="true" onClick={closeContext} /> : null}
             {logsOpen ? <LogsDrawer onClose={closeLogs} running={active.length} /> : null}
-          </div>
+            <AddCredits open={adding !== null} onClose={() => setAdding(null)} action={adding?.action} />
+          </DemoGate>
         </WorkspaceProvider>
         <Toast message={toastText} onDone={() => (message ? setMessage(null) : clearToast())} action={jobAction} tone={message ? "info" : jobToast?.tone} />
       </ShellStateContext.Provider>

@@ -13,7 +13,7 @@ const Body = z.object({ email: z.string().trim().min(3).max(320) });
  * removed with the service role, the one thing SQL cannot do; if that fails the founder still hears "done": the daily
  * cleanup cron removes it again from `account_deletions`. The session cookie is cleared last.
  */
-export const POST = withApi({ body: Body, rateLimit: { bucket: "project-write", limit: 60, windowSeconds: 3600 } }, async ({ supabase, body }) => {
+export const POST = withApi({ body: Body, demo: "allowed", rateLimit: { bucket: "project-write", limit: 60, windowSeconds: 3600 } }, async ({ supabase, body }) => {
   const done = await rpcOrThrow<{ user_id: string; files: number } | null>(supabase, "account_delete", { p_email: body.email });
   if (done?.user_id) {
     const { error } = await createAdminClient()

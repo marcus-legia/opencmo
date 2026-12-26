@@ -34,7 +34,7 @@ insert into public.clips (id, job_id, idx, start_seconds, end_seconds, source_st
   ('e9520000-0000-4000-8000-00000000000b', 'e9510000-0000-4000-8000-00000000000b', 0, 1, 20, 1, 20);
 
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e9500000-0000-4000-8000-00000000000a', 12, 'test grant');
+  ('e9500000-0000-4000-8000-00000000000a', 1500, 'test grant');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e9500000-0000-4000-8000-00000000000a"}';
@@ -63,8 +63,8 @@ create temporary table t1 as
     '[{"type":"text","text":"Make it square"}]'::jsonb);
 grant select on t1 to authenticated;
 
-select is((select hold_credits from t1), 5, 'giữ 5 credit');
-select is(public.credit_balance('e9500000-0000-4000-8000-00000000000a'), 7, 'số dư trừ khoản giữ');
+select is((select hold_credits from t1), 300, 'giữ 5 credit');
+select is(public.credit_balance('e9500000-0000-4000-8000-00000000000a'), 1200, 'số dư trừ khoản giữ');
 select ok(
   (select lock_until > now() from public.agent_sessions where id = (select id from s)),
   'phiên bị khoá khi lượt chạy'
@@ -94,22 +94,22 @@ select lives_ok(
 -- 10 000 token vào + 2 000 ra = 50 000 + 50 000 = 100 000 micro-USD = 2 credit.
 select is(
   public.agent_record_usage_for(auth.uid(), (select id from t1), 'claude-opus-5', 10000, 2000, 0, 0),
-  2, 'credit tính từ usage thật'
+  250, 'credit tính từ usage thật'
 );
 
 create temporary table f1 as
   select * from public.agent_finish_turn_for(auth.uid(), (select id from t1), 'done', null);
-select is((select credits from f1), 2, 'chốt 2 credit');
-select is(public.credit_balance('e9500000-0000-4000-8000-00000000000a'), 10, 'hoàn 3 credit dư');
+select is((select credits from f1), 250, 'chốt 2 credit');
+select is(public.credit_balance('e9500000-0000-4000-8000-00000000000a'), 1250, 'hoàn 3 credit dư');
 select is(
   (select lock_until from public.agent_sessions where id = (select id from s)), null,
   'gỡ khoá khi chốt'
 );
 select is(
-  (select credits from public.agent_finish_turn_for(auth.uid(), (select id from t1), 'failed', 'x')), 2,
+  (select credits from public.agent_finish_turn_for(auth.uid(), (select id from t1), 'failed', 'x')), 250,
   'chốt lại lượt đã chốt không đổi gì'
 );
-select is(public.credit_balance('e9500000-0000-4000-8000-00000000000a'), 10, 'không hoàn hai lần');
+select is(public.credit_balance('e9500000-0000-4000-8000-00000000000a'), 1250, 'không hoàn hai lần');
 
 -- ======================================================= trần + Stop
 create temporary table t2 as
@@ -117,14 +117,14 @@ create temporary table t2 as
 grant select on t2 to authenticated;
 select is(
   public.agent_record_usage_for(auth.uid(), (select id from t2), 'claude-opus-5', 400000, 0, 0, 0),
-  40, 'usage vượt khoản giữ vẫn được ghi'
+  5000, 'usage vượt khoản giữ vẫn được ghi'
 );
-select is((select credits from public.agent_stop((select id from s))), 10,
+select is((select credits from public.agent_stop((select id from s))), 1250,
   'Stop bills usage past the hold, up to the balance (hold 5 + balance 5)');
 select is(public.credit_balance('e9500000-0000-4000-8000-00000000000a'), 0, 'the balance paid the overage');
 reset role;
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e9500000-0000-4000-8000-00000000000a', 5, 'test grant');
+  ('e9500000-0000-4000-8000-00000000000a', 625, 'test grant');
 set local role authenticated;
 select throws_ok(
   $$ select public.agent_append_for(auth.uid(), (select id from t2), 'assistant', '[{"type":"text","text":"late"}]') $$,
@@ -148,15 +148,15 @@ select is(
 );
 
 -- ======================================================= thiếu credit
-select is(public.credit_balance('e9500000-0000-4000-8000-00000000000a'), 0, 'số dư còn 0 khi lượt 4 đang giữ');
+select is(public.credit_balance('e9500000-0000-4000-8000-00000000000a'), 325, 'số dư còn 0 khi lượt 4 đang giữ');
 select lives_ok($$ select public.agent_stop((select id from s)) $$, 'dừng lượt 4');
 reset role;
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e9500000-0000-4000-8000-00000000000a', -3, 'test spend');
+  ('e9500000-0000-4000-8000-00000000000a', -375, 'test spend');
 set local role authenticated;
 select throws_ok(
   $$ select public.agent_begin_turn((select id from s), 'x', '[{"type":"text","text":"x"}]') $$,
-  'P0001', 'Not enough credits: 5 needed, 2 left. Top up on the Credits page.', 'thiếu credit bị chặn'
+  'P0402', 'Not enough credits: 0.30 needed, 0.25 left. Add credits to keep going.', 'thiếu credit bị chặn'
 );
 
 -- ======================================================= undo

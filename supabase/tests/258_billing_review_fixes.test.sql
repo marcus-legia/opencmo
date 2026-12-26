@@ -12,7 +12,7 @@ insert into public.jobs (id, user_id, source_url, duration_seconds, status) valu
   ('e2581000-0000-4000-8000-00000000000a', 'e2580000-0000-4000-8000-00000000000a', 'storage://e2580000-0000-4000-8000-00000000000a/a.mp4', 600, 'done');
 insert into public.clips (id, job_id, idx, start_seconds, end_seconds, source_start, source_end) values
   ('e2582000-0000-4000-8000-00000000000a', 'e2581000-0000-4000-8000-00000000000a', 0, 1, 20, 1, 20);
-insert into public.credit_ledger (user_id, delta, reason) values ('e2580000-0000-4000-8000-00000000000a', 500, 'test grant');
+insert into public.credit_ledger (user_id, delta, reason) values ('e2580000-0000-4000-8000-00000000000a', 62500, 'test grant');
 
 -- ================================================================ Assistant labels
 set local role authenticated;
@@ -41,7 +41,7 @@ select is((select count(*)::int from public.credit_ledger where ref_kind = 'agen
 create temp table t (name text primary key, id uuid) on commit drop;
 grant all on t to authenticated;
 insert into t select 'root', id from public.work_order_create('e2580000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
-  null, 'plan_week', 'Week', '{}', 1000);
+  null, 'plan_week', 'Week', '{}', 125000);
 insert into t select 'video', id from public.work_order_create('e2580000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
   (select id from t where name = 'root'), 'build_video', 'Video', '{}', 0);
 

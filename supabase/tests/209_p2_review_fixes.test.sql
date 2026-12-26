@@ -19,19 +19,19 @@ grant all on t to authenticated;
 
 -- A parent that spent past its budget still takes children that ask for nothing.
 insert into t select 'root', id from public.work_order_create('e2090000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
-  null, 'plan_week', 'Week', '{}', 10);
-update public.work_orders set spent_credits = 25 where id = (select id from t where name = 'root');
+  null, 'plan_week', 'Week', '{}', 1250);
+update public.work_orders set spent_credits = 3125 where id = (select id from t where name = 'root');
 select lives_ok($$ select public.work_order_create('e2090000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
   (select id from t where name = 'root'), 'cut_shorts', 'Shorts', '{}', 0) $$, 'a 0-credit child is created under an overspent parent');
 select throws_ok($$ select public.work_order_create('e2090000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
-  (select id from t where name = 'root'), 'post_draft', 'Post', '{}', 5) $$, 'P0001', 'The parent order has 0 credits left to hand out.',
+  (select id from t where name = 'root'), 'post_draft', 'Post', '{}', 625) $$, 'P0001', 'The parent order has 0.00 credits left to hand out.',
   'a child that asks for credits is still refused');
 
 -- Usage: the order's running total, settled on the ledger.
-update public.work_orders set spent_credits = 0, budget_credits = 1000 where id = (select id from t where name = 'root');
+update public.work_orders set spent_credits = 0, budget_credits = 125000 where id = (select id from t where name = 'root');
 insert into t select 'video', id from public.work_order_create('e2090000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
   (select id from t where name = 'root'), 'build_video', 'Video', '{}', 0);
-insert into public.credit_ledger (user_id, delta, reason) values ('e2090000-0000-4000-8000-00000000000a', 1000, 'test grant');
+insert into public.credit_ledger (user_id, delta, reason) values ('e2090000-0000-4000-8000-00000000000a', 125000, 'test grant');
 create temp table want (credits integer) on commit drop;
 grant all on want to authenticated;
 insert into want select public.agent_credits(public.agent_micro_usd('director-model', 400000, 60000, 0, 0) * 2);
@@ -54,12 +54,12 @@ select is((select count(*)::int from public.work_order_usage where order_id = (s
 
 -- Short of balance: the call already ran, so what is left is charged, never more.
 insert into public.credit_ledger (user_id, delta, reason)
-values ('e2090000-0000-4000-8000-00000000000a', -(public.credit_balance('e2090000-0000-4000-8000-00000000000a') - 1), 'test spend');
+values ('e2090000-0000-4000-8000-00000000000a', -(public.credit_balance('e2090000-0000-4000-8000-00000000000a') - 125), 'test spend');
 set local role authenticated;
 select public.studio_record_usage((select id from t where name = 'video'), 'director-model', 40000000, 6000000, 0, 0);
 reset role;
 select is(public.credit_balance('e2090000-0000-4000-8000-00000000000a'), 0, 'the balance never goes below zero');
-select is(public.credit_held('work_order', (select id from t where name = 'video')), (select credits from want) + 1, 'only the last credit is charged');
+select is(public.credit_held('work_order', (select id from t where name = 'video')), (select credits from want) + 125, 'only the last credit is charged');
 
 select * from finish();
 rollback;

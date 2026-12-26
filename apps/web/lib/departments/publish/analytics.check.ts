@@ -244,7 +244,7 @@ async function main() {
   m.forEach((x) => MeasureSchema.parse(x));
   assert.deepEqual(m.map((x) => x.value), [50, 62, 86, 3.2, 1]);
   assert.deepEqual(m.map((x) => x.change), [null, 12, null, null, 1], "a change only against a week with data");
-  assert.equal(m[3]!.note, "13 approved, 42 credits");
+  assert.equal(m[3]!.note, "13 approved, 0.04 credits");
   assert.ok(buildMeasures(none, none).every((x) => x.value === null && x.note === null));
 
   // F14: the rail's Schedule line, in the founder's timezone; short enough for a 184 px rail.

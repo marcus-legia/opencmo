@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
-import { PlanSheet } from "@/components/billing/PlanSheet";
+import { AddCredits } from "@/components/billing/AddCredits";
 import { ApprovalCard } from "@/components/cards/ApprovalCard";
 import { decide, decidedMessage, type Decision } from "@/components/cards/decide";
 import { ApiError, api } from "@/components/clipping/api";
 import { useShellState } from "@/components/shell-v2/ShellState";
 import { empty, emptyTitle } from "@/components/shadcn/classes";
 import { Button, EmptyState, MonoLabel } from "@/components/ui";
-import { isPlanRequired } from "@/lib/plan-offer";
+import { isPlanRequired } from "@/lib/plan-required";
 import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
 
 import { ApprovalQueue } from "./ApprovalQueue";
@@ -35,7 +35,7 @@ export function InboxQueue() {
   const { state, decideCard, reload, planSheet, closePlanSheet } = useDashboard();
   return (
     <div className="flex flex-col gap-[18px]">
-      <PlanSheet open={planSheet} onClose={closePlanSheet} />
+      <AddCredits open={planSheet} onClose={closePlanSheet} />
       {state.status === "ready" ? (
         <ApprovalQueue cards={state.data.queue} live={state.live.queue} digest={null} onDecide={decideCard} />
       ) : state.status === "error" ? (
@@ -99,7 +99,7 @@ export function InboxCardPage({ id, sampleCard }: { id: string; sampleCard: Card
 
   return (
     <div className="flex flex-col gap-[18px]" data-testid="inbox-card-page">
-      <PlanSheet open={planSheet} onClose={() => setPlanSheet(false)} />
+      <AddCredits open={planSheet} onClose={() => setPlanSheet(false)} />
       <Link href="/app" className="self-start text-xs font-medium">
         ← Dashboard
       </Link>

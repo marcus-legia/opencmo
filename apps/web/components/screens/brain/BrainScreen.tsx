@@ -1,5 +1,6 @@
 "use client";
 
+import { creditsText, priceLabel, priceText } from "@/lib/billing/credits";
 import { Fragment, useState } from "react";
 
 import { Button, Chip, TableWrap, type ChipTone } from "@/components/ui";
@@ -50,7 +51,7 @@ export function BrainBody({ data, tab }: { data: Data; tab: Tab }) {
           title={week.goal ? `Orders · goal: ${week.goal}` : "Orders"}
           actions={
             <span className="text-[13px] text-muted-foreground">
-              {week.done} of {week.total} done · {week.credits.used} of {week.credits.budget} credits
+              {week.done} of {week.total} done · {creditsText(week.credits.used)} of {priceLabel(week.credits.budget)}
             </span>
           }
           foot={`${checkAt ? `The daily check runs at ${checkAt}. ` : ""}Only a stuck order costs a replan.`}
@@ -113,7 +114,7 @@ export function BrainBody({ data, tab }: { data: Data; tab: Tab }) {
                     {w.done} / {w.total}
                   </td>
                   <td className="font-mono tabular-nums">
-                    {w.credits.used} / {w.credits.budget}
+                    {creditsText(w.credits.used)} / {creditsText(w.credits.budget)}
                   </td>
                   <td>{w.result}</td>
                 </tr>
@@ -226,7 +227,7 @@ const MEASURE_LABEL: Record<Measure["key"], string> = {
 
 function measureValue(m: Measure): string | null {
   if (m.value === null) return null;
-  return m.unit === "percent" ? `${m.value}%` : m.unit === "credits" ? m.value.toFixed(1) : String(m.value);
+  return m.unit === "percent" ? `${m.value}%` : m.unit === "credits" ? priceText(m.value) : String(m.value);
 }
 
 /** Up is good for every measure but credits and replans, where falling is the target. */
@@ -234,7 +235,7 @@ function measureDelta(m: Measure): { label: string; direction: "up" | "down" | "
   if (m.change === null) return null;
   const sign = m.change > 0 ? "+" : m.change < 0 ? "−" : "±";
   const size = Math.abs(m.change);
-  const label = `${sign}${m.unit === "percent" ? `${size} pts` : m.unit === "credits" ? size.toFixed(1) : size} vs last week`;
+  const label = `${sign}${m.unit === "percent" ? `${size} pts` : m.unit === "credits" ? priceText(size) : size} vs last week`;
   const better = m.key === "credits_per_approved" || m.key === "replans" ? m.change < 0 : m.change > 0;
   return { label, direction: m.change === 0 ? "flat" : better ? "up" : "down" };
 }

@@ -9,12 +9,14 @@
  * disabled and says why.
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { readStream } from "@/components/clipping/agent-stream";
-import { PlanSheet, isPlanRequired } from "@/components/billing/PlanSheet";
+import { AddCredits } from "@/components/billing/AddCredits";
+import { isPlanRequired } from "@/lib/plan-required";
 import { useLive } from "@/components/clipping/useLive";
 import { Markdown } from "@/components/editor/assistant/Markdown";
 import { Icon } from "@/components/icons";
@@ -456,7 +458,7 @@ export function ChatPanel({
 
   return (
     <section className="grid min-h-0 min-w-0 flex-auto grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto_auto] font-ui" aria-labelledby="cmo-chat-title">
-      <PlanSheet open={planSheet} onClose={() => setPlanSheet(false)} action="keep asking Ferreto" />
+      <AddCredits open={planSheet} onClose={() => setPlanSheet(false)} action="keep asking Ferreto" />
       <header className="flex h-11 min-h-11 items-center gap-1 border-b bg-transparent px-2">
         <span className="inline-flex h-7 min-w-0 flex-1 items-center px-2.5 text-foreground">
           <h2 id="cmo-chat-title" className="m-0 truncate font-ui text-[13.5px] font-medium tracking-normal text-foreground">{title ?? "Ask Ferreto"}</h2>
@@ -589,7 +591,7 @@ export function ChatPanel({
                 ))}
               </ul>
               {/* Scans and research are included work (wave 2: one fair-use bar, no price per click). */}
-              {card.credits && card.name !== "create_task" ? <p className={MUTED}>{card.credits} {card.credits === 1 ? "credit" : "credits"}</p> : null}
+              {card.credits && card.name !== "create_task" ? <p className={MUTED}>{priceLabel(card.credits)}</p> : null}
             </div>
           ))}
           <div className="flex flex-wrap gap-2">
@@ -607,7 +609,7 @@ export function ChatPanel({
         <div className="mx-3 mb-2.5 flex flex-wrap items-center gap-2.5 rounded-lg border-l-2 border-input bg-muted px-3 py-2.5 text-[13px] [&>p]:m-0">
           <p>This answer used the credits held for it.</p>
           <button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} disabled={busy} onClick={() => void stream(session.id, "continue", { extend: true }, null)}>
-            Continue for {extend} credits
+            Continue for {priceLabel(extend)}
           </button>
         </div>
       ) : null}

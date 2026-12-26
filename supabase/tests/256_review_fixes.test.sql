@@ -29,7 +29,7 @@ insert into public.jobs (id, user_id, source_url, duration_seconds, status) valu
   ('e2561000-0000-4000-8000-00000000000a', 'e2560000-0000-4000-8000-00000000000a', 'storage://e2560000-0000-4000-8000-00000000000a/a.mp4', 600, 'done');
 insert into public.clips (id, job_id, idx, start_seconds, end_seconds, source_start, source_end) values
   ('e2562000-0000-4000-8000-00000000000a', 'e2561000-0000-4000-8000-00000000000a', 0, 1, 20, 1, 20);
-insert into public.credit_ledger(user_id, delta, reason) values ('e2560000-0000-4000-8000-00000000000a', 200, 'test grant');
+insert into public.credit_ledger(user_id, delta, reason) values ('e2560000-0000-4000-8000-00000000000a', 25000, 'test grant');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e2560000-0000-4000-8000-00000000000a"}';
@@ -41,7 +41,7 @@ grant select on s to authenticated;
 create temporary table t1 as select * from public.agent_begin_turn((select id from s), 'Explain vaccines', '[{"text":"Explain vaccines"}]');
 grant select on t1 to authenticated;
 
-create temporary table o1 as select * from public.credit_order_open('explainer', 9, 'agent_turn', (select id from t1), gen_random_uuid(), 'clip:e2562000-0000-4000-8000-00000000000a');
+create temporary table o1 as select * from public.credit_order_open('explainer', 1125, 'agent_turn', (select id from t1), gen_random_uuid(), 'clip:e2562000-0000-4000-8000-00000000000a');
 grant select on o1 to authenticated;
 select is((select subject from o1), 'clip:e2562000-0000-4000-8000-00000000000a', 'the job names its clip');
 select is(
@@ -49,11 +49,11 @@ select is(
   0, 'another clip finds no job to draw from'
 );
 select throws_ok(
-  $$ select public.credit_order_open('explainer', 5, null, null, gen_random_uuid(), repeat('x', 201)) $$,
+  $$ select public.credit_order_open('explainer', 625, null, null, gen_random_uuid(), repeat('x', 25125)) $$,
   '22023', 'Invalid job.', 'a subject is short'
 );
 select lives_ok(
-  $$ select public.credit_order_open('long_take', 5, null, null, gen_random_uuid()) $$,
+  $$ select public.credit_order_open('long_take', 625, null, null, gen_random_uuid()) $$,
   'callers without a subject still open a job'
 );
 

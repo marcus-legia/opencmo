@@ -36,7 +36,7 @@ async function main() {
   // The card: its price is the job's, and it names the handles it will study.
   const research = pricedTaskCard({ agent: "research", brief: "What hooks work for them", handles: ["@rival"] });
   assert.equal(research?.card.credits, JOB_PRICES.competitor_research);
-  assert.equal(research?.card.credits, 2);
+  assert.equal(research?.card.credits, 113);
   assert.ok(research?.card.changes.some((line) => line.includes("@rival")));
 
   // No card: a draft or a plan (1 credit, the CMO's everyday work), a dated task (a calendar item), input it refuses.
@@ -57,7 +57,7 @@ async function main() {
   const asked = call({ agent: "research", brief: "What hooks work for them", when: "now", handles: ["@rival"] });
   const plan = await scope.plan!(asked);
   assert.equal(plan.kind, "approval", "research asked in chat stops at a card");
-  assert.equal(plan.kind === "approval" ? plan.card?.credits : undefined, 2);
+  assert.equal(plan.kind === "approval" ? plan.card?.credits : undefined, 113);
   assert.equal(rpcs.length, 0, "nothing runs before the card is approved");
   assert.equal((await scope.plan!(call({ agent: "x_writer", brief: "A post about pricing", when: "now" }))).kind, "run", "a draft still runs at once");
 

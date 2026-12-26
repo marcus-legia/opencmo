@@ -6,6 +6,7 @@
  * Submits one `replace_background` op, so it lands and undoes as one step.
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import { useState } from "react";
 
 import { MAX_SWAP_SECONDS } from "@opencmo/editor-core";
@@ -100,7 +101,7 @@ export function BackgroundPanel({
         {!valid ? <span className="ed2-error">Pick up to {MAX_SWAP_SECONDS} seconds.</span> : null}
         <span className="ed2-grow" />
         <span className="ed2-muted" data-testid="background-price">
-          {price === null ? "" : `${price} ${price === 1 ? "credit" : "credits"}`}
+          {price === null ? "" : priceLabel(price)}
         </span>
         <button type="button" className="ed2-btn ed2-primary" data-testid="background-submit" disabled={!prompt.trim() || !valid || busy || !cutout || !scenery} onClick={submit}>
           Replace background

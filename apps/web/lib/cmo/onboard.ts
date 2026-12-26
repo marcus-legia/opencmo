@@ -17,6 +17,7 @@ import "server-only";
 import { ApiError, apiErrorFromPostgrest } from "@/lib/api/errors";
 import { firstRow, rpcOrThrow, type SupabaseClient } from "@/lib/api/handler";
 import { requirePaid } from "@/lib/paid-first";
+import { parseWallet } from "@/lib/billing/credits";
 import { withSpend } from "@/lib/spend/record";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -34,7 +35,7 @@ type RunRow = { id: string };
 export type Onboarded = { runId: string; firstWeek: boolean; firstScan: boolean };
 
 /** What `start_cmo_run` allows: free runs ever, and runs a day. */
-const FREE_RUNS = 2;
+const FREE_RUNS = 1;
 const RUNS_A_DAY = 5;
 
 /**
@@ -109,8 +110,7 @@ export async function runOnboarding(supabase: SupabaseClient, userId: string, si
     });
     await steps.set("research", "done");
     await steps.set("pillars", "done");
-    // Answers given while the run worked (CMO review 3, 3.2) reach the documents before the first plan reads them. The
-    // confirmed customers are the founder's answer to who they sell to; it is given only now, because it also writes
+    // The confirmed customers are the founder's answer to who they sell to; it is given only now, because it also writes
     // the Strategy, which a run that fails must leave as it was.
     await supabase.rpc("cmo_onboarding_answers", { p_answers: { sells_to: business.customers } }).then(({ error }) => {
       if (error) console.warn("[cmo] onboarding answers not applied", error.message);
@@ -256,7 +256,7 @@ const ROUTE_MS = 280_000;
 /**
  * The Email agent works out who buys from this founder as soon as the website is read (owner, 2026-12-25), once: it
  * used to wait until they opened its page, and most never did. The job then starts the first search (or, without a
- * plan, the three people the paywall shows). Free, through the queue, and never a reason for onboarding to fail.
+ * top-up, the three people demo mode shows). Free, through the queue, and never a reason for onboarding to fail.
  */
 async function startEmailZones(supabase: SupabaseClient): Promise<void> {
   try {
@@ -288,13 +288,12 @@ async function startFirstScan(supabase: SupabaseClient, started: number): Promis
   if ((data ?? []).length > 0) return false;
   // Only the free scan starts on its own. A paid founder's scan costs credits, and every paid scan is one they ask for
   // (review of #238: reading the site again queued a paid scan nobody approved).
-  const usage = await supabase.rpc("plan_usage");
-  if (usage.error) {
-    console.error("[cmo] could not read the plan before the first scan", usage.error.message);
+  const { data: wallet, error: walletError } = await supabase.rpc("my_credits");
+  if (walletError) {
+    console.error("[cmo] could not read the credits before the first scan", walletError.message);
     return false;
   }
-  const row = (Array.isArray(usage.data) ? usage.data[0] : usage.data) as { plan?: string } | null;
-  if (row?.plan !== "free") return false;
+  if (parseWallet(wallet)?.open !== false) return false;
   // Which community: the first place the strategy says this founder's people ask. Without one there is nothing to
   // read, and a scan of a community nobody named would spend the free run on a guess.
   const { data: strategy } = await supabase
@@ -318,6 +317,9 @@ async function startFirstScan(supabase: SupabaseClient, started: number): Promis
   }
   const left = started + ROUTE_MS - Date.now();
   if (scan.status === "queued" && left > SCAN_MS) kickCmoQueue(scan.id, left - 5_000);
+  // One Reddit post for the community just read, part of the same free scan (owner, 2026-12-22). It reads the rules
+  // itself when the scan has not saved them yet.
+  await startCmoRun(supabase, "reddit_draft", { source: "onboarding", sub }, { kick: false }).catch((error: unknown) => console.error("[cmo] could not queue the first Reddit post", error));
   return true;
 }
 

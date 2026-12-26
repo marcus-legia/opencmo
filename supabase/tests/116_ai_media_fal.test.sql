@@ -16,20 +16,20 @@ insert into auth.users (id, email) values
 insert into public.jobs (id, user_id, source_url, duration_seconds, status) values
   ('e1161000-0000-4000-8000-00000000000a', 'e1160000-0000-4000-8000-00000000000a', 'https://a', 600, 'done');
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1160000-0000-4000-8000-00000000000a', 100, 'test grant');
+  ('e1160000-0000-4000-8000-00000000000a', 12500, 'test grant');
 insert into storage.objects (bucket_id, name, owner) values
   ('media', 'e1160000-0000-4000-8000-00000000000a/e1161000-0000-4000-8000-00000000000a/still.png', 'e1160000-0000-4000-8000-00000000000a'),
   ('media', 'e1160000-0000-4000-8000-00000000000b/x/theirs.png', 'e1160000-0000-4000-8000-00000000000b');
 
 -- ================================================================ giá
 select is(public.ai_price((select m from public.ai_models m where id = 'fal-seedance'),
-  '{"prompt":"x","aspectRatio":"9:16","duration":5,"resolution":"720p"}'), 10, '720p: 5 giây × 1 × hệ số 2');
+  '{"prompt":"x","aspectRatio":"9:16","duration":5,"resolution":"720p"}'), 1250, '720p: 5 giây × 1 × hệ số 2');
 select is(public.ai_price((select m from public.ai_models m where id = 'fal-seedance'),
-  '{"prompt":"x","aspectRatio":"9:16","duration":10,"resolution":"480p"}'), 10, '480p: hệ số 1');
+  '{"prompt":"x","aspectRatio":"9:16","duration":10,"resolution":"480p"}'), 1250, '480p: hệ số 1');
 select is(public.ai_price((select m from public.ai_models m where id = 'fal-seedance'),
-  '{"prompt":"x","aspectRatio":"9:16","duration":5}'), 5, 'thiếu độ phân giải: hệ số 1');
+  '{"prompt":"x","aspectRatio":"9:16","duration":5}'), 625, 'thiếu độ phân giải: hệ số 1');
 select is(public.ai_price((select m from public.ai_models m where id = 'fake-voice'),
-  jsonb_build_object('prompt', repeat('a', 1001), 'voice', 'Aria')), 2, 'công thức cũ không đổi');
+  jsonb_build_object('prompt', repeat('a', 1001), 'voice', 'Aria')), 250, 'công thức cũ không đổi');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e1160000-0000-4000-8000-00000000000a"}';
@@ -77,7 +77,7 @@ select throws_ok(
 create temp table created as select public.create_generation('e1161000-0000-4000-8000-00000000000a', null, 'fal-seedance',
   '{"prompt":"a fox","aspectRatio":"9:16","duration":5,"resolution":"720p","startImage":"e1160000-0000-4000-8000-00000000000a/e1161000-0000-4000-8000-00000000000a/still.png"}',
   repeat('b', 64), gen_random_uuid()) as result;
-select is((select (result->'generation'->>'credits_reserved')::int from created), 10, 'ảnh của mình + 720p: đặt trước đúng giá');
+select is((select (result->'generation'->>'credits_reserved')::int from created), 1250, 'ảnh của mình + 720p: đặt trước đúng giá');
 
 select ok(not has_function_privilege('authenticated', 'public.ai_media_ref_ok(jsonb)', 'execute'), 'không gọi thẳng được hàm dò object');
 

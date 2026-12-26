@@ -257,6 +257,9 @@ body:has(.ln) { overflow-x: clip; background: transparent; }
 .ln .ln-incl { display: grid; gap: 14px; }
 .ln .ln-incl li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; }
 .ln .ln-incl li::before { content: "✓"; color: var(--blue); font-weight: 800; }
+.ln .ln-rates { width: 100%; margin: 0; border-top: 1px solid var(--line2); padding-top: 6px; font-size: 14.5px; }
+.ln .ln-rates div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; color: var(--ink2); }
+.ln .ln-rates dd { margin: 0; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 
 .ln .ln-faq { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 28px 48px; padding-top: 0; }
 @media (max-width: 760px) { .ln .ln-faq { grid-template-columns: 1fr; } }

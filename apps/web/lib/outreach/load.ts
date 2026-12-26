@@ -305,6 +305,17 @@ export async function loadRadar(
       .filter((m) => isUnconfirmed(m))
       .map((m) => m.person_id),
   );
+  // Demo mode: row security hides the people until the first top-up. What the free look found comes with each address
+  // hidden (`outreach_demo_people`); a founder who paid reads their rows above and this finds nothing new to say.
+  let rows = (people.data ?? []) as PersonRow[];
+  if (rows.length === 0) {
+    const { data: open } = await supabase.rpc("outreach_open");
+    if (open === false) {
+      const demo = await supabase.rpc("outreach_demo_people");
+      if (demo.error) console.warn("[outreach] demo people not read", demo.error.message);
+      rows = (demo.data ?? []) as PersonRow[];
+    }
+  }
   const zoneName = new Map(zoneRows.map((z) => [z.id, z.who]));
   return {
     settings: s
@@ -319,7 +330,7 @@ export async function loadRadar(
         }
       : DEFAULT_SETTINGS,
     zones: zoneRows,
-    people: ((people.data ?? []) as PersonRow[]).map((p) => ({
+    people: rows.map((p) => ({
       id: p.id,
       name: p.name,
       site: p.site,
@@ -351,9 +362,9 @@ export async function loadRadar(
           : null,
       unconfirmed: unconfirmed.has(p.id),
     })),
-    waiting: waiting.count ?? 0,
+    waiting: waiting.count || rows.filter((p) => p.state === "waiting" || p.state === "unchecked").length,
     counts: {
-      waiting: waiting.count ?? 0,
+      waiting: waiting.count || rows.filter((p) => p.state === "waiting" || p.state === "unchecked").length,
       set_aside: setAside.count ?? 0,
       skipped: skipped.count ?? 0,
       not_fit: notFit.count ?? 0,

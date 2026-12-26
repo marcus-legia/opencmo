@@ -46,19 +46,19 @@ export default async function LoginPage({
 
       <main className="lg-main">
         <section className="lg-form" aria-labelledby="login-title">
-          <p className="lv-eyebrow">{host ? "Your free scan" : "Sign in"}</p>
+          <p className="lv-eyebrow">{host ? "Your business, set up" : "Sign in"}</p>
           <h1 id="login-title" className="lg-title">
-            Sign in to set up <span className="lv-key">sales and marketing</span> for{" "}
-            {host ? <span className="lg-host">{host}</span> : "what you built"}
+            Sign in to find <span className="lv-key">your next clients</span>
+            {host ? <> for <span className="lg-host">{host}</span></> : null}
           </h1>
           {host ? (
             <p className="lg-site" data-testid="login-site">
-              We&apos;ll scan <b>{host}</b> after you sign in.
+              We&apos;ll read <b>{host}</b> after you sign in.
             </p>
           ) : null}
           <p className="lg-lede">
-            {SITE_NAME} reads your website, then listens across social networks and communities for people describing
-            the problem you solve, in their own words, and plans your week of posts.
+            {SITE_NAME} reads your website, finds businesses that could use your work, and writes the first email to
+            each one. It also plans your week of posts.
           </p>
 
           {params.error ? (
@@ -70,34 +70,34 @@ export default async function LoginPage({
           {/* The website typed on the landing page rides along, so it is not typed again after sign-in. */}
           <LoginForm nextUrl={params.next} siteUrl={params.site} />
 
-          <p className="lg-note">3-day free trial. Cancel anytime.</p>
+          <p className="lg-note">See your own results before you pay. No card needed.</p>
           <p className="lg-fine">
-            Ferreto never replies to or messages anyone for you. By continuing you agree to the <a href={absoluteUrl("/terms")}>Terms</a> and
+            Ferreto never emails or messages anyone without you. By continuing you agree to the <a href={absoluteUrl("/terms")}>Terms</a> and
             the <a href={absoluteUrl("/privacy")}>Privacy Policy</a>.
           </p>
         </section>
 
         <aside className="lg-aside" aria-labelledby="login-next">
-          <p id="login-next" className="lv-eyebrow">What the free scan does</p>
+          <p id="login-next" className="lv-eyebrow">What happens next</p>
           <ol className="lg-steps">
             <li>
               <b>Reads your website</b>
               <span>What you sell, who buys it and the problem it solves.</span>
             </li>
             <li>
-              <b>Searches where your buyers write</b>
-              <span>Reddit, Hacker News, Threads and Facebook groups.</span>
+              <b>You check it</b>
+              <span>Five lines about your business. Change what it got wrong.</span>
             </li>
             <li>
-              <b>Shows you the people</b>
-              <span>Each one with the quote that shows why. Replies are written once you pick a plan, and you post them yourself.</span>
+              <b>Shows you the first results</b>
+              <span>Businesses to write to with the email for each, and a week of posts. You send and publish them yourself.</span>
             </li>
           </ol>
         </aside>
       </main>
 
       <footer className="lg-foot">
-        <span>{SITE_NAME} · A customer-finding tool for founders.</span>
+        <span>{SITE_NAME} · Finds clients and writes the first email.</span>
         <nav aria-label="Legal" className="lg-foot-links">
           <a href={absoluteUrl("/terms")}>Terms</a>
           <a href={absoluteUrl("/privacy")}>Privacy</a>

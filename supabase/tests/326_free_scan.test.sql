@@ -13,7 +13,7 @@ insert into auth.users (id, email) values
   ('e3260000-0000-4000-8000-00000000000b', 'fs-b@test.local'),
   ('e3260000-0000-4000-8000-00000000000c', 'fs-c@test.local'),
   ('e3260000-0000-4000-8000-00000000000d', 'fs-d@test.local');
-update public.profiles set plan = 'starter', credit_balance = 10 where id = 'e3260000-0000-4000-8000-00000000000b';
+update public.profiles set plan = 'starter', credit_balance = 1250 where id = 'e3260000-0000-4000-8000-00000000000b';
 insert into public.marketing_documents (user_id, kind, version, body, created_by) values
   ('e3260000-0000-4000-8000-00000000000a', 'product', 1, '{"name":"Invoicer"}', 'agent'),
   ('e3260000-0000-4000-8000-00000000000b', 'product', 1, '{"name":"Paid"}', 'agent'),
@@ -70,9 +70,9 @@ reset role;
 -- Founder B: paid, charged as before.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3260000-0000-4000-8000-00000000000b","role":"authenticated"}';
-select is((select credits from public.enqueue_cmo_run('sales_scan', '{}')), 5, 'a paid account pays 5 for its first scan');
+select is((select credits from public.enqueue_cmo_run('sales_scan', '{}')), 625, 'a paid account pays 5 for its first scan');
 reset role;
-select is((select credit_balance from public.profiles where id = 'e3260000-0000-4000-8000-00000000000b'), 5, 'and 5 are held');
+select is((select credit_balance from public.profiles where id = 'e3260000-0000-4000-8000-00000000000b'), 625, 'and 5 are held');
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3260000-0000-4000-8000-00000000000b","role":"authenticated"}';
 select is((select credits from public.enqueue_cmo_run('sales_reply_drafts', '{}')), 0, 'writing the replies is included (wave 2 A3)');
@@ -83,7 +83,7 @@ select is(public.cmo_job_price('sales_reply_drafts'), 0, 'included: price 0 (wav
 select is(public.cmo_job_daily_limit('sales_reply_drafts'), 5, 'five a day');
 update public.cmo_runs set status = 'done' where user_id = 'e3260000-0000-4000-8000-00000000000b' and kind = 'sales_reply_drafts';
 insert into public.cmo_runs (user_id, kind, status, input, credits)
-  select 'e3260000-0000-4000-8000-00000000000b', 'sales_reply_drafts', 'done', jsonb_build_object('n', g), 1 from generate_series(1, 4) g;
+  select 'e3260000-0000-4000-8000-00000000000b', 'sales_reply_drafts', 'done', jsonb_build_object('n', g), 125 from generate_series(125, 500) g;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3260000-0000-4000-8000-00000000000b","role":"authenticated"}';
 select throws_ok($$ select public.enqueue_cmo_run('sales_reply_drafts', '{}') $$, 'P0001', null, 'a sixth in a day is refused');

@@ -36,6 +36,9 @@ insert into expected values
     ('best_slots', 'authenticated', 'SELECT'),
     ('billing_catalog', 'anon', 'SELECT'),
     ('billing_catalog', 'authenticated', 'SELECT'),
+    -- Pay as you go: the price list, public like the catalogue.
+    ('work_prices', 'anon', 'SELECT'),
+    ('work_prices', 'authenticated', 'SELECT'),
     ('brand_kits', 'authenticated', 'SELECT'),
     ('clips', 'authenticated', 'SELECT'),
     ('cmo_corrections', 'authenticated', 'SELECT'),
@@ -128,8 +131,8 @@ select is(
 
 select is(
   (select count(*)::int from actual where grantee = 'anon'),
-  1,
-  'anon reads one table: the billing catalogue (landing prices, lib/ops/health.ts probe)'
+  2,
+  'anon reads two tables: the billing catalogue and the price list (landing prices, lib/ops/health.ts probe)'
 );
 
 -- Default privileges of the role that runs our migrations: a new table or sequence starts with nothing for them.

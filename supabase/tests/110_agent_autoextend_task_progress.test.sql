@@ -15,7 +15,7 @@ insert into public.jobs (id, user_id, source_url, duration_seconds, status) valu
 insert into public.clips (id, job_id, idx, start_seconds, end_seconds, source_start, source_end) values
   ('e1102000-0000-4000-8000-00000000000a', 'e1101000-0000-4000-8000-00000000000a', 0, 1, 20, 1, 20);
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1100000-0000-4000-8000-00000000000a', 70, 'test grant');
+  ('e1100000-0000-4000-8000-00000000000a', 8750, 'test grant');
 
 -- ------------------------------------------------------------ tiến độ task
 insert into public.tasks (id, user_id, kind, clip_id, settings_hash, request_id, status, attempt_id) values
@@ -43,17 +43,14 @@ create temporary table s as select * from public.agent_open_session('e1102000-00
 grant select on s to authenticated;
 create temporary table t1 as select * from public.agent_begin_turn((select id from s), 'Do a lot', '[{"text":"x"}]');
 grant select on t1 to authenticated;
-select is(public.credit_balance('e1100000-0000-4000-8000-00000000000a'), 65, 'giữ 5 khi bắt đầu');
+select is(public.credit_balance('e1100000-0000-4000-8000-00000000000a'), 8450, 'the turn holds 300 when it starts');
 
-select is(public.agent_auto_extend((select id from t1)), 15, 'tự giữ thêm 10');
-select is(public.credit_balance('e1100000-0000-4000-8000-00000000000a'), 55, 'trừ 10 vào sổ giữ');
-select is(public.agent_auto_extend((select id from t1)), 25, 'lần nữa');
-select is(public.agent_auto_extend((select id from t1)), 35, 'lần nữa');
-select is(public.agent_auto_extend((select id from t1)), 45, 'lần nữa');
-select is(public.agent_auto_extend((select id from t1)), 55, 'lần nữa');
-select is(public.agent_auto_extend((select id from t1)), 60, 'chỉ tới trần 60');
-select is(public.agent_auto_extend((select id from t1)), 60, 'chạm trần: không giữ thêm');
-select is(public.credit_balance('e1100000-0000-4000-8000-00000000000a'), 10, 'tổng giữ đúng 60');
+select is(public.agent_auto_extend((select id from t1)), 800, 'it holds 500 more by itself');
+select is(public.credit_balance('e1100000-0000-4000-8000-00000000000a'), 7950, 'out of the balance');
+select is((select max(public.agent_auto_extend(t1.id)) from t1, generate_series(1, 13)), 7300, 'again and again');
+select is(public.agent_auto_extend((select id from t1)), 7500, 'up to the cap of 7500');
+select is(public.agent_auto_extend((select id from t1)), 7500, 'at the cap: nothing more');
+select is(public.credit_balance('e1100000-0000-4000-8000-00000000000a'), 1250, 'the holds are exactly the cap');
 
 -- Người khác không gia hạn được lượt của A.
 set local request.jwt.claims = '{"sub":"e1100000-0000-4000-8000-00000000000b"}';

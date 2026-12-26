@@ -17,6 +17,7 @@ import {
 } from "@/components/shadcn/card";
 import { Label } from "@/components/shadcn/label";
 import { Switch } from "@/components/shadcn/switch";
+import { useShellState } from "@/components/shell-v2/ShellState";
 import { Pill } from "@/components/today/motion";
 import { cn } from "@/lib/utils";
 import { replyCounts } from "@/lib/outreach/replies";
@@ -64,6 +65,8 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
   const [zones, setZones] = useState<DraftZone[] | null>(null);
   const askedToRead = useRef(false);
   const askedToDraft = useRef(false);
+  // Demo mode asks for nothing: what onboarding started is all there is until the first top-up.
+  const { demo } = useShellState();
 
   const take = useCallback((next: RadarView) => {
     setView(next);
@@ -107,22 +110,22 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
 
   // Nothing to show yet: Ferreto reads the founder's website into zones on its own, once per visit (no button).
   useEffect(() => {
-    if (!view || askedToRead.current || !shouldReadSite(view)) return;
+    if (demo || !view || askedToRead.current || !shouldReadSite(view)) return;
     askedToRead.current = true;
     void send(() =>
       api<RadarView>("/outreach", jsonBody({ action: "read_site" }, "POST")),
     );
-  }, [view, send]);
+  }, [demo, view, send]);
 
   // People wait without a first email: Ferreto writes them on its own, once per visit (no button).
   useEffect(() => {
-    if (!view || askedToDraft.current || !shouldDraft(view)) return;
+    if (demo || !view || askedToDraft.current || !shouldDraft(view)) return;
     askedToDraft.current = true;
     void api<RadarView>(
       "/outreach",
       jsonBody({ action: "draft" }, "POST"),
     ).then(take, () => undefined);
-  }, [view, take]);
+  }, [demo, view, take]);
 
   // While the website is read or a search runs, the status line and the list follow it.
   const live =

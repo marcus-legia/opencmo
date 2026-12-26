@@ -1,17 +1,17 @@
 -- 3.1 (20270114020000): the first plan and the first draft are free, once per kind, read from history; the second is
--- the 402; `source` in the input changes nothing; a paid account is charged as before; unpaid onboarding is 2 runs ever.
+-- the 402; `source` in the input changes nothing; a paid account is charged as before; unpaid onboarding is one run ever.
 create extension if not exists pgtap with schema extensions;
 
 begin;
 set search_path to public, extensions;
 
-select plan(18);
+select plan(17);
 
 insert into auth.users (id, email) values
   ('e2870000-0000-4000-8000-00000000000a', 'ff-a@test.local'),
   ('e2870000-0000-4000-8000-00000000000b', 'ff-b@test.local'),
   ('e2870000-0000-4000-8000-00000000000c', 'ff-c@test.local');
-update public.profiles set plan = 'starter', credit_balance = 10 where id = 'e2870000-0000-4000-8000-00000000000b';
+update public.profiles set plan = 'starter', credit_balance = 1250 where id = 'e2870000-0000-4000-8000-00000000000b';
 
 select ok(not has_function_privilege('authenticated', 'public.cmo_first_run_free(uuid, text)', 'execute'),
   'founders cannot call the free rule');
@@ -58,11 +58,11 @@ reset role;
 -- Founder B: paid, charged as before.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e2870000-0000-4000-8000-00000000000b","role":"authenticated"}';
-select is((select credits from public.enqueue_cmo_run('plan_week', '{}')), 1, 'a paid account is charged for its first plan');
+select is((select credits from public.enqueue_cmo_run('plan_week', '{}')), 197, 'a paid account is charged for its first plan');
 reset role;
-select is((select credit_balance from public.profiles where id = 'e2870000-0000-4000-8000-00000000000b'), 9, 'and the credit is held');
+select is((select credit_balance from public.profiles where id = 'e2870000-0000-4000-8000-00000000000b'), 1053, 'and the credit is held');
 
--- Onboarding: 2 runs ever without a plan, then the 402; a paid account keeps going.
+-- Onboarding: one run ever without a plan, then the 402; a paid account keeps going.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e2870000-0000-4000-8000-00000000000a","role":"authenticated"}';
 select lives_ok($$ select public.start_cmo_run('onboard', '{"site":"exampel.com"}') $$, 'the first onboarding');
@@ -78,12 +78,7 @@ reset role;
 update public.cmo_runs set status = 'done' where user_id = 'e2870000-0000-4000-8000-00000000000a' and kind = 'onboard' and status = 'running';
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e2870000-0000-4000-8000-00000000000a","role":"authenticated"}';
-select lives_ok($$ select public.start_cmo_run('onboard', '{"site":"example.com"}') $$, 'a second, for a typo');
-reset role;
-update public.cmo_runs set status = 'done' where user_id = 'e2870000-0000-4000-8000-00000000000a' and kind = 'onboard';
-set local role authenticated;
-set local request.jwt.claims = '{"sub":"e2870000-0000-4000-8000-00000000000a","role":"authenticated"}';
-select throws_ok($$ select public.start_cmo_run('onboard', '{"site":"example.com"}') $$, 'P0402', null, 'a third needs a plan');
+select throws_ok($$ select public.start_cmo_run('onboard', '{"site":"example.com"}') $$, 'P0402', null, 'one scan per account: a second needs credits');
 set local request.jwt.claims = '{"sub":"e2870000-0000-4000-8000-00000000000b","role":"authenticated"}';
 select lives_ok($$ select public.start_cmo_run('onboard', '{"site":"a.com"}') $$, 'paid: onboarding');
 reset role;

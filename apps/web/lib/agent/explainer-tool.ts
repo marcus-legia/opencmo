@@ -14,6 +14,7 @@
  * inside the render job.
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import { randomInt } from "node:crypto";
 
 import { z } from "zod";
@@ -361,7 +362,7 @@ export function explainerToolSpecs(): ToolSpec[] {
     ...motionTemplateSpecs(),
     {
       name: "plan_explainer",
-      description: `First step of every explainer or motion clip, before any code: show the user the storyboard (say / label / visual per beat), your motion direction, the look and the voice, with ONE price: the render, plus writing and checking the animation (billed as used, up to ${AGENT_3D_HOLD_CREDITS} credits). The user approves on a card; nothing is rendered or charged before that. Then write the code, preview_explainer it, and add_explainer it: no second card. If the user changes the storyboard after approving, call plan_explainer again. Voices: ${voicesOf().join(", ")}. read_guide "explainer" first.`,
+      description: `First step of every explainer or motion clip, before any code: show the user the storyboard (say / label / visual per beat), your motion direction, the look and the voice, with ONE price: the render, plus writing and checking the animation (billed as used, up to ${priceLabel(AGENT_3D_HOLD_CREDITS)}). The user approves on a card; nothing is rendered or charged before that. Then write the code, preview_explainer it, and add_explainer it: no second card. If the user changes the storyboard after approving, call plan_explainer again. Voices: ${voicesOf().join(", ")}. read_guide "explainer" first.`,
       schema: sanitize(z.toJSONSchema(planExplainerInput, { io: "input" })).schema as Record<string, unknown>,
       strict: false,
       approval: true,
@@ -613,7 +614,7 @@ function codeLiterals(code: string): string {
 
 /** The price card: one line per beat (Voice / On screen / Picture), the look, the voice and the credits. */
 export function explainerCard(prepared: PreparedExplainer, clipId: string) {
-  const credits = `${prepared.credits} ${prepared.credits === 1 ? "credit" : "credits"}`;
+  const credits = priceLabel(prepared.credits);
   const seconds = prepared.spec.duration ?? 0;
   const look = [prepared.explainer.theme, prepared.explainer.personality].filter(Boolean).join(", ");
   return {
@@ -671,8 +672,8 @@ export function planExplainerCard(prepared: PreparedExplainerPlan, clipId: strin
   return {
     clips: [{ id: clipId, label: "This clip" }],
     changes: [
-      `${plan.silent ? "Motion clip" : "Explainer"} “${plan.title}” · ${prepared.seconds}s · ${plan.format}${look ? ` · ${look}` : ""} · ${plan.voice ? `voice ${plan.voice}` : "No narration"} · up to ${total} credits`,
-      `Render · ${prepared.credits} credits${allowance ? ` · writing and checking the animation · billed as used, up to ${allowance} credits` : ""}`,
+      `${plan.silent ? "Motion clip" : "Explainer"} “${plan.title}” · ${prepared.seconds}s · ${plan.format}${look ? ` · ${look}` : ""} · ${plan.voice ? `voice ${plan.voice}` : "No narration"} · up to ${priceLabel(total)}`,
+      `Render · ${priceLabel(prepared.credits)}${allowance ? ` · writing and checking the animation · billed as used, up to ${priceLabel(allowance)}` : ""}`,
       ...plan.beats.map(
         (item, index) => `Beat ${index + 1} · ${plan.silent ? `${item.seconds ?? 0}s` : "Voice"}: “${item.say}”${item.label ? ` · On screen: ${item.label}` : ""} · Picture: ${item.visual}`,
       ),
@@ -731,7 +732,7 @@ export async function runPlanExplainer(
         plan: prepared.plan,
         next: "The user approved this storyboard and its price. Write the scene code from it (same title, beats, format, voice and direction), preview_explainer it and fix what the review finds, then add_explainer: it renders without another card.",
       }),
-      summary: `Explainer approved (${prepared.credits} credits held)`,
+      summary: `Explainer approved (${priceLabel(prepared.credits)} held)`,
     };
   } catch (err) {
     const message = err instanceof ApiError && err.status < 500 ? err.message : "The explainer could not be approved.";

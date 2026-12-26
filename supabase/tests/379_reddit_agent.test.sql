@@ -16,14 +16,14 @@ select is(
   'a sub read before this migration is not treated as forbidding AI posts');
 
 -- 2. The run kind, its price and its daily cap.
-select is(public.cmo_job_price('reddit_draft'), 1, 'a Reddit draft costs what a post draft costs');
+select is(public.cmo_job_price('reddit_draft'), 209, 'a Reddit draft costs what a post draft costs');
 select is(public.cmo_job_daily_limit('reddit_draft'), 20, 'twenty Reddit drafts a day');
 -- Prices and caps each share one function body: a change to one can drop another.
-select is(public.cmo_job_price('post_draft'), 1, 'a post draft still costs one');
-select is(public.cmo_job_price('sales_scan'), 5, 'a Sales scan still costs five');
+select is(public.cmo_job_price('post_draft'), 209, 'a post draft still costs one');
+select is(public.cmo_job_price('sales_scan'), 625, 'a Sales scan still costs five');
 select is(public.cmo_job_daily_limit('post_draft'), 20, 'twenty post drafts a day, still');
 select is(public.cmo_job_daily_limit('compose_check'), 30, 'the Composer check is still thirty');
-select is(public.cmo_job_price('not_a_job'), 0, 'an unknown kind is still free');
+select throws_ok($$ select public.cmo_job_price('not_a_job') $$, '22023', 'Unknown task.', 'work nobody priced does not run for free');
 
 -- 3. The posting plan takes an optional Reddit section, in posts a week per subreddit.
 insert into auth.users (id, email) values ('e3790000-0000-4000-8000-00000000000a', 'reddit-agent@test.local');

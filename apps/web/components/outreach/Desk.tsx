@@ -92,6 +92,8 @@ export function DeskRow({
       type="button"
       onClick={onOpen}
       aria-current={open ? "true" : undefined}
+      // Opening one only shows it, so demo mode allows it.
+      data-demo="ok"
       data-testid={testId}
       className={cn(
         "flex w-full items-start gap-3 border-0 bg-transparent px-4 py-3 text-left text-foreground transition-colors outline-none hover:bg-accent/60 focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]",

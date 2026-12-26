@@ -74,10 +74,10 @@ async function main() {
   // The Sales settings decision went with the Sales scan (2026-12-18): there is nothing left to scan.
 
   // CMO settings: only the given fields change; a bad time zone is refused.
-  const profile = fake({ profiles: { weekly_credit_budget: 80, timezone: "Europe/Berlin", digest_hour: 7 } });
+  const profile = fake({ profiles: { weekly_credit_budget: 80000, timezone: "Europe/Berlin", digest_hour: 7 } });
   const budget = await prepareDecision(profile.client, "update_cmo_settings", { weekly_credit_budget: 120 });
   assert.ok(budget.ok);
-  assert.deepEqual(budget.prepared, { tool: "update_cmo_settings", budget: 120, timezone: "Europe/Berlin", digestHour: 7 });
+  assert.deepEqual(budget.prepared, { tool: "update_cmo_settings", budget: 120_000, timezone: "Europe/Berlin", digestHour: 7 });
   assert.equal((await prepareDecision(profile.client, "update_cmo_settings", { timezone: "Mars/Olympus" })).ok, false);
   assert.equal((await prepareDecision(profile.client, "update_cmo_settings", { weekly_credit_budget: 80 })).ok, false, "nothing changes");
 

@@ -5,6 +5,7 @@
  * và Export.
  */
 
+import { creditsText } from "@/lib/billing/credits";
 import { useEffect, useState } from "react";
 
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
@@ -175,7 +176,7 @@ export function TopBar({
         {finish ? <MarkFinished clipId={finish.clipId} documentHash={finish.documentHash} /> : null}
         {credits !== null ? (
           <span className="ed2-muted ed2-credits" data-testid="editor-credits">
-            <b>{credits.toLocaleString("en-US")}</b> credits
+            <b>{creditsText(credits)}</b> credits
           </span>
         ) : null}
         {exportState.phase === "done" && exportState.url ? (

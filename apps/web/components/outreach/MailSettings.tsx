@@ -1,5 +1,7 @@
 "use client";
 
+import { useOptionalShellState } from "@/components/shell-v2/ShellState";
+import { priceLabel } from "@/lib/billing/credits";
 import { useEffect, useState } from "react";
 
 import { Icon } from "@/components/icons";
@@ -39,6 +41,7 @@ export function MailSettings({
   setReplyAlerts: (on: boolean) => void;
   setBlock: (value: string, blocked: boolean) => Promise<boolean>;
 }) {
+  const dayPrice = useOptionalShellState()?.wallet.prices.mailbox_day;
   const [signature, setSignature] = useState(view.signature ?? "");
   const [address, setAddress] = useState(view.postalAddress ?? "");
   const changed =
@@ -103,7 +106,7 @@ export function MailSettings({
               onClick={connectGmail}
               data-testid="mail-connect"
             >
-              <Icon name="mail" size={16} /> Connect Gmail
+              <Icon name="mail" size={16} /> Connect Gmail{dayPrice ? `, ${priceLabel(dayPrice)} a day` : ""}
             </Button>
           )}
         </CardContent>

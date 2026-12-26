@@ -147,7 +147,7 @@ export type RadarView = {
 
 export const DEFAULT_SETTINGS: RadarSettings = {
   enabled: true,
-  perDay: 30,
+  perDay: 10,
   location: null,
   scope: [],
   status: "idle",

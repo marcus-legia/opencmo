@@ -8,7 +8,7 @@ set search_path to public, extensions;
 select plan(11);
 
 insert into auth.users (id, email) values ('e2390000-0000-4000-8000-00000000000a', 'r4limits@test.local');
-insert into public.credit_ledger(user_id, delta, reason) values ('e2390000-0000-4000-8000-00000000000a', 100, 'test');
+insert into public.credit_ledger(user_id, delta, reason) values ('e2390000-0000-4000-8000-00000000000a', 12500, 'test');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e2390000-0000-4000-8000-00000000000a"}';

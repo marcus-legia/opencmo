@@ -33,7 +33,17 @@ export async function planAfterConnect(supabase: SupabaseClient, userId: string,
     console.error("[accounts] week not read after connect", error.message);
     return false;
   }
-  if ((count ?? 0) > 0) {
+  // The week demo mode wrote for free is a look, not the founder's week (owner, 2026-12-22): only a week that was paid
+  // for stands. "This week" is the last seven days, as the weekly plan runs once in them.
+  const { data: planned } = await supabase
+    .from("cmo_runs")
+    .select("id")
+    .eq("kind", "plan_week")
+    .gt("credits", 0)
+    .in("status", ["queued", "running", "done"])
+    .gte("created_at", new Date(now.getTime() - 7 * 86_400_000).toISOString())
+    .limit(1);
+  if ((count ?? 0) > 0 && planned?.length) {
     try {
       const { error: joined } = await createAdminClient().rpc("retarget_planned_posts", { p_user: userId });
       if (joined) throw new Error(joined.message);

@@ -38,6 +38,26 @@ CREATE TYPE public.job_status AS ENUM (
 
 
 --
+-- Name: account_connect_check(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.account_connect_check() RETURNS void
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_need integer := 4 * public.work_price('account_day');
+begin
+  perform public.cmo_require_paid(v_user);
+  if public.credit_spendable(v_user) < v_need then
+    perform public.credits_short(v_need, public.credit_spendable(v_user));
+  end if;
+end;
+$$;
+
+
+--
 -- Name: account_delete(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -92,6 +112,80 @@ CREATE FUNCTION public.account_deletions_done() RETURNS trigger
 begin
   update public.account_deletions set done_at = now() where user_id = old.id and done_at is null;
   return old;
+end;
+$$;
+
+
+--
+-- Name: account_fee_owed(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.account_fee_owed(p_user uuid, p_ref uuid, p_kind text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select public.credit_balance(p_user) < public.work_price(p_kind) and not exists (
+    select 1 from public.credit_ledger l
+    where l.external_id = 'fee:' || p_kind || ':' || p_ref || ':' || (now() at time zone 'utc')::date);
+$$;
+
+
+--
+-- Name: account_fee_take(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.account_fee_take(p_user uuid, p_ref uuid, p_kind text, p_label text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_price integer := public.work_price(p_kind);
+  -- Zernio's day is UTC.
+  v_key text := 'fee:' || p_kind || ':' || p_ref || ':' || (now() at time zone 'utc')::date;
+begin
+  if v_price = 0 then
+    return true;
+  end if;
+  perform public.lock_credit_owner(p_user);
+  if exists (select 1 from public.credit_ledger where external_id = v_key) then
+    return true;
+  end if;
+  -- The reserve is there for this: the fee reads the whole balance.
+  if public.credit_balance(p_user) < v_price then
+    return false;
+  end if;
+  insert into public.credit_ledger (user_id, delta, reason, ref_kind, ref_id, external_id)
+  values (p_user, -v_price, p_label || ' connected, ' || to_char(now() at time zone 'utc', 'Mon FMDD'), 'account_fee', p_ref, v_key);
+  return true;
+end;
+$$;
+
+
+--
+-- Name: account_fees_run(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.account_fees_run() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_row record;
+  v_n integer := 0;
+begin
+  for v_row in
+    select a.user_id, a.id as ref, 'account_day' as kind, public.schedule_platform_label(a.platform) as label
+    from public.social_accounts a where a.status = 'connected' and public.cmo_paid(a.user_id)
+    union all
+    select m.user_id, m.user_id, 'mailbox_day', 'Gmail'
+    from public.outreach_mailboxes m where m.disconnected_at is null and public.cmo_paid(m.user_id)
+    order by 1, 2
+  loop
+    if public.account_fee_take(v_row.user_id, v_row.ref, v_row.kind, v_row.label) then
+      v_n := v_n + 1;
+    end if;
+  end loop;
+  return v_n;
 end;
 $$;
 
@@ -221,7 +315,7 @@ $$;
 CREATE FUNCTION public.agent_3d_hold_credits() RETURNS integer
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'public'
-    AS $$ select 20 $$;
+    AS $$ select 2500 $$;
 
 
 --
@@ -315,7 +409,7 @@ begin
     raise exception 'Turn not found.' using errcode = 'P0002';
   end if;
   v_more := least(public.agent_extend_credits(), public.agent_auto_hold_cap() - v_turn.hold_credits);
-  if v_turn.status <> 'running' or v_more <= 0 or public.credit_balance(v_user) < v_more then
+  if v_turn.status <> 'running' or v_more <= 0 or public.credit_spendable(v_user) < v_more then
     return v_turn.hold_credits;
   end if;
   perform public.credit_hold(v_user, 'agent_turn', v_turn.id, v_more, 'Assistant hold');
@@ -332,7 +426,7 @@ $$;
 CREATE FUNCTION public.agent_auto_hold_cap() RETURNS integer
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'public'
-    AS $$ select 60 $$;
+    AS $$ select 7500 $$;
 
 
 SET default_tablespace = '';
@@ -414,9 +508,8 @@ begin
     raise exception 'Too many assistant requests. Try again in a few minutes.' using errcode = 'P0001';
   end if;
 
-  if public.credit_balance(v_user) < v_hold then
-    raise exception 'Not enough credits: % needed, % left. Top up on the Credits page.',
-      v_hold, public.credit_balance(v_user) using errcode = 'P0001';
+  if public.credit_spendable(v_user) < v_hold then
+    perform public.credits_short(v_hold, public.credit_spendable(v_user));
   end if;
 
   insert into public.agent_turns(session_id, number, prompt, hold_credits)
@@ -531,8 +624,7 @@ CREATE FUNCTION public.agent_credits(p_micro_usd bigint) RETURNS integer
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'public'
     AS $$
-  select case when coalesce(p_micro_usd, 0) <= 0 then 0
-              else greatest(1, ceil(p_micro_usd / 50000.0)::int) end;
+  select case when coalesce(p_micro_usd, 0) <= 0 then 0 else ceil(p_micro_usd / 400.0)::int end;
 $$;
 
 
@@ -543,7 +635,7 @@ $$;
 CREATE FUNCTION public.agent_extend_credits() RETURNS integer
     LANGUAGE sql IMMUTABLE
     SET search_path TO ''
-    AS $$ select 10 $$;
+    AS $$ select 500 $$;
 
 
 --
@@ -569,9 +661,8 @@ begin
   if not found then
     raise exception 'The assistant is not waiting for more credits.' using errcode = 'P0001';
   end if;
-  if public.credit_balance(v_user) < v_more then
-    raise exception 'Not enough credits: % needed, % left. Top up on the Credits page.',
-      v_more, public.credit_balance(v_user) using errcode = 'P0001';
+  if public.credit_spendable(v_user) < v_more then
+    perform public.credits_short(v_more, public.credit_spendable(v_user));
   end if;
   perform public.credit_hold(v_user, 'agent_turn', v_turn.id, v_more, 'Assistant hold');
   update public.agent_turns
@@ -629,7 +720,7 @@ $$;
 CREATE FUNCTION public.agent_hold_credits() RETURNS integer
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'public'
-    AS $$ select 5 $$;
+    AS $$ select 300 $$;
 
 
 --
@@ -962,7 +1053,7 @@ begin
   if v_turn.status <> 'running' or v_more <= 0
      or not exists (select 1 from public.agent_tool_calls c
                     where c.turn_id = v_turn.id and c.name in ('preview_3d', 'preview_explainer'))
-     or public.credit_balance(v_user) < v_more then
+     or public.credit_spendable(v_user) < v_more then
     return v_turn.hold_credits;
   end if;
   perform public.credit_hold(v_user, 'agent_turn', v_turn.id, v_more, 'Assistant hold (3D)');
@@ -3001,6 +3092,40 @@ $_$;
 
 
 --
+-- Name: billing_catalog_put_topup(text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.billing_catalog_put_topup(p_product_id text, p_dollars integer) RETURNS public.billing_catalog
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare
+  v_row public.billing_catalog;
+  v_slug text := 'topup-' || p_dollars;
+begin
+  if p_product_id is null or p_product_id !~ '^prod_[A-Za-z0-9]{4,64}$' then
+    raise exception 'Give the Creem product id (prod_…).' using errcode = '22023';
+  end if;
+  if p_dollars is null or p_dollars not between 1 and 1000 then
+    raise exception 'A top-up is between $1 and $1,000.' using errcode = '22023';
+  end if;
+  select * into v_row from public.billing_catalog where creem_product_id = p_product_id;
+  if found and (v_row.kind <> 'pack' or v_row.price_cents <> p_dollars * 100 or v_row.credits <> p_dollars * 1000) then
+    raise exception 'That product is already listed as something else. A price change needs a new Creem product.' using errcode = '22023';
+  end if;
+  -- One product per amount: the one it replaces stays listed for its refunds, under another slug.
+  update public.billing_catalog set on_sale = false, slug = left(v_slug || '-' || creem_product_id, 100)
+  where slug = v_slug and creem_product_id <> p_product_id;
+  insert into public.billing_catalog (creem_product_id, slug, kind, credits, price_cents, on_sale, sort)
+  values (p_product_id, v_slug, 'pack', p_dollars * 1000, p_dollars * 100, true, p_dollars)
+  on conflict (creem_product_id) do update set on_sale = true, slug = excluded.slug, sort = excluded.sort
+  returning * into v_row;
+  return v_row;
+end;
+$_$;
+
+
+--
 -- Name: billing_catalog_refuse_delete(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3278,8 +3403,8 @@ begin
   -- Job `failed` vẫn hoàn đủ: lỗi thường là của ta, không phải của người dùng.
   -- Review R5: also when exactly 1 was held (every short upload once settle_job_credits ran), and under its own ref
   -- kind, so a Retry's hold and a later settle or refund of the job never absorb or return the fee.
-  if v_was_running and v_refunded >= 1 then
-    perform public.credit_hold(v_user, 'job_fee', p_job_id, 1, 'Cancelled while running', p_job_id);
+  if v_was_running and v_refunded >= 125 then
+    perform public.credit_hold(v_user, 'job_fee', p_job_id, 125, 'Cancelled while running', p_job_id);
   end if;
   update public.tasks set status = 'cancelled', finished_at = now(), lease_until = null
   where status in ('queued', 'running') and (
@@ -3484,7 +3609,7 @@ $$;
 CREATE FUNCTION public.captions_credits(p_seconds numeric) RETURNS integer
     LANGUAGE sql IMMUTABLE
     SET search_path TO ''
-    AS $$ select greatest(1, ceil(p_seconds / 60.0)::int) $$;
+    AS $$ select 125 * greatest(1, ceil(p_seconds / 60.0)::int) $$;
 
 
 --
@@ -3512,6 +3637,7 @@ declare
   v_task uuid;
   v_used integer;
 begin
+  perform public.cmo_require_paid(public.require_user());
   -- One lock per user: two requests at once can neither both slip under the cap nor both
   -- create the same capture.
   perform public.lock_credit_owner(v_user);
@@ -3638,9 +3764,8 @@ begin
   end if;
   v_credits := public.captions_credits(p_seconds);
   perform public.lock_credit_owner(v_user);
-  if public.credit_balance(v_user) < v_credits then
-    raise exception 'Not enough credits: % needed, % left. Top up on the Credits page.',
-      v_credits, public.credit_balance(v_user) using errcode = 'P0001';
+  if public.credit_spendable(v_user) < v_credits then
+    perform public.credits_short(v_credits, public.credit_spendable(v_user));
   end if;
   insert into public.caption_translations (user_id, clip_id, credits)
   values (v_user, p_clip_id, v_credits) returning * into v_row;
@@ -4815,6 +4940,12 @@ begin
     perform public.cmo_plan_required();
   end if;
 
+  if p_kind = 'outreach_zones' and not public.cmo_paid(p_user) and (
+    exists (select 1 from public.cmo_runs r where r.user_id = p_user and r.kind = p_kind and r.status = 'done')
+    or (select count(*) from public.cmo_runs r where r.user_id = p_user and r.kind = p_kind) >= 3) then
+    perform public.cmo_plan_required();
+  end if;
+
   -- Read under the lock above, so two requests at once cannot both be the free one.
   if v_price > 0 and public.cmo_first_run_free(p_user, p_kind) then
     v_price := 0;
@@ -4822,18 +4953,12 @@ begin
     perform public.cmo_plan_required();
   end if;
 
-  -- The fair-use pause (wave 2): a used-up allowance stops new searches until the reset, not drafts of work in hand.
-  if v_price > 0 then
-    perform public.cmo_usage_paused_check(p_user, p_kind);
-  end if;
-
   if (select count(*) from public.cmo_runs
       where user_id = p_user and kind = p_kind and created_at > now() - interval '1 day') >= public.cmo_job_daily_limit(p_kind) then
     raise exception 'You have reached today''s limit for this task. Try again tomorrow.' using errcode = 'P0001';
   end if;
-  if v_price > 0 and public.credit_balance(p_user) < v_price then
-    raise exception 'Not enough credits: % needed, % left. Top up on the Credits page.',
-      v_price, public.credit_balance(p_user) using errcode = 'P0001';
+  if v_price > 0 and public.credit_spendable(p_user) < v_price then
+    perform public.credits_short(v_price, public.credit_spendable(p_user));
   end if;
 
   insert into public.cmo_runs (user_id, kind, status, input, credits)
@@ -4970,34 +5095,18 @@ CREATE FUNCTION public.cmo_first_run_free(p_user uuid, p_kind text) RETURNS bool
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  -- `reddit_scan` and `sales_scan` are read as one kind throughout: a founder who used the free scan before today
-  -- gets no second free run under the new name, and the "one more after one that found no one" rule of
-  -- 20270131020001 is kept (this body replaces that one whole, so dropping a clause here would drop it in production).
+  -- `reddit_scan` and the retired `sales_scan` are one kind throughout: the free read under the old name was the free read.
   select p_user is not null
-    and p_kind in ('plan_week', 'post_draft', 'sales_scan', 'reddit_scan')
+    and p_kind in ('plan_week', 'post_draft', 'sales_scan', 'reddit_scan', 'reddit_draft')
     and not public.cmo_paid(p_user)
-    -- The free run reads a community named in the documents onboarding writes: none yet, no free run.
+    -- The free read is of a community named in the documents onboarding writes: none yet, no free run.
     and (p_kind not in ('sales_scan', 'reddit_scan') or exists (
-      select 1 from public.marketing_documents d where d.user_id = p_user and d.kind = 'product'
-    ))
-    and (
-      not exists (
-        select 1 from public.cmo_runs r
-        where r.user_id = p_user and r.status in ('queued', 'running', 'done')
-          and (r.kind = p_kind
-            or (p_kind in ('sales_scan', 'reddit_scan') and r.kind in ('sales_scan', 'reddit_scan')))
-      )
-      -- One more free run after one that found no one (wave 2): the founder edits Strategy and tries again.
-      or (p_kind in ('sales_scan', 'reddit_scan')
-        and not exists (
-          select 1 from public.cmo_runs r
-          where r.user_id = p_user and r.kind in ('sales_scan', 'reddit_scan') and r.status in ('queued', 'running', 'done')
-            -- coalesce: a done run with no verdict (an older run) is not one that found no one.
-            and not coalesce(r.status = 'done' and r.credits = 0 and r.output->>'verdict' = 'none', false)
-        )
-        and (select count(*) from public.cmo_runs r
-             where r.user_id = p_user and r.kind in ('sales_scan', 'reddit_scan') and r.status = 'done') < 2)
-    )
+      select 1 from public.marketing_documents d where d.user_id = p_user and d.kind = 'product'))
+    and not exists (
+      select 1 from public.cmo_runs r
+      where r.user_id = p_user and r.status in ('queued', 'running', 'done')
+        and (r.kind = p_kind
+          or (p_kind in ('sales_scan', 'reddit_scan') and r.kind in ('sales_scan', 'reddit_scan'))))
     -- A failed run gives the free run back, at most twice: runs made to fail cannot become free work every day.
     and (select count(*) from public.cmo_runs r
          where r.user_id = p_user and r.status = 'failed'
@@ -5013,7 +5122,7 @@ $$;
 CREATE FUNCTION public.cmo_free_onboard_runs() RETURNS integer
     LANGUAGE sql IMMUTABLE
     SET search_path TO ''
-    AS $$ select 2 $$;
+    AS $$ select 1 $$;
 
 
 --
@@ -5146,24 +5255,9 @@ $$;
 --
 
 CREATE FUNCTION public.cmo_job_price(p_kind text) RETURNS integer
-    LANGUAGE sql IMMUTABLE
+    LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
-    AS $$
-  select case p_kind when 'plan_week' then 1 when 'post_draft' then 1 when 'sales_scan' then 5
-    when 'competitor_research' then 2 when 'pull_metrics' then 0 when 'summarize_memory' then 0 when 'review_week' then 0 when 'refresh_ingredients' then 0
-    when 'write_caption' then 1 when 'write_video_brief' then 1 when 'publish_post' then 0 when 'niche_video_research' then 2
-    when 'repurpose_post' then 1
-    when 'photo_caption' then 1
-    -- Included in the plan (wave 2); `cmo_enqueue` keeps it paid-only.
-    when 'sales_reply_drafts' then 0
-    -- The Composer's AI check (2026-11-25).
-    when 'compose_check' then 1
-    -- A Reddit post costs what a post costs: one draft, one community's rules read from the shared library.
-    when 'reddit_draft' then 1
-    -- Reading a community (2026-12-18): one listing and one rules read.
-    when 'reddit_scan' then 1
-    else 0 end
-$$;
+    AS $$ select public.work_price(p_kind) $$;
 
 
 --
@@ -5630,7 +5724,7 @@ CREATE FUNCTION public.cmo_plan_required() RETURNS void
     SET search_path TO ''
     AS $$
 begin
-  raise exception 'Pick a plan to keep going. Your first plan and drafts stay here.' using errcode = 'P0402';
+  raise exception 'Add credits to use this. Everything Ferreto found for you stays here.' using errcode = 'P0402';
 end;
 $$;
 
@@ -6300,17 +6394,17 @@ begin
   where user_id = new.user_id and status in ('queued', 'running') and created_at >= v_root.week::timestamptz;
   if v_root.spent_credits + v_in_flight + new.credits > v_root.budget_credits then
     raise exception 'This week''s credit budget (% credits) is used up. Raise it in Settings, or ask your CMO for this yourself.',
-      v_root.budget_credits using errcode = 'P0001';
+      public.credits_text(v_root.budget_credits) using errcode = 'P0001';
   end if;
 
   select weekly_credit_budget into v_budget from public.profiles where id = new.user_id;
-  v_ceiling := greatest(10, ceil(coalesce(v_budget, 0) * 0.4)::integer);
+  v_ceiling := greatest(1250, ceil(coalesce(v_budget, 0) * 0.4)::integer);
   select coalesce(sum(credits), 0)::integer into v_hour from public.cmo_runs
   where user_id = new.user_id and created_at > now() - interval '1 hour' and public.cmo_brain_started(input);
   if v_hour + new.credits > v_ceiling then
     update public.profiles set cmo_paused_at = coalesce(cmo_paused_at, now()) where id = new.user_id;
     perform public.work_order_event(v_root, 'note',
-      'Paused: your CMO started ' || (v_hour + new.credits) || ' credits of work within an hour (limit ' || v_ceiling
+      'Paused: your CMO started ' || public.credits_text(v_hour + new.credits) || ' credits of work within an hour (limit ' || public.credits_text(v_ceiling)
       || '). Resume it when you are ready.');
   end if;
   return new;
@@ -7171,35 +7265,6 @@ begin
     raise exception 'This calendar item is no longer open.' using errcode = 'P0002';
   end if;
   return v_row;
-end;
-$$;
-
-
---
--- Name: cmo_usage_paused_check(uuid, text); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.cmo_usage_paused_check(p_user uuid, p_kind text) RETURNS void
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare
-  v_usage record;
-  v_tz text;
-begin
-  if p_kind not in ('sales_scan', 'competitor_research', 'niche_video_research') then
-    return;
-  end if;
-  select * into v_usage from public.plan_usage_for(p_user);
-  if not coalesce(v_usage.paused, false) then
-    return;
-  end if;
-  select p.timezone into v_tz from public.profiles p where p.id = p_user;
-  if v_tz is null or not exists (select 1 from pg_catalog.pg_timezone_names n where n.name = v_tz) then
-    v_tz := 'UTC';
-  end if;
-  raise exception 'You used this month''s allowance. New scans start again on %.',
-    to_char(v_usage.resets_at at time zone v_tz, 'FMDD Mon') using errcode = 'P0001';
 end;
 $$;
 
@@ -8386,7 +8451,7 @@ declare
 begin
   if not public.is_paid(v_user) then
     -- P0001 so the route shows the message (lib/api/errors.ts passes it through).
-    raise exception 'API keys are part of the paid plans.' using errcode = 'P0001';
+    raise exception 'Add credits to create an API key.' using errcode = 'P0001';
   end if;
   if v_name = '' or char_length(v_name) > 60 then
     raise exception 'Name the key in 1 to 60 characters.' using errcode = '22023';
@@ -8591,9 +8656,8 @@ begin
     if public.credit_held('credit_order', v_order.id) < v_price then
       raise exception 'This job needs more credits than its estimate. Start it again.' using errcode = 'P0001';
     end if;
-  elsif public.credit_balance(v_user) < v_price then
-    raise exception 'Not enough credits: % needed, % left. Top up on the Credits page.',
-      v_price, public.credit_balance(v_user) using errcode = 'P0001';
+  elsif public.credit_spendable(v_user) < v_price then
+    perform public.credits_short(v_price, public.credit_spendable(v_user));
   end if;
 
   -- A shot that continues another (`after`) waits for it: same project and owner, still live.
@@ -8749,10 +8813,9 @@ begin
   perform public.consume_upload_reservation('sources', substring(v_source from 11), null);
 
   perform 1 from public.profiles where id = v_user for update;
-  v_balance := public.credit_balance(v_user);
+  v_balance := public.credit_spendable(v_user);
   if v_balance < v_hold then
-    raise exception 'Not enough credits: % needed, % left. Top up on the Credits page.',
-      v_hold, v_balance using errcode = 'P0001';
+    perform public.credits_short(v_hold, v_balance);
   end if;
   select plan into v_plan from public.profiles where id = v_user;
 
@@ -8812,9 +8875,8 @@ begin
   -- Cùng khoá với trigger cập nhật số dư (`profiles`), lấy ở đúng chỗ trigger đã lấy: thứ
   -- tự khoá của các flow không đổi.
   perform public.lock_credit_owner(p_user);
-  if public.credit_balance(p_user) < p_amount then
-    raise exception 'Not enough credits: % needed, % left. Top up on the Credits page.',
-      p_amount, public.credit_balance(p_user) using errcode = 'P0001';
+  if public.credit_spendable(p_user) < p_amount then
+    perform public.credits_short(p_amount, public.credit_spendable(p_user));
   end if;
   insert into public.credit_ledger (user_id, delta, reason, job_id, ref_kind, ref_id)
   values (p_user, -p_amount, p_reason, p_job_id, p_ref_kind, p_ref_id);
@@ -8914,7 +8976,7 @@ CREATE TABLE public.credit_orders (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     closed_at timestamp with time zone,
     subject text,
-    CONSTRAINT credit_orders_estimate_credits_check CHECK (((estimate_credits > 0) AND (estimate_credits <= 5000))),
+    CONSTRAINT credit_orders_estimate_credits_check CHECK (((estimate_credits > 0) AND (estimate_credits <= 625000))),
     CONSTRAINT credit_orders_kind_check CHECK ((kind = ANY (ARRAY['long_take'::text, 'explainer'::text, 'studio_video'::text]))),
     CONSTRAINT credit_orders_source_kind_check CHECK ((source_kind = ANY (ARRAY['agent_turn'::text, 'work_order'::text, 'mcp'::text]))),
     CONSTRAINT credit_orders_status_check CHECK ((status = ANY (ARRAY['open'::text, 'closed'::text]))),
@@ -8940,7 +9002,7 @@ begin
   if p_kind is null or p_kind not in ('long_take', 'explainer', 'studio_video') then
     raise exception 'Invalid job.' using errcode = '22023';
   end if;
-  if p_estimate is null or p_estimate <= 0 or p_estimate > 5000 then
+  if p_estimate is null or p_estimate <= 0 or p_estimate > 625000 then
     raise exception 'Invalid job estimate.' using errcode = '22023';
   end if;
   if p_source_kind is not null and p_source_kind not in ('agent_turn', 'work_order', 'mcp') then
@@ -9026,6 +9088,22 @@ $$;
 
 
 --
+-- Name: credit_reserve(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.credit_reserve(p_user uuid) RETURNS integer
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select 3 * (
+    (select count(*) from public.social_accounts a where a.user_id = p_user and a.status = 'connected')::integer
+      * public.work_price('account_day')
+    + (select count(*) from public.outreach_mailboxes m where m.user_id = p_user and m.disconnected_at is null)::integer
+      * public.work_price('mailbox_day'));
+$$;
+
+
+--
 -- Name: credit_settle(uuid, text, uuid, integer, text, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -9042,12 +9120,131 @@ begin
     return 0;
   end if;
   if v_delta < 0 and public.credit_balance(p_user) < -v_delta then
-    raise exception 'Not enough credits: % needed, % left. Top up on the Credits page.',
-      -v_delta, public.credit_balance(p_user) using errcode = 'P0001';
+    perform public.credits_short(-v_delta, public.credit_balance(p_user));
   end if;
   insert into public.credit_ledger (user_id, delta, reason, job_id, ref_kind, ref_id)
   values (p_user, v_delta, p_reason, p_job_id, p_ref_kind, p_ref_id);
   return v_delta;
+end;
+$$;
+
+
+--
+-- Name: credit_spendable(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.credit_spendable(p_user uuid) RETURNS integer
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select greatest(0, public.credit_balance(p_user) - public.credit_reserve(p_user));
+$$;
+
+
+--
+-- Name: credits_short(integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.credits_short(p_need integer, p_left integer) RETURNS void
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+begin
+  -- Rounded against the founder's hopes, so "0.21 needed, 0.21 left" is never what a refusal says.
+  raise exception 'Not enough credits: % needed, % left. Add credits to keep going.',
+    public.credits_text((ceil(p_need / 10.0) * 10)::integer), public.credits_text((floor(greatest(p_left, 0) / 10.0) * 10)::integer)
+    using errcode = 'P0402';
+end;
+$$;
+
+
+--
+-- Name: credits_text(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.credits_text(p_units integer) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$ select to_char(p_units / 1000.0, 'FM999,999,990.00') $$;
+
+
+--
+-- Name: credits_to_units(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.credits_to_units() RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_table text;
+  v_tables text[] := array['credit_ledger', 'profiles', 'cmo_runs', 'agent_turns', 'approvals', 'billing_catalog',
+    'caption_translations', 'credit_orders', 'creem_transactions', 'generations', 'studio_steps', 'work_orders', 'tasks'];
+begin
+  if exists (select 1 from public.work_prices) then
+    return false;
+  end if;
+  foreach v_table in array v_tables loop
+    execute format('alter table public.%I disable trigger user', v_table);
+  end loop;
+  update public.credit_ledger set delta = delta * 125 where delta <> 0;
+  update public.profiles set credit_balance = credit_balance * 125, weekly_credit_budget = weekly_credit_budget * 125;
+  update public.cmo_runs set credits = credits * 125 where credits <> 0;
+  update public.agent_turns set credits = credits * 125, hold_credits = hold_credits * 125;
+  update public.approvals set price_credits = price_credits * 125 where price_credits <> 0;
+  update public.billing_catalog set credits = credits * 125, on_sale = false;
+  update public.caption_translations set credits = credits * 125;
+  update public.credit_orders set estimate_credits = estimate_credits * 125;
+  update public.creem_transactions set granted_credits = granted_credits * 125, clawed_credits = clawed_credits * 125;
+  update public.generations set credits_reserved = credits_reserved * 125, credits_final = credits_final * 125;
+  update public.studio_steps set price_credits = price_credits * 125 where price_credits <> 0;
+  update public.work_orders set budget_credits = budget_credits * 125, spent_credits = spent_credits * 125
+    where budget_credits <> 0 or spent_credits <> 0;
+  -- Work in flight gives back what its payload says.
+  update public.tasks set payload = jsonb_set(payload, '{credits}', to_jsonb((payload->>'credits')::integer * 125))
+    where status in ('queued', 'running') and jsonb_typeof(payload->'credits') = 'number';
+  update public.ai_models set price = price
+    || jsonb_build_object('credits', (price->>'credits')::integer * 125)
+    || case when price ? 'voiceKchars' then jsonb_build_object('voiceKchars', (price->>'voiceKchars')::integer * 125)
+       else '{}'::jsonb end;
+  foreach v_table in array v_tables loop
+    execute format('alter table public.%I enable trigger user', v_table);
+  end loop;
+
+  insert into public.work_prices (kind, price, label, unit, sort, provisional) values
+    -- Measured on real runs (spec 05, §2).
+    ('post_draft', 209, 'Write a post', 'post', 10, false),
+    ('plan_week', 197, 'Plan a week', 'week', 20, false),
+    ('competitor_research', 113, 'Read what competitors do', 'time', 90, false),
+    -- Waiting for real runs.
+    ('reddit_draft', 209, 'Write a Reddit post', 'post', 30, true),
+    ('reddit_scan', 125, 'Read a community', 'community', 40, true),
+    ('compose_check', 125, 'Check a post you wrote', 'post', 50, true),
+    ('repurpose_post', 125, 'Rewrite a post for another platform', 'post', 60, true),
+    ('write_caption', 125, 'Write a caption', 'caption', 70, true),
+    ('photo_caption', 125, null, null, null, true),
+    ('account_day', 250, 'Connected account', 'day', 100, false),
+    ('mailbox_day', 250, 'Connected Gmail', 'day', 110, true),
+    ('x_link', 300, 'Post a link on X', 'post', 80, false),
+    -- Shown as the day's total, never as a price per person: Creem does not allow selling lists of people.
+    ('outreach_radar', 75, null, null, null, true),
+    -- Retired work whose price is still read by the planner.
+    ('sales_scan', 625, null, null, null, true),
+    ('niche_video_research', 250, null, null, null, true),
+    ('write_video_brief', 125, null, null, null, true),
+    -- Ours to pay.
+    ('onboard', 0, null, null, null, false),
+    ('pull_metrics', 0, null, null, null, false),
+    ('summarize_memory', 0, null, null, null, false),
+    ('review_week', 0, null, null, null, false),
+    ('refresh_ingredients', 0, null, null, null, false),
+    ('publish_post', 0, null, null, null, false),
+    ('distill_ratings', 0, null, null, null, false),
+    ('sales_reply_drafts', 0, null, null, null, false),
+    ('write_slides', 0, null, null, null, false),
+    ('outreach_zones', 0, null, null, null, false),
+    ('outreach_draft', 0, null, null, null, false);
+  return true;
 end;
 $$;
 
@@ -10588,7 +10785,7 @@ $$;
 CREATE FUNCTION public.job_hold_credits() RETURNS integer
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'public'
-    AS $$ select 10 $$;
+    AS $$ select 1250 $$;
 
 
 --
@@ -10601,6 +10798,7 @@ CREATE FUNCTION public.lapsed_outreach_mailboxes(p_limit integer DEFAULT 100) RE
     AS $$
   select m.user_id, m.zernio_account_id from public.outreach_mailboxes m
   where not public.cmo_paid(m.user_id)
+    or (m.disconnected_at is null and public.account_fee_owed(m.user_id, m.user_id, 'mailbox_day'))
   order by m.connected_at, m.user_id
   limit greatest(1, least(coalesce(p_limit, 100), 500));
 $$;
@@ -10616,7 +10814,9 @@ CREATE FUNCTION public.lapsed_social_accounts(p_limit integer DEFAULT 100) RETUR
     AS $$
   select a.id, a.user_id, a.zernio_account_id
   from public.social_accounts a
-  where not public.cmo_paid(a.user_id)
+  where a.released_at is null
+    and (not public.cmo_paid(a.user_id)
+      or (a.status = 'connected' and public.account_fee_owed(a.user_id, a.id, 'account_day')))
   order by a.connected_at nulls first, a.id
   limit greatest(1, least(coalesce(p_limit, 100), 500));
 $$;
@@ -11191,6 +11391,97 @@ $$;
 
 
 --
+-- Name: my_credit_history(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_credit_history(p_limit integer DEFAULT 50) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_since timestamptz := now() - interval '30 days';
+  v_lines jsonb;
+  v_usage jsonb;
+begin
+  if p_limit is null or p_limit not between 1 and 200 then
+    raise exception 'The limit is between 1 and 200.' using errcode = '22023';
+  end if;
+  with rows as (
+    select coalesce(case when l.ref_kind = 'account_fee' then l.external_id end, l.ref_kind || ':' || l.ref_id, l.id::text) as key,
+      min(l.ref_kind) as ref_kind, min(l.ref_id::text)::uuid as ref_id, sum(l.delta)::integer as units,
+      min(l.created_at) as at, (array_agg(l.reason order by l.created_at))[1] as reason
+    from public.credit_ledger l where l.user_id = v_user group by 1 having sum(l.delta) <> 0
+  ), named as (
+    select w.key, w.at, w.units,
+      case w.ref_kind
+        when 'cmo_run' then case r.kind
+          when 'post_draft' then 'Post' || coalesce(' for ' || to_char(c.day, 'FMDay'), '')
+          when 'plan_week' then 'Week plan'
+          when 'reddit_draft' then 'Reddit post'
+          else coalesce(p.label, 'Work by Ferreto') end
+        when 'outreach_radar' then 'Email agent, ' || to_char(w.at at time zone 'utc', 'Mon FMDD')
+        when 'agent_turn' then 'Chat'
+        when 'x_link' then 'X post with a link'
+        when 'account_fee' then w.reason
+        else case when w.ref_kind is null then w.reason else 'Video editor' end end as label,
+      case w.ref_kind
+        when 'cmo_run' then case when r.kind in ('post_draft', 'repurpose_post', 'compose_check', 'write_caption', 'photo_caption') then 'Posts'
+          when r.kind = 'plan_week' then 'Week plans' when r.kind like 'reddit%' then 'Reddit' else 'Research' end
+        when 'outreach_radar' then 'Email agent'
+        when 'agent_turn' then 'Chat'
+        when 'x_link' then 'Links on X'
+        when 'account_fee' then 'Connected accounts'
+        else case when w.ref_kind is null then null else 'Video editor' end end as work
+    from rows w
+    left join public.cmo_runs r on w.ref_kind = 'cmo_run' and r.id = w.ref_id and r.user_id = v_user
+    left join public.content_items c on r.kind = 'post_draft' and c.id::text = r.input->>'item_id' and c.user_id = v_user
+    left join public.work_prices p on p.kind = r.kind
+  )
+  select (select coalesce(jsonb_agg(jsonb_build_object('id', n.key, 'at', n.at, 'label', n.label, 'units', n.units) order by n.at desc, n.key), '[]')
+      from (select * from named order by at desc, key limit p_limit) n),
+    (select coalesce(jsonb_agg(jsonb_build_object('work', u.work, 'units', u.units) order by u.units desc), '[]')
+      from (select work, -sum(units)::integer as units from named where work is not null and at >= v_since group by work having sum(units) < 0) u)
+  into v_lines, v_usage;
+  return jsonb_build_object('lines', v_lines, 'usage', v_usage);
+end;
+$$;
+
+
+--
+-- Name: my_credits(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_credits() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_open boolean := public.cmo_paid(v_user);
+  v_spendable integer := public.credit_spendable(v_user);
+begin
+  return jsonb_build_object(
+    'open', v_open,
+    'balance', public.credit_balance(v_user),
+    'spendable', v_spendable,
+    'reserve', public.credit_reserve(v_user),
+    'accounts', (select count(*) from public.social_accounts a where a.user_id = v_user and a.status = 'connected')
+      + (select count(*) from public.outreach_mailboxes m where m.user_id = v_user and m.disconnected_at is null),
+    'released', (select count(*) from public.social_accounts a where a.user_id = v_user and a.released_at is not null)
+      + (select count(*) from public.outreach_mailboxes m where m.user_id = v_user and m.disconnected_at is not null
+         and public.account_fee_owed(v_user, v_user, 'mailbox_day')),
+    -- People a day the Email agent looks for: null while it is off.
+    'radar_per_day', (select s.per_day from public.outreach_settings s where s.user_id = v_user and s.enabled
+      and exists (select 1 from public.outreach_zones z where z.user_id = v_user and z.enabled)),
+    'prices', (select jsonb_object_agg(w.kind, w.price) from public.work_prices w
+      where w.kind in ('post_draft', 'plan_week', 'reddit_draft', 'account_day', 'mailbox_day', 'x_link', 'outreach_radar')),
+    'out', v_open and v_spendable < public.work_price('post_draft'));
+end;
+$$;
+
+
+--
 -- Name: my_email_log(integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11317,85 +11608,6 @@ CREATE FUNCTION public.my_trial_end() RETURNS timestamp with time zone
   select s.current_period_end from public.creem_subscriptions s
   where s.user_id = auth.uid() and s.status = 'trialing'
   order by s.current_period_end desc nulls last limit 1
-$$;
-
-
---
--- Name: my_usage_state(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.my_usage_state() RETURNS jsonb
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare
-  v_user uuid := public.require_user();
-  v_usage record;
-  v_paid boolean;
-  v_free_scan text;
-  v_blocked boolean := false;
-  v_reason text;
-  v_stopped text[] := '{}';
-  v_works text[] := array['read', 'edit', 'copy_drafts'];
-begin
-  select * into v_usage from public.plan_usage_for(v_user);
-  v_paid := public.cmo_paid(v_user);
-
-  if v_usage.plan = 'pro' then
-    if v_usage.paused then
-      -- `cmo_usage_paused_check` refuses these kinds at 100%; drafts of what the founder already has still run.
-      v_blocked := true;
-      v_reason := 'allowance_used';
-      v_stopped := array['reddit_scan', 'research'];
-      v_works := v_works || array['post_drafts'];
-    else
-      v_works := v_works || array['reddit_scan', 'research', 'post_drafts'];
-    end if;
-  elsif not v_paid then
-    v_free_scan := case
-      when exists (select 1 from public.cmo_runs r
-                   where r.user_id = v_user and r.kind in ('sales_scan', 'reddit_scan') and r.status in ('queued', 'running'))
-        then 'running'
-      when public.cmo_first_run_free(v_user, 'reddit_scan') then 'available'
-      when not exists (select 1 from public.cmo_runs r
-                       where r.user_id = v_user and r.kind in ('sales_scan', 'reddit_scan') and r.status = 'done')
-           and not exists (select 1 from public.marketing_documents d
-                           where d.user_id = v_user and d.kind = 'product')
-        -- Onboarding has not written the product document yet: the free run is still to come.
-        then 'not_ready'
-      -- Review of #241: three failed runs also end the free run (`cmo_first_run_free`), but nothing was found, so it
-      -- is not "used": the screens lock nothing and the run's own refusal says what happened.
-      when not exists (select 1 from public.cmo_runs r
-                       where r.user_id = v_user and r.kind in ('sales_scan', 'reddit_scan') and r.status = 'done')
-        then 'failed'
-      else 'used'
-    end;
-    if v_free_scan = 'used' then
-      v_blocked := true;
-      v_reason := 'free_scan_used';
-      v_stopped := array['reddit_scan'];
-    end if;
-    if public.cmo_first_run_free(v_user, 'post_draft') then
-      v_works := v_works || array['post_drafts'];
-    elsif v_blocked then
-      v_stopped := v_stopped || array['post_drafts'];
-    end if;
-  end if;
-
-  return jsonb_build_object(
-    'plan', v_usage.plan,
-    'interval', v_usage."interval",
-    'used', v_usage.used,
-    'allowance', v_usage.allowance,
-    'percent', v_usage.percent,
-    'resets_at', v_usage.resets_at,
-    'blocked', v_blocked,
-    'reason', v_reason,
-    'stopped', to_jsonb(v_stopped),
-    'still_works', to_jsonb(v_works),
-    'free_scan', v_free_scan
-  );
-end;
 $$;
 
 
@@ -12143,6 +12355,26 @@ $$;
 
 
 --
+-- Name: outreach_demo_people(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_demo_people() RETURNS SETOF jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select jsonb_build_object('id', p.id, 'name', p.name, 'site', p.site, 'source_url', null, 'signal', p.signal,
+      'person_name', p.person_name, 'email', regexp_replace(p.email, '^(.)[^@]*', '\1•••'), 'email_label', p.email_label,
+      'email_source', p.email_source, 'state', p.state, 'drop_reason', null, 'not_fit_reason', null, 'backups', '[]'::jsonb,
+      'zone_id', p.zone_id, 'created_at', p.created_at, 'draft_subject', p.draft_subject, 'draft_body', p.draft_body,
+      'draft_edited_at', null, 'about', p.about, 'why', p.why, 'fit_reason', null)
+  from public.outreach_people p
+  where p.user_id = public.require_user() and p.task_id = public.outreach_preview_task(public.require_user())
+    and p.state in ('waiting', 'unchecked') and p.draft_at is not null
+  order by (p.why is null), p.created_at;
+$$;
+
+
+--
 -- Name: outreach_draft_edit(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12182,7 +12414,7 @@ declare
   v_user uuid := public.require_user();
 begin
   if not public.cmo_paid(v_user) then
-    raise exception 'Pick a plan to have emails written.' using errcode = 'P0001';
+    perform public.cmo_plan_required();
   end if;
   update public.outreach_people
   set draft_subject = null, draft_body = null, draft_at = null, draft_edited_at = null,
@@ -12518,6 +12750,7 @@ begin
   values (p_user, p_account, lower(btrim(p_address)))
   on conflict (user_id) do update set zernio_account_id = excluded.zernio_account_id, address = excluded.address,
     connected_at = now(), disconnected_at = null;
+  perform public.account_fee_take(p_user, p_user, 'mailbox_day', 'Gmail');
   return case when v_old is distinct from p_account then v_old end;
 end;
 $$;
@@ -12586,6 +12819,16 @@ CREATE FUNCTION public.outreach_open() RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$ select public.cmo_paid(auth.uid()) $$;
+
+
+--
+-- Name: outreach_per_day_default(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_per_day_default() RETURNS integer
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$ select 10 $$;
 
 
 --
@@ -12830,36 +13073,6 @@ $$;
 
 
 --
--- Name: outreach_preview(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.outreach_preview() RETURNS jsonb
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-declare
-  v_user uuid := public.require_user();
-  v_task uuid := public.outreach_preview_task(v_user);
-  v_running boolean;
-  v_rows jsonb;
-begin
-  -- Work older than 30 minutes is not coming while they look at the page.
-  v_running := exists (select 1 from public.tasks where id = v_task and status in ('queued', 'running')
-      and created_at > now() - interval '30 minutes')
-    or exists (select 1 from public.cmo_runs where user_id = v_user and kind in ('outreach_zones', 'outreach_draft')
-      and status in ('queued', 'running') and created_at > now() - interval '30 minutes');
-  select coalesce(jsonb_agg(jsonb_build_object('name', coalesce(nullif(p.name, ''), p.site), 'about', p.about, 'why', p.why,
-      'subject', p.draft_subject, 'body', p.draft_body) order by (p.why is null), p.created_at), '[]'::jsonb) into v_rows
-  from public.outreach_people p
-  where p.user_id = v_user and p.task_id = v_task and p.state in ('waiting', 'unchecked') and p.draft_at is not null;
-  return jsonb_build_object('running', v_running, 'total', jsonb_array_length(v_rows), 'shown', v_rows->0,
-    'locked', coalesce((select jsonb_agg(x.r->'about' order by x.n) from jsonb_array_elements(v_rows) with ordinality x(r, n)
-      where x.n > 1), '[]'::jsonb));
-end;
-$$;
-
-
---
 -- Name: outreach_preview_task(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13001,7 +13214,7 @@ CREATE FUNCTION public.outreach_radar_need(p_user uuid) RETURNS integer
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  select greatest(0, coalesce((select s.per_day from public.outreach_settings s where s.user_id = p_user), 30)
+  select greatest(0, coalesce((select s.per_day from public.outreach_settings s where s.user_id = p_user), public.outreach_per_day_default())
     - (select count(*)::int from public.outreach_people p where p.user_id = p_user and p.state in ('waiting', 'unchecked'))
     - public.outreach_followups_due(p_user))
 $$;
@@ -13043,9 +13256,9 @@ $$;
 --
 
 CREATE FUNCTION public.outreach_radar_price() RETURNS integer
-    LANGUAGE sql IMMUTABLE
+    LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
-    AS $$ select 0 $$;
+    AS $$ select public.work_price('outreach_radar') $$;
 
 
 --
@@ -13088,11 +13301,14 @@ begin
     return null;
   end if;
 
+  if public.outreach_radar_price() > 0 then
+    v_need := least(v_need, greatest(1, public.credit_spendable(p_user) / public.outreach_radar_price()));
+  end if;
   v_task := gen_random_uuid();
   begin
     v_hold := public.credit_hold(p_user, 'outreach_radar', v_task, v_need * public.outreach_radar_price(),
       'Outreach radar');
-  exception when sqlstate 'P0001' then
+  exception when sqlstate 'P0402' then
     update public.outreach_settings set status = 'no_credits', updated_at = now(),
       status_detail = jsonb_build_object('need', v_need)
     where user_id = p_user;
@@ -13194,7 +13410,7 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended(v_user::text || ':outreach_send', 1713));
   if not public.cmo_paid(v_user) then
-    raise exception 'Pick a plan to send emails.' using errcode = 'P0001';
+    perform public.cmo_plan_required();
   end if;
   select * into v_person from public.outreach_people where id = p_person and user_id = v_user for update;
   if not found then
@@ -13377,7 +13593,7 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended(v_user::text || ':outreach_send', 1713));
   if not public.cmo_paid(v_user) then
-    raise exception 'Pick a plan to send emails.' using errcode = 'P0001';
+    perform public.cmo_plan_required();
   end if;
   select * into v_person from public.outreach_people where id = p_person and user_id = v_user for update;
   if not found then
@@ -13463,7 +13679,7 @@ CREATE FUNCTION public.outreach_send_cap(p_user uuid) RETURNS integer
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  select least(coalesce((select per_day from public.outreach_settings where user_id = p_user), 30), 200)
+  select least(coalesce((select per_day from public.outreach_settings where user_id = p_user), public.outreach_per_day_default()), 200)
 $$;
 
 
@@ -14212,104 +14428,6 @@ CREATE FUNCTION public.plan_snapshot(p_root uuid) RETURNS jsonb
     and c.day between r.week and r.week + 6 and c.status <> 'skipped'
   where r.id = p_root and r.parent_id is null
   group by r.id, r.week, r.title, g.goal
-$$;
-
-
---
--- Name: plan_usage(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.plan_usage() RETURNS TABLE(plan text, "interval" text, used integer, allowance integer, percent integer, resets_at timestamp with time zone, paused boolean)
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-  select * from public.plan_usage_for(public.require_user());
-$$;
-
-
---
--- Name: plan_usage_for(uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.plan_usage_for(p_user uuid) RETURNS TABLE(plan text, "interval" text, used integer, allowance integer, percent integer, resets_at timestamp with time zone, paused boolean)
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare
-  v_plan text;
-  v_sub public.creem_subscriptions;
-  v_allowance integer;
-  v_start timestamptz;
-  v_reset timestamptz;
-  v_months integer;
-  v_used integer;
-begin
-  select p.plan into v_plan from public.profiles p where p.id = p_user;
-  if v_plan is null or v_plan not in ('starter', 'creator') then
-    -- A free account's runs are its free ones (they cost 0): nothing to measure, nothing to pause.
-    return query select 'free'::text, null::text, 0, 0, 0, null::timestamptz, false;
-    return;
-  end if;
-
-  -- The subscription `recompute_plan` would pick: the best plan still in force.
-  select s.* into v_sub from public.creem_subscriptions s
-  where s.user_id = p_user and s.status in ('active', 'trialing', 'scheduled_cancel', 'past_due')
-  order by case s.plan when 'creator' then 2 else 1 end desc, s.status_priority, s.provider_event_at desc
-  limit 1;
-
-  if v_sub.subscription_id is not null then
-    select c.credits into v_allowance from public.billing_catalog c where c.creem_product_id = v_sub.product_id;
-  end if;
-  if v_allowance is null then
-    -- No subscription row (a plan set by hand) or a product no longer listed: the plan's monthly row on sale.
-    select c.credits into v_allowance from public.billing_catalog c
-    where c.kind = 'plan' and c.plan_id = v_plan and c.on_sale
-    order by (c."interval" = 'month') desc, c.sort limit 1;
-  end if;
-
-  if v_sub."interval" in ('quarter', 'year') and v_sub.grant_anchor is not null then
-    -- Whole months since the year was paid: the current month of the year starts there.
-    v_months := (extract(year from age(now(), v_sub.grant_anchor)) * 12 + extract(month from age(now(), v_sub.grant_anchor)))::integer;
-    v_start := v_sub.grant_anchor + make_interval(months => greatest(v_months, 0));
-    v_reset := v_start + interval '1 month';
-  elsif v_sub."interval" in ('quarter', 'year') and v_sub.current_period_end is not null and v_sub.current_period_end > now() then
-    -- A year not anchored yet: step back from its end, a month at a time, to the month running now.
-    v_reset := v_sub.current_period_end;
-    while v_reset - interval '1 month' > now() loop
-      v_reset := v_reset - interval '1 month';
-    end loop;
-    v_start := v_reset - interval '1 month';
-  elsif v_sub.current_period_end is not null and v_sub.current_period_end > now() then
-    v_reset := v_sub.current_period_end;
-    v_start := v_reset - interval '1 month';
-  else
-    v_start := date_trunc('month', now());
-    v_reset := v_start + interval '1 month';
-  end if;
-
-  -- A credit pack paid this period raises this period's allowance (owner, 2026-11-19): buying one lifts the pause.
-  -- Its credits net of any refund or dispute; a pack bought last month does not carry over.
-  v_allowance := coalesce(v_allowance, 0) + coalesce((
-    select sum(greatest(t.granted_credits - t.clawed_credits, 0))::integer
-    from public.creem_transactions t
-    join public.billing_catalog c on c.creem_product_id = t.product_id and c.kind = 'pack'
-    where t.user_id = p_user and t.paid_at >= v_start), 0);
-
-  -- Debits of work only (`ref_kind` set); grants, packs and claw-backs carry no ref and are not usage.
-  select greatest(coalesce(-sum(l.delta), 0), 0)::integer into v_used
-  from public.credit_ledger l
-  where l.user_id = p_user and l.ref_kind is not null and l.created_at >= v_start;
-
-  v_allowance := coalesce(v_allowance, 0);
-  return query select
-    'pro'::text,
-    coalesce(v_sub."interval", 'month'),
-    v_used,
-    v_allowance,
-    case when v_allowance > 0 then least(100, (v_used * 100) / v_allowance) else 0 end,
-    v_reset,
-    v_allowance > 0 and v_used >= v_allowance;
-end;
 $$;
 
 
@@ -15448,6 +15566,24 @@ $$;
 
 
 --
+-- Name: price_list(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.price_list() RETURNS TABLE(kind text, label text, unit text, price integer)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select x.kind, x.label, x.unit, x.price from (
+    select 'email_agent_day' as kind, 'The Email agent, a full day' as label, 'day' as unit,
+      p.price * public.outreach_per_day_default() as price, 0 as sort
+    from public.work_prices p where p.kind = 'outreach_radar'
+    union all
+    select p.kind, p.label, p.unit, p.price, p.sort from public.work_prices p where p.sort is not null) x
+  order by x.sort;
+$$;
+
+
+--
 -- Name: process_creem_event(text, text, timestamp with time zone, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -15522,6 +15658,7 @@ begin
    if v_rows=0 then v_clawed:=0; end if;
   end if;
   update public.creem_transactions set refunded_amount=v_refund,clawed_credits=clawed_credits+v_clawed where transaction_id=v_tran_id;
+  perform public.recompute_plan(v_user);
   v_result := jsonb_build_object('ok',true,'credits',-v_clawed);
   insert into public.creem_webhook_receipts(event_id,event_type,occurred_at,user_id,result) values(p_event_id,p_event_type,p_event_at,v_user,v_result);
   return v_result;
@@ -15580,13 +15717,14 @@ begin
    values(v_tran_id,v_order_id,v_customer,v_user,v_product,v_amount,p_object#>>'{order,currency}',p_event_at)
    on conflict(transaction_id) do nothing;
    insert into public.credit_ledger(user_id,delta,reason,external_id)
-   values(v_user,v_catalog.credits,'Credit pack purchase','creem:order:'||v_order_id)
+   values(v_user,v_catalog.credits,'Credits added','creem:order:'||v_order_id)
    on conflict(external_id) where external_id is not null do nothing;
    get diagnostics v_rows=row_count;
    if v_rows=1 then
     v_granted := v_catalog.credits;
     update public.creem_transactions set granted_credits=granted_credits+v_granted where transaction_id=v_tran_id;
    end if;
+   perform public.recompute_plan(v_user);
   end if;
  else
   v_sub_id := nullif(p_object->>'id','');
@@ -17074,6 +17212,12 @@ begin
   select s.plan into v_plan from public.creem_subscriptions s
    where s.user_id = p_user and s.status in ('active', 'trialing', 'scheduled_cancel', 'past_due')
    order by case s.plan when 'creator' then 2 else 1 end desc limit 1;
+  -- Topped up and not refunded in full: open for good, at any balance.
+  if v_plan is null and exists (
+    select 1 from public.creem_transactions t join public.billing_catalog c on c.creem_product_id = t.product_id and c.kind = 'pack'
+    where t.user_id = p_user and t.amount > 0 and t.refunded_amount < t.amount) then
+    v_plan := 'starter';
+  end if;
   update public.profiles set plan = coalesce(v_plan, 'free') where id = p_user;
   return coalesce(v_plan, 'free');
 end;
@@ -17689,6 +17833,7 @@ declare
   v_task_id uuid := gen_random_uuid();
   v_object text;
 begin
+  perform public.cmo_require_paid(public.require_user());
   if p_request_id is null then
     raise exception 'Missing request id.' using errcode = '22023';
   end if;
@@ -17853,9 +17998,8 @@ begin
     return jsonb_build_object('task_id', v_task.id, 'credits', (v_task.payload ->> 'credits')::int);
   end if;
 
-  if public.credit_balance(v_user) < v_credits then
-    raise exception 'Not enough credits: % needed, % left. Top up on the Credits page.',
-      v_credits, public.credit_balance(v_user) using errcode = 'P0001';
+  if public.credit_spendable(v_user) < v_credits then
+    perform public.credits_short(v_credits, public.credit_spendable(v_user));
   end if;
   insert into public.tasks (user_id, kind, clip_id, job_id, asset_id, payload, status, request_id)
   values (v_user, 'transcribe_media', p_clip_id, v_clip.job_id, p_media_id,
@@ -17880,6 +18024,7 @@ declare
   v_user uuid := public.require_user();
   v_asset public.media_assets;
 begin
+  perform public.cmo_require_paid(public.require_user());
   select * into v_asset from public.media_assets
   where id = p_media_id and user_id = v_user and status <> 'rejected' and storage_path like 'media/%';
   if not found then
@@ -17930,6 +18075,7 @@ declare
   v_row public.upload_reservations;
   v_parts text[] := string_to_array(coalesce(p_object_name, ''), '/');
 begin
+  perform public.cmo_require_paid(public.require_user());
   -- A photo of a text post (20270121040000): a JPEG or PNG of 10 MB at most, under a post of the founder's that is in
   -- review or approved. Photo posts were deleted in wave 4b.
   if p_bucket = 'photos' then
@@ -18190,11 +18336,10 @@ begin
   -- đúng phần còn thiếu để một job không bao giờ bị tính tiền hai lần.
   v_spent := public.job_credits_spent(p_job_id);
   if v_spent < v_hold then
-    v_balance := public.credit_balance(v_user);
+    v_balance := public.credit_spendable(v_user);
 
     if v_balance < v_hold - v_spent then
-      raise exception 'Not enough credits: % needed, % left. Top up on the Credits page.',
-        v_hold - v_spent, v_balance using errcode = 'P0001';
+      perform public.credits_short(v_hold - v_spent, v_balance);
     end if;
 
     perform public.credit_hold(v_user, 'job', p_job_id, v_hold - v_spent, 'Hold for retry', p_job_id);
@@ -18520,8 +18665,8 @@ CREATE FUNCTION public.save_cmo_settings(p_weekly_credit_budget integer, p_timez
 declare
   v_user uuid := public.require_user();
 begin
-  if p_weekly_credit_budget is null or p_weekly_credit_budget < 0 or p_weekly_credit_budget > 10000 then
-    raise exception 'The weekly budget must be between 0 and 10,000 credits.' using errcode = '22023';
+  if p_weekly_credit_budget is null or p_weekly_credit_budget < 0 or p_weekly_credit_budget > 1250000 then
+    raise exception 'The weekly budget must be between 0 and 1,250 credits.' using errcode = '22023';
   end if;
   -- pg_timezone_names is the list `at time zone` accepts; an unknown name would fail every digest later.
   if p_timezone is null or not exists (select 1 from pg_catalog.pg_timezone_names where name = p_timezone) then
@@ -18567,8 +18712,8 @@ begin
   end if;
   if p_patch ? 'weekly_credit_budget' then
     v_budget := (p_patch->>'weekly_credit_budget')::integer;
-    if v_budget is null or v_budget < 0 or v_budget > 10000 then
-      raise exception 'The weekly budget must be between 0 and 10,000 credits.' using errcode = '22023';
+    if v_budget is null or v_budget < 0 or v_budget > 1250000 then
+      raise exception 'The weekly budget must be between 0 and 1,250 credits.' using errcode = '22023';
     end if;
   end if;
   if p_patch ? 'timezone' then
@@ -19111,6 +19256,8 @@ begin
     for update skip locked
   loop
     perform public.schedule_miss(v_slot, case when v_slot.status = 'proposed' then null
+      when exists (select 1 from public.social_accounts a where a.id = v_slot.account_id and a.released_at is not null)
+        then 'Your credits ran out, so this account was disconnected.'
       else 'It could not go out within its time window.' end);
     v_missed := v_missed + 1;
   end loop;
@@ -19119,6 +19266,8 @@ begin
     select s.* from public.schedule_slots s
     where s.status = 'waiting' and s.publish_at + make_interval(secs => s.jitter_seconds) <= now()
       and now() < s.window_ends_at and not public.cmo_paused(s.user_id)
+      -- The account was disconnected when the credits ran out: the post waits for it until its window closes.
+      and not exists (select 1 from public.social_accounts a where a.id = s.account_id and a.released_at is not null)
     order by s.publish_at limit 100
     for update skip locked
   loop
@@ -19974,6 +20123,38 @@ $$;
 
 
 --
+-- Name: schedule_x_link_charge(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.schedule_x_link_charge() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_slot public.schedule_slots := case when tg_op = 'DELETE' then old else new end;
+  v_content jsonb;
+begin
+  if v_slot.platform <> 'x' then
+    return null;
+  end if;
+  if tg_op <> 'DELETE' and v_slot.status = 'waiting' and v_slot.mode = 'publish' then
+    v_content := public.schedule_content(v_slot.deliverable_id, 'x');
+    if public.text_has_link(coalesce(v_content->>'text', '') || ' ' || coalesce(v_content->>'thread', ''))
+      and public.credit_held('x_link', v_slot.id) = 0 then
+      perform public.credit_hold(v_slot.user_id, 'x_link', v_slot.id, public.work_price('x_link'), 'X post with a link');
+    end if;
+  elsif (tg_op = 'DELETE' and v_slot.status in ('proposed', 'waiting', 'due'))
+    or (tg_op <> 'DELETE' and v_slot.status in ('proposed', 'missed', 'failed', 'cancelled')) then
+    if public.credit_held('x_link', v_slot.id) > 0 and exists (select 1 from auth.users where id = v_slot.user_id) then
+      perform public.credit_refund(v_slot.user_id, 'x_link', v_slot.id, 'Refund: the X post did not go out');
+    end if;
+  end if;
+  return null;
+end;
+$$;
+
+
+--
 -- Name: send_feedback(text, text, text, text, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -20189,12 +20370,12 @@ begin
     v_ok := null;
   else
     -- 1 credit = 1 phút nguồn, làm tròn lên. Video 30 giây vẫn tính 1 phút.
-    v_actual := greatest(1, ceil(coalesce(p_duration_seconds, 0) / 60.0)::int);
+    v_actual := 125 * greatest(1, ceil(coalesce(p_duration_seconds, 0) / 60.0)::int);
     v_spent := public.job_credits_spent(p_job_id);
     v_diff := v_actual - v_spent;
     v_ok := true;
 
-    if v_diff > 0 and public.credit_balance(v_user) < v_diff then
+    if v_diff > 0 and public.credit_spendable(v_user) < v_diff then
       perform public.credit_refund(v_user, 'job', p_job_id, 'Refund: not enough credits for the real length', p_job_id);
       v_ok := false;
     elsif v_diff <> 0 then
@@ -20602,7 +20783,7 @@ begin
     raise exception 'Unknown account status.' using errcode = '22023';
   end if;
   update public.social_accounts set status = p_status, updated_at = now()
-  where zernio_account_id = p_zernio_account_id returning * into v_account;
+  where zernio_account_id = p_zernio_account_id and released_at is null returning * into v_account;
   if v_account.id is null or p_status = 'connected' then
     return 0;
   end if;
@@ -20612,6 +20793,24 @@ begin
     v_n := v_n + 1;
   end loop;
   return v_n;
+end;
+$$;
+
+
+--
+-- Name: social_account_release(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.social_account_release(p_user uuid, p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  update public.social_accounts set status = 'disconnected', released_at = now(), updated_at = now()
+  where id = p_id and user_id = p_user;
+  if not found then
+    raise exception 'Account not found.' using errcode = 'P0002';
+  end if;
 end;
 $$;
 
@@ -20645,6 +20844,7 @@ CREATE TABLE public.social_accounts (
     status text DEFAULT 'connected'::text NOT NULL,
     connected_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    released_at timestamp with time zone,
     CONSTRAINT social_accounts_avatar_url_check CHECK (((avatar_url ~ '^https://'::text) AND (char_length(avatar_url) <= 1000))),
     CONSTRAINT social_accounts_handle_check CHECK (((char_length(handle) >= 1) AND (char_length(handle) <= 100))),
     CONSTRAINT social_accounts_platform_check CHECK ((platform = ANY (ARRAY['x'::text, 'threads'::text, 'linkedin'::text, 'facebook'::text, 'tiktok'::text, 'youtube'::text, 'instagram'::text]))),
@@ -20678,11 +20878,15 @@ begin
   insert into public.social_accounts (user_id, platform, handle, avatar_url, zernio_account_id)
   values (p_user, p_platform, left(trim(p_handle), 100), nullif(trim(coalesce(p_avatar_url, '')), ''), p_zernio_account_id)
   on conflict (user_id, platform) do update
-    set handle = excluded.handle, avatar_url = excluded.avatar_url, zernio_account_id = excluded.zernio_account_id,
+    set handle = excluded.handle, released_at = null, avatar_url = excluded.avatar_url, zernio_account_id = excluded.zernio_account_id,
         status = 'connected', connected_at = case when social_accounts.zernio_account_id = excluded.zernio_account_id
           then social_accounts.connected_at else now() end,
         updated_at = now()
   returning * into v_row;
+  if v_row.status = 'connected' then
+    -- Today, from the first minute: Zernio bills the day an account connects.
+    perform public.account_fee_take(p_user, v_row.id, 'account_day', public.schedule_platform_label(p_platform));
+  end if;
   if v_row.status = 'connected' then
     for v_d in
       select d.id from public.deliverables d
@@ -21005,7 +21209,7 @@ $$;
 CREATE FUNCTION public.studio_plan_hold() RETURNS integer
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'public'
-    AS $$ select 5 $$;
+    AS $$ select 625 $$;
 
 
 --
@@ -21330,7 +21534,7 @@ $$;
 CREATE FUNCTION public.studio_video_budget() RETURNS integer
     LANGUAGE sql IMMUTABLE
     SET search_path TO ''
-    AS $$ select 60 $$;
+    AS $$ select 7500 $$;
 
 
 --
@@ -21658,6 +21862,19 @@ $$;
 
 
 --
+-- Name: text_has_link(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.text_has_link(p_text text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  select coalesce(p_text, '') ~* '(https?://|\mwww\.)\S'
+    or coalesce(p_text, '') ~* '(^|[\s(])[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)*\.(com|net|org|io|ai|co|app|dev|so|gg|me|xyz|us|uk|shop|agency|studio|site|tech)(/|\M)';
+$$;
+
+
+--
 -- Name: thread_valid(jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -21674,13 +21891,32 @@ $$;
 
 
 --
+-- Name: topup_check(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.topup_check() RETURNS void
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_user uuid := public.require_user();
+begin
+  if (select u.created_at from auth.users u where u.id = v_user) > now() - interval '7 days'
+    and (select count(*) from public.creem_transactions t where t.user_id = v_user and t.paid_at > now() - interval '1 day') >= 3 then
+    raise exception 'New accounts can add credits three times a day. Try again tomorrow, or write to support.' using errcode = 'P0001';
+  end if;
+end;
+$$;
+
+
+--
 -- Name: trial_credits(); Type: FUNCTION; Schema: public; Owner: -
 --
 
 CREATE FUNCTION public.trial_credits() RETURNS integer
     LANGUAGE sql IMMUTABLE
     SET search_path TO ''
-    AS $$ select 60 $$;
+    AS $$ select 7500 $$;
 
 
 --
@@ -22064,7 +22300,7 @@ begin
       select sum(budget_credits - spent_credits) from public.work_orders
       where parent_id = p_parent and status not in ('done', 'failed', 'cancelled')), 0);
     if coalesce(p_budget, 0) > 0 and p_budget > v_free then
-      raise exception 'The parent order has % credits left to hand out.', greatest(v_free, 0) using errcode = 'P0001';
+      raise exception 'The parent order has % credits left to hand out.', public.credits_text(greatest(v_free, 0)::integer) using errcode = 'P0001';
     end if;
   end if;
   if exists (select 1 from unnest(coalesce(p_depends_on, '{}')) d(id)
@@ -22375,7 +22611,7 @@ begin
   loop
     if v_row.spent_credits > v_row.budget_credits and v_row.spent_credits - p_credits <= v_row.budget_credits then
       perform public.work_order_event(v_row, 'note',
-        'Over budget: “' || v_row.title || '” used ' || v_row.spent_credits || ' of ' || v_row.budget_credits || ' credits');
+        'Over budget: “' || v_row.title || '” used ' || public.credits_text(v_row.spent_credits) || ' of ' || public.credits_text(v_row.budget_credits) || ' credits');
     end if;
     v_within := v_within and v_row.spent_credits <= v_row.budget_credits;
   end loop;
@@ -22871,6 +23107,27 @@ $$;
 
 
 --
+-- Name: work_price(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.work_price(p_kind text) RETURNS integer
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_price integer;
+begin
+  select w.price into v_price from public.work_prices w where w.kind = p_kind;
+  if v_price is null then
+    -- Work nobody priced must not run for free.
+    raise exception 'Unknown task.' using errcode = '22023';
+  end if;
+  return v_price;
+end;
+$$;
+
+
+--
 -- Name: write_budget_bytes(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -23055,7 +23312,7 @@ CREATE TABLE public.profiles (
     credit_balance integer DEFAULT 0 NOT NULL,
     retention_from timestamp with time zone DEFAULT now() NOT NULL,
     retention_exempt boolean DEFAULT false NOT NULL,
-    weekly_credit_budget integer DEFAULT 80 NOT NULL,
+    weekly_credit_budget integer DEFAULT 10000 NOT NULL,
     timezone text DEFAULT 'UTC'::text NOT NULL,
     digest_hour smallint DEFAULT 8,
     cmo_paused_at timestamp with time zone,
@@ -23097,7 +23354,7 @@ CREATE TABLE public.profiles (
     CONSTRAINT profiles_sells_to_check CHECK (((sells_to IS NULL) OR ((char_length(sells_to) >= 1) AND (char_length(sells_to) <= 160)))),
     CONSTRAINT profiles_timezone_check CHECK (((char_length(timezone) >= 1) AND (char_length(timezone) <= 64))),
     CONSTRAINT profiles_timezone_source_check CHECK ((timezone_source = ANY (ARRAY['default'::text, 'browser'::text, 'founder'::text]))),
-    CONSTRAINT profiles_weekly_credit_budget_check CHECK (((weekly_credit_budget >= 0) AND (weekly_credit_budget <= 10000))),
+    CONSTRAINT profiles_weekly_credit_budget_check CHECK (((weekly_credit_budget >= 0) AND (weekly_credit_budget <= 1250000))),
     CONSTRAINT profiles_x_handle_check CHECK (((x_handle IS NULL) OR (x_handle ~ '^[A-Za-z0-9_]{1,15}$'::text)))
 );
 
@@ -23429,7 +23686,7 @@ CREATE TABLE public.credit_ledger (
     external_id text,
     ref_kind text,
     ref_id uuid,
-    CONSTRAINT credit_ledger_ref_kind_check CHECK ((ref_kind = ANY (ARRAY['job'::text, 'job_fee'::text, 'generation'::text, 'captions'::text, 'caption_translation'::text, 'agent_turn'::text, 'cmo_run'::text, 'work_order'::text, 'credit_order'::text, 'outreach_radar'::text]))),
+    CONSTRAINT credit_ledger_ref_kind_check CHECK ((ref_kind = ANY (ARRAY['job'::text, 'job_fee'::text, 'generation'::text, 'captions'::text, 'caption_translation'::text, 'agent_turn'::text, 'cmo_run'::text, 'work_order'::text, 'credit_order'::text, 'outreach_radar'::text, 'account_fee'::text, 'x_link'::text]))),
     CONSTRAINT credit_ledger_ref_pair CHECK (((ref_kind IS NULL) = (ref_id IS NULL)))
 );
 
@@ -23998,7 +24255,7 @@ CREATE TABLE public.outreach_people (
 CREATE TABLE public.outreach_settings (
     user_id uuid NOT NULL,
     enabled boolean DEFAULT true NOT NULL,
-    per_day integer DEFAULT 30 NOT NULL,
+    per_day integer DEFAULT 10 NOT NULL,
     location text,
     zones_edited_at timestamp with time zone,
     last_run_on date,
@@ -24463,6 +24720,25 @@ CREATE TABLE public.work_order_usage (
     CONSTRAINT work_order_usage_micro_usd_check CHECK ((micro_usd >= 0)),
     CONSTRAINT work_order_usage_model_check CHECK (((char_length(model) >= 1) AND (char_length(model) <= 64))),
     CONSTRAINT work_order_usage_output_tokens_check CHECK ((output_tokens >= 0))
+);
+
+
+--
+-- Name: work_prices; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.work_prices (
+    kind text NOT NULL,
+    price integer NOT NULL,
+    label text,
+    unit text,
+    sort integer,
+    provisional boolean DEFAULT true NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT work_prices_kind_check CHECK ((kind ~ '^[a-z_]{1,40}$'::text)),
+    CONSTRAINT work_prices_label_check CHECK (((char_length(label) >= 1) AND (char_length(label) <= 80))),
+    CONSTRAINT work_prices_price_check CHECK (((price >= 0) AND (price <= 1000000))),
+    CONSTRAINT work_prices_unit_check CHECK (((char_length(unit) >= 1) AND (char_length(unit) <= 40)))
 );
 
 
@@ -25612,6 +25888,14 @@ ALTER TABLE ONLY public.work_order_usage
 
 ALTER TABLE ONLY public.work_orders
     ADD CONSTRAINT work_orders_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: work_prices work_prices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.work_prices
+    ADD CONSTRAINT work_prices_pkey PRIMARY KEY (kind);
 
 
 --
@@ -27314,6 +27598,13 @@ CREATE TRIGGER schedule_follow_deliverable AFTER INSERT OR UPDATE OF status ON p
 --
 
 CREATE TRIGGER schedule_slots_paywall BEFORE INSERT OR UPDATE OF status ON public.schedule_slots FOR EACH ROW EXECUTE FUNCTION public.paywall_on_send();
+
+
+--
+-- Name: schedule_slots schedule_slots_x_link; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER schedule_slots_x_link AFTER INSERT OR DELETE OR UPDATE OF status ON public.schedule_slots FOR EACH ROW EXECUTE FUNCTION public.schedule_x_link_charge();
 
 
 --
@@ -29581,6 +29872,19 @@ ALTER TABLE public.work_order_usage ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.work_orders ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: work_prices; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.work_prices ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: work_prices work_prices_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY work_prices_read ON public.work_prices FOR SELECT TO authenticated, anon USING ((sort IS NOT NULL));
+
 
 --
 -- Name: worker_draft_initializations; Type: ROW SECURITY; Schema: public; Owner: -

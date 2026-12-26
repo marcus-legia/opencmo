@@ -13,7 +13,7 @@ insert into auth.users (id, email) values
 insert into public.jobs (id, user_id, source_url, duration_seconds, status) values
   ('e1951000-0000-4000-8000-00000000000a', 'e1950000-0000-4000-8000-00000000000a', 'https://a', 600, 'done');
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1950000-0000-4000-8000-00000000000a', 100, 'test grant');
+  ('e1950000-0000-4000-8000-00000000000a', 12500, 'test grant');
 insert into storage.objects (bucket_id, name, owner) values
   ('media', 'e1950000-0000-4000-8000-00000000000a/uploads/screen.png', 'e1950000-0000-4000-8000-00000000000a'),
   ('media', 'e1950000-0000-4000-8000-00000000000a/brand/logo.png', 'e1950000-0000-4000-8000-00000000000a'),

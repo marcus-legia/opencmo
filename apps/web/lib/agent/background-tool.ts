@@ -4,6 +4,7 @@
  * `replace_background` op, so Approve and Undo are one step each.
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import { randomInt } from "node:crypto";
 
 import { z } from "zod";
@@ -46,7 +47,7 @@ export function backgroundToolSpec(): ToolSpec | null {
   };
 }
 
-const credits = (value: number) => `${value} ${value === 1 ? "credit" : "credits"}`;
+const credits = (value: number) => priceLabel(value);
 
 /** The two generations and the op, priced and checked against the current document. */
 export function prepareBackground(input: unknown, document: ClipDocument, ctx: Pick<OpContext, "media">): PreparedGeneration | string {

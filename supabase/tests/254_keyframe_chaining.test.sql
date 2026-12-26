@@ -17,7 +17,7 @@ insert into public.jobs (id, user_id, source_url, duration_seconds, status) valu
   ('e2541000-0000-4000-8000-00000000000a', 'e2540000-0000-4000-8000-00000000000a', 'https://a', 600, 'done'),
   ('e2541000-0000-4000-8000-00000000000c', 'e2540000-0000-4000-8000-00000000000a', 'https://c', 600, 'done');
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e2540000-0000-4000-8000-00000000000a', 100, 'test grant');
+  ('e2540000-0000-4000-8000-00000000000a', 12500, 'test grant');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e2540000-0000-4000-8000-00000000000a"}';
@@ -66,7 +66,7 @@ select is((select start_after_id from public.generations where id = (select gen 
 select is((select end_after_id from public.generations where id = (select gen from ids where name = 'shot')),
   (select gen from ids where name = 'k2'), 'and at its last');
 select is((select status from public.tasks where id = (select task from ids where name = 'shot')), 'awaiting_input', 'the shot waits');
-select is(public.credit_balance('e2540000-0000-4000-8000-00000000000a'), 93, 'everything is held up front (1 + 1 + 5)');
+select is(public.credit_balance('e2540000-0000-4000-8000-00000000000a'), 11625, 'everything is held up front (1 + 1 + 5)');
 select throws_ok(
   $$ select public.create_generation('e2541000-0000-4000-8000-00000000000c', null, 'fake-video',
        jsonb_build_object('prompt', 'x', 'aspectRatio', '9:16', 'duration', 5, 'startAfter', repeat('a', 64)), repeat('d', 64), gen_random_uuid()) $$,
@@ -83,13 +83,13 @@ reset role;
 create temporary table c1 as select * from public.claim_task((select task from ids where name = 'k1'), 300);
 select ok(public.complete_generation((select id from c1), (select attempt_id from c1),
   'e2540000-0000-4000-8000-00000000000a/e2541000-0000-4000-8000-00000000000a/gen-' || (select gen from ids where name = 'k1') || '.png',
-  'k1.png', null, 1080, 1920, 1), 'the first keyframe completes');
+  'k1.png', null, 1080, 1920, 125), 'the first keyframe completes');
 select is((select status from public.tasks where id = (select task from ids where name = 'shot')), 'awaiting_input', 'the shot still waits for the second');
 select is((select count(*)::int from public.claim_task((select task from ids where name = 'shot'), 300)), 0, 'and cannot be claimed');
 create temporary table c2 as select * from public.claim_task((select task from ids where name = 'k2'), 300);
 select ok(public.complete_generation((select id from c2), (select attempt_id from c2),
   'e2540000-0000-4000-8000-00000000000a/e2541000-0000-4000-8000-00000000000a/gen-' || (select gen from ids where name = 'k2') || '.png',
-  'k2.png', null, 1080, 1920, 1), 'the second keyframe completes');
+  'k2.png', null, 1080, 1920, 125), 'the second keyframe completes');
 select is((select status from public.tasks where id = (select task from ids where name = 'shot')), 'queued', 'now the shot is released');
 
 -- ================================================================ a failed keyframe fails its shots
@@ -103,14 +103,14 @@ insert into made2 select 'shot2', public.create_generation('e2541000-0000-4000-8
 create temporary table ids2 as
   select name, (r->'generation'->>'id')::uuid as gen, (r->'generation'->>'task_id')::uuid as task from made2;
 grant select on ids2 to authenticated;
-select is(public.credit_balance('e2540000-0000-4000-8000-00000000000a'), 87, 'held: 1 + 5 more');
+select is(public.credit_balance('e2540000-0000-4000-8000-00000000000a'), 10875, 'held: 1 + 5 more');
 reset role;
 create temporary table c3 as select * from public.claim_task((select task from ids2 where name = 'k3'), 300);
 select ok(public.fail_task((select id from c3), (select attempt_id from c3), 'Provider error.'), 'the keyframe fails');
 select is((select status from public.generations where id = (select gen from ids2 where name = 'shot2')), 'failed', 'the shot on it fails too');
 select is((select error from public.generations where id = (select gen from ids2 where name = 'shot2')),
   'A keyframe of this shot did not finish. Your credits were refunded.', 'with a clear reason');
-select is(public.credit_balance('e2540000-0000-4000-8000-00000000000a'), 93, 'both are refunded');
+select is(public.credit_balance('e2540000-0000-4000-8000-00000000000a'), 11625, 'both are refunded');
 
 select * from finish();
 rollback;

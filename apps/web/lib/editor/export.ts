@@ -104,7 +104,7 @@ export async function exportPlan(supabase: SupabaseClient, userId: string) {
   if (error) throw new ApiError(500, "Could not read your export plan. Please try again.");
   const plan = planById(profile?.plan ?? "free") ?? planById("free");
   if (!plan) throw new ApiError(500, "Could not read your export plan. Please try again.");
-  return { name: plan.name, resolution: plan.maxExportResolution, perDay: plan.exportsPerDay };
+  return { resolution: plan.maxExportResolution, perDay: plan.exportsPerDay };
 }
 
 /** Xếp task `render_document` cho một revision đã chụp, rồi đánh thức worker. */

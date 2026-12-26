@@ -1,3 +1,4 @@
+import { UNITS_PER_CREDIT, creditsText, priceLabel } from "@/lib/billing/credits";
 import "server-only";
 
 /**
@@ -78,7 +79,7 @@ export const DECISION_TOOL_SPECS: ToolSpec[] = [
     schema: {
       type: "object",
       properties: {
-        weekly_credit_budget: { type: "integer" },
+        weekly_credit_budget: { type: "number" },
         timezone: { type: "string" },
         digest_hour: { type: ["integer", "null"] },
       },
@@ -120,7 +121,7 @@ const postedInput = z
 const pauseInput = z.object({ paused: z.boolean() });
 const settingsInput = z
   .object({
-    weekly_credit_budget: z.number().int().min(BUDGET_MIN).max(BUDGET_MAX).optional(),
+    weekly_credit_budget: z.number().min(BUDGET_MIN).max(BUDGET_MAX / UNITS_PER_CREDIT).optional(),
     timezone: z.string().trim().min(1).max(64).optional(),
     digest_hour: z.number().int().min(0).max(23).nullable().optional(),
   })
@@ -296,11 +297,11 @@ async function preparePosted(supabase: SupabaseClient, raw: unknown): Promise<Pr
 
 async function prepareSettings(supabase: SupabaseClient, raw: unknown): Promise<PreparedDecision> {
   const parsed = settingsInput.safeParse(raw);
-  if (!parsed.success) return refused(`weekly_credit_budget ${BUDGET_MIN}-${BUDGET_MAX}, timezone like Europe/Berlin, digest_hour 0-23 or null.`);
+  if (!parsed.success) return refused(`weekly_credit_budget ${BUDGET_MIN}-${BUDGET_MAX / UNITS_PER_CREDIT}, timezone like Europe/Berlin, digest_hour 0-23 or null.`);
   const { data, error } = await supabase.from("profiles").select("weekly_credit_budget, timezone, digest_hour").maybeSingle<{ weekly_credit_budget: number; timezone: string; digest_hour: number | null }>();
   if (error || !data) return refused("Could not read your settings right now.", "Could not read settings");
   const next = {
-    budget: parsed.data.weekly_credit_budget ?? data.weekly_credit_budget,
+    budget: parsed.data.weekly_credit_budget === undefined ? data.weekly_credit_budget : Math.round(parsed.data.weekly_credit_budget * UNITS_PER_CREDIT),
     timezone: parsed.data.timezone ?? data.timezone,
     digestHour: parsed.data.digest_hour !== undefined ? parsed.data.digest_hour : data.digest_hour,
   };
@@ -310,7 +311,7 @@ async function prepareSettings(supabase: SupabaseClient, raw: unknown): Promise<
     return refused(`"${next.timezone}" is not a time zone. Use one like Europe/Berlin.`);
   }
   const changes: string[] = [];
-  if (next.budget !== data.weekly_credit_budget) changes.push(`Weekly credit budget: ${data.weekly_credit_budget} → ${next.budget}`);
+  if (next.budget !== data.weekly_credit_budget) changes.push(`Weekly limit: ${creditsText(data.weekly_credit_budget)} → ${priceLabel(next.budget)}`);
   if (next.timezone !== data.timezone) changes.push(`Time zone: ${data.timezone} → ${next.timezone}`);
   if (next.digestHour !== data.digest_hour) changes.push(`Morning digest: ${data.digest_hour === null ? "off" : `${data.digest_hour}:00`} → ${next.digestHour === null ? "off" : `${next.digestHour}:00`}`);
   if (!changes.length) return refused("Nothing would change: those settings are already in place.", "Nothing to change");
@@ -401,5 +402,5 @@ export async function readCredits(supabase: SupabaseClient): Promise<ToolOutcome
   const { data, error } = await supabase.rpc("account_summary", {});
   if (error) return { ok: false, content: JSON.stringify({ error: "Could not read your credits right now." }), summary: "Could not read credits" };
   const row = (Array.isArray(data) ? data[0] : data) as { credits?: number; plan?: string } | null;
-  return { ok: true, content: JSON.stringify({ credits: row?.credits ?? null, plan: row?.plan ?? null }), summary: `${row?.credits ?? "?"} credits` };
+  return { ok: true, content: JSON.stringify({ credits: row?.credits == null ? null : row.credits / UNITS_PER_CREDIT, plan: row?.plan ?? null }), summary: row?.credits == null ? "Balance unknown" : priceLabel(row.credits) };
 }

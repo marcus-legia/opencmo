@@ -15,7 +15,7 @@ insert into auth.users (id, email) values
 insert into public.jobs (id, user_id, source_url, duration_seconds, status) values
   ('e1981000-0000-4000-8000-00000000000a', 'e1980000-0000-4000-8000-00000000000a', 'https://a', 600, 'done');
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e1980000-0000-4000-8000-00000000000a', 20, 'test grant');
+  ('e1980000-0000-4000-8000-00000000000a', 2500, 'test grant');
 
 create function pg_temp.balance() returns int language sql as $$
   select public.credit_balance('e1980000-0000-4000-8000-00000000000a')
@@ -31,7 +31,7 @@ create temporary table s1 as
   select public.create_generation('e1981000-0000-4000-8000-00000000000a', null,
     'fake-video', '{"prompt":"waves","aspectRatio":"1:1","duration":5}', repeat('1', 64), gen_random_uuid()) as r;
 grant select on s1 to authenticated;
-select is(pg_temp.balance(), (select b from t_start) - 5, 'the video holds 5');
+select is(pg_temp.balance(), (select b from t_start) - 625, 'the video holds 5');
 
 reset role;
 create temporary table c1 as select * from public.claim_next_task(array['generate'], 300);
@@ -67,8 +67,8 @@ select is((select status from public.generations where id = (select (r->'generat
 set local role authenticated;
 select is((select public.cancel_generation((select (r->'generation'->>'id')::uuid from s2))->>'status'), 'cancelled',
   'cancel the requeued generation');
-select is(pg_temp.balance(), (select b from t_start) - 5, 'it had reached the provider: the credits stay spent');
-select is((select credits_final from public.generations where id = (select (r->'generation'->>'id')::uuid from s2)), 5,
+select is(pg_temp.balance(), (select b from t_start) - 625, 'it had reached the provider: the credits stay spent');
+select is((select credits_final from public.generations where id = (select (r->'generation'->>'id')::uuid from s2)), 625,
   'credits_final is the hold');
 
 -- A queued generation never claimed is refunded as before.
@@ -78,7 +78,7 @@ create temporary table s3 as
 grant select on s3 to authenticated;
 select is((select public.cancel_generation((select (r->'generation'->>'id')::uuid from s3))->>'status'), 'cancelled',
   'cancel while queued');
-select is(pg_temp.balance(), (select b from t_start) - 5, 'queued cancel: refunded in full');
+select is(pg_temp.balance(), (select b from t_start) - 625, 'queued cancel: refunded in full');
 
 -- ================================================================ limit: create_generation in SQL
 select ok(public.rate_limit_hit('generation_create', 120, 3600) is not null, 'the generation_create bucket is allowed');
@@ -98,7 +98,7 @@ select is((select (public.create_generation('e1981000-0000-4000-8000-00000000000
     'fake-video', '{"prompt":"rain","aspectRatio":"1:1","duration":5}', repeat('2', 64),
     (select request_id from public.tasks where id = (select (r->'generation'->>'task_id')::uuid from s2))))->>'reused'),
   'true', 'resending a request id still returns its generation past the limit');
-select is(pg_temp.balance(), (select b from t_start) - 5, 'a refused or reused request moves no credits');
+select is(pg_temp.balance(), (select b from t_start) - 625, 'a refused or reused request moves no credits');
 
 -- ================================================================ grants
 reset role;

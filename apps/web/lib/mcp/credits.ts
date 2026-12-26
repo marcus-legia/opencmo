@@ -3,6 +3,7 @@
  * tools return instead of failing when the balance is short.
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { SITE_URL } from "@/lib/site";
@@ -24,5 +25,5 @@ export async function mediaCreditsShort(supabase: SupabaseClient, userId: string
   const account = await balance(supabase, userId);
   const credits = account?.credits ?? 0;
   if (credits >= needed) return null;
-  return `Top up credits to create media: this needs ${needed} credits and ${credits} are left. The founder can top up at ${BILLING_URL}.`;
+  return `Top up credits to create media: this needs ${priceLabel(needed)} and ${priceLabel(credits)} left. The founder can top up at ${BILLING_URL}.`;
 }

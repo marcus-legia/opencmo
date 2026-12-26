@@ -58,6 +58,11 @@ export type ApiOptions<Schema extends z.ZodType | undefined> = {
   auth?: boolean;
   body?: Schema;
   rateLimit?: RateLimit;
+  /**
+   * Demo mode (owner, 2026-12-22): an account that never added credits sees its real data and changes nothing, so
+   * every write answers 402 before it starts. `"allowed"` is for the few it needs to get in, pay and leave.
+   */
+  demo?: "allowed";
   /** A larger body cap for the few routes that carry images (the Assistant's tool results); MAX_BODY_BYTES otherwise. */
   maxBodyBytes?: number;
 };
@@ -220,6 +225,10 @@ export async function handleApi<Schema extends z.ZodType | undefined = undefined
         if (!signedIn && unavailable) return refused(request, user.id, 503, AUTH_UNAVAILABLE);
         if (!signedIn) return errorResponse(401, NOT_SIGNED_IN);
         user = { id: signedIn.id, email: signedIn.email ?? undefined };
+      }
+
+      if (options.auth !== false && options.demo !== "allowed" && WRITE_METHODS.has(request.method)) {
+        await rpcOrThrow(supabase, "cmo_require_paid", { p_user: user.id });
       }
 
       if (options.rateLimit) await hitRateLimit(supabase, options.rateLimit);

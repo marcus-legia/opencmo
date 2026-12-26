@@ -2,15 +2,15 @@ import "server-only";
 
 import type { PublishAdapter } from "./types";
 
-/** What the cleanup cron needs from the database (`lapsed_social_accounts`, `social_account_drop`). */
+/** What the cleanup cron needs from the database (`lapsed_social_accounts`, `social_account_release`). */
 export type LapsedStore = {
   lapsed(limit: number): Promise<{ id: string; userId: string; zernioAccountId: string }[]>;
   drop(userId: string, id: string): Promise<void>;
 };
 
 /**
- * Disconnects the posting accounts of founders whose plan lapsed (20270206070000): Zernio bills each connected account
- * by the day, and a founder without a plan cannot send a post anyway. Zernio first, then here, as a founder's own
+ * Disconnects the posting accounts the credits no longer cover: Zernio bills each connected account by the day. The row
+ * and its scheduled posts stay (`social_account_release`), so connecting it again after a top-up picks them up. Zernio first, then here, as a founder's own
  * Disconnect does: an account dropped only here would stay billable there. One account failing at Zernio leaves it
  * for the next daily run and does not stop the others.
  */
