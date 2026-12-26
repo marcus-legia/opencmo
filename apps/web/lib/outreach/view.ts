@@ -1,3 +1,4 @@
+import type { SendingHealth } from "./health";
 import type { RadarNumbers } from "./numbers";
 import type { Conversation } from "./replies";
 
@@ -124,7 +125,7 @@ export type RadarView = {
   waiting: number;
   /** How many sit behind each filter of the Drafts tab (spec 03 §3). */
   counts: PeopleCounts;
-  /** Spec 05: the founder's Gmail (null: not connected), signature, block list, and today's sends against the cap. */
+  /** Spec 05: the founder's Gmail (null: not connected), signature, block list, and today's cold emails against the most that may go. */
   mailbox: { address: string; disconnected: boolean } | null;
   signature: string | null;
   /** Under the signature of every cold email (CAN-SPAM); no first email or follow-up goes out without both. */
@@ -132,7 +133,7 @@ export type RadarView = {
   /** An email the moment someone writes back. */
   replyAlerts: boolean;
   blocks: string[];
-  sending: { sent: number; cap: number };
+  sending: SendingHealth;
   /** Spec 06: everyone written to, for the Replies tab (newest activity first). */
   conversations: Conversation[];
   /** Spec 07: what came of the first emails, per zone, for the Numbers tab. */

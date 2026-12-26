@@ -3,6 +3,7 @@ import "server-only";
 import { ApiError } from "@/lib/api/errors";
 import type { SupabaseClient } from "@/lib/api/handler";
 
+import { readSending } from "./health";
 import { readMoney, readNumbers } from "./numbers";
 import type { Conversation, ConversationState } from "./replies";
 import {
@@ -382,10 +383,7 @@ export async function loadRadar(
     postalAddress: s?.postal_address ?? null,
     replyAlerts: s?.reply_alerts ?? true,
     blocks: ((blocks.data ?? []) as { value: string }[]).map((b) => b.value),
-    sending: {
-      sent: Number((today.data as { sent?: unknown } | null)?.sent ?? 0),
-      cap: Number((today.data as { cap?: unknown } | null)?.cap ?? 0),
-    },
+    sending: readSending(today.data),
     conversations,
     numbers: {
       "30": readNumbers(numbers30.data),

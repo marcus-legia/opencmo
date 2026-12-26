@@ -61,7 +61,7 @@ const view = (
   postalAddress: null,
   replyAlerts: true,
   blocks: [],
-  sending: { sent: 0, cap: 30 },
+  sending: { sent: 0, cap: 30, ramp: null, pause: null, domain: null },
   conversations: [],
   numbers: { "30": EMPTY_NUMBERS, all: EMPTY_NUMBERS },
   reading: over.reading ?? false,

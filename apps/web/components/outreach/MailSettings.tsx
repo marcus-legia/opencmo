@@ -18,6 +18,7 @@ import { Input } from "@/components/shadcn/input";
 import { Switch } from "@/components/shadcn/switch";
 import { Label } from "@/components/shadcn/label";
 import { Textarea } from "@/components/shadcn/textarea";
+import { InboxHealth } from "./InboxHealth";
 import { STOP_LINE, senderMissing, type RadarView } from "@/lib/outreach/view";
 
 /**
@@ -29,6 +30,8 @@ export function MailSettings({
   busy,
   connectGmail,
   disconnectGmail,
+  checkDomain,
+  resumeSending,
   saveSender,
   setReplyAlerts,
   setBlock,
@@ -37,6 +40,8 @@ export function MailSettings({
   busy: boolean;
   connectGmail: () => void;
   disconnectGmail: () => void;
+  checkDomain: () => void;
+  resumeSending: () => void;
   saveSender: (sender: { signature: string; postalAddress: string }) => void;
   setReplyAlerts: (on: boolean) => void;
   setBlock: (value: string, blocked: boolean) => Promise<boolean>;
@@ -50,8 +55,9 @@ export function MailSettings({
   const missing = senderMissing(view);
   // "Add it" on a card links to `#signature`, which is not on the page yet when the browser looks for it.
   useEffect(() => {
-    if (window.location.hash === "#signature")
-      document.getElementById("signature")?.scrollIntoView();
+    const asked = window.location.hash.slice(1);
+    if (asked === "signature" || asked === "inbox")
+      document.getElementById(asked)?.scrollIntoView();
   }, []);
   const [block, setBlockValue] = useState("");
   const box = view.mailbox;
@@ -81,7 +87,7 @@ export function MailSettings({
                 <Badge variant="secondary">Connected</Badge>
               )}
               <span className="text-sm text-muted-foreground">
-                {view.sending.sent} of {view.sending.cap} sent today
+                {view.sending.sent} of {view.sending.cap} new emails sent today
               </span>
               <div className="ml-auto flex gap-2">
                 {box.disconnected ? (
@@ -111,6 +117,16 @@ export function MailSettings({
           )}
         </CardContent>
       </Card>
+
+      {box && !box.disconnected ? (
+        <InboxHealth
+          address={box.address}
+          sending={view.sending}
+          busy={busy}
+          check={checkDomain}
+          resume={resumeSending}
+        />
+      ) : null}
 
       <Card id="signature" className="scroll-mt-6" data-testid="mail-signature">
         <CardHeader>

@@ -153,6 +153,12 @@ export function mailError(status: number, body: unknown): MailError {
       "Your Gmail lost its connection. Connect it again in Settings.",
     );
   }
+  // Zernio's own brake (too much of the same text, a burst of bounces) or Google's: minutes or hours, not the day.
+  if (status === 429 && code !== "email_send_cap_reached")
+    return new MailError(
+      "cap",
+      "Gmail asked for a break. Try again in an hour.",
+    );
   if (status === 429)
     return new MailError(
       "cap",

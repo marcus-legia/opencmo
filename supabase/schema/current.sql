@@ -12721,6 +12721,34 @@ $$;
 
 
 --
+-- Name: outreach_cold_check(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_cold_check(p_user uuid) RETURNS void
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_reason text;
+begin
+  select s.pause_reason into v_reason from public.outreach_mailboxes b
+  join public.outreach_senders s on s.user_id = b.user_id and s.address = b.address
+  where b.user_id = p_user and s.paused_until > now();
+  if found then
+    raise exception '%', case v_reason
+      when 'bounces' then 'New emails are paused: too many came back. See Settings.'
+      when 'refused' then 'New emails are paused: mail servers are refusing them. See Settings.'
+      else 'New emails are paused: too many people unsubscribed. See Settings.' end using errcode = 'P0001';
+  end if;
+  if public.outreach_sent_today(p_user) >= public.outreach_send_cap(p_user) then
+    raise exception 'That is today''s % emails. The rest wait for tomorrow.', public.outreach_send_cap(p_user)
+      using errcode = 'P0001';
+  end if;
+end;
+$$;
+
+
+--
 -- Name: outreach_coverage_save(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12777,6 +12805,35 @@ CREATE FUNCTION public.outreach_demo_people() RETURNS SETOF jsonb
   where p.user_id = public.require_user() and p.task_id = public.outreach_preview_task(public.require_user())
     and p.state in ('waiting', 'unchecked') and p.draft_at is not null
   order by (p.why is null), p.created_at;
+$$;
+
+
+--
+-- Name: outreach_domain_save(uuid, text, jsonb, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_domain_save(p_user uuid, p_address text, p_domain jsonb, p_weak boolean) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  update public.outreach_senders set domain = p_domain, domain_weak = coalesce(p_weak, false), domain_checked_at = now()
+  where user_id = p_user and address = p_address
+$$;
+
+
+--
+-- Name: outreach_domains_due(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_domains_due(p_limit integer DEFAULT 50) RETURNS TABLE(user_id uuid, address text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select s.user_id, s.address from public.outreach_mailboxes b
+  join public.outreach_senders s on s.user_id = b.user_id and s.address = b.address
+  where b.disconnected_at is null and (s.domain_checked_at is null
+    or s.domain_checked_at < now() - case when coalesce((s.domain ->> 'ok')::boolean, false) then interval '7 days' else interval '1 day' end)
+  order by s.domain_checked_at nulls first limit greatest(1, least(coalesce(p_limit, 50), 500))
 $$;
 
 
@@ -12995,17 +13052,19 @@ $$;
 
 
 --
--- Name: outreach_inbox_note(text, text, text, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: outreach_inbox_note(text, text, text, text, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.outreach_inbox_note(p_event text, p_account text, p_message text, p_thread text, p_sent_message text, p_recipient text, p_bounce_type text, p_bounce_action text) RETURNS uuid
+CREATE FUNCTION public.outreach_inbox_note(p_event text, p_account text, p_message text, p_thread text, p_sent_message text, p_recipient text, p_bounce_type text, p_bounce_action text, p_bounce_status text DEFAULT NULL::text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
-    AS $$
+    AS $_$
 declare
   v_msg public.outreach_messages;
   v_id uuid;
   v_type text := case when p_bounce_type in ('hard', 'soft', 'undetermined') then p_bounce_type else 'undetermined' end;
+  -- Zernio's own word for it, or the enhanced status x.7.x: security or policy, about the sender (RFC 3463).
+  v_refused boolean := coalesce(p_bounce_action = 'fix_configuration', false) or coalesce(p_bounce_status ~ '^[45]\.7\.[0-9]+$', false);
 begin
   if p_event not in ('reply', 'bounce') or coalesce(p_account, '') = '' or coalesce(p_message, '') = ''
     or (coalesce(p_thread, '') = '' and coalesce(p_sent_message, '') = '') then
@@ -13033,26 +13092,29 @@ begin
     return null;
   end if;
   insert into public.outreach_inbox (user_id, person_id, event, zernio_account_id, provider_message_id, thread_id, status,
-    from_email, bounce_type, received_at, processed_at)
+    from_email, bounce_type, bounce_refused, received_at, processed_at)
   values (v_msg.user_id, v_msg.person_id, 'bounce', p_account, left(p_message, 200), v_msg.thread_id, 'done',
-    v_msg.to_email, v_type, now(), now())
+    v_msg.to_email, v_type, v_refused, now(), now())
   on conflict on constraint outreach_inbox_once do nothing
   returning id into v_id;
   if v_id is null then
     return null;
   end if;
-  -- Only a hard bounce, never Zernio's advice alone: a soft or unclear bounce is often the server refusing the sender, and
-  -- the shared list must not take a live address. The founder's own block list takes it too.
+  -- Only a hard bounce, never Zernio's advice alone, and never a refusal of the sender: the address is alive, and the
+  -- shared list would take it from every other founder. The founder's own block list takes a dead one too.
   if v_type = 'hard' then
-    perform public.outreach_block_add(v_msg.user_id, v_msg.to_email);
-    insert into public.email_invalid_addresses (email, reason) values (v_msg.to_email, 'bounced')
-    on conflict (email) do update set reason = 'bounced', seen_at = now();
+    if not v_refused then
+      perform public.outreach_block_add(v_msg.user_id, v_msg.to_email);
+      insert into public.email_invalid_addresses (email, reason) values (v_msg.to_email, 'bounced')
+      on conflict (email) do update set reason = 'bounced', seen_at = now();
+    end if;
     update public.outreach_people set state = 'bounced', closed_at = now(), next_followup_at = null, updated_at = now()
     where id = v_msg.person_id and state = 'sent';
   end if;
+  perform public.outreach_sender_judge(v_msg.user_id, v_msg.from_email);
   return null;
 end;
-$$;
+$_$;
 
 
 --
@@ -13173,6 +13235,7 @@ begin
   values (p_user, p_account, lower(btrim(p_address)))
   on conflict (user_id) do update set zernio_account_id = excluded.zernio_account_id, address = excluded.address,
     connected_at = now(), disconnected_at = null;
+  insert into public.outreach_senders (user_id, address) values (p_user, lower(btrim(p_address))) on conflict do nothing;
   perform public.account_fee_take(p_user, p_user, 'mailbox_day', 'Gmail');
   return case when v_old is distinct from p_account then v_old end;
 end;
@@ -13650,7 +13713,7 @@ CREATE FUNCTION public.outreach_radar_need(p_user uuid) RETURNS integer
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  select greatest(0, coalesce((select s.per_day from public.outreach_settings s where s.user_id = p_user), public.outreach_per_day_default())
+  select greatest(0, public.outreach_send_cap(p_user)
     - (select count(*)::int from public.outreach_people p where p.user_id = p_user and p.state in ('waiting', 'unchecked'))
     - public.outreach_followups_due(p_user))
 $$;
@@ -13757,6 +13820,38 @@ begin
   where user_id = p_user;
   return v_task;
 end;
+$$;
+
+
+--
+-- Name: outreach_ramp(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_ramp(p_user uuid, p_address text) RETURNS integer
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select case when s.domain_weak then public.outreach_ramp_step(0) else public.outreach_ramp_step((
+    select count(distinct d.day)::int from (
+      select (m.sent_at at time zone coalesce((select nullif(timezone, '') from public.profiles where id = p_user), 'UTC'))::date as day
+      from public.outreach_messages m
+      where m.user_id = p_user and m.from_email = p_address and m.status = 'sent' and m.kind in ('first', 'follow_up')
+        and m.sent_at >= greatest(s.counts_from, now() - interval '60 days')) d
+    where d.day < public.outreach_local_now(p_user)::date)) end
+  from public.outreach_senders s where s.user_id = p_user and s.address = p_address
+$$;
+
+
+--
+-- Name: outreach_ramp_step(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_ramp_step(p_days integer) RETURNS integer
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  select case when p_days < 3 then 10 when p_days < 6 then 15 when p_days < 10 then 20 when p_days < 14 then 30
+    when p_days < 21 then 40 else 50 end
 $$;
 
 
@@ -13958,13 +14053,13 @@ begin
     update public.outreach_messages set status = 'unknown', error = 'no answer, replaced' where id = v_msg.id;
   end if;
 
-  if public.outreach_sent_today(v_user) >= public.outreach_send_cap(v_user) then
-    raise exception 'That is today''s % emails. The rest wait for tomorrow.', public.outreach_send_cap(v_user)
-      using errcode = 'P0001';
+  -- An answer goes to someone who wrote back: no cold limit or stop holds it (Gmail's own limit is Zernio's to say).
+  if p_kind = 'follow_up' then
+    perform public.outreach_cold_check(v_user);
   end if;
-  insert into public.outreach_messages (user_id, person_id, kind, step, reply_to, zernio_account_id, to_email, subject, body,
+  insert into public.outreach_messages (user_id, person_id, kind, step, reply_to, zernio_account_id, from_email, to_email, subject, body,
     thread_id)
-  values (v_user, p_person, p_kind, v_step, v_reply_to, v_box.zernio_account_id, v_to, v_first.subject,
+  values (v_user, p_person, p_kind, v_step, v_reply_to, v_box.zernio_account_id, v_box.address, v_to, v_first.subject,
     btrim(p_body) || coalesce(E'\n\n' || v_set.signature, '')
       || case when p_kind = 'follow_up'
         then E'\n' || v_set.postal_address || E'\n\n' || 'If this isn''t relevant, just reply "no" and I won''t write again.' else '' end,
@@ -14160,12 +14255,9 @@ begin
     raise exception 'You already wrote to this address, for %.', v_other using errcode = '22023';
   end if;
 
-  if public.outreach_sent_today(v_user) >= public.outreach_send_cap(v_user) then
-    raise exception 'That is today''s % emails. The rest wait for tomorrow.', public.outreach_send_cap(v_user)
-      using errcode = 'P0001';
-  end if;
-  insert into public.outreach_messages (user_id, person_id, zernio_account_id, to_email, subject, body)
-  values (v_user, p_person, v_box.zernio_account_id, v_person.email, btrim(p_subject),
+  perform public.outreach_cold_check(v_user);
+  insert into public.outreach_messages (user_id, person_id, zernio_account_id, from_email, to_email, subject, body)
+  values (v_user, p_person, v_box.zernio_account_id, v_box.address, v_person.email, btrim(p_subject),
     btrim(p_body) || E'\n\n' || v_set.signature || E'\n' || v_set.postal_address || E'\n\n' || 'If this isn''t relevant, just reply "no" and I won''t write again.')
   returning * into v_msg;
   -- The card keeps what was sent (an edit made just before Send counts as an edit), so Sent shows the real email.
@@ -14188,7 +14280,10 @@ CREATE FUNCTION public.outreach_send_cap(p_user uuid) RETURNS integer
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  select least(coalesce((select per_day from public.outreach_settings where user_id = p_user), public.outreach_per_day_default()), 200)
+  select least(
+    coalesce((select per_day from public.outreach_settings where user_id = p_user), public.outreach_per_day_default()),
+    coalesce((select public.outreach_ramp(p_user, b.address) from public.outreach_mailboxes b where b.user_id = p_user),
+      public.outreach_ramp_step(1000)))
 $$;
 
 
@@ -14290,8 +14385,14 @@ CREATE FUNCTION public.outreach_send_today() RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  select jsonb_build_object('sent', public.outreach_sent_today(public.require_user()),
-    'cap', public.outreach_send_cap(public.require_user()))
+  select jsonb_build_object('sent', public.outreach_sent_today(u.id), 'cap', public.outreach_send_cap(u.id),
+    'ramp', public.outreach_ramp(u.id, b.address),
+    'pause', case when s.paused_until > now() then jsonb_build_object('reason', s.pause_reason, 'count', s.pause_count,
+      'sent', s.pause_sent, 'until', s.paused_until) end,
+    'domain', s.domain, 'domainCheckedAt', s.domain_checked_at)
+  from (select public.require_user() as id) u
+  left join public.outreach_mailboxes b on b.user_id = u.id
+  left join public.outreach_senders s on s.user_id = u.id and s.address = b.address
 $$;
 
 
@@ -14304,6 +14405,56 @@ CREATE FUNCTION public.outreach_send_unanswered(p_status text, p_created_at time
     SET search_path TO 'public'
     AS $$
   select p_status = 'sending' and p_created_at <= now() - interval '23 hours'
+$$;
+
+
+--
+-- Name: outreach_sender_judge(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_sender_judge(p_user uuid, p_address text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_sender public.outreach_senders;
+  v_sent int;
+  v_bounced int;
+  v_refused int;
+  v_left int;
+  v_reason text;
+begin
+  select * into v_sender from public.outreach_senders where user_id = p_user and address = p_address for update;
+  if not found or v_sender.paused_until > now() then
+    return;
+  end if;
+  with lately as (
+    select m.person_id from public.outreach_messages m
+    where m.user_id = p_user and m.from_email = p_address and m.status = 'sent' and m.kind in ('first', 'follow_up')
+      and m.sent_at >= greatest(v_sender.counts_from, now() - interval '30 days')
+    order by m.sent_at desc limit 100
+  ), signs as (
+    select i.person_id, bool_or(i.event = 'bounce' and i.bounce_type = 'hard' and not i.bounce_refused) as bounced,
+      bool_or(i.bounce_refused) as refused, bool_or(i.event = 'unsubscribe') as gone
+    from public.outreach_inbox i
+    where i.user_id = p_user and i.event in ('bounce', 'unsubscribe') and i.person_id in (select person_id from lately)
+      and i.created_at >= v_sender.counts_from
+    group by i.person_id
+  )
+  select (select count(*) from lately), count(*) filter (where bounced), count(*) filter (where refused),
+    count(*) filter (where gone)
+  into v_sent, v_bounced, v_refused, v_left from signs;
+  v_reason := case
+    when v_refused >= 3 then 'refused'
+    when v_bounced >= 3 and v_bounced >= v_sent * 0.05 then 'bounces'
+    when v_left >= 3 and v_left >= v_sent * 0.05 then 'unsubscribes' end;
+  if v_reason is null then
+    return;
+  end if;
+  update public.outreach_senders set paused_until = now() + interval '3 days', counts_from = now(), pause_reason = v_reason,
+    pause_count = case v_reason when 'refused' then v_refused when 'bounces' then v_bounced else v_left end, pause_sent = v_sent
+  where user_id = p_user and address = p_address;
+end;
 $$;
 
 
@@ -14322,6 +14473,24 @@ $$;
 
 
 --
+-- Name: outreach_sending_resume(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_sending_resume() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+begin
+  update public.outreach_senders s set paused_until = null
+  from public.outreach_mailboxes b
+  where b.user_id = v_user and s.user_id = v_user and s.address = b.address and s.paused_until > now();
+end;
+$$;
+
+
+--
 -- Name: outreach_sent_today(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14330,7 +14499,7 @@ CREATE FUNCTION public.outreach_sent_today(p_user uuid) RETURNS integer
     SET search_path TO 'public'
     AS $$
   select count(*)::int from public.outreach_messages m
-  where m.user_id = p_user and m.status in ('sending', 'sent', 'unknown')
+  where m.user_id = p_user and m.kind <> 'answer' and m.status in ('sending', 'sent', 'unknown')
     and (m.created_at at time zone coalesce((select nullif(timezone, '') from public.profiles where id = p_user), 'UTC'))::date
       = public.outreach_local_now(p_user)::date
 $$;
@@ -14544,6 +14713,7 @@ begin
   perform public.outreach_block_add(v_user, v_from);
   update public.outreach_people set state = 'declined', closed_at = now(), next_followup_at = null, return_at = null, updated_at = now()
   where id = v_person and state in ('sent', 'replied', 'done', 'not_now', 'won');
+  perform public.outreach_sender_judge(v_user, (select address from public.outreach_mailboxes where zernio_account_id = p_account));
   return true;
 end;
 $$;
@@ -24799,6 +24969,7 @@ CREATE TABLE public.outreach_inbox (
     alerted_at timestamp with time zone,
     answer_draft text,
     answer_at timestamp with time zone,
+    bounce_refused boolean DEFAULT false NOT NULL,
     CONSTRAINT outreach_inbox_answer_draft_check CHECK (((answer_draft IS NULL) OR ((char_length(answer_draft) >= 1) AND (char_length(answer_draft) <= 5000)))),
     CONSTRAINT outreach_inbox_body_check CHECK (((body IS NULL) OR (char_length(body) <= 20000))),
     CONSTRAINT outreach_inbox_bounce_type_check CHECK (((bounce_type IS NULL) OR (bounce_type = ANY (ARRAY['hard'::text, 'soft'::text, 'undetermined'::text])))),
@@ -24851,8 +25022,10 @@ CREATE TABLE public.outreach_messages (
     sent_at timestamp with time zone,
     step smallint,
     reply_to text,
+    from_email text,
     CONSTRAINT outreach_messages_body_check CHECK (((char_length(body) >= 1) AND (char_length(body) <= 7000))),
     CONSTRAINT outreach_messages_error_check CHECK (((error IS NULL) OR (char_length(error) <= 300))),
+    CONSTRAINT outreach_messages_from_email_check CHECK (((from_email IS NULL) OR (char_length(from_email) <= 254))),
     CONSTRAINT outreach_messages_kind_check CHECK ((kind = ANY (ARRAY['first'::text, 'follow_up'::text, 'answer'::text]))),
     CONSTRAINT outreach_messages_provider_message_id_check CHECK (((provider_message_id IS NULL) OR (char_length(provider_message_id) <= 200))),
     CONSTRAINT outreach_messages_reply_to_check CHECK (((reply_to IS NULL) OR (char_length(reply_to) <= 200))),
@@ -24937,6 +25110,27 @@ CREATE TABLE public.outreach_people (
     CONSTRAINT outreach_people_won_amount CHECK ((((won_cents IS NULL) = (won_currency IS NULL)) AND ((won_cents IS NULL) OR (won_at IS NOT NULL)))),
     CONSTRAINT outreach_people_won_cents_check CHECK (((won_cents IS NULL) OR ((won_cents >= 1) AND (won_cents <= '10000000000'::bigint)))),
     CONSTRAINT outreach_people_won_currency_check CHECK (((won_currency IS NULL) OR (won_currency = ANY (ARRAY['USD'::text, 'GBP'::text, 'EUR'::text]))))
+);
+
+
+--
+-- Name: outreach_senders; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.outreach_senders (
+    user_id uuid NOT NULL,
+    address text NOT NULL,
+    counts_from timestamp with time zone DEFAULT '-infinity'::timestamp with time zone NOT NULL,
+    paused_until timestamp with time zone,
+    pause_reason text,
+    pause_count integer,
+    pause_sent integer,
+    domain jsonb,
+    domain_weak boolean DEFAULT false NOT NULL,
+    domain_checked_at timestamp with time zone,
+    CONSTRAINT outreach_senders_address_check CHECK ((((char_length(address) >= 3) AND (char_length(address) <= 254)) AND (address = lower(address)))),
+    CONSTRAINT outreach_senders_domain_check CHECK (((domain IS NULL) OR ((jsonb_typeof(domain) = 'object'::text) AND (octet_length((domain)::text) <= 2048)))),
+    CONSTRAINT outreach_senders_pause_reason_check CHECK ((pause_reason = ANY (ARRAY['bounces'::text, 'refused'::text, 'unsubscribes'::text])))
 );
 
 
@@ -26295,6 +26489,14 @@ ALTER TABLE ONLY public.outreach_people
 
 
 --
+-- Name: outreach_senders outreach_senders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_senders
+    ADD CONSTRAINT outreach_senders_pkey PRIMARY KEY (user_id, address);
+
+
+--
 -- Name: outreach_settings outreach_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -27545,6 +27747,13 @@ CREATE UNIQUE INDEX outreach_messages_one_first ON public.outreach_messages USIN
 --
 
 CREATE UNIQUE INDEX outreach_messages_one_follow_up ON public.outreach_messages USING btree (person_id, step) WHERE ((kind = 'follow_up'::text) AND (status = ANY (ARRAY['sending'::text, 'sent'::text])));
+
+
+--
+-- Name: outreach_messages_sender; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_messages_sender ON public.outreach_messages USING btree (user_id, from_email, sent_at DESC) WHERE ((status = 'sent'::text) AND (kind = ANY (ARRAY['first'::text, 'follow_up'::text])));
 
 
 --
@@ -29307,6 +29516,14 @@ ALTER TABLE ONLY public.outreach_people
 
 
 --
+-- Name: outreach_senders outreach_senders_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_senders
+    ADD CONSTRAINT outreach_senders_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: outreach_settings outreach_settings_home_place_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -30220,6 +30437,12 @@ ALTER TABLE public.outreach_messages ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.outreach_people ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: outreach_senders; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.outreach_senders ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: outreach_settings; Type: ROW SECURITY; Schema: public; Owner: -

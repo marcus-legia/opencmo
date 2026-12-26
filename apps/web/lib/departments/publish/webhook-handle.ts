@@ -36,6 +36,7 @@ async function apply(db: WebhookDb, update: Exclude<ZernioUpdate, { kind: "ignor
       p_recipient: update.recipient,
       p_bounce_type: update.bounceType,
       p_bounce_action: update.bounceAction,
+      p_bounce_status: update.bounceStatus,
     });
     if (!noted.error && typeof noted.data === "string") {
       db.readReplyLater?.({ id: noted.data, accountId: update.zernioAccountId, messageId: update.messageId });
