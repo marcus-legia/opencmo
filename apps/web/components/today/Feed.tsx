@@ -27,6 +27,7 @@ import { useScreen } from "@/components/screens/useScreen";
 import { REACH_LEVEL_LABEL } from "@/lib/cmo/reach";
 import { isTodayPrompt } from "@/lib/cmo/today";
 import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
+import { cardKey, cardSubject } from "@/lib/screens/card-subject";
 import { PLATFORM_LABEL } from "@/lib/screens/common";
 import type { WriterScreen } from "@/lib/screens/writer";
 import type { AgentCard, TodayRowData } from "@/lib/screens/dashboard";
@@ -269,6 +270,7 @@ function CardRow({ card, open, onToggle, onLater, onDecide, sample }: { card: Ca
   return (
     <Row
       cardId={card.id}
+      motionId={cardSubject(card)}
       icon={cardIcon(card)}
       kind={label}
       shortKind={cardShortKind(card)}
@@ -381,6 +383,7 @@ export function Feed({ email: address }: { email?: string | null }) {
   const [step, setStep] = useState<Step>("waiting");
   // The whole week, every channel at once: the one view a single channel's page cannot give (owner, 2026-12-19).
   const [weekView, setWeekView] = useState<"list" | "week">("list");
+  // The open card by what it is about (`cardSubject`): a post raised again under a new id stays open.
   const [open, setOpen] = useState<string | null>(null);
   const [later, setLater] = useState<ReadonlySet<string>>(new Set());
 
@@ -502,16 +505,17 @@ export function Feed({ email: address }: { email?: string | null }) {
     if (card) ordered.push({ type: "card", card });
   }
   for (const card of cards) if (!inToday.has(card.id)) ordered.push({ type: "card", card });
-  const firstCardId = useHeldFirst(ordered.flatMap((item) => (item.type === "card" ? [item.card.id] : [])));
-  const openId = open ?? firstCardId;
+  const firstCard = useHeldFirst(ordered.flatMap((item) => (item.type === "card" ? [cardSubject(item.card)] : [])));
+  const openCard = open ?? firstCard;
   // A card opened below the fifth row (from This week's Review) opens the Today frame whole, so it is on screen.
-  const openBeyond = openId !== null && ordered.findIndex((item) => item.type === "card" && item.card.id === openId) >= BOX_ROWS;
+  const openBeyond = openCard !== null && ordered.findIndex((item) => item.type === "card" && cardSubject(item.card) === openCard) >= BOX_ROWS;
 
   /** Opens a waiting card where it sits in the list above and brings it into view. */
   const review = (approvalId: string) => {
     setStep("waiting");
     setLater((was) => new Set([...was].filter((id) => id !== approvalId)));
-    setOpen(approvalId);
+    const card = data?.queue.find((c) => c.id === approvalId);
+    setOpen(card ? cardSubject(card) : approvalId);
     requestAnimationFrame(() => document.querySelector(`[data-testid="feed-row"][data-card-id="${CSS.escape(approvalId)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   };
   const queued = new Set((data?.queue ?? []).filter((c) => c.status === "waiting").map((c) => c.id));
@@ -734,10 +738,10 @@ export function Feed({ email: address }: { email?: string | null }) {
                 ordered.map((item) =>
                   item.type === "card" ? (
                     <CardRow
-                      key={item.card.id}
+                      key={cardKey(item.card)}
                       card={item.card}
-                      open={openId === item.card.id}
-                      onToggle={() => setOpen(openId === item.card.id ? "" : item.card.id)}
+                      open={openCard === cardSubject(item.card)}
+                      onToggle={() => setOpen(openCard === cardSubject(item.card) ? "" : cardSubject(item.card))}
                       onLater={() => setLater((was) => new Set([...was, item.card.id]))}
                       onDecide={decideCard}
                       sample={!live.queue}
