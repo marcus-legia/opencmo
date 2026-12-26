@@ -1,4 +1,6 @@
 -- 20270207020000: cmo_fill_day_slots fills only the day's missing post slots, once; any status takes a slot.
+-- The day is tomorrow: from noon, today only gets the slots whose times are still ahead, so on today's date this file
+-- failed when it ran late in the day.
 create extension if not exists pgtap with schema extensions;
 
 begin;
@@ -18,13 +20,12 @@ insert into public.profiles (id, email) values
   ('e3660000-0000-4000-8000-00000000000b', 'fill-b@test.local')
 on conflict (id) do nothing;
 
--- Tomorrow, not today: late in a founder's day the fill leaves out slots with no free time left.
 -- Slot 0 was drafted, slot 1 skipped, slot 2 planned; slots 3 and 4 have nothing. Another founder's slot 3 is theirs.
 insert into public.content_items (user_id, department, platform, day, idea, status, body) values
   ('e3660000-0000-4000-8000-00000000000a', 'post', 'X', current_date + 1, 'Drafted', 'in_review', '{"slot": 0, "targets": ["x", "threads"]}'),
   ('e3660000-0000-4000-8000-00000000000a', 'post', 'X', current_date + 1, 'Skipped', 'skipped', '{"slot": 1, "targets": ["x", "threads"]}'),
   ('e3660000-0000-4000-8000-00000000000a', 'post', 'X', current_date + 1, 'Planned', 'planned', '{"slot": 2, "targets": ["x"]}'),
-  ('e3660000-0000-4000-8000-00000000000a', 'post', 'X', current_date, 'Day before', 'planned', '{"slot": 3, "targets": ["x"]}'),
+  ('e3660000-0000-4000-8000-00000000000a', 'post', 'X', current_date, 'The day before', 'planned', '{"slot": 3, "targets": ["x"]}'),
   ('e3660000-0000-4000-8000-00000000000b', 'post', 'X', current_date + 1, 'Theirs', 'planned', '{"slot": 3, "targets": ["x"]}');
 
 create temp table filled on commit drop as
