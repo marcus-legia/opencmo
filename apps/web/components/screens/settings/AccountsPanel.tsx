@@ -73,6 +73,8 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
   const shell = useOptionalShellState();
   const demo = shell?.demo ?? false;
   const dayPrice = shell?.wallet.prices.account_day;
+  // The sidebar beside this page shows which agents have an account: it reads them again when one comes or goes.
+  const workChanged = shell?.workChanged;
 
   useEffect(() => setAccounts(given), [given]);
   useEffect(() => {
@@ -97,12 +99,13 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
           }),
         );
         setNote({ ok: true, text: `${saved.map((s) => PLATFORM_LABEL[s.platform]).join(" and ")} ${saved.length === 1 ? "is" : "are"} connected.` });
+        workChanged?.();
       })
       .catch(() => undefined);
     return () => {
       gone = true;
     };
-  }, [live, demo]);
+  }, [live, demo, workChanged]);
 
   async function connect(account: Account) {
     if (!live || busy) return;
@@ -131,6 +134,7 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
       );
       setNote({ ok: true, text: `${PLATFORM_LABEL[account.platform]} is disconnected. Nothing posts to it until you connect it again.` });
       setConfirming(null);
+      workChanged?.();
     } catch (error) {
       setNote({ ok: false, text: error instanceof ApiError ? error.message : "Could not disconnect. Please try again." });
     } finally {

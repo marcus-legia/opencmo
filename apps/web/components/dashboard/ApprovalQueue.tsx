@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { ApprovalCard, type DecideHandler } from "@/components/cards/ApprovalCard";
 import { EmptyState, SampleTag } from "@/components/ui";
 import type { ApprovalCard as Card } from "@/lib/screens/approval-card";
+import { cardKey, cardSubject } from "@/lib/screens/card-subject";
 import { DEPARTMENT_LABEL } from "@/lib/screens/common";
 import type { DashboardScreen } from "@/lib/screens/dashboard";
 
@@ -71,10 +72,10 @@ export function ApprovalQueue({
   digest: DashboardScreen["digest"];
   onDecide: DecideHandler;
 }) {
-  const [open, setOpen] = useState<string | null>(cards[0]?.id ?? null);
+  const [open, setOpen] = useState<string | null>(cards[0] ? cardSubject(cards[0]) : null);
   // A decided card leaves; the next one opens so the founder can keep going.
   useEffect(() => {
-    if (open !== null && !cards.some((card) => card.id === open)) setOpen(cards[0]?.id ?? null);
+    if (open !== null && !cards.some((card) => cardSubject(card) === open)) setOpen(cards[0] ? cardSubject(cards[0]) : null);
   }, [cards, open]);
   const count = cards.filter((card) => card.status === "waiting").length;
 
@@ -94,13 +95,13 @@ export function ApprovalQueue({
       ) : (
         cards.map((card) => (
           <ApprovalCard
-            key={card.id}
+            key={cardKey(card)}
             framed
             card={card}
             sample={!live}
             onDecide={onDecide}
-            open={card.id === open}
-            onToggle={() => setOpen(card.id === open ? null : card.id)}
+            open={cardSubject(card) === open}
+            onToggle={() => setOpen(cardSubject(card) === open ? null : cardSubject(card))}
           />
         ))
       )}
