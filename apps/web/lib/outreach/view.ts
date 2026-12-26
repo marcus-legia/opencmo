@@ -289,6 +289,22 @@ export function shouldDraft(
   );
 }
 
+/**
+ * An email Ferreto wrote with nothing from their website: it did not open, or said nothing sure (`cleanLook` leaves both
+ * lines empty). The card says so, because the email is general and nobody checked the fit. Gone once the founder edits it.
+ */
+export function siteNotUsed(
+  p: Pick<RadarPerson, "state" | "draft" | "about" | "why">,
+): boolean {
+  return (
+    (p.state === "waiting" || p.state === "unchecked") &&
+    p.draft !== null &&
+    !p.draft.edited &&
+    p.about === null &&
+    p.why === null
+  );
+}
+
 /** What Send adds under every email (spec 05 §4); the same words as `outreach_send_begin`. */
 export const STOP_LINE = `If this isn't relevant, just reply "no" and I won't write again.`;
 

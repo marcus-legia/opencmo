@@ -214,10 +214,11 @@ function Row({
           className={cn(
             "inline-flex items-center gap-1.5 text-[12.5px] text-subtle tabular-nums",
             inRow && "max-sm:ml-[38px] max-sm:min-w-0 max-sm:flex-[1_1_0] max-sm:overflow-hidden max-sm:text-ellipsis max-sm:whitespace-nowrap",
-            testId === "week-row" && "shrink-0 whitespace-nowrap max-sm:hidden",
+            testId === "week-row" ? "shrink-0 whitespace-nowrap max-sm:hidden" : "sm:min-w-0 sm:shrink-[99999]",
           )}
         >
-          {meta}
+          {/* The title says what happened, so a long note gives way first. */}
+          {typeof meta === "string" ? <span className="min-w-0 max-sm:truncate sm:line-clamp-2">{meta}</span> : meta}
         </span>
       ) : null}
     </>
@@ -727,7 +728,7 @@ export function Feed({ email }: { email?: string | null }) {
                       sample={!live.queue}
                     />
                   ) : (
-                    <Row key={item.row.id} motionId={item.row.id} icon={item.row.reason === "email" ? <Icon name="mail" size={15} /> : ICON_SPARK} kind={item.row.reason === "email" ? "Email" : item.row.department === "brain" ? "Ferreto" : item.row.department.charAt(0).toUpperCase() + item.row.department.slice(1)} title={item.row.title} meta={item.row.reason === "email" && item.row.detail ? <span className="block max-w-[320px] truncate max-sm:max-w-full" title={item.row.detail}>{item.row.detail}</span> : (item.row.detail ?? undefined)} actions={<TodayAction row={item.row} onAsk={focusChat} />} />
+                    <Row key={item.row.id} motionId={item.row.id} icon={item.row.reason === "email" ? <Icon name="mail" size={15} /> : ICON_SPARK} kind={item.row.reason === "email" ? "Email" : item.row.department === "brain" ? "Ferreto" : item.row.department.charAt(0).toUpperCase() + item.row.department.slice(1)} title={item.row.title} meta={item.row.reason === "email" && item.row.detail ? <span className="block max-w-[320px] min-w-0 truncate max-sm:max-w-full" title={item.row.detail}>{item.row.detail}</span> : (item.row.detail ?? undefined)} actions={<TodayAction row={item.row} onAsk={focusChat} />} />
                   ),
                 )
               )

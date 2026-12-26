@@ -14,6 +14,7 @@ import {
   senderMissing,
   shouldDraft,
   shouldReadSite,
+  siteNotUsed,
   statusLine,
   type RadarPerson,
   type RadarView,
@@ -208,6 +209,14 @@ assert.equal(
   false,
   "nobody to write to",
 );
+
+// An email with nothing from their website says so, until the founder makes it theirs.
+const general = { state: "waiting", about: null, why: null, draft: { subject: "Hi", body: "Hello", edited: false } } as const;
+assert.equal(siteNotUsed(general), true);
+assert.equal(siteNotUsed({ ...general, about: "Plans company events." }), false);
+assert.equal(siteNotUsed({ ...general, draft: null }), false, "not written yet");
+assert.equal(siteNotUsed({ ...general, draft: { ...general.draft, edited: true } }), false);
+assert.equal(siteNotUsed({ ...general, state: "sent" }), false);
 
 console.log("outreach view: ok");
 

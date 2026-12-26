@@ -35,6 +35,7 @@ import {
   emailTail,
   filterPeople,
   senderMissing,
+  siteNotUsed,
   type NotFitReason,
   type PeopleFilter,
   type RadarPerson,
@@ -359,6 +360,17 @@ function PersonCard({
               </>
             ) : null}
           </dl>
+        ) : null}
+
+        {siteNotUsed(p) ? (
+          <p
+            className="rounded-lg bg-muted/50 px-3.5 py-3 text-sm"
+            data-testid="person-general"
+          >
+            Ferreto found nothing to use on their website, so this email is
+            general and it could not tell if they fit. Look at their site
+            before you send it.
+          </p>
         ) : null}
 
         {p.state === "set_aside" ? (
