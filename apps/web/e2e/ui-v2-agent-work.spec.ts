@@ -66,3 +66,36 @@ for (const width of [1280, 390]) {
     await expect(page).toHaveURL(new RegExp(`/app/agents/email\\?person=${person!.id}`));
   });
 }
+
+test("the setup card stays while one job hands over to the next, and goes when nothing follows", async ({ page }) => {
+  test.setTimeout(120_000);
+  const { url, service } = state();
+  const db = createClient(url, service, { auth: { persistSession: false } });
+  const must = async <T,>(query: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<T> => {
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return data;
+  };
+  const user: E2EUser = { email: `hand-${randomUUID()}@test.local`, password: `pw-${randomUUID()}`, id: "" };
+  user.id = (await db.auth.admin.createUser({ email: user.email, password: user.password, email_confirm: true })).data.user!.id;
+  await must(db.from("profiles").update({ plan: "starter", timezone: "UTC" }).eq("id", user.id));
+  await must(db.from("marketing_documents").insert({ user_id: user.id, kind: "product", version: 1, created_by: "agent", body: { name: "Founder Studio" } }));
+  await must(db.from("outreach_settings").upsert({ user_id: user.id, per_day: 30, status: "enough" }));
+  const now = new Date().toISOString();
+  const lease = new Date(Date.now() + 3_600_000).toISOString();
+  const steps = ["site", "product", "strategy", "competitors", "post_plan", "brand", "research", "pillars"].map((id) => ({ id, status: "done" }));
+  await must(db.from("cmo_runs").insert({ user_id: user.id, kind: "onboard", status: "done", steps, input: { site: "https://founder.test" }, finished_at: now }));
+  const zones = await must(db.from("cmo_runs").insert({ user_id: user.id, kind: "outreach_zones", status: "running", started_at: now, lease_until: lease, attempt: 1 }).select("id").single());
+  await signIn(page, user);
+  await page.goto("/app");
+  const card = page.getByTestId("setup-progress");
+  const email = page.getByTestId("setup-step").filter({ hasText: "Working out who to email" });
+  await expect(email).toHaveAttribute("data-state", "running");
+  // The job ends and nothing else runs yet: the card must not blink away.
+  await must(db.from("cmo_runs").update({ status: "done", finished_at: now }).eq("id", zones!.id));
+  await expect(email).toHaveAttribute("data-state", "done");
+  await page.waitForTimeout(4_000);
+  await expect(card).toBeVisible();
+  // Nothing follows: it does not wait for ever.
+  await expect(card).toHaveCount(0, { timeout: 40_000 });
+});
