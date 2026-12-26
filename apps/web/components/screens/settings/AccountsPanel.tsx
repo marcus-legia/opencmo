@@ -155,15 +155,17 @@ export function AccountsPanel({ accounts: given, live }: { accounts: Account[]; 
             // Meta's API posts only to a Page the founder manages (D9): the button and the line say so.
             const action = a.platform === "facebook" ? "Facebook Page" : name;
             const waiting = busy === a.id;
+            // Its note needs the full width on a phone: the button goes under it.
+            const long = a.platform === "facebook" && a.status === "not_connected";
             return (
-              <div key={a.id} className={cx("flex min-h-[58px] items-center justify-between gap-3 border-b px-5 py-3.5", a.status === "reconnect" && "bg-destructive-wash")} data-testid="settings-account" data-platform={a.platform}>
-                <span className="flex min-w-0 items-center gap-2.5 [overflow-wrap:anywhere] [&_img]:flex-none [&_img]:rounded-full">
+              <div key={a.id} className={cx("flex min-h-[58px] items-center justify-between gap-3 border-b px-5 py-3.5", long && "max-[480px]:flex-wrap", a.status === "reconnect" && "bg-destructive-wash")} data-testid="settings-account" data-platform={a.platform}>
+                <span className={cx("flex min-w-0 items-center gap-2.5 [overflow-wrap:anywhere] [&_img]:flex-none [&_img]:rounded-full", long && "max-[480px]:basis-full")}>
                   <AccountPicture platform={a.platform} avatarUrl={a.avatarUrl} />
                   <span>
                     <b>{name}</b>
                     {a.handle ? ` · ${a.handle}` : ""}
                     {a.status === "reconnect" ? <span className="text-[12.5px] text-destructive block">Stopped working: connect it again</span> : null}
-                    {a.platform === "facebook" && a.status === "not_connected" ? (
+                    {long ? (
                       <span className="text-[13px] text-muted-foreground block">{FACEBOOK_NOTE}</span>
                     ) : null}
                   </span>

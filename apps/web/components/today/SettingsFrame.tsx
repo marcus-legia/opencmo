@@ -10,7 +10,6 @@ import { type ReactNode, useEffect, useState } from "react";
  */
 const NAV = [
   { id: "accounts", label: "Connected accounts", href: "/app/settings#settings-connected-accounts" },
-  { id: "sales", label: "Sales scans", href: "/app/settings#settings-sales-scans" },
   { id: "tracking", label: "Tracking", href: "/app/settings#settings-tracking" },
   { id: "general", label: "Planning", href: "/app/settings#settings-your-cmo" },
   { id: "notifications", label: "Notifications", href: "/app/settings#settings-notify" },

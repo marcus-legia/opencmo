@@ -13536,6 +13536,26 @@ begin
       v_started := v_started + 1;
     end if;
   end loop;
+
+  -- A first free search that failed runs again: an hour after each of the first two failures, then once a day. Seven
+  -- tries in all, because nobody paid for them. `outreach_radar_preview` still gives one finished look per account.
+  for v_user in
+    select s.user_id from public.outreach_settings s
+    cross join lateral (
+      select count(*) as tries, max(coalesce(t.finished_at, t.created_at)) as last_at from public.tasks t
+      where t.user_id = s.user_id and t.kind = 'outreach_radar' and t.payload ->> 'preview' = 'true'
+    ) past
+    where s.enabled and s.status = 'failed' and s.preview_at is null and s.last_run_on is null
+      and past.tries between 1 and 6
+      and past.last_at < now() - case when past.tries < 3 then interval '1 hour' else interval '1 day' end
+      and not public.cmo_paid(s.user_id) and not public.cmo_paused(s.user_id)
+    order by past.last_at, s.user_id
+    limit greatest(0, least(coalesce(p_limit, 50), 500) - v_started)
+  loop
+    if public.outreach_radar_preview(v_user) is not null then
+      v_started := v_started + 1;
+    end if;
+  end loop;
   return v_started;
 end;
 $$;
@@ -13816,7 +13836,7 @@ begin
     and value in (v_first.to_email, split_part(v_first.to_email, '@', 2))) then
     raise exception 'You blocked this address.' using errcode = '22023';
   end if;
-  if exists (select 1 from public.email_invalid_addresses where email = v_first.to_email) then
+  if p_kind = 'follow_up' and exists (select 1 from public.email_invalid_addresses where email = v_first.to_email) then
     raise exception 'That address does not exist: mail to it comes back.' using errcode = '22023';
   end if;
 
@@ -13868,9 +13888,6 @@ begin
     if exists (select 1 from public.outreach_blocks where user_id = v_user
       and value in (v_to, split_part(v_to, '@', 2))) then
       raise exception 'You blocked this address.' using errcode = '22023';
-    end if;
-    if exists (select 1 from public.email_invalid_addresses where email = v_to) then
-      raise exception 'That address does not exist: mail to it comes back.' using errcode = '22023';
     end if;
   end if;
 
