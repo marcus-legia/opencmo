@@ -71,7 +71,11 @@ async function withThreads(): Promise<E2EUser> {
     { url: "https://www.reddit.com/r/freelance/comments/w4rt/forty_five_days/", platform: "reddit", community: "freelance", title: "Is it normal to wait 45 days for payment?", score: 64,
       reply: "It is common, and it can change.", reach_level: "reply_first", reach: reach({ buyer: false }) },
   ];
-  must(await db.from("opportunities").insert(rows.map((r) => ({ ...r, user_id: user.id, posted_at: postedAt, rule: "mention_ok", rule_why: "r/SaaS allows it if you say it is yours" }))), "the threads");
+  // One at a time: their cards queue oldest first, and rows of one insert share a moment, so a random id would pick which
+  // card the Feed opens by itself.
+  for (const r of rows) {
+    must(await db.from("opportunities").insert({ ...r, user_id: user.id, posted_at: postedAt, rule: "mention_ok", rule_why: "r/SaaS allows it if you say it is yours" }), "the threads");
+  }
   return user;
 }
 

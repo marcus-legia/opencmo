@@ -13,6 +13,7 @@ import type { DepartmentName } from "@/components/shell-v2/nav";
 import type { ApprovalCard } from "@/lib/screens/approval-card";
 import type { Department } from "@/lib/screens/common";
 import type { ScreenResponse } from "@/lib/screens/registry";
+import { cardSubject } from "@/lib/screens/card-subject";
 
 type Response = ScreenResponse<"dashboard">;
 
@@ -100,13 +101,16 @@ export function useDashboard() {
         text: decision.action === "approve" || decision.action === "edit" || decision.action === "replied" || decision.action === "posted_self" ? approvedLine(card) : `You set aside: ${card.title}`.slice(0, 200),
       };
       epoch.current += 1;
+      // The card decided may be newer than the queue's (a photo raised it again): both are the same post, so both go.
+      const subject = cardSubject(card);
+      const ids = new Set([card.id, ...before.data.queue.filter((c) => cardSubject(c) === subject).map((c) => c.id)]);
       // Today counts the decision at once: the row leaves and "N of M done" moves; the reload brings the server's rows.
       const today = before.data.today;
-      const decidedRow = today.rows.some((row) => row.action.type === "card" && row.action.approvalId === card.id);
+      const decidedRow = today.rows.some((row) => row.action.type === "card" && ids.has(row.action.approvalId));
       const nextToday = decidedRow
-        ? { ...today, rows: today.rows.filter((row) => !(row.action.type === "card" && row.action.approvalId === card.id)), done: today.done + 1 }
+        ? { ...today, rows: today.rows.filter((row) => !(row.action.type === "card" && ids.has(row.action.approvalId))), done: today.done + 1 }
         : today;
-      setState({ ...before, data: { ...before.data, today: nextToday, queue: before.data.queue.filter((c) => c.id !== card.id), log: [line, ...before.data.log].slice(0, 50) } });
+      setState({ ...before, data: { ...before.data, today: nextToday, queue: before.data.queue.filter((c) => !ids.has(c.id)), log: [line, ...before.data.log].slice(0, 50) } });
       try {
         await decide(card, decision, sample);
         toast(decidedMessage(card, decision, sample));
@@ -114,17 +118,17 @@ export function useDashboard() {
         return true;
       } catch (error) {
         epoch.current += 1;
-        // Put the card back where it was; other cards may have moved meanwhile, so restore by id, not by snapshot.
+        // Put the card back where it was; other cards may have moved meanwhile, so restore the card, not the snapshot.
         setState((current) => {
           if (current.status !== "ready") return current;
           const queue = [...current.data.queue];
-          if (!queue.some((c) => c.id === card.id)) {
-            const index = before.data.queue.findIndex((c) => c.id === card.id);
+          if (!queue.some((c) => cardSubject(c) === subject)) {
+            const index = before.data.queue.findIndex((c) => ids.has(c.id));
             queue.splice(Math.min(Math.max(0, index), queue.length), 0, card);
           }
           // Today: put back only the row this decision took out, into what is on screen now (a reload may have
           // brought new rows meanwhile).
-          const removed = before.data.today.rows.find((row) => row.action.type === "card" && row.action.approvalId === card.id);
+          const removed = before.data.today.rows.find((row) => row.action.type === "card" && ids.has(row.action.approvalId));
           const shown = current.data.today;
           const today =
             removed && !shown.rows.some((row) => row.id === removed.id)

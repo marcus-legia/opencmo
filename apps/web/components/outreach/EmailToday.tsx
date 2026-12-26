@@ -84,7 +84,7 @@ const when = (iso: string | null, now: Date): string => {
  * the emails that are ready, each with the reason Ferreto chose that business. Everything here is a link into the Email
  * agent; nothing is sent from the Feed.
  */
-export function EmailToday({ view, work, settingUp = false }: { view: RadarView | null; work: RadarWork | null; settingUp?: boolean }) {
+export function EmailToday({ view, work, settingUp = false, demo = false }: { view: RadarView | null; work: RadarWork | null; settingUp?: boolean; demo?: boolean }) {
   const now = useMemo(() => new Date(), [view]);
   const listRef = useListMotion<HTMLUListElement>({ glow: true });
   if (!view) {
@@ -134,7 +134,7 @@ export function EmailToday({ view, work, settingUp = false }: { view: RadarView 
               </Badge>
             ) : null}
           </h2>
-          <p className="m-0 text-sm text-muted-foreground">{work?.searching && !work.writing ? "Working now." : settingUp && !work && view.zones.length === 0 ? "Starts as soon as your business is set up." : statusLine(view)}</p>
+          <p className="m-0 text-sm text-muted-foreground">{work?.searching && !work.writing ? "Working now." : settingUp && !work && view.zones.length === 0 ? "Starts as soon as your business is set up." : statusLine(view, demo)}</p>
         </div>
         <Button asChild variant="ghost" size="sm" className="max-sm:hidden">
           <Link href={EMAIL} data-testid="feed-agent-email">

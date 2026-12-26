@@ -118,7 +118,7 @@ export function SetupScreen() {
             >
               <div className="flex flex-col gap-3">
                 <h1 className="m-0 text-4xl leading-[1.1] font-semibold tracking-tight text-balance max-sm:text-[32px]">Start with your website.</h1>
-                <p className="m-0 text-base leading-relaxed text-muted-foreground">Ferreto reads it, you check that it got you right, and your first people and posts follow.</p>
+                <p className="m-0 text-base leading-relaxed text-muted-foreground">Ferreto reads it, you check that it got you right, then you see the first businesses to write to.</p>
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="setup-site">Your website</Label>

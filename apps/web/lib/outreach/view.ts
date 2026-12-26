@@ -162,12 +162,17 @@ export const DEFAULT_SETTINGS: RadarSettings = {
 
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
+/** The free search ended, one way or another; a failed one runs again on its own. */
+const FREE_LOOK_OVER: RadarStatus[] = ["enough", "short", "waiting_for_you", "no_credits"];
+
 /** The status line (spec 01 §1). */
 export function statusLine(
   view: Pick<
     RadarView,
     "settings" | "zones" | "waiting" | "reading" | "hasSite"
   >,
+  /** Never added credits: the one free search is all there is, so no line promises another. */
+  demo = false,
 ): string {
   const { settings } = view;
   if (!settings.enabled || settings.status === "off")
@@ -179,6 +184,11 @@ export function statusLine(
       : "No zones yet. Add the kinds of customers to look for.";
   }
   const found = settings.detail.found ?? 0;
+  if (demo && FREE_LOOK_OVER.includes(settings.status)) {
+    // Two of these statuses carry no `found`; people in the list were found all the same.
+    const any = found > 0 || view.waiting > 0 || (settings.detail.waiting ?? 0) > 0;
+    return any ? "Your free search is done. Add credits and it goes on every morning." : "Your free search found nobody. Add credits and it goes on every morning.";
+  }
   switch (settings.status) {
     case "running":
       return `Searching: ${people(found)} found so far.`;
@@ -220,11 +230,13 @@ export function whereLabel(
 /** The word beside the agent's name: "Active" only while the radar really searches. */
 export function radarState(
   view: Pick<RadarView, "settings" | "zones" | "reading">,
-): "Active" | "Off" | "Stopped" | "Not set up" {
+  demo = false,
+): "Active" | "Off" | "Stopped" | "Not set up" | "Demo" {
   const { enabled, status } = view.settings;
   if (!enabled || status === "off") return "Off";
   if (view.reading) return "Active";
   if (!view.zones.some((z) => z.enabled)) return "Not set up";
+  if (demo && FREE_LOOK_OVER.includes(status)) return "Demo";
   return status === "no_credits" ? "Stopped" : "Active";
 }
 

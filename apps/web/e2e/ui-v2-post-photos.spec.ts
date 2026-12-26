@@ -116,6 +116,10 @@ test("a quote card from the post's Library source is made, previewed, added as a
   await signIn(page, user);
   await page.goto("/app");
   const card = await openFeedCard(page, "Post for 3 platforms");
+  // Words typed and not approved yet: the photo must not throw them away.
+  const typed = "Most late invoices are paid after the third reminder. Mine went out on day 14.";
+  await card.getByRole("button", { name: "Edit the post" }).click();
+  await card.getByTestId("post-editor").fill(typed);
   await card.getByTestId("quote-card-make").click();
   const maker = card.getByTestId("quote-card");
   await expect(maker.getByRole("radio", { name: new RegExp(quote.slice(0, 20).replace(/\$/g, "\\$")) })).toBeChecked();
@@ -127,9 +131,16 @@ test("a quote card from the post's Library source is made, previewed, added as a
   await expect
     .poll(async () => ((await db.from("content_items").select("body").eq("id", itemId).single()).data?.body as { quote_card?: { quote?: string } }).quote_card?.quote, { timeout: 30_000 })
     .toBe(quote);
-  // The photo raises the post's card again: find it afresh before looking at it.
-  const raised = await openFeedCard(page, "Post for 3 platforms");
+  // The photo raises the post's card again, under a new id and below the other card that waits. It is the same post, so
+  // it stays the open one, with the words as they were typed: nothing here opens it again.
+  const queue = page.getByTestId("approval-queue");
+  const rows = queue.locator('[data-testid="feed-row"][data-card-id]');
+  const raisedId = (await db.from("approvals").select("id").eq("ref_kind", "content_item").eq("ref_id", itemId).eq("status", "waiting").single()).data!.id as string;
+  const raised = queue.locator(`[data-testid="feed-row"][data-card-id="${raisedId}"]`).getByTestId("approval-card");
   await expect(raised.getByRole("img", { name: "Photo 1" })).toBeVisible({ timeout: 30_000 });
+  await expect(raised).toContainText(typed);
+  await expect(rows).toHaveCount(2);
+  await expect(queue.getByTestId("approval-card")).toHaveCount(1);
 
   // Removing the photo takes the quote card off the post.
   await raised.getByRole("button", { name: "Remove photo 1" }).click();

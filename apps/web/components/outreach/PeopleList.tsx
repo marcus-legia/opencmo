@@ -297,10 +297,13 @@ function PersonCard({
           <div className={cn(SHEET_LINE, "py-1.5")}>
             <span className="w-14 shrink-0 text-muted-foreground">To</span>
             <span
-              className="font-medium [overflow-wrap:anywhere]"
+              className="min-w-0 font-medium break-words max-sm:flex-[1_1_0]"
               data-testid="person-email"
             >
-              {p.email}
+              {/* A long address breaks after its @, not in the middle of a word. */}
+              {p.email.slice(0, p.email.indexOf("@") + 1)}
+              <wbr />
+              {p.email.slice(p.email.indexOf("@") + 1)}
             </span>
             {p.label ? <LabelBadge label={p.label} /> : null}
             {waiting && usableBackups.length > 0 ? (
@@ -357,7 +360,7 @@ function PersonCard({
         </a>
         {p.zone ? (
           <>
-            <span aria-hidden="true">·</span>
+            <span className="max-sm:hidden" aria-hidden="true">·</span>
             <span>{p.zone}</span>
           </>
         ) : null}
@@ -563,8 +566,8 @@ function PersonCard({
                 onClick={connectGmail}
                 data-testid="person-connect"
               >
-                <Icon name="mail" size={16} />{" "}
-                {mail.mailbox ? "Reconnect Gmail" : "Connect Gmail to send"}
+                <Icon name="mail" size={16} className="max-sm:hidden" />{" "}
+                {mail.mailbox ? "Reconnect Gmail" : <span>Connect Gmail<span className="max-sm:sr-only"> to send</span></span>}
               </Button>
             ) : (
               <Button
@@ -594,7 +597,7 @@ function PersonCard({
             )}
             <Button
               variant="outline"
-              
+              className="max-sm:px-3"
               disabled={busy}
               onClick={() => act(p.id, { action: "skip" })}
               data-testid="person-skip"
@@ -603,7 +606,7 @@ function PersonCard({
             </Button>
             <Button
               variant="outline"
-              
+              className="max-sm:px-3"
               disabled={busy}
               onClick={() => setAsking(true)}
               data-testid="person-not-fit"
@@ -614,7 +617,7 @@ function PersonCard({
               <Button
                 variant="ghost"
                 size="sm"
-                className="ml-auto"
+                className="ml-auto max-sm:px-2"
                 disabled={busy || drafting}
                 onClick={() => act(p.id, { action: "redo" })}
                 data-testid="draft-redo"

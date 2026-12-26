@@ -74,7 +74,7 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
   const askedToRead = useRef(false);
   const askedToDraft = useRef(false);
   // Demo mode asks for nothing: what onboarding started is all there is until the first top-up.
-  const { demo } = useShellState();
+  const { demo, workChanged } = useShellState();
 
   const take = useCallback((next: RadarView) => {
     setView(next);
@@ -115,6 +115,17 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
     else return;
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
+
+  // The sidebar beside this page counts the same emails and answers: it reads them again when they change here.
+  const counted = view
+    ? `${view.people.filter((p) => p.state === "waiting" && p.draft).length}/${replyCounts(view.conversations, new Date()).replies}`
+    : null;
+  const lastCounted = useRef<string | null>(null);
+  useEffect(() => {
+    if (counted === null) return;
+    if (lastCounted.current !== null && lastCounted.current !== counted) workChanged();
+    lastCounted.current = counted;
+  }, [counted, workChanged]);
 
   // Nothing to show yet: Ferreto reads the founder's website into zones on its own, once per visit (no button).
   useEffect(() => {
@@ -234,14 +245,24 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
     );
 
   if (!view) {
+    // Only a read that ended without an answer: a refused Gmail connection also leaves an `error` while the page loads.
+    const lost = busy ? null : error;
     return (
       <>
         <Header
           tab={tab}
-          status={error ?? "Loading the radar…"}
+          status={lost ? "This page could not be loaded." : "Loading…"}
           state={null}
         />
-        {tab === "radar" || tab === "settings" ? (
+        {lost ? (
+          // Grey lines would say it is still coming.
+          <div className="flex flex-col items-center gap-4 rounded-xl border bg-card px-6 py-16 text-center shadow-sm" role="alert" data-testid="email-load-error">
+            <p className="m-0 max-w-[46ch] text-sm text-muted-foreground">{lost}</p>
+            <Button variant="outline" data-demo="ok" onClick={() => void send(() => api<RadarView>("/outreach"))}>
+              Try again
+            </Button>
+          </div>
+        ) : tab === "radar" || tab === "settings" ? (
           <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-5 @max-[860px]:grid-cols-1">
             <div className="flex min-w-0 flex-col gap-3" aria-busy="true">
               <Skeleton height={44} radius={12} />
@@ -283,8 +304,8 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
     <>
       <Header
         tab={tab}
-        status={work?.searching && !work.writing ? "Working now." : statusLine(view)}
-        state={radarState(view)}
+        status={work?.searching && !work.writing ? "Working now." : statusLine(view, demo)}
+        state={radarState(view, demo)}
         toAnswer={replyCounts(view.conversations, new Date()).replies}
       />
       {tab === "drafts" || tab === "radar" ? (
@@ -346,6 +367,7 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
           {tab === "drafts" && view.needsServices && !demo ? (
             <ServicesCard
               busy={busy}
+              folded={view.people.some((p) => p.state === "waiting" && p.draft !== null)}
               save={(services) => void send(() => api<RadarView>("/outreach", jsonBody({ action: "services", services }, "POST")))}
             />
           ) : null}
@@ -533,7 +555,7 @@ function Header({
             )}
           </div>
           <p
-            className="truncate text-sm text-muted-foreground max-sm:text-[13px]"
+            className="truncate text-sm text-muted-foreground max-sm:text-[13px] max-sm:leading-snug max-sm:whitespace-normal"
             data-testid="radar-status"
           >
             {status}
