@@ -40,7 +40,7 @@ async function seedFounder(db: SupabaseClient): Promise<{ user: E2EUser; ids: Re
   // 50 credits, in thousandths: a connected Gmail and each email cost some.
   must(await db.from("credit_ledger").insert({ user_id: user.id, delta: 50_000, reason: "E2E top-up" }), "credits");
   must(await db.from("marketing_documents").insert({ user_id: user.id, kind: "product", version: 1, created_by: "user",
-    body: { name: "Ferreto", one_liner: "A customer-finding tool for founders." } }), "a document");
+    body: { name: "Ferreto", one_liner: "A customer-finding tool for founders.", features: ["First emails written for you"] } }), "a document");
   must(await db.from("outreach_settings").upsert({ user_id: user.id, per_day: 30, signature: "Marcus\nFerreto",
     postal_address: "PO Box 12, Austin, TX 78701, USA" }), "the settings");
   const zone = await db.from("outreach_zones").insert({ user_id: user.id, who: "Event businesses", source: "maps", query: "event planner",
@@ -352,6 +352,23 @@ test("a no blocks for good, a hard bounce closes, a silent person gets a follow-
   await expect.poll(async () => (await db.from("outreach_zones").select("enabled, plans").eq("user_id", user.id).single()).data)
     .toEqual({ enabled: false, plans: [{ source: "maps", query: "event planner", enabled: true }] });
   await expect(page.getByText("Off", { exact: true })).toBeVisible();
+});
+
+test("a business whose website named no services says what it sells before an email is written", async ({ page }) => {
+  const db = admin();
+  const { user, ids } = await seedFounder(db);
+  const product = () => db.from("marketing_documents_latest").select("body").eq("user_id", user.id).eq("kind", "product").single();
+  expect((await db.from("marketing_documents").update({ body: { name: "Ferreto", one_liner: "Helps agencies.", features: [] } }).eq("user_id", user.id).eq("kind", "product")).error).toBeNull();
+  expect((await db.from("outreach_people").update({ draft_subject: null, draft_body: null, draft_at: null }).eq("id", ids["one.test"])).error).toBeNull();
+
+  await signIn(page, user);
+  await page.goto("/app/agents/email");
+  const card = page.getByTestId("services-card");
+  await card.getByLabel("One service per line").fill("New websites\n- Monthly care\n");
+  await card.getByRole("button", { name: "Save and write my emails" }).click();
+  await expect(card).toHaveCount(0);
+  expect((await product()).data?.body).toMatchObject({ name: "Ferreto", one_liner: "Helps agencies.", features: ["New websites", "Monthly care"] });
+  await expect.poll(async () => (await db.from("outreach_people").select("draft_subject").eq("id", ids["one.test"]).single()).data?.draft_subject, { timeout: 60_000 }).toBeTruthy();
 });
 
 test("a webhook with a bad signature is refused and changes nothing", async ({ request }) => {

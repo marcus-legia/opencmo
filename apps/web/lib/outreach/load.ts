@@ -2,6 +2,7 @@ import "server-only";
 
 import { ApiError } from "@/lib/api/errors";
 import type { SupabaseClient } from "@/lib/api/handler";
+import { servicesOf } from "@/lib/cmo/services";
 
 import { readSending } from "./health";
 import { readMoney, readNumbers } from "./numbers";
@@ -179,6 +180,7 @@ export async function loadRadar(
     numbers30,
     numbersAll,
     firstsGoingOut,
+    product,
   ] = await readTwice(() =>
     Promise.all([
       supabase
@@ -251,6 +253,12 @@ export async function loadRadar(
         .eq("kind", "first")
         .eq("status", "sending")
         .limit(PEOPLE_SHOWN),
+      supabase
+        .from("marketing_documents_latest")
+        .select("body")
+        .eq("user_id", userId)
+        .eq("kind", "product")
+        .maybeSingle<{ body: Record<string, unknown> }>(),
     ]),
   );
   for (const r of [
@@ -271,6 +279,7 @@ export async function loadRadar(
     numbers30,
     numbersAll,
     firstsGoingOut,
+    product,
   ]) {
     if (r.error) {
       console.error(
@@ -392,6 +401,7 @@ export async function loadRadar(
     hasSite:
       typeof onboard.data?.input?.site === "string" &&
       onboard.data.input.site.trim().length > 0,
+    needsServices: product.data !== null && servicesOf(product.data.body).length === 0,
   };
 }
 

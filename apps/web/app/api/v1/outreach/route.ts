@@ -2,8 +2,10 @@ import { z } from "zod";
 
 import { ApiError } from "@/lib/api/errors";
 import { rpcOrThrow, withApi } from "@/lib/api/handler";
+import { clampDocument } from "@/lib/cmo/documents";
 import { kickCmoQueue, startCmoRun } from "@/lib/cmo/jobs/start";
 import { cmoPausedEverywhere } from "@/lib/cmo/pause";
+import { SERVICE_CHARS, SERVICES_MAX } from "@/lib/cmo/services";
 import { loadRadar } from "@/lib/outreach/load";
 import { MAX_PLACES, PER_DAY_MAX } from "@/lib/outreach/view";
 
@@ -49,6 +51,10 @@ export const PUT = withApi(
 const ReadBody = z.discriminatedUnion("action", [
   z.object({ action: z.literal("read_site") }),
   z.object({ action: z.literal("draft") }),
+  z.object({
+    action: z.literal("services"),
+    services: z.array(z.string().trim().min(1).max(SERVICE_CHARS)).min(1, "Add at least one service.").max(SERVICES_MAX),
+  }),
 ]);
 
 export const POST = withApi(
@@ -57,8 +63,23 @@ export const POST = withApi(
     rateLimit: { bucket: "presets", limit: 60, windowSeconds: 3600 },
   },
   async ({ supabase, user, body }) => {
+    // What the founder sells, when their website did not say: into the Product document, then the emails that waited for it.
+    if (body.action === "services") {
+      const { data, error } = await supabase
+        .from("marketing_documents_latest")
+        .select("body")
+        .eq("user_id", user.id)
+        .eq("kind", "product")
+        .maybeSingle<{ body: Record<string, unknown> }>();
+      if (error) throw new ApiError(500, "That did not save. Try again in a moment.");
+      if (!data) throw new ApiError(409, "Add your website in Settings first, so Ferreto knows what you sell.");
+      await rpcOrThrow(supabase, "save_marketing_document", {
+        p_kind: "product",
+        p_body: clampDocument("product", { ...data.body, features: body.services }),
+      });
+    }
     // First emails for people waiting without one (spec 04): free for now, queued only for an account with a plan.
-    if (body.action === "draft") {
+    if (body.action !== "read_site") {
       if (cmoPausedEverywhere()) return loadRadar(supabase, user.id);
       if (await rpcOrThrow<boolean>(supabase, "outreach_drafts_request", {}))
         kickCmoQueue();

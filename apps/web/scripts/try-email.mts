@@ -1,12 +1,13 @@
 /**
  * Writes first cold emails with a real model, from made-up agencies to made-up businesses, and prints them to be read.
- * Nothing is read from or written to a database, and nothing is sent. COSTS API MONEY (one Sonnet call per email).
+ * Nothing is read from or written to a database, and nothing is sent. COSTS API MONEY (one Sonnet call per email, and one or two Haiku calls to check it).
  *
  *     cd apps/web && ANTHROPIC_API_KEY=… NODE_OPTIONS=--conditions=react-server npx tsx scripts/try-email.mts
  *
+ * The same code as the job, the fact check included; "caught" is what the check took out.
  * TRY_FAKE=1 checks the script itself with a stand-in, for free.
  */
-import { DRAFT_SYSTEM, DraftSchema, cleanDraft, cleanLook, draftPrompt, givesAway } from "../lib/cmo/jobs/outreach-draft";
+import { cleanDraft, cleanLook, givesAway, writeFirstEmail } from "../lib/cmo/jobs/outreach-draft";
 import { think } from "../lib/cmo/jobs/think";
 import type { OutreachDraftTarget } from "../lib/cmo/jobs/types";
 
@@ -61,26 +62,28 @@ const cases: { label: string; founder: string; target: OutreachDraftTarget; site
 /** Claims the writer cannot know from a page's words, and words that only fit a software founder. */
 const DOUBTFUL = /\b(?:slow(?:ly)?|outdated|old-fashioned|rank(?:s|ing)?|traffic|page speed|losing (?:customers|patients|jobs)|pages I read|(?:did not|didn't) see|patient forms?|(?:free|open|available) (?:for|on) any|founders?|startup|SaaS)\b/i;
 
-await Promise.all(
-  cases.map(async (c) => {
-    const draft = await think({
-      title: "A first cold email to one business",
-      agent: "sales",
-      system: DRAFT_SYSTEM,
-      prompt: draftPrompt(c.founder, c.target, c.site),
-      schema: DraftSchema,
-      maxTokens: 1100,
-      label: "outreach_draft",
-      failure: "No email was written.",
-      fake: () => ({ about: "A clinic", fit: "yes" as const, fit_reason: "", why: "They book by phone", greeting_name: "", subject: "Booking by phone", body: "Your patients book by phone.\n\nWould an online form help?" }),
-    });
-    const { subject, body } = cleanDraft(draft, c.target, `${c.site}\n${c.target.name}`);
-    const look = cleanLook(draft, c.target, c.site !== "");
-    const flags = [
-      givesAway(`${subject}\n${body}`) && "SAYS HOW THEY WERE FOUND",
-      DOUBTFUL.exec(body)?.[0] && `check "${DOUBTFUL.exec(body)![0]}"`,
-      `${body.split(/\s+/).length} words`,
-    ].filter(Boolean);
-    return `=== ${c.label}\nfit: ${look.fit ?? "not sure"}${look.fitReason ? ` (${look.fitReason})` : ""}\nwhy: ${look.why ?? "-"}\n[${flags.join(" · ")}]\nSubject: ${subject}\n\n${body}\n`;
-  }),
-).then((texts) => console.log(texts.join("\n")));
+/** TRY_RUNS=3 writes every email three times: the model does not make the same mistake each time. */
+const RUNS = Math.min(Math.max(Number(process.env.TRY_RUNS) || 1, 1), 5);
+
+for (let run = 1; run <= RUNS; run++) {
+  if (RUNS > 1) console.log(`##### RUN ${run}`);
+  const texts = await Promise.all(
+    cases.map(async (c) => {
+      const caught: string[] = [];
+      let round = 0;
+      const draft = await writeFirstEmail(think, c.founder, c.target, c.site, (facts) => {
+        round += 1;
+        for (const p of facts.problems) caught.push(`round ${round}, line ${p.line}: "${p.claim}" -> ${p.fix ? `"${p.fix}"` : "(line removed)"}`);
+      });
+      const { subject, body } = cleanDraft(draft, c.target, `${c.site}\n${c.target.name}`);
+      const look = cleanLook(draft, c.target, c.site !== "");
+      const flags = [
+        givesAway(`${subject}\n${body}`) && "SAYS HOW THEY WERE FOUND",
+        DOUBTFUL.exec(body)?.[0] && `check "${DOUBTFUL.exec(body)![0]}"`,
+        `${body.split(/\s+/).length} words`,
+      ].filter(Boolean);
+      return `=== ${c.label}\nfit: ${look.fit ?? "not sure"}${look.fitReason ? ` (${look.fitReason})` : ""}\nwhy: ${look.why ?? "-"}\ncaught: ${caught.length ? `\n  ${caught.join("\n  ")}` : "nothing"}\n[${flags.join(" · ")}]\nSubject: ${subject}\n\n${body}\n`;
+    }),
+  );
+  console.log(texts.join("\n"));
+}

@@ -39,6 +39,7 @@ import { useWork } from "./useWork";
 import { WorkStrip } from "./WorkStrip";
 import { RadarPanel, type RadarChange } from "./RadarPanel";
 import { ReplyList } from "./ReplyList";
+import { ServicesCard } from "./ServicesCard";
 
 /** A zone as the form holds it: new ones have no id yet. */
 type DraftZone = Omit<RadarZone, "id"> & { id?: string; key: string };
@@ -340,6 +341,12 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
       ) : tab !== "radar" ? (
         <div className="flex min-w-0 flex-col gap-4">
           {panel}
+          {tab === "drafts" && view.needsServices && !demo ? (
+            <ServicesCard
+              busy={busy}
+              save={(services) => void send(() => api<RadarView>("/outreach", jsonBody({ action: "services", services }, "POST")))}
+            />
+          ) : null}
           {tab === "drafts" ? (
             <PeopleList view={view} busy={busy} act={act} connectGmail={connectGmail} resume={() => health("resume")} />
           ) : tab === "replies" ? (
