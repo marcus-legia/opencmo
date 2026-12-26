@@ -197,6 +197,12 @@ insert into allowed values
   ('outreach_person_won(uuid,bigint,text)'),  -- 2026-12-26: Won, with what the customer is worth
   ('outreach_reply_draft_redo(uuid)'),  -- 2026-12-26: draft the answer to a reply again
   ('outreach_person_reopen(uuid)'),  -- 2026-12-25: undo Won, Done or Not now
+  ('outreach_people_add(jsonb)'),  -- 2026-12-26: businesses the founder adds to their list
+  ('outreach_search_now(integer)'),  -- 2026-12-26: a search the founder asks for, beside the morning's
+  ('outreach_book(text,text,integer,integer)'),  -- 2026-12-26: everyone in one list, what comes next first
+  ('outreach_book_person(text)'),  -- 2026-12-26: one person and what was said both ways
+  ('outreach_book_prices()'),  -- 2026-12-26: what a search and an added business cost at most
+  ('outreach_contact_check(text)'),  -- 2026-12-26: may the founder write to this address
   ('outreach_todo()'),  -- 2026-12-25: what waits on the founder in the Email agent, for the Feed
   ('outreach_demo_people()'),  -- demo mode: the free look's people, the address masked
   ('outreach_numbers(integer)'),  -- 2026-12-24: the Email agent's Numbers tab (cold outreach spec 07)

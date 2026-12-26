@@ -11,7 +11,7 @@ Browser ──► Next.js app + /api/v1 (Vercel) ──► Supabase (Auth · Pos
                  ▲                                   ▲
                  │ cron + run calls                  │ claim_* (leased queue), write results
           Modal clock ─────────────── Modal worker (Python + ffmpeg + Node exporter + Remotion)
-Your Claude ──► MCP server (Modal) ─────────────────┘  the editor's tools, under the user's JWT
+Your Claude ──► MCP server (Modal) ─────────────────┘  customers and credits, under the user's JWT
 ```
 
 One system: Next.js + Supabase + a Modal worker. No second runtime.

@@ -101,6 +101,7 @@ const prompts: McpPrompt[] = Object.entries(PROMPTS).map(([name, { guide, steps 
 const guideInput = z.object({ name: z.enum(READABLE) });
 
 registerGroup({
+  editor: true,
   tools: [
     {
       name: "read_guide",

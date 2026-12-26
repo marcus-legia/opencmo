@@ -9615,7 +9615,8 @@ begin
     ('write_slides', 0, null, null, null, false),
     ('outreach_zones', 0, null, null, null, false),
     ('outreach_draft', 0, null, null, null, false),
-    ('outreach_reply', 0, null, null, null, false);
+    ('outreach_reply', 0, null, null, null, false),
+    ('outreach_added', 50, null, null, null, true);
   return true;
 end;
 $$;
@@ -12701,6 +12702,68 @@ $_$;
 
 
 --
+-- Name: outreach_added_start(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_added_start(p_user uuid) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_task uuid := gen_random_uuid();
+  v_ids uuid[];
+  v_hold int;
+begin
+  -- The account's lock first (as every other flow that moves credits), so two adds at once never hold twice for one person.
+  perform public.lock_credit_owner(p_user);
+  if public.cmo_paused(p_user) then return null; end if;
+  select array_agg(id) into v_ids from (
+    select id from public.outreach_people where user_id = p_user and state = 'checking' and task_id is null
+    order by created_at limit 50 for update) x;
+  if v_ids is null then return null; end if;
+  v_hold := public.credit_hold(p_user, 'outreach_radar', v_task, cardinality(v_ids) * public.work_price('outreach_added'),
+    'People you added');
+  insert into public.tasks (id, user_id, kind, payload, status, request_id)
+  values (v_task, p_user, 'outreach_radar',
+    jsonb_build_object('mode', 'added', 'need', cardinality(v_ids), 'held', v_hold), 'queued', gen_random_uuid());
+  update public.outreach_people set task_id = v_task where id = any (v_ids);
+  return v_task;
+end;
+$$;
+
+
+--
+-- Name: outreach_added_sweep(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_added_sweep(p_limit integer DEFAULT 50) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid;
+  v_started int := 0;
+begin
+  update public.outreach_people set state = 'dropped', email = null, email_label = null, updated_at = now(),
+    drop_reason = 'could not be checked'
+  where state = 'checking' and task_id is null and updated_at < now() - interval '7 days';
+  for v_user in
+    select p.user_id from public.outreach_people p
+    where p.state = 'checking' and p.task_id is null and public.cmo_paid(p.user_id) and not public.cmo_paused(p.user_id)
+    group by p.user_id order by min(p.created_at) limit greatest(1, least(coalesce(p_limit, 50), 500))
+  loop
+    begin
+      if public.outreach_added_start(v_user) is not null then v_started := v_started + 1; end if;
+    exception when sqlstate 'P0402' then
+      null; -- they wait for the next top-up
+    end;
+  end loop;
+  return v_started;
+end;
+$$;
+
+
+--
 -- Name: outreach_address_set(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12769,6 +12832,150 @@ $_$;
 
 
 --
+-- Name: outreach_book(text, text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_book(p_view text DEFAULT 'all'::text, p_query text DEFAULT NULL::text, p_limit integer DEFAULT 25, p_offset integer DEFAULT 0) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_like text;
+  v_out jsonb;
+begin
+  if p_view is null or p_view not in ('all', 'todo', 'open', 'won', 'closed') then
+    raise exception 'Choose all, todo, open, won or closed.' using errcode = '22023';
+  end if;
+  if not public.cmo_paid(v_user) then
+    return jsonb_build_object('open', false, 'people', '[]'::jsonb, 'total', 0, 'counts', '{}'::jsonb, 'searching', false);
+  end if;
+  if nullif(btrim(coalesce(p_query, '')), '') is not null then
+    v_like := '%' || replace(replace(replace(left(btrim(p_query), 100), '\', '\\'), '%', '\%'), '_', '\_') || '%';
+  end if;
+  with book as materialized (
+    select b.*, case when b.turn is not null then 'todo' when b.stage in ('sent', 'talking', 'later', 'writing', 'checking') then 'open'
+      when b.stage = 'won' then 'won' else 'closed' end as part
+    from public.outreach_book_rows(v_user) b
+    where v_like is null or b.name ilike v_like or b.site ilike v_like or b.email ilike v_like or b.person ilike v_like
+  ), page as (
+    select * from book where p_view = 'all' or part = p_view
+    order by turn nulls last, case when turn is null then case part when 'open' then 1 when 'won' then 2 else 3 end end, sort_at desc, id
+    limit greatest(1, least(coalesce(p_limit, 25), 100)) offset greatest(0, least(coalesce(p_offset, 0), 100000))
+  )
+  select jsonb_build_object('open', true,
+    'people', coalesce((select jsonb_agg(to_jsonb(p) - 'sort_at' - 'part'
+      order by p.turn nulls last, case when p.turn is null then case p.part when 'open' then 1 when 'won' then 2 else 3 end end, p.sort_at desc, p.id) from page p), '[]'::jsonb),
+    'total', (select count(*) from book where p_view = 'all' or part = p_view),
+    'counts', (select jsonb_build_object('all', count(*), 'todo', count(*) filter (where part = 'todo'), 'open', count(*) filter (where part = 'open'),
+      'won', count(*) filter (where part = 'won'), 'closed', count(*) filter (where part = 'closed')) from book),
+    'searching', exists (select 1 from public.tasks where user_id = v_user and kind = 'outreach_radar' and status in ('queued', 'running')
+      and coalesce(payload->>'mode', '') <> 'added'))
+  into v_out;
+  return v_out;
+end;
+$$;
+
+
+--
+-- Name: outreach_book_person(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_book_person(p_who text) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_who text := lower(btrim(coalesce(p_who, '')));
+  v_site text := public.outreach_site_clean(p_who);
+  v_id uuid;
+begin
+  if not public.cmo_paid(v_user) then
+    perform public.cmo_plan_required();
+  end if;
+  select p.id into v_id from public.outreach_people p
+  where p.user_id = v_user and (p.state <> 'dropped' or p.source = 'founder')
+    and (p.id::text = v_who or p.email = v_who or p.site in (v_site, 'www.' || v_site))
+  order by p.created_at limit 1;
+  if v_id is null then return null; end if;
+  return (select to_jsonb(b) - 'sort_at' from public.outreach_book_rows(v_user) b where b.id = v_id)
+    || (select jsonb_build_object('draft', case when p.draft_subject is not null and p.state in ('waiting', 'unchecked')
+        then jsonb_build_object('subject', p.draft_subject, 'body', p.draft_body) end) from public.outreach_people p where p.id = v_id)
+    || jsonb_build_object('history', coalesce((select jsonb_agg(jsonb_build_object('at', h.at, 'by', h.by, 'kind', h.kind, 'text', h.text) order by h.at)
+      from (
+        select coalesce(m.sent_at, m.created_at) as at, 'you' as by, m.kind, m.body as text from public.outreach_messages m
+        where m.person_id = v_id and m.status in ('sending', 'sent', 'unknown')
+        union all
+        select i.received_at, 'them', case i.event when 'reply' then coalesce(i.kind, 'reply') else i.event end, i.body from public.outreach_inbox i
+        where i.person_id = v_id and i.status = 'done' and i.received_at is not null
+        union all
+        select p.created_at, 'ferreto', case when p.source = 'founder' then 'added' else 'found' end, null from public.outreach_people p where p.id = v_id
+        union all
+        select p.won_at, 'you', 'won', null from public.outreach_people p where p.id = v_id and p.won_at is not null
+      ) h), '[]'::jsonb));
+end;
+$$;
+
+
+--
+-- Name: outreach_book_prices(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_book_prices() RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select jsonb_build_object('search', public.outreach_radar_price(), 'add', public.work_price('outreach_added'))
+$$;
+
+
+--
+-- Name: outreach_book_rows(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_book_rows(p_user uuid) RETURNS TABLE(id uuid, name text, site text, person text, email text, stage text, turn integer, next_on timestamp with time zone, last_at timestamp with time zone, last_by text, said text, about text, why text, subject text, note text, added boolean, won_cents bigint, won_currency text, sort_at timestamp with time zone)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  with base as (
+    select p.*, m.at as wrote_at, m.answered_at, r.received_at as heard_at, r.body as heard
+    from public.outreach_people p
+    left join lateral (select max(coalesce(x.sent_at, x.created_at)) as at,
+        max(x.created_at) filter (where x.kind = 'answer') as answered_at
+      from public.outreach_messages x where x.person_id = p.id and x.status in ('sending', 'sent', 'unknown')) m on true
+    left join lateral (select i.received_at, i.body from public.outreach_inbox i
+      where i.person_id = p.id and i.event = 'reply' and i.status = 'done' and i.kind in ('reply', 'no')
+      order by i.received_at desc limit 1) r on true
+    -- Websites the radar read and found no address on are not people; one the founder added is, so they see what happened.
+    where p.user_id = p_user and (p.state <> 'dropped' or p.source = 'founder')
+  ), staged as (
+    select b.*, case
+      when b.state = 'replied' and b.heard_at > coalesce(b.answered_at, '-infinity') then 'answer'
+      when b.state = 'replied' then 'talking'
+      when b.state = 'not_now' and b.return_at <= now() then 'back'
+      when b.state = 'not_now' then 'later'
+      when b.state = 'sent' and b.followups < 2 and b.next_followup_at <= now() then 'follow_up'
+      when b.state = 'waiting' and b.draft_at is not null then 'ready'
+      when b.state = 'waiting' then 'writing'
+      when b.state in ('unchecked', 'checking') then 'checking'
+      when b.state = 'dropped' then 'no_address'
+      when b.state = 'done' then 'closed'
+      else b.state end as stage
+    from base b
+  )
+  select s.id, coalesce(nullif(s.name, ''), s.site), s.site, s.person_name, s.email, s.stage,
+    case s.stage when 'answer' then 1 when 'back' then 2 when 'follow_up' then 3 when 'ready' then 4 end,
+    case s.stage when 'back' then s.return_at when 'later' then s.return_at when 'follow_up' then s.next_followup_at when 'sent' then s.next_followup_at end,
+    greatest(s.wrote_at, s.heard_at), case when s.heard_at is not null and s.heard_at >= coalesce(s.wrote_at, '-infinity') then 'them'
+      when s.wrote_at is not null then 'you' end,
+    left(s.heard, 300), s.about, s.why, s.draft_subject, case when s.source = 'founder' then nullif(s.signal, '') end, s.source = 'founder',
+    s.won_cents, s.won_currency, coalesce(greatest(s.wrote_at, s.heard_at), s.created_at)
+  from staged s
+$$;
+
+
+--
 -- Name: outreach_close_silent(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12813,6 +13020,59 @@ begin
   end if;
 end;
 $$;
+
+
+--
+-- Name: outreach_contact_check(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_contact_check(p_value text) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+declare
+  v_user uuid := public.require_user();
+  v_value text := lower(btrim(coalesce(p_value, '')));
+  v_email text;
+  v_domain text;
+  v_hit record;
+  v_reason text;
+begin
+  if not public.cmo_paid(v_user) then
+    perform public.cmo_plan_required();
+  end if;
+  if position('@' in v_value) > 0 then
+    v_email := v_value;
+    v_domain := public.outreach_site_clean(split_part(v_value, '@', 2));
+  else
+    v_domain := public.outreach_site_clean(v_value);
+  end if;
+  if v_domain is null or v_email !~ '^[^@\s]+@[^@\s]+$' then
+    raise exception 'Give an email address or a website, like name@acme.com or acme.com.' using errcode = '22023';
+  end if;
+  select b.*, case b.stage when 'declined' then 2 when 'bounced' then 3 when 'later' then 4 when 'won' then 5
+      when 'sent' then 6 when 'follow_up' then 6 when 'closed' then 6 when 'answer' then 7 when 'talking' then 7 when 'back' then 8 else 9 end as rank
+  into v_hit from public.outreach_book_rows(v_user) b
+  where ((v_email is not null and (b.email = v_email or exists (select 1 from public.outreach_messages m where m.person_id = b.id and m.to_email = v_email)))
+      or (not public.outreach_free_mail(v_domain) and (regexp_replace(b.site, '^www\.', '') = v_domain or split_part(b.email, '@', 2) = v_domain)))
+    -- A dead address says nothing about a colleague's.
+    and (b.stage <> 'bounced' or v_email is null or b.email = v_email)
+  order by rank, b.last_at desc nulls last limit 1;
+  v_reason := case
+    when exists (select 1 from public.outreach_blocks where user_id = v_user and value in (v_email, v_domain)) then 'blocked'
+    when v_hit.rank = 2 then 'declined'
+    when v_hit.rank = 3 or exists (select 1 from public.email_invalid_addresses where email = v_email) then 'bounced'
+    when v_hit.rank = 4 then 'asked_to_wait'
+    when v_hit.rank = 5 then 'customer'
+    when v_hit.rank = 6 then 'contacted_recently'
+    when v_hit.rank = 7 then 'in_conversation'
+    when v_hit.id is not null then 'ok'
+    else 'unknown' end;
+  return jsonb_build_object('allowed', case when v_reason in ('ok', 'in_conversation') then true when v_reason = 'unknown' then null else false end,
+    'reason', v_reason, 'come_back_on', case when v_reason = 'asked_to_wait' then v_hit.next_on end, 'last_contact', v_hit.last_at,
+    'id', v_hit.id, 'name', v_hit.name);
+end;
+$_$;
 
 
 --
@@ -13064,6 +13324,18 @@ CREATE FUNCTION public.outreach_followups_due(p_user uuid) RETURNS integer
   select count(*)::int from public.outreach_people
   where user_id = p_user and state = 'sent' and followups < 2 and next_followup_at <= now()
 $$;
+
+
+--
+-- Name: outreach_free_mail(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_free_mail(p_domain text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $_$
+  select p_domain ~ '^((gmail|googlemail|outlook|hotmail|live|msn|proton|protonmail|icloud|me|mac|yahoo|ymail|aol|fastmail|hey|pm|duck|gmx|btinternet|comcast|verizon|sky|virginmedia|talktalk)\.(com|net|me|ch|de|fr|co\.uk|uk)|hotmail\.[a-z.]+|yahoo\.[a-z.]+|outlook\.[a-z.]+)$'
+$_$;
 
 
 --
@@ -13381,6 +13653,98 @@ CREATE FUNCTION public.outreach_open() RETURNS boolean
 
 
 --
+-- Name: outreach_people_add(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_people_add(p_people jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+declare
+  v_user uuid := public.require_user();
+  v_item jsonb;
+  v_site text;
+  v_email text;
+  v_domain text;
+  v_status text;
+  v_same public.outreach_people;
+  v_id uuid;
+  v_today int;
+  v_added int := 0;
+  v_out jsonb := '[]'::jsonb;
+  v_task uuid;
+begin
+  if not public.cmo_paid(v_user) then
+    perform public.cmo_plan_required();
+  end if;
+  if jsonb_typeof(p_people) is distinct from 'array' or jsonb_array_length(p_people) not between 1 and 50 then
+    raise exception 'Add 1 to 50 businesses at a time.' using errcode = '22023';
+  end if;
+  perform public.lock_credit_owner(v_user);
+  select count(*) into v_today from public.outreach_people
+  where user_id = v_user and source = 'founder' and created_at > now() - interval '1 day';
+
+  for v_item in select value from jsonb_array_elements(p_people) loop
+    v_email := nullif(lower(btrim(coalesce(v_item->>'email', ''))), '');
+    v_site := public.outreach_site_clean(v_item->>'website');
+    v_domain := split_part(v_email, '@', 2);
+    v_same := null;
+    v_id := null;
+    v_status := null;
+    if v_email is not null and (v_email !~ '^[a-z0-9._%+''-]+@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$' or char_length(v_email) > 254) then
+      v_status := 'invalid';
+    elsif nullif(btrim(coalesce(v_item->>'website', '')), '') is not null and v_site is null then
+      v_status := 'invalid';
+    elsif v_site is null and v_email is null then
+      v_status := 'invalid';
+    elsif v_site is null and public.outreach_free_mail(v_domain) then
+      v_status := 'needs_website';
+    else
+      v_site := coalesce(v_site, public.outreach_site_clean(v_domain));
+      if exists (select 1 from public.outreach_blocks where user_id = v_user and value in (v_site, v_email, v_domain)) then
+        v_status := 'blocked';
+      else
+        -- The same business, or the same address under another website. Someone without an address that works is not kept
+        -- from trying again.
+        select * into v_same from public.outreach_people
+        where user_id = v_user and (site in (v_site, 'www.' || v_site) or (email = v_email and state <> 'dropped'))
+        order by (state = 'dropped'), created_at limit 1;
+        if v_same.id is not null and v_same.state <> 'dropped' then
+          v_status := 'already';
+        elsif v_email is not null and exists (select 1 from public.email_invalid_addresses where email = v_email) then
+          v_status := 'bad_address';
+        elsif v_today + v_added >= 200 then
+          v_status := 'later';
+        else
+          insert into public.outreach_people as p (user_id, source, site, name, person_name, signal, email, email_label, email_source, state, fit)
+          values (v_user, 'founder', coalesce(v_same.site, v_site), left(btrim(coalesce(v_item->>'name', '')), 200),
+            nullif(left(btrim(coalesce(v_item->>'person', '')), 120), ''), left(btrim(coalesce(v_item->>'note', '')), 300),
+            v_email, case when v_email is not null then 'unclear' end, case when v_email is not null then 'you added it' else '' end,
+            -- The founder picked them: Ferreto's own check of the fit never sets them aside.
+            'checking', 'yes')
+          on conflict (user_id, site) do update set source = 'founder', zone_id = null, task_id = null,
+            name = coalesce(nullif(excluded.name, ''), p.name), person_name = coalesce(excluded.person_name, p.person_name),
+            signal = excluded.signal, source_url = null, email = excluded.email, email_label = excluded.email_label,
+            email_source = excluded.email_source, verify = null, backups = '[]'::jsonb, checked_at = null, state = 'checking',
+            drop_reason = null, fit = 'yes', fit_reason = null, updated_at = now()
+          returning id into v_id;
+          v_added := v_added + 1;
+          v_status := 'added';
+        end if;
+      end if;
+    end if;
+    v_out := v_out || jsonb_build_object('input', left(coalesce(nullif(btrim(v_item->>'website'), ''), v_item->>'email', ''), 254),
+      'site', v_site, 'status', v_status, 'id', coalesce(v_id, v_same.id), 'state', v_same.state);
+  end loop;
+  if v_added > 0 then
+    v_task := public.outreach_added_start(v_user);
+  end if;
+  return jsonb_build_object('people', v_out, 'added', v_added, 'task', v_task);
+end;
+$_$;
+
+
+--
 -- Name: outreach_per_day_default(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -13566,7 +13930,7 @@ begin
   set status_detail = status_detail || jsonb_build_object('found',
     (select count(*) from public.outreach_people where task_id = p_task and state in ('waiting', 'unchecked'))),
     updated_at = now()
-  where user_id = v_task.user_id;
+  where user_id = v_task.user_id and coalesce(v_task.payload->>'mode', '') <> 'added';
   return v_id;
 end;
 $$;
@@ -13751,6 +14115,7 @@ begin
       v_started := v_started + 1;
     end if;
   end loop;
+  perform public.outreach_added_sweep(p_limit);
   return v_started;
 end;
 $$;
@@ -13781,20 +14146,22 @@ begin
   -- Everyone this run found first, wherever the founder has moved them since. The free look counts too, so its people are
   -- never charged for later.
   update public.outreach_people set billed_task = p_task
-  where task_id = p_task and email is not null and state <> 'dropped' and billed_task is null;
+  where task_id = p_task and email is not null and state not in ('dropped', 'checking') and billed_task is null;
   select count(*) into v_billed from public.outreach_people where billed_task = p_task;
   -- The free look before the paywall held nothing.
   if coalesce(v_task.payload->>'preview', '') <> 'true' then
     perform public.lock_credit_owner(v_task.user_id);
     -- Never past what is held: the founder agreed to that much, and after a refund nothing is.
     perform public.credit_settle(v_task.user_id, 'outreach_radar', p_task,
-      least(v_billed * public.outreach_radar_price(), greatest(public.credit_held('outreach_radar', p_task), 0)), 'Outreach radar');
+      least(v_billed * case when v_task.payload->>'mode' = 'added' then public.work_price('outreach_added') else public.outreach_radar_price() end, greatest(public.credit_held('outreach_radar', p_task), 0)), 'Outreach radar');
   end if;
   update public.outreach_settings
   set status = p_status, updated_at = now(),
     preview_at = case when v_task.payload->>'preview' = 'true' then now() else preview_at end,
     status_detail = coalesce(p_detail, '{}'::jsonb) || jsonb_build_object('found', v_found)
-  where user_id = v_task.user_id and status <> 'off';
+  where user_id = v_task.user_id and status <> 'off' and coalesce(v_task.payload->>'mode', '') <> 'added';
+  -- Added people this run could not check (the checker was down) wait for the next one.
+  update public.outreach_people set task_id = null where task_id = p_task and state = 'checking';
   perform public.outreach_drafts_start(v_task.user_id, '{}'::jsonb);
 end;
 $$;
@@ -14265,6 +14632,52 @@ $$;
 
 
 --
+-- Name: outreach_search_now(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_search_now(p_need integer) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_settings public.outreach_settings;
+  v_task uuid := gen_random_uuid();
+  v_hold int;
+begin
+  if not public.cmo_paid(v_user) then
+    perform public.cmo_plan_required();
+  end if;
+  if p_need is null or p_need not between 1 and 25 then
+    raise exception 'Search for 1 to 25 businesses at a time.' using errcode = '22023';
+  end if;
+  select * into v_settings from public.outreach_settings where user_id = v_user for update;
+  if not found or not exists (select 1 from public.outreach_zones where user_id = v_user and enabled) then
+    raise exception 'Choose who to look for on the Radar tab first.' using errcode = 'P0001';
+  end if;
+  if public.cmo_paused(v_user) then
+    raise exception 'Ferreto is paused. Start it again in Settings, then search.' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from public.tasks where user_id = v_user and kind = 'outreach_radar' and status in ('queued', 'running')
+      and coalesce(payload->>'mode', '') <> 'added') then
+    raise exception 'A search is already running. It can take up to half an hour.' using errcode = 'P0001';
+  end if;
+  if (select count(*) from public.tasks where user_id = v_user and kind = 'outreach_radar' and payload->>'mode' = 'now'
+      and created_at > now() - interval '1 day') >= 5 then
+    raise exception 'Five extra searches a day is the most. The next one starts on its own tomorrow morning.' using errcode = 'P0001';
+  end if;
+  v_hold := public.credit_hold(v_user, 'outreach_radar', v_task, p_need * public.outreach_radar_price(), 'Outreach radar');
+  insert into public.tasks (id, user_id, kind, payload, status, request_id)
+  values (v_task, v_user, 'outreach_radar', jsonb_build_object('mode', 'now', 'need', p_need, 'held', v_hold), 'queued', gen_random_uuid());
+  -- A radar switched off stays off: this one search runs, the mornings do not.
+  update public.outreach_settings set status = 'running', status_detail = jsonb_build_object('need', p_need, 'found', 0), updated_at = now()
+  where user_id = v_user and enabled;
+  return v_task;
+end;
+$$;
+
+
+--
 -- Name: outreach_send_begin(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -14644,6 +15057,19 @@ begin
   on conflict (user_id) do update set signature = excluded.signature, updated_at = now();
 end;
 $$;
+
+
+--
+-- Name: outreach_site_clean(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_site_clean(p_text text) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $_$
+  select case when s ~ '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$' and char_length(s) <= 253 then s end
+  from (select regexp_replace(regexp_replace(lower(btrim(coalesce(p_text, ''))), '^(https?://)?(www\.)?', ''), '[/?#:].*$', '') as s) x
+$_$;
 
 
 --
@@ -22639,7 +23065,8 @@ begin
     update public.outreach_people set billed_task = null where billed_task = new.id;
     update public.outreach_settings set status = 'failed', updated_at = now(),
       status_detail = jsonb_build_object('error', left(coalesce(new.error, ''), 300))
-    where user_id = new.user_id and status = 'running';
+    where user_id = new.user_id and status = 'running' and coalesce(new.payload->>'mode', '') <> 'added';
+    update public.outreach_people set task_id = null where task_id = new.id and state = 'checking';
   end if;
   return new;
 end;
@@ -25200,9 +25627,9 @@ CREATE TABLE public.outreach_people (
     CONSTRAINT outreach_people_reason_is_not_fit CHECK (((not_fit_reason IS NULL) OR (state = 'not_fit'::text))),
     CONSTRAINT outreach_people_signal_check CHECK ((char_length(signal) <= 300)),
     CONSTRAINT outreach_people_site_check CHECK ((((char_length(site) >= 3) AND (char_length(site) <= 253)) AND (site ~ '^[a-z0-9.-]+$'::text))),
-    CONSTRAINT outreach_people_source_check CHECK (public.outreach_source_ok(source)),
+    CONSTRAINT outreach_people_source_check CHECK (((source = 'founder'::text) OR public.outreach_source_ok(source))),
     CONSTRAINT outreach_people_source_url_check CHECK (((source_url IS NULL) OR ((char_length(source_url) <= 2048) AND (source_url ~ '^https?://'::text)))),
-    CONSTRAINT outreach_people_state_check CHECK ((state = ANY (ARRAY['unchecked'::text, 'waiting'::text, 'set_aside'::text, 'dropped'::text, 'sent'::text, 'skipped'::text, 'not_fit'::text, 'replied'::text, 'not_now'::text, 'won'::text, 'declined'::text, 'bounced'::text, 'done'::text]))),
+    CONSTRAINT outreach_people_state_check CHECK ((state = ANY (ARRAY['unchecked'::text, 'waiting'::text, 'set_aside'::text, 'dropped'::text, 'sent'::text, 'skipped'::text, 'not_fit'::text, 'replied'::text, 'not_now'::text, 'won'::text, 'declined'::text, 'bounced'::text, 'done'::text, 'checking'::text]))),
     CONSTRAINT outreach_people_verify_check CHECK (((verify IS NULL) OR ((jsonb_typeof(verify) = 'object'::text) AND (octet_length((verify)::text) <= 8192)))),
     CONSTRAINT outreach_people_waiting_has_email CHECK (((state <> ALL (ARRAY['waiting'::text, 'sent'::text])) OR (email IS NOT NULL))),
     CONSTRAINT outreach_people_why_check CHECK (((why IS NULL) OR ((char_length(why) >= 1) AND (char_length(why) <= 200)))),
@@ -27849,6 +28276,13 @@ CREATE UNIQUE INDEX outreach_messages_one_follow_up ON public.outreach_messages 
 
 
 --
+-- Name: outreach_messages_person_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_messages_person_idx ON public.outreach_messages USING btree (person_id, created_at);
+
+
+--
 -- Name: outreach_messages_sender; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -27874,6 +28308,13 @@ CREATE INDEX outreach_messages_to ON public.outreach_messages USING btree (user_
 --
 
 CREATE INDEX outreach_messages_user_day ON public.outreach_messages USING btree (user_id, created_at DESC);
+
+
+--
+-- Name: outreach_people_checking_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_people_checking_idx ON public.outreach_people USING btree (user_id, created_at) WHERE (state = 'checking'::text);
 
 
 --

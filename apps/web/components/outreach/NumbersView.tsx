@@ -164,7 +164,7 @@ export function NumbersView({ view }: { view: RadarView }) {
                 {n.zones.map((z) => (
                   <TableRow key={z.id ?? "removed"} data-testid="numbers-zone">
                     <TableCell className="max-w-[220px] truncate font-medium">
-                      {z.who ?? "Zones you removed"}
+                      {z.who ?? "Added by you, or a zone you removed"}
                     </TableCell>
                     <Num v={z.found} />
                     <Num v={z.sent} />

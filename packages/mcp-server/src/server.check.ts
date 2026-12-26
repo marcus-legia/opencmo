@@ -85,7 +85,7 @@ for (const name of ["capture_frame", "inspect_color", "media_grab", "media_wavef
 for (const name of ["capture", "preview_3d", "find_lotties", "add_3d_scene", "ask_user", "update_plan", "undo", "request_export"]) {
   assert.ok(!names.includes(name), `${name} is not offered over MCP`);
 }
-// The server is the editor's: the AI CMO's tools, inbox and prompts left it on 2026-11-14. Credits stay.
+// The AI CMO's tools, inbox and prompts left on 2026-11-14. The customers group has its own checks (customers.check.ts).
 assert.ok(names.includes("get_credits"), "get_credits is offered");
 for (const name of ["create_task", "read_cmo_playbook", "list_calendar", "search_reddit", "list_inbox", "get_inbox_item", "get_check_rubric", "get_mode"]) {
   assert.ok(!names.includes(name), `${name} (AI CMO) is not offered over MCP`);
@@ -152,7 +152,7 @@ assert.match(INSTRUCTIONS, /Never confirm on your own/);
         inputSchema: z.object({ clip_id: z.string(), words: z.string().min(2) }),
         annotations: {},
         costsCredits: true,
-        price: async (input) => ({ credits: 3, lines: ["Make it"], prepared: { quoted: (input as { words: string }).words } }),
+        price: async (input) => ({ credits: 3000, lines: ["Make it"], prepared: { quoted: (input as { words: string }).words } }),
         run: async (input) => {
           runs.push(input);
           return { content: [{ type: "text", text: "made" }] };
@@ -165,7 +165,7 @@ assert.match(INSTRUCTIONS, /Never confirm on your own/);
   assert.equal(bad.isError, true, "the price step validates the input");
   const quote = await callTool(tool, { clip_id: "c1", words: "hello" }, ctx);
   const body = quote.structuredContent as { price_credits: number; confirm: string };
-  assert.equal(body.price_credits, 3);
+  assert.equal(body.price_credits, 3, "shown in credits, not in the database's thousandths");
   assert.equal(runs.length, 0, "the price step runs nothing");
   const other = await callTool(tool, { clip_id: "c2", confirm: body.confirm }, ctx);
   assert.equal(other.isError, true, "a code is bound to its clip");

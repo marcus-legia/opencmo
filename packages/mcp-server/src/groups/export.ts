@@ -26,6 +26,7 @@ const exportOutput = z.object({
 });
 
 registerGroup({
+  editor: true,
   tools: [
     {
       name: "get_export",

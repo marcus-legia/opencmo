@@ -39,6 +39,7 @@ const structured = <T extends Record<string, unknown>>(value: T): McpResult => (
 export const editorUrl = (clipId: string) => `${(process.env.OPENCMO_WEB_URL ?? SITE_URL).replace(/\/+$/, "")}/app/editor/${clipId}`;
 
 registerGroup({
+  editor: true,
   tools: [
     {
       name: "list_projects",

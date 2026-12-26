@@ -23,7 +23,7 @@ Package, SQL and environment names keep the project's old name (`@opencmo/*`, `O
 Browser ──► Next.js app + /api/v1 (Vercel) ──► Supabase (Auth · Postgres/RLS · Storage · Realtime)
                                                    ▲
                 Modal worker (Python + ffmpeg + Node exporter) ── claims queued tasks
-Your Claude ──► MCP server (Modal) ──────────────────┘  the editor's tools, under your own account
+Your Claude ──► MCP server (Modal) ──────────────────┘  your customers and credits, under your own account
 ```
 
 Every read runs under Row Level Security; every write goes through a Postgres RPC that checks

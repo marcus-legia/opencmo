@@ -11,6 +11,7 @@ const answer = (result: VersionsAnswer): McpResult =>
   result.ok ? { content: [{ type: "text", text: JSON.stringify(result.value) }], structuredContent: result.value } : errorResult(result.message);
 
 registerGroup({
+  editor: true,
   tools: [
     {
       name: "list_versions",

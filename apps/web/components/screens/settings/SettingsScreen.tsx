@@ -80,9 +80,8 @@ export function SettingsScreen({ mcpEndpoint, paid, editor = false }: { mcpEndpo
           </section>
           {/* Today's account, API keys and connected apps: kept whole so nothing the old page did is lost. */}
           <AccountPanel editor={editor} />
-          {/* The MCP server's tools are all the editor's (packages/mcp-server): with the editor off in production, a key
-              would connect to nothing the founder can use (E2E 2026-11-22). */}
-          {editor ? (
+          {/* Only where there is an MCP server to connect to: its customers group works with the editor off. */}
+          {editor || mcpEndpoint ? (
             <div id="api-keys" className="grid scroll-mt-6 grid-cols-[repeat(auto-fit,minmax(min(360px,100%),1fr))] gap-4">
               <ApiKeys endpoint={mcpEndpoint} paid={paid} />
               <ConnectedApps paid={paid} />

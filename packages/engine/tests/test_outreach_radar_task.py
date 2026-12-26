@@ -215,3 +215,66 @@ def test_a_customer_who_replied_seeds_similar_accounts_and_the_model_cannot_pick
         "seeds": ["bloomandstem", "bad name!", "petals.co"]}]})
     assert [(p.source, p.query) for p in zones[0].plans] == [
         ("maps", "florist"), ("similar", "bloomandstem"), ("similar", "petals.co")]
+
+
+def _added(monkeypatch, rows, answers, blocks=()):
+    """Run the check of `rows`; `answers` is what the mail server says of each address (missing: the checker is down)."""
+    from opencmo.outreach.reoon import Reoon, ReoonUnavailable, Verdict
+
+    monkeypatch.setenv("REOON_API_KEY", "k")
+    monkeypatch.delenv("LURK_API_KEY", raising=False)  # nothing is searched, so the search key is not needed
+
+    def verify(self, email):
+        self.calls += 1
+        if email not in answers:
+            raise ReoonUnavailable("down")
+        ok = answers[email]
+        return Verdict("safe" if ok else "invalid", ok, {})
+
+    monkeypatch.setattr(Reoon, "verify", verify)
+    store = FakeStore([], enabled=False, blocks=blocks)
+    store.outreach_added = lambda task_id: rows
+    task = Task(id="t1", user_id="u1", kind="outreach_radar", payload={"mode": "added", "need": len(rows), "held": 0},
+                status="running", attempt_id="a1")
+    radar.process(store, task)
+    return store, {p["site"]: p for p in store.saved}
+
+
+def _row(site, email=None, person=None):
+    return {"site": site, "name": "", "signal": "Met at the fair", "person_name": person, "email": email}
+
+
+def test_added_people_are_checked_and_nothing_is_searched(monkeypatch, world):
+    store, saved = _added(monkeypatch, [_row("venue1.com"), _row("acme.com", "ana@acme.com"), _row("venue3.com")],
+                          {"hello@venue1.com": True, "ana@acme.com": True})
+    assert world == [], "no source is read"
+    assert (saved["venue1.com"]["email"], saved["venue1.com"]["state"]) == ("hello@venue1.com", "waiting")
+    assert (saved["acme.com"]["email"], saved["acme.com"]["email_source"]) == ("ana@acme.com", radar.BY_FOUNDER)
+    assert (saved["venue3.com"]["state"], saved["venue3.com"]["drop_reason"]) == ("dropped", "site did not open")
+    assert all(p["source"] == "founder" and p["signal"] == "Met at the fair" for p in saved.values())
+    assert store.finished[0][0] == "short" and store.completed
+
+
+def test_an_added_address_that_does_not_work_falls_back_to_the_website(monkeypatch, world):
+    store, saved = _added(monkeypatch, [_row("venue1.com", "old@venue1.com")], {"old@venue1.com": False, "hello@venue1.com": True})
+    assert saved["venue1.com"]["email"] == "hello@venue1.com"
+    assert store.finished[0][0] == "enough"
+
+
+def test_added_people_wait_when_the_checker_is_down(monkeypatch, world):
+    store, saved = _added(monkeypatch, [_row("venue1.com")], {})
+    assert saved == {}, "kept as they are for the next run"
+    assert store.finished[0][1]["unanswered"] == 1
+
+
+def test_an_added_business_never_gets_a_blocked_address(monkeypatch, world):
+    _, saved = _added(monkeypatch, [_row("venue1.com")], {"hello@venue1.com": True}, blocks=["hello@venue1.com"])
+    assert saved["venue1.com"]["email"] is None
+
+
+def test_a_search_asked_for_runs_with_the_mornings_off(world):
+    store = FakeStore(ZONES, enabled=False)
+    task = _task(need=2)
+    task.payload["mode"] = "now"
+    radar.process(store, task)
+    assert len([p for p in store.saved if p["email"]]) >= 2
