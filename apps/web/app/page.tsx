@@ -4,6 +4,7 @@ import { FirstTouch } from "@/components/FirstTouch";
 import { BRAND, FAQS } from "@/components/landing/data";
 import { DeletedNotice } from "@/components/landing/DeletedNotice";
 import { AfterSection, ClosingFooter, FaqSection, Hero, HowSection, IconSprite, LandingNav, PostsSection } from "@/components/landing/LandingSections";
+import { MoneySection } from "@/components/landing/MoneySection";
 import { PricingSection } from "@/components/landing/PricingSection";
 import { JsonLd } from "@/components/seo/JsonLd";
 import type { TopUp } from "@/lib/billing/credits";
@@ -73,6 +74,7 @@ export default async function LandingPage() {
         <Hero />
         <HowSection />
         <AfterSection />
+        <MoneySection prices={prices} />
         <PostsSection />
         {/* No catalogue row, no price (cmo-review-2 S2.7): the section waits for the catalogue rather than guess. */}
         {topUps[0] ? (
