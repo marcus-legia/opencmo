@@ -38,6 +38,9 @@ Owner decisions of 2026-11-04 and after. Creem's own docs are in `docs/creem-llm
 - **An account that never paid is deleted 12 months after sign-up** (`purge_unpaid_accounts`; owner, 2026-12-26). The demo
   bar shows the date in the last 30 days (`useDeletionDate`); no email goes out.
 - **Unused credits are refunded within 7 days** of a top-up.
+- **A hold is the most a piece of work costs.** The radar may find more people than it held for; the extra ones are free
+  (`outreach_radar_finish`), and a person is charged once (`outreach_people.billed_task`). Moving credits already held uses
+  `credit_settle`, never `credit_hold`, which asks for them again above the reserve.
 - **Prices are tested in production.**
   - Price and credits per product live in the billing catalogue (data), not in code or copy.
   - Pages read displayed prices from the catalogue. Never hardcode a price on the landing page or in docs.

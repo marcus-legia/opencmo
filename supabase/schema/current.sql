@@ -124,9 +124,25 @@ CREATE FUNCTION public.account_fee_owed(p_user uuid, p_ref uuid, p_kind text) RE
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  select public.credit_balance(p_user) < public.work_price(p_kind) and not exists (
+  select public.credit_balance(p_user) < public.work_price(p_kind) and not public.account_fee_paid(p_user, p_ref, p_kind);
+$$;
+
+
+--
+-- Name: account_fee_paid(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.account_fee_paid(p_user uuid, p_ref uuid, p_kind text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select exists (
     select 1 from public.credit_ledger l
-    where l.external_id = 'fee:' || p_kind || ':' || p_ref || ':' || (now() at time zone 'utc')::date);
+    where l.user_id = p_user and l.ref_kind = 'account_fee'
+      and l.external_id like 'fee:' || p_kind || ':%:' || (now() at time zone 'utc')::date
+      and (l.ref_id = p_ref or l.reason like (
+        select public.schedule_platform_label(a.platform) from public.social_accounts a where a.id = p_ref and a.user_id = p_user
+      ) || ' connected, %'));
 $$;
 
 
@@ -140,14 +156,12 @@ CREATE FUNCTION public.account_fee_take(p_user uuid, p_ref uuid, p_kind text, p_
     AS $$
 declare
   v_price integer := public.work_price(p_kind);
-  -- Zernio's day is UTC.
-  v_key text := 'fee:' || p_kind || ':' || p_ref || ':' || (now() at time zone 'utc')::date;
 begin
   if v_price = 0 then
     return true;
   end if;
   perform public.lock_credit_owner(p_user);
-  if exists (select 1 from public.credit_ledger where external_id = v_key) then
+  if public.account_fee_paid(p_user, p_ref, p_kind) then
     return true;
   end if;
   -- The reserve is there for this: the fee reads the whole balance.
@@ -155,7 +169,9 @@ begin
     return false;
   end if;
   insert into public.credit_ledger (user_id, delta, reason, ref_kind, ref_id, external_id)
-  values (p_user, -v_price, p_label || ' connected, ' || to_char(now() at time zone 'utc', 'Mon FMDD'), 'account_fee', p_ref, v_key);
+  values (p_user, -v_price, p_label || ' connected, ' || to_char(now() at time zone 'utc', 'Mon FMDD'), 'account_fee', p_ref,
+    -- Zernio's day is UTC.
+    'fee:' || p_kind || ':' || p_ref || ':' || (now() at time zone 'utc')::date);
   return true;
 end;
 $$;
@@ -3645,7 +3661,7 @@ begin
   -- Review R5: also when exactly 1 was held (every short upload once settle_job_credits ran), and under its own ref
   -- kind, so a Retry's hold and a later settle or refund of the job never absorb or return the fee.
   if v_was_running and v_refunded >= 125 then
-    perform public.credit_hold(v_user, 'job_fee', p_job_id, 125, 'Cancelled while running', p_job_id);
+    perform public.credit_settle(v_user, 'job_fee', p_job_id, public.credit_held('job_fee', p_job_id) + 125, 'Cancelled while running', p_job_id);
   end if;
   update public.tasks set status = 'cancelled', finished_at = now(), lease_until = null
   where status in ('queued', 'running') and (
@@ -9258,7 +9274,7 @@ begin
     raise exception 'This job needs more credits than its estimate. Start it again.' using errcode = 'P0001';
   end if;
   perform public.credit_settle(v_order.user_id, 'credit_order', v_order.id, v_left - p_amount, 'Job hold moved', p_job_id);
-  perform public.credit_hold(v_order.user_id, p_ref_kind, p_ref_id, p_amount, p_reason, p_job_id);
+  perform public.credit_settle(v_order.user_id, p_ref_kind, p_ref_id, public.credit_held(p_ref_kind, p_ref_id) + p_amount, p_reason, p_job_id);
   return p_amount;
 end;
 $$;
@@ -13680,6 +13696,7 @@ CREATE FUNCTION public.outreach_radar_finish(p_task uuid, p_status text, p_detai
 declare
   v_task public.tasks;
   v_found int;
+  v_billed int;
 begin
   if p_status not in ('enough', 'short') then
     raise exception 'A radar run ends enough or short.' using errcode = '22023';
@@ -13690,10 +13707,17 @@ begin
   end if;
   select count(*) into v_found from public.outreach_people where task_id = p_task and email is not null
     and state in ('waiting', 'unchecked');
+  -- Everyone this run found first, wherever the founder has moved them since. The free look counts too, so its people are
+  -- never charged for later.
+  update public.outreach_people set billed_task = p_task
+  where task_id = p_task and email is not null and state <> 'dropped' and billed_task is null;
+  select count(*) into v_billed from public.outreach_people where billed_task = p_task;
   -- The free look before the paywall held nothing.
   if coalesce(v_task.payload->>'preview', '') <> 'true' then
-    perform public.credit_settle(v_task.user_id, 'outreach_radar', p_task, v_found * public.outreach_radar_price(),
-      'Outreach radar');
+    perform public.lock_credit_owner(v_task.user_id);
+    -- Never past what is held: the founder agreed to that much, and after a refund nothing is.
+    perform public.credit_settle(v_task.user_id, 'outreach_radar', p_task,
+      least(v_billed * public.outreach_radar_price(), greatest(public.credit_held('outreach_radar', p_task), 0)), 'Outreach radar');
   end if;
   update public.outreach_settings
   set status = p_status, updated_at = now(),
@@ -17934,7 +17958,7 @@ begin
   -- Topped up and not refunded in full: open for good, at any balance.
   if v_plan is null and exists (
     select 1 from public.creem_transactions t join public.billing_catalog c on c.creem_product_id = t.product_id and c.kind = 'pack'
-    where t.user_id = p_user and t.amount > 0 and t.refunded_amount < t.amount) then
+    where t.user_id = p_user and (t.refunded_amount < t.amount or (t.amount = 0 and t.granted_credits > t.clawed_credits))) then
     v_plan := 'starter';
   end if;
   update public.profiles set plan = coalesce(v_plan, 'free') where id = p_user;
@@ -22543,6 +22567,7 @@ CREATE FUNCTION public.tasks_outreach_radar_end() RETURNS trigger
 begin
   if new.kind = 'outreach_radar' and new.status in ('failed', 'cancelled') and old.status is distinct from new.status then
     perform public.credit_refund(new.user_id, 'outreach_radar', new.id, 'Outreach radar did not finish');
+    update public.outreach_people set billed_task = null where billed_task = new.id;
     update public.outreach_settings set status = 'failed', updated_at = now(),
       status_detail = jsonb_build_object('error', left(coalesce(new.error, ''), 300))
     where user_id = new.user_id and status = 'running';
@@ -25081,6 +25106,7 @@ CREATE TABLE public.outreach_people (
     won_at timestamp with time zone,
     won_cents bigint,
     won_currency text,
+    billed_task uuid,
     CONSTRAINT outreach_people_about_check CHECK (((about IS NULL) OR ((char_length(about) >= 1) AND (char_length(about) <= 200)))),
     CONSTRAINT outreach_people_backups_check CHECK (((jsonb_typeof(backups) = 'array'::text) AND (octet_length((backups)::text) <= 4096))),
     CONSTRAINT outreach_people_draft_body_check CHECK (((draft_body IS NULL) OR ((char_length(draft_body) >= 1) AND (char_length(draft_body) <= 5000)))),

@@ -28,12 +28,12 @@ const translateInput = z.object({ element_id: z.string().min(1).max(64), languag
 export const CAPTION_TOOL_SPECS: ToolSpec[] = [
   spec(
     "add_captions",
-    "Create captions for a video or audio element from the library (B-roll, an uploaded talk, music with vocals): adds a captions layer timed to the part of the file the element plays. Uploaded files are transcribed automatically and for free; when the file already has its transcript the captions cost nothing, otherwise 1 credit per minute. The user approves the price first. A video whose transcript is a hidden layer already gets that layer shown instead (set_props hidden:false, free). Captions of a video also make it cuttable by its words. The clip's own speaker already has captions — use this for other media.",
+    `Create captions for a video or audio element from the library (B-roll, an uploaded talk, music with vocals): adds a captions layer timed to the part of the file the element plays. Uploaded files are transcribed automatically and for free; when the file already has its transcript the captions cost nothing, otherwise ${priceLabel(captionCredits(60))} a minute. The user approves the price first. A video whose transcript is a hidden layer already gets that layer shown instead (set_props hidden:false, free). Captions of a video also make it cuttable by its words. The clip's own speaker already has captions — use this for other media.`,
     addInput,
   ),
   spec(
     "translate_captions",
-    `Translate a captions layer into another language and add it as a NEW captions layer (the original stays). Costs 1 credit per minute of captions; the user approves first. Languages: ${TRANSLATE_LANGUAGES.join(", ")}. Works on captions saved with this project (made by add_captions, imported, or edited); the clip's original captions need one word edit first.`,
+    `Translate a captions layer into another language and add it as a NEW captions layer (the original stays). Costs ${priceLabel(captionCredits(60))} per minute of captions; the user approves first. Languages: ${TRANSLATE_LANGUAGES.join(", ")}. Works on captions saved with this project (made by add_captions, imported, or edited); the clip's original captions need one word edit first.`,
     translateInput,
   ),
 ];

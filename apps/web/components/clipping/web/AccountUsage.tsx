@@ -50,7 +50,7 @@ export function AccountUsage({
         <p className={`acct-hint ${account.credits < account.job_hold_credits * 2 ? "is-low" : ""}`}>
           {account.credits < account.job_hold_credits
             ? `A new project holds ${priceLabel(account.job_hold_credits)}. Add credits to start one.`
-            : `${priceLabel(account.credits)} left.`}
+            : `${creditsText(account.credits)} credits left.`}
         </p>
       )}
       {/* With the balance shown elsewhere, the warning still belongs next to the usage. */}
