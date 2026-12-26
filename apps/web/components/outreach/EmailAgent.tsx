@@ -232,18 +232,20 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
     );
 
   if (!view) {
+    // Only a read that ended without an answer: a refused Gmail connection also leaves an `error` while the page loads.
+    const lost = busy ? null : error;
     return (
       <>
         <Header
           tab={tab}
-          status={error ? "This page could not be loaded." : "Loading…"}
+          status={lost ? "This page could not be loaded." : "Loading…"}
           state={null}
         />
-        {error ? (
+        {lost ? (
           // Grey lines would say it is still coming.
           <div className="flex flex-col items-center gap-4 rounded-xl border bg-card px-6 py-16 text-center shadow-sm" role="alert" data-testid="email-load-error">
-            <p className="m-0 max-w-[46ch] text-sm text-muted-foreground">{error}</p>
-            <Button variant="outline" disabled={busy} data-demo="ok" onClick={() => void send(() => api<RadarView>("/outreach"))}>
+            <p className="m-0 max-w-[46ch] text-sm text-muted-foreground">{lost}</p>
+            <Button variant="outline" data-demo="ok" onClick={() => void send(() => api<RadarView>("/outreach"))}>
               Try again
             </Button>
           </div>

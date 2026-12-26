@@ -183,7 +183,9 @@ export function statusLine(
   }
   const found = settings.detail.found ?? 0;
   if (demo && FREE_LOOK_OVER.includes(settings.status)) {
-    return found > 0 ? "Your free search is done. Add credits and it goes on every morning." : "Your free search found nobody. Add credits and it goes on every morning.";
+    // Two of these statuses carry no `found`; people in the list were found all the same.
+    const any = found > 0 || view.waiting > 0 || (settings.detail.waiting ?? 0) > 0;
+    return any ? "Your free search is done. Add credits and it goes on every morning." : "Your free search found nobody. Add credits and it goes on every morning.";
   }
   switch (settings.status) {
     case "running":
