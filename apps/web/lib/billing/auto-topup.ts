@@ -1,5 +1,5 @@
 /**
- * Automatic top-ups (owner, 2026-12-26), from the hourly schedule. SQL decides who is charged (`auto_topups_claim`: the
+ * Automatic top-ups (2026-12-26, hidden until the owner turns them on), from the hourly schedule. SQL decides who is charged (`auto_topups_claim`: the
  * founder's own line, one a day, never past the month's cap); this asks Creem and writes down the answer. Credits come
  * from Creem's `checkout.completed`, as with any payment.
  */

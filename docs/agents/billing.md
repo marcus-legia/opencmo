@@ -22,7 +22,7 @@ Owner decisions of 2026-11-04 and after. Creem's own docs are in `docs/creem-llm
   RPCs a browser can call check `cmo_require_paid`. In the app a press opens Add credits; what only changes the view
   carries `data-demo="ok"`. After the first top-up an account never returns to the demo, at any balance; only a full
   refund closes it.
-- **Automatic top-ups (owner, 2026-12-26) are the founder's choice, off by default.** Creem keeps the card ("Card-on-file
+- **Automatic top-ups (2026-12-26, hidden until the owner turns them on) are the founder's choice, off by default.** Creem keeps the card ("Card-on-file
   charges") and we ask it to charge: under the founder's line, one a day, never past their monthly limit
   (`auto_topups_claim`, hourly cron). Our row id is the Idempotency-Key; credits still come only from
   `checkout.completed`; a refused card turns it off. Paying with another card replaces the saved one. Hidden until Creem

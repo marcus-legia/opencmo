@@ -16,7 +16,7 @@ const NOTE = "m-0 text-sm leading-relaxed text-muted-foreground";
 const CAP_TIMES = 3;
 
 /**
- * Automatic top-ups (owner, 2026-12-26). Off until the founder reads the three numbers in one sentence and presses the
+ * Automatic top-ups (2026-12-26, hidden until the owner turns them on). Off until the founder reads the three numbers in one sentence and presses the
  * button under it: that press is the yes we keep (`auto_topups.agreed_at`). Creem holds the card; paying with another
  * one replaces it. Not shown at all until Creem saves cards for the store.
  */
