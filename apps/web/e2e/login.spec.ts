@@ -54,11 +54,14 @@ test("callback: cancelled at Google or no code goes back to /login with a senten
 });
 
 test("a free account sees its deletion date in the app", async ({ page }, testInfo) => {
-  test.skip(process.env.NEXT_PUBLIC_OPENCMO_UI === "v2", "the banner is the classic shell's");
+  test.skip(process.env.NEXT_PUBLIC_OPENCMO_UI === "v2", "the banner is the classic shell's; ui-v2-usage checks the demo bar");
+  // The notice starts 30 days before; this account is new, so its date is a year away.
+  const date = new Date(Date.now() + 20 * 86_400_000).toISOString();
+  await page.route("**/api/v1/account/retention", (route) => route.fulfill({ json: { paid: false, delete_after: date } }));
   await signIn(page, state().users.a);
   await page.goto("/app/settings");
   const banner = page.getByTestId("retention-banner");
-  await expect(banner).toContainText("Free accounts are deleted 30 days after sign-up");
+  await expect(banner).toContainText("Accounts that never add credits are deleted 12 months after sign-up");
   await expect(banner).toContainText("days left");
   await expect(banner.getByRole("link", { name: "Add credits" })).toHaveAttribute("href", /billing/);
   await page.setViewportSize({ width: 390, height: 800 });

@@ -8,6 +8,8 @@ import { runProgressCheck } from "@/lib/cmo/jobs/progress-run";
 import { cmoPausedEverywhere } from "@/lib/cmo/pause";
 import { emailSender } from "@/lib/notify/email";
 import { vapidFromEnv } from "@/lib/notify/push";
+import { runAutoTopUps } from "@/lib/billing/auto-topup";
+import { sendCreditEmails } from "@/lib/notify/credits";
 import { sendReplyAlerts } from "@/lib/notify/reply-alert";
 import { outreachHourly } from "@/lib/outreach/inbox";
 import { mailAdapter } from "@/lib/outreach/mail";
@@ -58,6 +60,9 @@ async function run(request: NextRequest) {
   await outreachHourly(admin, outreachMail());
   // Replies read just now, or whose email failed earlier: the founder is told once each.
   await sendReplyAlerts(admin, emailSender(), vapidFromEnv(), { appUrl: SITE_URL });
+  // Charge before writing: an account topped up now is not also told that it is low.
+  await runAutoTopUps(admin);
+  await sendCreditEmails(admin, emailSender(), { appUrl: SITE_URL });
   if (new Date().getUTCHours() !== 0) return NextResponse.json({ ...loops, expired, refreshed });
   const progress = await runProgressCheck(admin).catch((error) => {
     console.error("[cron] cmo progress check", error);

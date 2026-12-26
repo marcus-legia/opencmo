@@ -20,6 +20,9 @@ insert into intended values
   ('email_invalid_addresses'),  -- 2026-12-22: addresses that do not exist, shared by every founder's radar; service role only  -- launch measurement: anonymous outcomes of deleted accounts, written by the purge, read by the owner funnel
   ('agent_model_prices'),
   ('app_owners'),
+  ('auto_topup_charges'),  -- 2026-12-26: automatic top-ups; the owner reads theirs through my_payments()
+  ('auto_topups'),
+  ('credit_notices'),  -- 2026-12-26: which credit email went out, the hourly schedule only
   ('creem_customers'),
   ('creem_subscriptions'),
   ('creem_transactions'),

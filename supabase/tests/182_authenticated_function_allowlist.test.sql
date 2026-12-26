@@ -132,6 +132,7 @@ insert into allowed values
   ('my_funnel(integer)'),  -- wave 3 A5
   ('my_credit_history(integer)'),  -- pay as you go: where the founder's own credits went, read-only
   ('price_list()'),  -- pay as you go: the public price list
+  ('my_payments()'),  -- Billing: the founder's own payments and automatic top-up, read-only
   ('my_credits()'),  -- pay as you go: the founder's own balance and what it covers, read-only
   ('my_trial_end()'),  -- hard paywall (20270211010000): the founder's own trial end, read-only
   ('setup_finish()'),  -- hard paywall: records the end of the founder's own setup tour
@@ -217,6 +218,7 @@ insert into allowed values
   ('schedule_mark_posted(uuid)'),
   ('send_feedback(text,text,text,text,uuid)'),
   ('set_default_brand_kit(uuid)'),
+  ('set_auto_topup(boolean,integer,integer,integer)'),  -- the founder's own yes to automatic top-ups
   ('set_project_pinned(uuid,boolean)'),
   ('social_account_remove(uuid)'),
   ('short_batch_create(uuid,text,uuid,jsonb)'),
