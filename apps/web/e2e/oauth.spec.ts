@@ -50,8 +50,8 @@ test("free account: Settings shows the paid-plan path instead of API keys", asyn
   await signIn(page, state().users.b);
   await page.goto("/app/settings");
   const keys = page.getByTestId("api-keys");
-  await expect(keys.getByTestId("mcp-paid-plan")).toContainText("Connect Claude with a paid plan");
-  await expect(keys.getByRole("link", { name: "See plans" })).toHaveAttribute("href", "/app/billing");
+  await expect(keys.getByTestId("mcp-paid-plan")).toContainText("Connecting Claude needs credits.");
+  await expect(keys.getByRole("link", { name: "Add credits" })).toHaveAttribute("href", "/app/billing");
   await expect(page.getByTestId("api-key-create")).toHaveCount(0);
   await expect(page.getByTestId("connected-apps").getByTestId("mcp-paid-plan")).toBeVisible();
 });
@@ -60,13 +60,13 @@ test("free account: the consent screen offers Deny only, and approve is refused"
   await signIn(page, state().users.b);
   const id = await authorizationFor(page, "http://localhost:9/callback");
   await page.goto(`/oauth/consent?authorization_id=${id}`);
-  await expect(page.getByTestId("oauth-consent")).toContainText("part of the paid plans");
+  await expect(page.getByTestId("oauth-consent")).toContainText("needs credits");
   await expect(page.getByTestId("oauth-approve")).toHaveCount(0);
   await expect(page.getByTestId("oauth-deny")).toBeVisible();
 
   const refused = await decide(page, id, "approve");
   expect(refused.status()).toBe(403);
-  expect(await refused.text()).toContain("part of the paid plans");
+  expect(await refused.text()).toContain("needs credits");
 });
 
 test.describe("paid account", () => {

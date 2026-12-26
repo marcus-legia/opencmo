@@ -4,7 +4,7 @@ import Link from "next/link";
 export function PaidPlanNote() {
   return (
     <p className="field-hint" data-testid="mcp-paid-plan">
-      <strong>Add credits to connect Claude.</strong> <Link href="/app/billing">Add credits</Link>
+      <strong>Connecting Claude needs credits.</strong> <Link href="/app/billing">Add credits</Link>
     </p>
   );
 }

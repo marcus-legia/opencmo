@@ -33,7 +33,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:3100",
     trace: "retain-on-failure",
-    video: "retain-on-failure",
+    video: process.env.E2E_EXECUTABLE ? "off" : "retain-on-failure",
   },
   projects: [
     // Chrome thật, không phải Chromium đi kèm Playwright: bản đó không decode
