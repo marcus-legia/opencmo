@@ -39,6 +39,7 @@ assert.deepEqual(states(radar("running")), ["find:running", "write:waiting"]);
 assert.deepEqual(states(radar("enough", [{ state: "waiting", draft: null }]), work({ writing })), ["find:done", "write:running"]);
 assert.deepEqual(states(radar("enough", [written])), ["find:done", "write:done"]);
 assert.deepEqual(states(radar("running", [{ state: "waiting", draft: null }]), work({ writing })), ["find:done", "write:running"], "the lists are a moment behind the job");
+assert.deepEqual(states(radar("enough"), work({ writing })), ["find:done", "write:running"], "a demo does not list who has no email yet");
 assert.equal(emailSteps(radar("failed"), null, true)[0]!.note, "did not finish");
 assert.equal(emailSteps(radar("short"), null, true)[0]!.note, "nobody yet");
 assert.deepEqual(states(radar("off", [], false)), []);

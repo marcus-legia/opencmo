@@ -85,7 +85,8 @@ export function emailSteps(view: RadarView | null, work: RadarWork | null, ready
   const stopped = status === "failed" || status === "no_credits" || status === "short" || status === "enough";
   const find: EmailStep = { id: "find", label: "Finding your first businesses", state: "waiting" };
   if (ready && searching) find.state = "running";
-  else if (found > 0) find.state = "done";
+  // Someone is being written to, so someone was found: a demo's list holds a person only once their email is there.
+  else if (found > 0 || work?.writing || view?.drafting) find.state = "done";
   else if (ready && stopped) Object.assign(find, { state: "failed", note: status === "failed" ? "did not finish" : status === "no_credits" ? "out of credits" : "nobody yet" });
   const write: EmailStep = { id: "write", label: "Writing your first email", state: written ? "done" : work?.writing || view?.drafting ? "running" : "waiting" };
   return [find, write];

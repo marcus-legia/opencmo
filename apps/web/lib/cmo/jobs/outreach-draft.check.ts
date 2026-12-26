@@ -64,6 +64,13 @@ assert.ok(!cleanDraft(raw, target(1), "").body.includes("\n\n\n"));
 const bare = cleanDraft({ ...raw, greeting_name: "", subject: "see tentwise.io now", body: "Visit tentwise.io/pricing, e.g. today. Built on Node.js." }, target(1), "");
 assert.ok(!bare.subject.includes("tentwise.io") && !bare.body.includes("tentwise.io"), JSON.stringify(bare));
 assert.ok(bare.body.includes("e.g.") && bare.body.includes("Node.js"));
+// Their own domain becomes their name; what another link leaves hanging goes with it.
+const tally = target(1, { name: "Tally", site: "tally.so" });
+const own = cleanDraft({ ...raw, subject: "Analytics for tally.so", body: "I read https://www.tally.so/pricing and tally.so's blog. See acme.io too." }, tally, "");
+assert.equal(own.subject, "Analytics for Tally");
+assert.ok(own.body.includes("I read Tally and Tally's blog.") && !own.body.includes("acme.io"), own.body);
+assert.equal(cleanDraft({ ...raw, subject: "Analytics for acme.io" }, tally, "").subject, "Analytics");
+assert.equal(cleanDraft({ ...raw, subject: "for acme.io" }, tally, "").subject, "Tally", "never empty");
 // The secret: these say how someone was found.
 for (const leak of [
   "I found you on Google Maps",
@@ -76,12 +83,12 @@ for (const leak of [
 assert.ok(!givesAway("Your barn hosts forty weddings a year."));
 
 // The card's lines: from their website only, one line each, never how they were found; a fit needs a website that was read.
-assert.deepEqual(cleanLook(raw, true), { about: raw.about, why: raw.why, fit: "yes", fitReason: null });
-assert.deepEqual(cleanLook({ ...raw, fit: "no" }, false), { about: null, why: null, fit: null, fitReason: null });
-assert.equal(cleanLook({ ...raw, fit: "unsure" }, true).fit, null, "not sure is never a no");
-assert.equal(cleanLook({ ...raw, fit: "no", fit_reason: "They rent\ntents too" }, true).fitReason, "They rent tents too");
-assert.equal(cleanLook({ ...raw, why: "They are hiring a manager" }, true).why, null, "the secret stays one");
-assert.ok(cleanLook({ ...raw, about: "word ".repeat(80) }, true).about!.length <= 160);
+assert.deepEqual(cleanLook(raw, target(1), true), { about: raw.about, why: raw.why, fit: "yes", fitReason: null });
+assert.deepEqual(cleanLook({ ...raw, fit: "no" }, target(1), false), { about: null, why: null, fit: null, fitReason: null });
+assert.equal(cleanLook({ ...raw, fit: "unsure" }, target(1), true).fit, null, "not sure is never a no");
+assert.equal(cleanLook({ ...raw, fit: "no", fit_reason: "They rent\ntents too" }, target(1), true).fitReason, "They rent tents too");
+assert.equal(cleanLook({ ...raw, why: "They are hiring a manager" }, target(1), true).why, null, "the secret stays one");
+assert.ok(cleanLook({ ...raw, about: "word ".repeat(80) }, target(1), true).about!.length <= 160);
 
 async function main() {
   // Twelve people wait: ten drafted, the next run queued.

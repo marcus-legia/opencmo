@@ -107,6 +107,20 @@ export function givesAway(text: string): boolean {
   return GIVEAWAY.test(text);
 }
 
+const hostOf = (link: string): string => link.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0].replace(/[^a-z0-9]+$/, "");
+
+/**
+ * No link leaves in a cold email. Their own domain becomes their name, so "Analytics for tally.so" does not end up as
+ * "Analytics for" (seen on the real model, 2026-12-26).
+ */
+export function withoutLinks(text: string, target: Pick<OutreachDraftTarget, "name" | "site">): string {
+  const theirs = hostOf(target.site);
+  return text.replace(LINK, (link) => (target.name && hostOf(link) === theirs ? target.name : ""));
+}
+
+/** What a removed link leaves hanging at the end of a subject. */
+const HANGING = /(?:(?:^|\s+)(?:for|to|on|at|from|with|about|of|in|by|and|or|the|your|via)|\s*[-:,|])+$/i;
+
 /**
  * The model's draft, made safe to save: the greeting is built here (a name only when the data shows it), links are
  * removed, lengths are cut to SQL's limits.
@@ -117,16 +131,14 @@ export function cleanDraft(
   seen: string,
 ): { subject: string; body: string } {
   const subject =
-    raw.subject
-      .replace(LINK, "")
-      .replace(/[\r\n]+/g, " ")
+    withoutLinks(raw.subject, target)
       .replace(/\s+/g, " ")
       .trim()
+      .replace(HANGING, "")
       .slice(0, SUBJECT_MAX) ||
     `${target.name || target.site}`.slice(0, SUBJECT_MAX);
   const named = firstName(raw.greeting_name, target, seen);
-  const text = raw.body
-    .replace(LINK, "")
+  const text = withoutLinks(raw.body, target)
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -160,10 +172,11 @@ function firstName(
  */
 export function cleanLook(
   raw: DraftRaw,
+  target: Pick<OutreachDraftTarget, "name" | "site">,
   siteRead: boolean,
 ): OutreachLook {
   const line = (text: string): string | null => {
-    const one = text.replace(LINK, "").replace(/\s+/g, " ").trim();
+    const one = withoutLinks(text, target).replace(/\s+/g, " ").trim();
     if (!one || givesAway(one)) return null;
     return one.length > LINE_MAX
       ? `${one.slice(0, LINE_MAX - 1).replace(/\s+\S*$/, "")}…`
@@ -273,7 +286,7 @@ export async function outreachDraft(ctx: JobContext): Promise<JobOutput> {
         target.id,
         clean.subject,
         clean.body,
-        cleanLook(draft, site !== ""),
+        cleanLook(draft, target, site !== ""),
       );
     });
     if (saved) drafted += 1;
