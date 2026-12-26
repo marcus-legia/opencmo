@@ -11,7 +11,8 @@ const STUDY = "https://hunter.io/the-state-of-cold-email";
 
 /**
  * What won clients bring in beside what the emails cost (owner, 2026-12-26). Ferreto has no customers' results to show
- * yet, so the page says "example" above the headline, beside the number and under the panel. The cost is worked out
+ * yet, so the headline itself says "say you win", and the page says "example" above it, beside the number and under the
+ * panel. The cost is worked out
  * from the price list; without one there is no section.
  */
 export function MoneySection({ prices }: { prices: WorkPrice[] }) {
@@ -21,7 +22,7 @@ export function MoneySection({ prices }: { prices: WorkPrice[] }) {
     <section id="worth" aria-labelledby="worth-title"><div className="ln-wrap">
       <div className="ln-head">
         <p className="ln-eg">An example month</p>
-        <h2 id="worth-title">Five clients won, <span className="ln-key">{usd(SOLD)}</span>. The cold emails cost ${dollars(month.total)}.</h2>
+        <h2 id="worth-title">Say you win five clients worth <span className="ln-key">{usd(SOLD)}</span>. The cold emails cost ${dollars(month.total)}.</h2>
         <p className="ln-lede">When a business says yes, press Won and type what the work is worth. The app keeps the total next to what the Email agent used, so you always know if it pays.</p>
       </div>
       <MoneyDemo prices={prices} most={TEXT_MAX} perDay={DEFAULT_SETTINGS.perDay} />
