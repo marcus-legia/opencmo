@@ -11,6 +11,7 @@
  */
 import { AUTHORS } from "@/content/blog/authors";
 import { CATEGORIES } from "@/content/blog/categories";
+import { GUIDE_LIST } from "@/lib/guides";
 import { blogUrl } from "@/lib/site";
 
 import { LUCIDE, STEP_ICON, type SocialKey } from "./icons";
@@ -61,10 +62,9 @@ const fl = (t: string, href: string, social?: SocialKey): FootLink => ({ t, href
  * The columns of the footer on the blog, the legal pages and the 404 (the home page has its own short one). Product
  * leads back to the home page's sections; Blog links each category; Founder is the person and the token. Legal (four
  * links Creem requires while logged out) and the support email live outside these columns.
+ * Guides are the search pages (`lib/guides.ts`).
  *
  * Only pages that exist. An About, Changelog or Status link to a page we have not built costs trust and crawl budget.
- * When the keyword pages of research note 13 are built (`/email-finder`, `/social-media-scheduler`), they get a Features
- * column of their own.
  */
 export const FOOTER_COLUMNS: { title: string; links: FootLink[] }[] = [
   {
@@ -76,6 +76,7 @@ export const FOOTER_COLUMNS: { title: string; links: FootLink[] }[] = [
       fl("Log in", "/login"),
     ],
   },
+  { title: "Guides", links: GUIDE_LIST.map((g) => fl(g.name, g.path)) },
   {
     title: "Blog",
     links: [
