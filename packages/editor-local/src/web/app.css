@@ -1,0 +1,22 @@
+@import "../../../../apps/web/app/globals.css";
+@import "../../../../apps/web/styles/root-legacy.css";
+@import "../../../../apps/web/styles/app-legacy.css";
+@source "./";
+@source "../../../../apps/web/components/shadcn";
+
+:root {
+  /* The app loads its title font through Next.js, which is not here. */
+  --ds-font-display: var(--font-ui);
+  /* What the code is painted with. The app has no code colours of its own. */
+  --code-plain: oklch(0.86 0.01 80);
+  --code-word: oklch(0.76 0.13 300);
+  --code-string: oklch(0.82 0.12 145);
+  --code-number: oklch(0.8 0.12 70);
+  --code-tag: oklch(0.8 0.11 235);
+  --code-note: oklch(0.6 0.01 80);
+}
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
