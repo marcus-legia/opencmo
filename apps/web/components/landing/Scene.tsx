@@ -2,12 +2,17 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 
+const SCENES = {
+  email: () => import("./scenes/film"),
+  posts: () => import("./scenes/posts"),
+};
+
 /**
- * The page's CSS 3D film (`scenes/film.ts`). The markup around it is server-rendered and never re-renders, so the script
+ * One of the page's CSS 3D films (`scenes/`). The markup around it is server-rendered and never re-renders, so the script
  * may change it freely. The script (GSAP included) loads only when the film is about to be on screen, which keeps the
  * page's first load to its words and the form.
  */
-export function Scene({ className, children }: { className: string; children: ReactNode }) {
+export function Scene({ name, className, children }: { name: keyof typeof SCENES; className: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -18,7 +23,7 @@ export function Scene({ className, children }: { className: string; children: Re
       ([entry]) => {
         if (!entry?.isIntersecting) return;
         near.disconnect();
-        void import("./scenes/film")
+        void SCENES[name]()
           .then(({ mount }) => { if (!gone) stop = mount(root); })
           // The film is an illustration: if its chunk does not load, the page still says everything.
           .catch(() => {});
@@ -31,7 +36,7 @@ export function Scene({ className, children }: { className: string; children: Re
       near.disconnect();
       stop?.();
     };
-  }, []);
+  }, [name]);
 
   return <div ref={ref} className={className}>{children}</div>;
 }

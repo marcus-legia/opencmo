@@ -1,11 +1,11 @@
-import { CHAPTERS } from "../film-chapters";
+import { EMAIL_FILM } from "../film-chapters";
 import { gsap } from "../motion";
 import { box, make, robot, Stage } from "./kit";
 
 /**
  * The film under the headline: Ferreto reads an agency's website, finds businesses in a small town, writes to one, the
  * agency presses Send, and the answers come back. One GSAP timeline, so its bar can jump to any chapter; everything a
- * tween cannot carry (typed letters, labels, the bar) is worked out from the film's time in `draw`.
+ * tween cannot carry (typed letters, labels) is worked out from the film's time in `draw`.
  *
  * The town (CSS 3D boxes) and the desk (the windows in front of it) are two layers with one perspective each. How a
  * business is found is never shown or named (owner, 2026-12-22): the town only lights up.
@@ -39,8 +39,8 @@ const ROOFS = ["#3d4877", "#36406c", "#45507f", "#323b64"];
 const EMAIL = "Hi there,\n\nYour site lists the new Round Rock clinic in the footer, but it has no page of its own, so there's no way to book there without calling.\n\nI build websites for dental clinics. Would it help if I sketched what that page could look like?";
 
 /** Seconds. Each chapter starts where the last one ends. */
-const [READ, FIND, WHY, WRITE, SEND, KEEP] = CHAPTERS.map((c) => c.at) as [number, number, number, number, number, number];
-const END = 37;
+const [READ, FIND, WHY, WRITE, SEND, KEEP] = EMAIL_FILM.chapters.map((c) => c.at) as [number, number, number, number, number, number];
+const END = EMAIL_FILM.end;
 const TYPED = { from: WRITE + 0.9, to: WRITE + 6.4 };
 const CLICK = SEND + 1.3;
 const LAND = SEND + 3.5;
@@ -50,8 +50,7 @@ type Cam = { x: number; y: number; z: number; yaw: number; tilt: number; zoom: n
 type Sign = { el: HTMLElement; x: number; y: number; z: number; size: number };
 
 export function mount(root: HTMLElement): () => void {
-  const s = new Stage(root);
-  const bar = [...root.querySelectorAll<HTMLButtonElement>("[data-chapter]")];
+  const s = new Stage(root, EMAIL_FILM);
 
   const sky = make(s.stage, "ln-layer3d");
   const town = make(sky, "ln-town");
@@ -136,13 +135,7 @@ export function mount(root: HTMLElement): () => void {
     if (words.textContent !== text) words.textContent = text;
     const sent = t >= CLICK + 0.1 ? "Sent" : "Send";
     if (send.textContent !== sent) send.textContent = sent;
-    bar.forEach((button, i) => {
-      const from = CHAPTERS[i]!.at;
-      const to = CHAPTERS[i + 1]?.at ?? END;
-      button.style.setProperty("--done", String(gsap.utils.clamp(0, 1, (t - from) / (to - from))));
-      if (t >= from && t < to) button.setAttribute("aria-current", "step");
-      else button.removeAttribute("aria-current");
-    });
+    s.progress(t);
   };
 
   const build = (): gsap.core.Timeline => {
@@ -248,22 +241,18 @@ export function mount(root: HTMLElement): () => void {
   wide = isWide();
   layout();
   film = build();
-  // Without motion the film stands on the written email, and its bar still turns the pages.
-  const still = (i: number) => (CHAPTERS[i + 1]?.at ?? END) - 0.9;
-  film.time(s.moves ? READ : still(3));
-  draw();
-  bar.forEach((button, i) => s.on(button, "click", () => { film.time(s.moves ? CHAPTERS[i]!.at + 0.01 : still(i)); draw(); }));
-  s.play({ paused: (value) => film.paused(value) });
+  // Without motion: the written email.
+  s.play(film, draw, 3);
   s.onResize(() => {
     if (wide !== isWide()) {
       // The phone's framing is another cut of the film: build it again and go on from the same second.
-      const [time, paused] = [film.time(), film.paused()];
+      const time = film.time();
       film.kill();
       gsap.set([site, card, mail, scan, cursor, send, ...facts], { clearProps: "transform,opacity,visibility,backgroundColor" });
       wide = !wide;
       layout();
       film = build();
-      film.time(time).paused(paused);
+      s.swap(film, time);
     } else layout();
     draw();
   });

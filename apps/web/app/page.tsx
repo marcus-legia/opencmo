@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { FirstTouch } from "@/components/FirstTouch";
 import { BRAND, FAQS } from "@/components/landing/data";
 import { DeletedNotice } from "@/components/landing/DeletedNotice";
-import { AfterSection, ClosingFooter, FaqSection, Hero, HowSection, IconSprite, LandingNav } from "@/components/landing/LandingSections";
+import { AfterSection, ClosingFooter, FaqSection, Hero, HowSection, IconSprite, LandingNav, PostsSection } from "@/components/landing/LandingSections";
 import { PricingSection } from "@/components/landing/PricingSection";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { offerPrices, plansOnSale, type SellablePlan } from "@/lib/billing-catalog";
@@ -11,10 +11,10 @@ import { SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/site";
 import { currentUser } from "@/lib/supabase/user";
 import "@/styles/landing-home.css";
 
-const DESCRIPTION = "Ferreto finds local businesses that could use your agency's work and writes each one a first email. You read it and send it from your own Gmail.";
+const DESCRIPTION = "An email finder for agencies: Ferreto finds local businesses that need your work and writes each cold email. Comes with a social media scheduler.";
 
 export const metadata: Metadata = {
-  title: { absolute: `${BRAND}: Find Clients for Your Agency, Emails Written` },
+  title: { absolute: `Email Finder and AI Email Writer for Agencies | ${BRAND}` },
   description: DESCRIPTION,
   alternates: { canonical: "/" },
 };
@@ -79,6 +79,7 @@ export default async function LandingPage() {
         <Hero />
         <HowSection />
         <AfterSection />
+        <PostsSection />
         {/* No catalogue row, no price (cmo-review-2 S2.7): the section waits for the catalogue rather than guess. */}
         {prices ? (
           <PricingSection prices={prices} />

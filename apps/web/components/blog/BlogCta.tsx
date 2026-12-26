@@ -25,7 +25,7 @@ export function BlogCta({ variant = "end" }: { variant?: "inline" | "end" }) {
   return (
     <aside className="blog-cta" aria-labelledby={`${id}-title`}>
       <p className="blog-cta-kicker">Ferreto · for small agencies</p>
-      <h2 id={`${id}-title`}>Find your agency&rsquo;s next clients.</h2>
+      <h2 id={`${id}-title`}>The email finder for agencies that writes the email too.</h2>
       <p>Ferreto reads your website, finds local businesses that could use your work, and writes the first email to each one. You read it and send it from your own Gmail.</p>
       <a href={href} className="blog-cta-link">Get early access</a>
     </aside>
