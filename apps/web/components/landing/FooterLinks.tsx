@@ -21,7 +21,7 @@ export function FooterLinks() {
           <div className="lv-foot-top">
             <div className="lv-foot-brand">
               <span><LogoMark size={30} /><span>{BRAND}</span></span>
-              <p>Automates half of your sales and marketing. You approve everything and send it as a boss.</p>
+              <p>Finds your agency's next clients and writes the first email. You read it and press Send.</p>
               <TokenAddress />
             </div>
             <p className="lv-foot-support">

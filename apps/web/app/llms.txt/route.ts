@@ -20,9 +20,11 @@ export async function GET() {
     "",
     `> ${SITE_DESCRIPTION}`,
     "",
-    "Ferreto is an all-in-one sales and marketing platform for B2B SaaS founders: an email finder and a social media scheduler that also write the emails and the posts. You enter your website; Ferreto reads it and writes down what you sell and who buys it. The Email agent looks for companies with a reason to buy, finds who decides, checks their work email, and writes the first email and the follow-ups; when it cannot confirm an address, it says so. You send every email yourself, from your own Gmail or Outlook. Five more agents write posts for X, Threads, LinkedIn, Facebook and Reddit. Posts go out at your hours after you approve them, only to accounts you connect; autopilot is optional, for X, Threads and LinkedIn. Reddit posts are written after reading the community's rules, and you paste them yourself. Ferreto never likes, follows or comments on its own.",
+    "Ferreto is software for small agencies that sell websites, ads or SEO to local businesses in the US and the UK. You enter your agency's website; Ferreto reads it and writes down what you sell and who buys it. The Email agent then looks for businesses that fit, says what each one does and why it is worth writing to, checks the email address, and writes the first email and two follow-ups. You read each email and send it yourself, from your own Gmail. When a business answers, you get an email and a draft reply; one that says \"not now\" comes back on the day you choose. Nothing is sent without you.",
     "",
-    "Every plan starts with a 3-day free trial: a card is required, nothing is charged for 3 days, and you can cancel anytime before then.",
+    "Ferreto also writes posts for X, Threads, LinkedIn, Facebook and Reddit, which you approve before they go out. It never likes, follows or comments on its own.",
+    "",
+    `The Email agent is in early access: ask for it at ${absoluteUrl("/#early-access")}.`,
     "",
     "## Pricing",
     "",
@@ -34,7 +36,7 @@ export async function GET() {
     "## Links",
     "",
     `- [Home](${absoluteUrl("/")}): product overview and pricing`,
-    `- [Blog](${blogUrl()}): guides on finding customers, positioning, launching and posting, for founders`,
+    `- [Blog](${blogUrl()}): guides on finding customers, positioning, and writing to them`,
     "",
     ...CATEGORIES.flatMap((category) => {
       const inCategory = posts.filter((post) => post.category === category.slug);
