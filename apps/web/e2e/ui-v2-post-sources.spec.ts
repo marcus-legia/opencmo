@@ -59,7 +59,8 @@ test("a draft from the Library: Based on N conversations in the list, each sourc
   await expect(list).toContainText("Chases three clients a month by hand");
   await expect(list).toContainText("r/freelance");
   await expect(list).toContainText("Hacker News · Ask HN");
-  await expect(list.getByRole("link", { name: "Library" })).toHaveAttribute("href", "/app/library");
+  // No link to the Library: it is the hook library since 2026-12-20 and does not hold these conversations.
+  await expect(list.getByRole("link", { name: "Library" })).toHaveCount(0);
   await page.screenshot({ path: "test-results/post-sources-1440.png" });
 
   // At phone width the line still fits the row.

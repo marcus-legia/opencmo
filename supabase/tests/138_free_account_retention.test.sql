@@ -1,10 +1,10 @@
--- 20261108090000: tài khoản chưa từng trả tiền bị xoá sau 30 ngày kể từ `retention_from`.
+-- 20261108090000: tài khoản chưa từng trả tiền bị xoá sau 12 tháng kể từ `retention_from` (20270227020000).
 create extension if not exists pgtap with schema extensions;
 
 begin;
 set search_path to public, extensions;
 
-select plan(14);
+select plan(15);
 
 -- a: free quá hạn · b: free còn hạn · c: đơn đã trả · d: đơn hoàn hết · e: đơn $0
 -- f: gói active · g: quá hạn nhưng có task đang chạy · h: miễn tay
@@ -21,8 +21,11 @@ insert into auth.users (id, email) values
 select ok((select retention_from > now() - interval '1 minute' from public.profiles where id = 'e1380000-0000-4000-8000-00000000000b'),
   'user mới: đồng hồ bắt đầu lúc đăng ký');
 
-update public.profiles set retention_from = now() - interval '31 days'
+update public.profiles set retention_from = now() - interval '12 months' - interval '1 day'
 where id::text like 'e1380000-%' and id <> 'e1380000-0000-4000-8000-00000000000b';
+-- i: 11 months old, still kept.
+insert into auth.users (id, email) values ('e1380000-0000-4000-8000-000000000012', 'ret-i@test.local');
+update public.profiles set retention_from = now() - interval '11 months' where id = 'e1380000-0000-4000-8000-000000000012';
 update public.profiles set retention_exempt = true where id = 'e1380000-0000-4000-8000-000000000011';
 
 insert into public.creem_transactions (transaction_id, customer_id, user_id, product_id, amount, refunded_amount, paid_at) values
@@ -52,7 +55,7 @@ insert into storage.objects (bucket_id, name) values
 -- Banner của chính mình.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e1380000-0000-4000-8000-00000000000b"}';
-select ok((public.account_retention()->>'delete_after')::timestamptz > now() + interval '29 days', 'banner: còn ~30 ngày');
+select ok((public.account_retention()->>'delete_after')::timestamptz > now() + interval '364 days', 'the date is 12 months after sign-up');
 set local request.jwt.claims = '{"sub":"e1380000-0000-4000-8000-00000000000c"}';
 select is(public.account_retention()->>'paid', 'true', 'banner: đã trả tiền thì không có hạn');
 select is(has_function_privilege('authenticated', 'public.purge_unpaid_accounts(integer)', 'execute'), false, 'người dùng không gọi purge');
@@ -71,6 +74,7 @@ select set_eq(
   'mọi file của user vào hàng đợi xoá'
 );
 select is((select count(*)::int from public.storage_deletions where path like 'e1380000-0000-4000-8000-00000000000c/%'), 0, 'file người đã trả không bị đụng');
+select is((select count(*)::int from purged where id = 'e1380000-0000-4000-8000-000000000012'), 0, 'an unpaid account 11 months old is kept');
 select throws_ok($$ select public.purge_unpaid_accounts(0) $$, 'P0001', 'p_limit must be between 1 and 500.', 'giới hạn lô');
 
 select * from finish();

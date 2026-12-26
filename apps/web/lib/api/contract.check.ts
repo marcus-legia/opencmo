@@ -1958,19 +1958,19 @@ async function main(): Promise<void> {
     assert.ok(items.every((item) => !JSON.stringify(item).includes("editor://")), "blank New edits are not uploads");
   });
 
-  await check("tài khoản free: banner có hạn; quá 30 ngày thì cron xoá user + file", async () => {
+  await check("An unpaid account: the date is 12 months after sign-up; past it, the cron deletes the user and the files", async () => {
     const c = await signIn("retention");
     const res = await callApi(c, "/account/retention");
     assert.equal(res.status, 200);
     const body = res.body as { paid: boolean; delete_after: string };
     assert.equal(body.paid, false);
-    assert.ok(Date.parse(body.delete_after) > Date.now() + 29 * 86_400_000, "hạn ~30 ngày sau đăng ký");
+    assert.ok(Date.parse(body.delete_after) > Date.now() + 364 * 86_400_000, "about 12 months after sign-up");
 
     const file = `${c.userId}/retention/a.png`;
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
     const { error: uploadError } = await admin.storage.from("media").upload(file, png, { contentType: "image/png" });
     assert.ifError(uploadError);
-    const { error: backdate } = await admin.from("profiles").update({ retention_from: new Date(Date.now() - 31 * 86_400_000).toISOString() }).eq("id", c.userId);
+    const { error: backdate } = await admin.from("profiles").update({ retention_from: new Date(Date.now() - 367 * 86_400_000).toISOString() }).eq("id", c.userId);
     assert.ifError(backdate);
 
     const cron = await fetch(`${BASE}/api/cron/cleanup`, {

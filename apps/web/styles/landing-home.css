@@ -281,6 +281,21 @@ body:has(.ln) { overflow-x: clip; background: transparent; }
 .ln .ln-calc-sum ul { display: grid; font-size: 14.5px; margin-bottom: 22px; } .ln .ln-calc-sum li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 6px 0; } .ln .ln-calc-sum li b { font-variant-numeric: tabular-nums; }
 .ln .ln-calc-sum li::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--c); } .ln .ln-split i { background: var(--c); }
 .ln .ln-calc-sum [data-part="emails"] { --c: #ff7a4d; } .ln .ln-calc-sum [data-part="posts"] { --c: #8fb0ff; } .ln .ln-calc-sum [data-part="accounts"] { --c: #f3f3ee; }
+/* What won clients bring in, beside what the emails cost (MoneyDemo.tsx). */
+.ln .ln-eg { justify-self: start; width: fit-content; padding: 3px 12px; border: 1px solid currentColor; border-radius: var(--pill); font-size: 14px; font-weight: 600; }
+.ln .ln-money { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow: hidden; box-shadow: 0 34px 70px -48px rgba(28, 35, 64, .7); } .ln .ln-money h3 { font-size: 22px; letter-spacing: -.02em; line-height: 1.2; }
+.ln .ln-wins { padding: clamp(18px, 2.6vw, 30px); } .ln .ln-wins ul { margin-top: 8px; }
+.ln .ln-wins li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; padding: 11px 0; border-top: 1px solid var(--line); } .ln .ln-wins li span { grid-column: 1; color: var(--ink2); font-size: 15px; }
+.ln .ln-wins .ln-btn { grid-column: 2; grid-row: 1 / span 2; align-self: center; min-width: 98px; font-variant-numeric: tabular-nums; transition: background .2s, color .2s; } .ln .ln-wins .ln-btn[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: var(--paper2); }
+.ln .ln-earned { padding: clamp(20px, 3vw, 36px); display: grid; align-content: center; background: #232a4d; color: #f3f3ee; } .ln .ln-earned .ln-eg { margin-bottom: 22px; }
+.ln .ln-earned .ln-total { font-size: clamp(60px, 8.4vw, 104px); color: #8fe0ab; margin-bottom: 22px; } .ln .ln-spent { font-size: 44px; font-weight: 800; letter-spacing: -.05em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ln .ln-own { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 36px; align-items: end; padding: clamp(18px, 2.6vw, 30px); border-top: 1px solid var(--line); } .ln .ln-own h3 { grid-column: 1 / -1; }
+@media (max-width: 860px) {
+  .ln .ln-money { grid-template-columns: minmax(0, 1fr); overflow: clip; } .ln .ln-own { grid-template-columns: minmax(0, 1fr); }
+  /* As in the calculator: the total comes first and stays in view. */
+  .ln .ln-earned { order: -1; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 76px); z-index: 2; grid-template-columns: minmax(0, 1fr) auto; grid-auto-flow: column; grid-template-rows: auto auto auto; gap: 0 16px; padding: 14px 20px; border-radius: var(--r-lg) var(--r-lg) 0 0; font-size: 14px; }
+  .ln .ln-earned .ln-eg { grid-area: 1 / 1 / 2 / 3; margin-bottom: 6px; font-size: 13px; padding: 1px 10px; } .ln .ln-earned .ln-total { font-size: 38px; margin-bottom: 0; } .ln .ln-spent { font-size: 34px; line-height: 42px; }
+}
 .ln .ln-terms { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 64px; margin-top: 40px; } .ln .ln-terms > div { display: grid; gap: 16px; align-content: start; }
 @media (max-width: 860px) { .ln .ln-calc, .ln .ln-terms { grid-template-columns: minmax(0, 1fr); } }
 /* On a phone the total comes first and stays in view while the sliders move it. */

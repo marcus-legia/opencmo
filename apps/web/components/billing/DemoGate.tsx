@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode, SyntheticEvent } from "react";
 
+import { useDeletionDate } from "@/components/billing/useDeletionDate";
 import { Button } from "@/components/shadcn/button";
 import { useShellAccount } from "@/components/clipping/web/WebShell";
 import { useShellState } from "@/components/shell-v2/ShellState";
@@ -73,6 +74,7 @@ export function DemoGate({ className, children, ...data }: { className?: string;
 export function CreditsBar() {
   const { demo, wallet, addCredits } = useShellState();
   const { refreshAccount } = useShellAccount();
+  const deletion = useDeletionDate(demo);
   // Read after mount: the server render cannot see the query, and a different first render would not hydrate.
   const [paid, setPaid] = useState(false);
   useEffect(() => {
@@ -99,7 +101,15 @@ export function CreditsBar() {
       ) : demo ? (
         <>
           <span className="min-w-0 flex-[0_1_auto]">
-            <b className="font-semibold">Demo mode.</b> This is your real data. <span className="max-sm:hidden">Add credits to use it.</span>
+            {deletion ? (
+              <span data-testid="deletion-notice">
+                <b className="font-semibold">This account is deleted on {deletion.date}.</b> Add credits to keep it.
+              </span>
+            ) : (
+              <>
+                <b className="font-semibold">Demo mode.</b> This is your real data. <span className="max-sm:hidden">Add credits to use it.</span>
+              </>
+            )}
           </span>
           <Button size="sm" onClick={() => addCredits()}>
             Add credits

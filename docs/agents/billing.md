@@ -4,9 +4,8 @@ Owner decisions of 2026-11-04 and after. Creem's own docs are in `docs/creem-llm
 
 - **Creem is the only payment provider (merchant of record).** Polar was removed on 2026-11-05: code, tables and env. Do
   not bring it back.
-- **Payment model: credits, pay as you go (owner, 2026-12-23).** No subscription, no plan, no trial and no automatic
-  top-up. One-time top-ups of $10, $20, $50 and $100; 1 credit is $1 and does not expire. No Creem meters, credit
-  wallets or auto-refill: our credit ledger is the only balance, and Creem only collects money and reports that it was
+- **Payment model: credits, pay as you go (owner, 2026-12-23).** No subscription, no plan, no trial. One-time top-ups of $10, $20, $50 and $100; 1 credit is $1 and does not expire. No Creem meters, credit
+  wallets or Auto-refill: our credit ledger is the only balance, and Creem only collects money and reports that it was
   paid. Subscriptions sold before the change still work.
 - **1 credit is 1000 units in the database.** Every column, RPC and `capabilities.json` holds units; only
   `lib/billing/credits.ts` turns them into what a person reads.
@@ -23,9 +22,18 @@ Owner decisions of 2026-11-04 and after. Creem's own docs are in `docs/creem-llm
   RPCs a browser can call check `cmo_require_paid`. In the app a press opens Add credits; what only changes the view
   carries `data-demo="ok"`. After the first top-up an account never returns to the demo, at any balance; only a full
   refund closes it.
+- **Automatic top-ups (2026-12-26, hidden until the owner turns them on) are the founder's choice, off by default.** Creem keeps the card ("Card-on-file
+  charges") and we ask it to charge: under the founder's line, one a day, never past their monthly limit
+  (`auto_topups_claim`, hourly cron). Our row id is the Idempotency-Key; credits still come only from
+  `checkout.completed`; a refused card turns it off. Paying with another card replaces the saved one. Hidden until Creem
+  turns it on for the store and "Auto top-ups" is on for each product; then set `billing_catalog.saves_card_since`.
+- **Emails about credits** (low, out, automatic top-up done or refused: `lib/notify/credits.ts`) go even when the morning
+  email is off, once each until the next top-up.
 - **Connected accounts are paid from a reserve.** Three days of each are kept aside, so a scheduled post still goes out.
   At zero, new work stops and what was approved still goes out; accounts nobody pays for are disconnected
   (`account_fees_run`, in the cleanup cron).
+- **An account that never paid is deleted 12 months after sign-up** (`purge_unpaid_accounts`; owner, 2026-12-26). The demo
+  bar shows the date in the last 30 days (`useDeletionDate`); no email goes out.
 - **Unused credits are refunded within 7 days** of a top-up.
 - **Prices are tested in production.**
   - Price and credits per product live in the billing catalogue (data), not in code or copy.

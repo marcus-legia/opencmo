@@ -18,3 +18,19 @@ test("the landing page's pricing: $10 to start, what a month of work comes to, n
   await pricing.scrollIntoViewIfNeeded();
   await pricing.screenshot({ path: "test-results/landing-pricing-1440.png" });
 });
+
+test("the landing page's example month: $50,000 won beside the price list's cost, said to be an example", async ({ page }) => {
+  await page.goto("/");
+  const worth = page.locator("#worth");
+  await expect(worth.getByRole("heading", { level: 2 })).toHaveText("Five clients won, $50,000. The cold emails cost $58.");
+  await expect(worth).toContainText("An example month");
+  await expect(worth).toContainText("not a customer’s result or a promise");
+  await worth.getByLabel("What one client is worth").fill("2000");
+  await worth.getByLabel(/^Clients won/).fill("2");
+  await expect(worth.getByRole("status")).toHaveText("$4,000 won, $58 for the emails");
+  await expect(worth).toContainText("Your numbers");
+  // The wins cannot pass the answers.
+  await worth.getByLabel("Emails a month").fill("200");
+  await worth.getByLabel(/^Clients won/).press("End");
+  await expect(worth.getByLabel(/^Clients won/)).toHaveValue("2");
+});

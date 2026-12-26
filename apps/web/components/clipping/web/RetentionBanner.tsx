@@ -1,34 +1,22 @@
 "use client";
 
 /**
- * Báo trước luật xoá tài khoản free (09/10/2026): chưa từng mua thì 30 ngày sau bị xoá cùng mọi
- * dữ liệu. Không gửi email, nên dải này là lời báo duy nhất — luôn hiện cho tới khi mua.
+ * The classic shell's notice before an account that never paid is deleted (12 months after sign-up; owner, 2026-12-26).
+ * No email goes out, so this line and the demo bar's (`components/billing/DemoGate`) are the only notice.
  */
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 
-import { api } from "../api";
-
-const DAY = 86_400_000;
+import { useDeletionDate } from "@/components/billing/useDeletionDate";
 
 export function RetentionBanner({ billingHref }: { billingHref: string }) {
-  const [deleteAfter, setDeleteAfter] = useState<Date | null>(null);
-
-  useEffect(() => {
-    void api<{ paid: boolean; delete_after: string | null }>("/account/retention")
-      .then((body) => setDeleteAfter(body.paid || !body.delete_after ? null : new Date(body.delete_after)))
-      .catch(() => setDeleteAfter(null));
-  }, []);
-
-  if (!deleteAfter) return null;
-  const days = Math.max(0, Math.ceil((deleteAfter.getTime() - Date.now()) / DAY));
-  const date = deleteAfter.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+  const due = useDeletionDate();
+  if (!due) return null;
   return (
-    <div className={`retention-banner${days <= 7 ? " is-urgent" : ""}`} role="status" data-testid="retention-banner">
+    <div className={`retention-banner${due.days <= 7 ? " is-urgent" : ""}`} role="status" data-testid="retention-banner">
       <span>
-        Free accounts are deleted 30 days after sign-up. Yours and all its projects will be deleted on <strong>{date}</strong>
-        {` (${days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} left`})`} unless you add credits.
+        Accounts that never add credits are deleted 12 months after sign-up. Yours and all its projects will be deleted on <strong>{due.date}</strong>
+        {` (${due.days === 0 ? "today" : `${due.days} day${due.days === 1 ? "" : "s"} left`})`} unless you add credits.
       </span>
       <Link href={billingHref}>Add credits</Link>
     </div>

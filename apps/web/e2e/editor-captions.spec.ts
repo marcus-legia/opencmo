@@ -85,6 +85,6 @@ test("library video captions, translation and censor", async ({ page }, testInfo
   const { url, service } = state();
   const admin = createClient(url, service, { auth: { persistSession: false } });
   const { data: rows } = await admin.from("credit_ledger").select("delta").eq("user_id", state().users.a.id).eq("reason", "Captions");
-  expect((rows ?? []).map((row) => row.delta)).toEqual([-1, -1]);
+  expect((rows ?? []).map((row) => row.delta)).toEqual([-125, -125]);
   expect(await balance(page)).toBeLessThan(beforeAgent);
 });

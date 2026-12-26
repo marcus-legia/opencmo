@@ -258,7 +258,7 @@ begin
     return jsonb_build_object('paid', true, 'delete_after', null);
   end if;
   select retention_from into v_from from public.profiles where id = v_user;
-  return jsonb_build_object('paid', false, 'delete_after', coalesce(v_from, now()) + interval '30 days');
+  return jsonb_build_object('paid', false, 'delete_after', coalesce(v_from, now()) + interval '12 months');
 end;
 $$;
 
@@ -2864,6 +2864,131 @@ $$;
 
 
 --
+-- Name: auto_topup_month(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.auto_topup_month(p_user uuid) RETURNS integer
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select coalesce(sum(c.cents), 0)::integer from public.auto_topup_charges c
+  where c.user_id = p_user and c.state in ('pending', 'charged')
+    and c.created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc';
+$$;
+
+
+--
+-- Name: auto_topup_news_claim(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.auto_topup_news_claim(p_limit integer DEFAULT 50) RETURNS TABLE(id uuid, user_id uuid, email text, state text, cents integer)
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  with due as (
+    select c.id from public.auto_topup_charges c
+    where c.state <> 'pending' and c.told_at is null and c.settled_at > now() - interval '3 days'
+    order by c.settled_at limit greatest(1, least(coalesce(p_limit, 50), 200))
+    for update skip locked
+  ), taken as (
+    update public.auto_topup_charges c set told_at = now() from due where c.id = due.id returning c.*
+  )
+  select t.id, t.user_id, p.email, t.state, t.cents from taken t join public.profiles p on p.id = t.user_id;
+$$;
+
+
+--
+-- Name: auto_topup_news_release(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.auto_topup_news_release(p_id uuid) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$ update public.auto_topup_charges set told_at = null where id = p_id $$;
+
+
+--
+-- Name: auto_topup_revoked(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.auto_topup_revoked(p_customer text) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  update public.auto_topups t set enabled = false, stopped = 'consent_revoked', updated_at = now()
+  where t.enabled and public.saved_card_customer(t.user_id) = p_customer;
+  delete from public.auto_topup_charges where customer_id = p_customer and state = 'pending' and charge_id is null;
+$$;
+
+
+--
+-- Name: auto_topup_settle(uuid, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.auto_topup_settle(p_id uuid, p_state text, p_charge_id text DEFAULT NULL::text, p_order_id text DEFAULT NULL::text, p_reason text DEFAULT NULL::text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_user uuid;
+begin
+  if p_state is null or p_state not in ('pending', 'charged', 'failed') then
+    raise exception 'Unknown charge state.' using errcode = '22023';
+  end if;
+  update public.auto_topup_charges c set state = p_state, charge_id = coalesce(p_charge_id, c.charge_id),
+    order_id = coalesce(p_order_id, c.order_id), reason = left(p_reason, 60),
+    settled_at = case when p_state = 'pending' then null else now() end
+  where c.id = p_id and c.state = 'pending'
+  returning c.user_id into v_user;
+  if v_user is not null and p_state = 'failed' then
+    update public.auto_topups t set enabled = false, stopped = left(coalesce(p_reason, 'failed'), 60), updated_at = now() where t.user_id = v_user;
+  end if;
+end;
+$$;
+
+
+--
+-- Name: auto_topups_claim(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.auto_topups_claim(p_limit integer DEFAULT 50) RETURNS TABLE(id uuid, user_id uuid, customer_id text, product_id text, cents integer, charge_id text)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  a record;
+  v_customer text;
+  v_product text;
+begin
+  for a in
+    select t.* from public.auto_topups t
+    where t.enabled
+      and not exists (select 1 from public.auto_topup_charges c where c.user_id = t.user_id
+        and (c.state = 'pending' or c.created_at > now() - interval '1 day'))
+    order by t.updated_at
+    limit greatest(1, least(coalesce(p_limit, 50), 200))
+    for update of t skip locked
+  loop
+    continue when public.credit_spendable(a.user_id) >= a.below * 1000
+      or public.auto_topup_month(a.user_id) + a.dollars * 100 > a.monthly_cap * 100;
+    v_customer := public.saved_card_customer(a.user_id);
+    select b.creem_product_id into v_product from public.billing_catalog b
+      where b.kind = 'pack' and b.on_sale and b.saves_card_since is not null and b.price_cents = a.dollars * 100;
+    if v_customer is null or v_product is null then
+      update public.auto_topups t set enabled = false, stopped = 'unavailable', updated_at = now() where t.user_id = a.user_id;
+      continue;
+    end if;
+    insert into public.auto_topup_charges (user_id, customer_id, product_id, cents)
+    values (a.user_id, v_customer, v_product, a.dollars * 100);
+  end loop;
+  return query select c.id, c.user_id, c.customer_id, c.product_id, c.cents, c.charge_id
+    from public.auto_topup_charges c where c.state = 'pending' order by c.created_at
+    limit greatest(1, least(coalesce(p_limit, 50), 200));
+end;
+$$;
+
+
+--
 -- Name: auto_transcript_daily_seconds(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2980,6 +3105,7 @@ CREATE TABLE public.billing_catalog (
     on_sale boolean DEFAULT true NOT NULL,
     sort integer DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    saves_card_since timestamp with time zone,
     CONSTRAINT billing_catalog_credits_check CHECK ((credits > 0)),
     CONSTRAINT billing_catalog_interval_check CHECK (("interval" = ANY (ARRAY['month'::text, 'quarter'::text, 'year'::text]))),
     CONSTRAINT billing_catalog_kind_check CHECK ((kind = ANY (ARRAY['plan'::text, 'pack'::text]))),
@@ -8888,6 +9014,67 @@ $$;
 
 
 --
+-- Name: credit_notice_release(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.credit_notice_release(p_user uuid, p_kind text) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  update public.credit_notices set low_at = case when p_kind = 'low' then null else low_at end,
+    out_at = case when p_kind = 'out' then null else out_at end where user_id = p_user;
+$$;
+
+
+--
+-- Name: credit_notices_claim(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.credit_notices_claim(p_limit integer DEFAULT 50) RETURNS TABLE(user_id uuid, email text, kind text, spendable integer, days integer)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  r record;
+  v_spendable integer;
+  v_daily numeric;
+  v_kind text;
+  v_left integer := greatest(1, least(coalesce(p_limit, 50), 200));
+begin
+  for r in
+    select p.id, p.email, topup.at as topped_up, n.low_at, n.out_at,
+      coalesce((select a.enabled from public.auto_topups a where a.user_id = p.id), false) as auto
+    from public.profiles p
+    -- Only accounts that bought credits: an old plan has its own emails, and a demo never had any to lose.
+    cross join lateral (select max(l.created_at) as at from public.credit_ledger l
+      where l.user_id = p.id and l.external_id like 'creem:order:%') topup
+    left join public.credit_notices n on n.user_id = p.id
+    where topup.at is not null and p.email is not null
+      and (n.out_at is null or n.out_at < topup.at)
+      and exists (select 1 from public.credit_ledger l where l.user_id = p.id and l.delta < 0 and l.created_at > now() - interval '3 days')
+  loop
+    exit when v_left < 1;
+    v_spendable := public.credit_spendable(r.id);
+    select greatest(0, -sum(l.delta)) / greatest(1, least(7, extract(epoch from now() - min(l.created_at)) / 86400))
+      into v_daily from public.credit_ledger l
+      where l.user_id = r.id and l.ref_kind is not null and l.created_at > now() - interval '7 days';
+    v_kind := case
+      when v_spendable < public.work_price('post_draft') then 'out'
+      when not r.auto and v_daily > 0 and v_spendable < v_daily * 3 and (r.low_at is null or r.low_at < r.topped_up) then 'low' end;
+    continue when v_kind is null;
+    insert into public.credit_notices as n (user_id, low_at, out_at)
+    values (r.id, now(), case when v_kind = 'out' then now() end)
+    on conflict on constraint credit_notices_pkey do update set low_at = now(), out_at = coalesce(excluded.out_at, n.out_at);
+    v_left := v_left - 1;
+    user_id := r.id; email := r.email; kind := v_kind; spendable := v_spendable;
+    days := case when v_kind = 'low' then greatest(1, floor(v_spendable / v_daily))::integer end;
+    return next;
+  end loop;
+end;
+$$;
+
+
+--
 -- Name: credit_order_close(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -11585,6 +11772,41 @@ begin
   from public.library_themes t
   where t.user_id = v_user and exists (select 1 from e where e.theme_id = t.id)
   order by 3 desc, t.name;
+end;
+$$;
+
+
+--
+-- Name: my_payments(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_payments() RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+  v_user uuid := public.require_user();
+begin
+  return jsonb_build_object(
+    'payments', (
+      select coalesce(jsonb_agg(jsonb_build_object('id', p.transaction_id, 'at', p.paid_at, 'cents', p.amount,
+        'currency', coalesce(p.currency, 'USD'), 'refunded', p.refunded_amount, 'auto', p.auto) order by p.paid_at desc), '[]')
+      from (
+        select t.transaction_id, t.paid_at, t.amount, t.currency, t.refunded_amount,
+          exists (select 1 from public.auto_topup_charges c where c.user_id = v_user and c.order_id = t.order_id) as auto
+        from public.creem_transactions t where t.user_id = v_user and t.amount > 0
+        order by t.paid_at desc limit 100
+      ) p),
+    'auto', (
+      select jsonb_build_object(
+        'available', exists (select 1 from public.billing_catalog b where b.kind = 'pack' and b.on_sale and b.saves_card_since is not null),
+        'card', public.saved_card_customer(v_user) is not null,
+        'enabled', coalesce(a.enabled, false),
+        'dollars', a.dollars, 'below', a.below, 'cap', a.monthly_cap, 'stopped', a.stopped,
+        'month', public.auto_topup_month(v_user),
+        'amounts', (select coalesce(jsonb_agg(b.price_cents / 100 order by b.price_cents), '[]') from public.billing_catalog b
+          where b.kind = 'pack' and b.on_sale and b.saves_card_since is not null))
+      from (select 1) one left join public.auto_topups a on a.user_id = v_user));
 end;
 $$;
 
@@ -16752,7 +16974,7 @@ begin
   for v_user in
     select p.id
     from public.profiles p
-    where p.retention_from + interval '30 days' < now()
+    where p.retention_from + interval '12 months' < now()
       and not public.account_is_paid(p.id)
       and not exists (
         select 1 from public.tasks t
@@ -19181,6 +19403,22 @@ $$;
 
 
 --
+-- Name: saved_card_customer(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.saved_card_customer(p_user uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  select t.customer_id
+  from public.creem_transactions t
+  join public.billing_catalog b on b.creem_product_id = t.product_id
+  where t.user_id = p_user and t.amount > 0 and b.kind = 'pack' and t.paid_at >= b.saves_card_since
+  order by t.paid_at desc limit 1;
+$$;
+
+
+--
 -- Name: schedule_approval_holds(public.schedule_slots); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -20362,6 +20600,50 @@ begin
   return jsonb_build_object('paused', to_jsonb(v_paused), 'ownPosts', to_jsonb(v_own));
 end;
 $$;
+
+
+--
+-- Name: set_auto_topup(boolean, integer, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_auto_topup(p_enabled boolean, p_dollars integer, p_below integer, p_monthly_cap integer) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare
+  v_user uuid := public.require_user();
+begin
+  if p_enabled is null then
+    raise exception 'Say whether it is on.' using errcode = '22023';
+  end if;
+  -- Turning it off always works.
+  if not p_enabled then
+    update public.auto_topups set enabled = false, stopped = null, updated_at = now() where user_id = v_user;
+    -- A charge Creem has not taken yet must not be sent after the founder said stop. If it did go through and only the
+    -- answer was lost, the credits still arrive with its payment.
+    delete from public.auto_topup_charges where user_id = v_user and state = 'pending' and charge_id is null;
+    return;
+  end if;
+  perform public.cmo_require_paid(v_user);
+  if not exists (select 1 from public.billing_catalog b
+    where b.kind = 'pack' and b.on_sale and b.saves_card_since is not null and b.price_cents = p_dollars * 100) then
+    raise exception 'Automatic top-ups are not available for this amount.' using errcode = '22023';
+  end if;
+  if p_below is null or p_below not between 1 and 100 then
+    raise exception 'Choose a balance between $1 and $100.' using errcode = '22023';
+  end if;
+  if p_monthly_cap is null or p_monthly_cap not between p_dollars and 2000 then
+    raise exception 'The most in a month is between one top-up and $2,000.' using errcode = '22023';
+  end if;
+  if public.saved_card_customer(v_user) is null then
+    raise exception 'Add credits once by card first. That payment saves the card.' using errcode = 'P0001';
+  end if;
+  insert into public.auto_topups (user_id, enabled, dollars, below, monthly_cap)
+  values (v_user, true, p_dollars, p_below, p_monthly_cap)
+  on conflict (user_id) do update set enabled = true, dollars = excluded.dollars, below = excluded.below,
+    monthly_cap = excluded.monthly_cap, agreed_at = now(), stopped = null, updated_at = now();
+end;
+$_$;
 
 
 --
@@ -23601,6 +23883,52 @@ CREATE TABLE public.app_owners (
 
 
 --
+-- Name: auto_topup_charges; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.auto_topup_charges (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    customer_id text NOT NULL,
+    product_id text NOT NULL,
+    cents integer NOT NULL,
+    state text DEFAULT 'pending'::text NOT NULL,
+    charge_id text,
+    order_id text,
+    reason text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    settled_at timestamp with time zone,
+    told_at timestamp with time zone,
+    CONSTRAINT auto_topup_charges_cents_check CHECK ((cents > 0)),
+    CONSTRAINT auto_topup_charges_charge_id_check CHECK ((char_length(charge_id) <= 100)),
+    CONSTRAINT auto_topup_charges_order_id_check CHECK ((char_length(order_id) <= 100)),
+    CONSTRAINT auto_topup_charges_reason_check CHECK ((char_length(reason) <= 60)),
+    CONSTRAINT auto_topup_charges_state_check CHECK ((state = ANY (ARRAY['pending'::text, 'charged'::text, 'failed'::text])))
+);
+
+
+--
+-- Name: auto_topups; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.auto_topups (
+    user_id uuid NOT NULL,
+    enabled boolean DEFAULT false NOT NULL,
+    dollars integer NOT NULL,
+    below integer NOT NULL,
+    monthly_cap integer NOT NULL,
+    agreed_at timestamp with time zone DEFAULT now() NOT NULL,
+    stopped text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT auto_topups_below_check CHECK (((below >= 1) AND (below <= 100))),
+    CONSTRAINT auto_topups_check CHECK ((monthly_cap >= dollars)),
+    CONSTRAINT auto_topups_dollars_check CHECK (((dollars >= 1) AND (dollars <= 1000))),
+    CONSTRAINT auto_topups_monthly_cap_check CHECK (((monthly_cap >= 1) AND (monthly_cap <= 2000))),
+    CONSTRAINT auto_topups_stopped_check CHECK ((char_length(stopped) <= 60))
+);
+
+
+--
 -- Name: best_slots; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -23812,6 +24140,17 @@ CREATE TABLE public.credit_ledger (
     ref_id uuid,
     CONSTRAINT credit_ledger_ref_kind_check CHECK ((ref_kind = ANY (ARRAY['job'::text, 'job_fee'::text, 'generation'::text, 'captions'::text, 'caption_translation'::text, 'agent_turn'::text, 'cmo_run'::text, 'work_order'::text, 'credit_order'::text, 'outreach_radar'::text, 'account_fee'::text, 'x_link'::text]))),
     CONSTRAINT credit_ledger_ref_pair CHECK (((ref_kind IS NULL) = (ref_id IS NULL)))
+);
+
+
+--
+-- Name: credit_notices; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.credit_notices (
+    user_id uuid NOT NULL,
+    low_at timestamp with time zone,
+    out_at timestamp with time zone
 );
 
 
@@ -25127,6 +25466,22 @@ ALTER TABLE ONLY public.artifacts
 
 
 --
+-- Name: auto_topup_charges auto_topup_charges_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auto_topup_charges
+    ADD CONSTRAINT auto_topup_charges_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: auto_topups auto_topups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auto_topups
+    ADD CONSTRAINT auto_topups_pkey PRIMARY KEY (user_id);
+
+
+--
 -- Name: best_slots best_slots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -25324,6 +25679,14 @@ ALTER TABLE ONLY public.content_items
 
 ALTER TABLE ONLY public.credit_ledger
     ADD CONSTRAINT credit_ledger_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: credit_notices credit_notices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.credit_notices
+    ADD CONSTRAINT credit_notices_pkey PRIMARY KEY (user_id);
 
 
 --
@@ -26218,6 +26581,20 @@ CREATE INDEX approvals_user_idx ON public.approvals USING btree (user_id, status
 --
 
 CREATE UNIQUE INDEX artifacts_attempt_idx ON public.artifacts USING btree (job_id, kind, attempt_id);
+
+
+--
+-- Name: auto_topup_charges_one_open; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX auto_topup_charges_one_open ON public.auto_topup_charges USING btree (user_id) WHERE (state = 'pending'::text);
+
+
+--
+-- Name: auto_topup_charges_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX auto_topup_charges_user ON public.auto_topup_charges USING btree (user_id, created_at DESC);
 
 
 --
@@ -27959,6 +28336,30 @@ ALTER TABLE ONLY public.artifacts
 
 
 --
+-- Name: auto_topup_charges auto_topup_charges_product_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auto_topup_charges
+    ADD CONSTRAINT auto_topup_charges_product_id_fkey FOREIGN KEY (product_id) REFERENCES public.billing_catalog(creem_product_id);
+
+
+--
+-- Name: auto_topup_charges auto_topup_charges_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auto_topup_charges
+    ADD CONSTRAINT auto_topup_charges_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: auto_topups auto_topups_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.auto_topups
+    ADD CONSTRAINT auto_topups_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: best_slots best_slots_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -28188,6 +28589,14 @@ ALTER TABLE ONLY public.content_items
 
 ALTER TABLE ONLY public.credit_ledger
     ADD CONSTRAINT credit_ledger_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: credit_notices credit_notices_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.credit_notices
+    ADD CONSTRAINT credit_notices_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 
 --
@@ -29179,6 +29588,18 @@ ALTER TABLE public.approvals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.artifacts ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: auto_topup_charges; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.auto_topup_charges ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: auto_topups; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.auto_topups ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: best_slots; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -29292,6 +29713,12 @@ ALTER TABLE public.content_items ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.credit_ledger ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: credit_notices; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.credit_notices ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: credit_orders; Type: ROW SECURITY; Schema: public; Owner: -
