@@ -62,6 +62,31 @@ test("the top bars move between views and agent pages; the chat is open on the f
   await expect(autopilot).toContainText("Autopilot off");
 });
 
+test("the sidebar leads to every agent, marks the one on screen, and its phone sheet closes behind a link", async ({ page }) => {
+  await signIn(page, state().users.a);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/app?sample=1");
+  const side = page.getByRole("complementary", { name: "Context" });
+  const agents = side.getByRole("navigation", { name: "Agents" });
+  await expect(agents.getByRole("link")).toHaveText([/^Email/, /^X/, /^Threads/, /^LinkedIn/, /^Facebook/, /^Reddit/]);
+  // The sample week: LinkedIn is paused with two drafts, Facebook has no Page.
+  await expect(agents.getByTestId("context-agent-linkedin")).toContainText("Paused");
+  await expect(agents.getByTestId("context-agent-linkedin")).toContainText("2 drafts wait");
+  await expect(agents.getByTestId("context-agent-facebook")).toContainText("Needs a Page");
+
+  await agents.getByTestId("context-agent-x").click();
+  await expect(page).toHaveURL(/\/app\/agents\/x$/);
+  await expect(agents.getByTestId("context-agent-x")).toHaveAttribute("aria-current", "page");
+  await expect(agents.getByTestId("context-agent-email")).not.toHaveAttribute("aria-current", "page");
+
+  // From one agent to another the layout segment stays `agents`, so the link itself has to close the sheet.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("banner").getByRole("button", { name: "Context" }).click();
+  await agents.getByTestId("context-agent-threads").click();
+  await expect(page).toHaveURL(/\/app\/agents\/threads$/);
+  await expect(side).toBeHidden();
+});
+
 test("the feed's Context and chat columns resize by drag and keyboard, and keep their width across a reload", async ({ page }) => {
   await signIn(page, state().users.a);
   await page.setViewportSize({ width: 1440, height: 900 });
