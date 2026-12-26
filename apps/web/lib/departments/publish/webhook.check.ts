@@ -97,18 +97,18 @@ const replied = JSON.stringify({
 });
 assert.deepEqual(parseZernioEvent(replied), {
   kind: "outreach", eventId: "evt_r", event: "reply", zernioAccountId: "acc_g", messageId: "in-1", threadId: "th-1",
-  sentMessageId: "zm-1", recipient: null, bounceType: null, bounceAction: null,
+  sentMessageId: "zm-1", recipient: null, bounceType: null, bounceAction: null, bounceStatus: null,
 });
 const bounced = JSON.stringify({
   id: "evt_b",
   event: "email.bounced",
   account: { accountId: "acc_g" },
   email: { messageId: "zm-1", threadId: "th-1" },
-  bounce: { recipient: "hi@one.test", type: "hard", recommendedAction: "remove", category: "user_unknown" },
+  bounce: { recipient: "hi@one.test", type: "hard", recommendedAction: "remove", status: "5.1.1" },
 });
 assert.deepEqual(parseZernioEvent(bounced), {
   kind: "outreach", eventId: "evt_b", event: "bounce", zernioAccountId: "acc_g", messageId: "bounce:evt_b", threadId: "th-1",
-  sentMessageId: "zm-1", recipient: "hi@one.test", bounceType: "hard", bounceAction: "remove",
+  sentMessageId: "zm-1", recipient: "hi@one.test", bounceType: "hard", bounceAction: "remove", bounceStatus: "5.1.1",
 });
 for (const bad of [
   { id: "r1", event: "email.thread_replied", email: { threadId: "t" }, reply: { messageId: "m" } },
@@ -193,7 +193,7 @@ async function handlerChecks() {
     name: "outreach_inbox_note",
     args: {
       p_event: "reply", p_account: "acc_g", p_message: "in-1", p_thread: "th-1", p_sent_message: "zm-1",
-      p_recipient: null, p_bounce_type: null, p_bounce_action: null,
+      p_recipient: null, p_bounce_type: null, p_bounce_action: null, p_bounce_status: null,
     },
   });
   assert.deepEqual(r.later, [{ id: "00000000-0000-4000-8000-0000000000i1", accountId: "acc_g", messageId: "in-1" }]);
@@ -270,7 +270,7 @@ function v2Checks() {
   });
   assert.deepEqual(parseZernioEvent(reply), {
     kind: "outreach", eventId: "evt_email.thread_replied", event: "reply", zernioAccountId: "acc_g", messageId: "in-2", threadId: "th-2",
-    sentMessageId: "zm-2", recipient: null, bounceType: null, bounceAction: null,
+    sentMessageId: "zm-2", recipient: null, bounceType: null, bounceAction: null, bounceStatus: null,
   });
   assert.equal(
     parseZernioEvent(v2("email.thread_replied", { reply: { messageId: "in-2" }, object: { id: "trk_1", type: "email_tracking", accountId: "acc_g" } }, { dataTruncated: true })).kind,
@@ -283,7 +283,7 @@ function v2Checks() {
   }, { dataTruncated: true }));
   assert.deepEqual(bounce, {
     kind: "outreach", eventId: "evt_email.bounced", event: "bounce", zernioAccountId: "acc_g", messageId: "b-1", threadId: "th-3",
-    sentMessageId: "zm-3", recipient: "hi@one.test", bounceType: "hard", bounceAction: "remove",
+    sentMessageId: "zm-3", recipient: "hi@one.test", bounceType: "hard", bounceAction: "remove", bounceStatus: null,
   }, "a cut bounce keeps what we need beside its object");
   assert.deepEqual(parseZernioEvent(v2("account.disconnected", { object: { id: "acc_x", type: "account" }, reason: { type: "unintentional", message: "Token expired" } })), {
     kind: "account", eventId: "evt_account.disconnected", zernioAccountId: "acc_x", status: "disconnected",

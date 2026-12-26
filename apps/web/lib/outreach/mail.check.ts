@@ -365,6 +365,8 @@ async function main() {
       "our own key refused is not the founder's Gmail",
     );
   assert.equal(mailError(429, { error: { code: "rate_limited" } }).kind, "cap");
+  assert.match(mailError(429, { error: { code: "rate_limited" } }).message, /in an hour/);
+  assert.match(mailError(429, { error: { code: "email_send_cap_reached" } }).message, /tomorrow/);
   assert.equal(mailError(402, {}).kind, "not_configured");
   assert.equal(mailError(400, {}).kind, "invalid");
   assert.equal(mailError(502, {}).kind, "unavailable");

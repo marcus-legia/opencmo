@@ -27,7 +27,7 @@ insert into public.email_invalid_addresses (email, reason) values ('gone@five.te
 
 select is(public.outreach_send_cap('e3910000-0000-4000-8000-00000000000a'), 2, 'the cap is the founder''s emails a day');
 update public.outreach_settings set per_day = 500 where user_id = 'e3910000-0000-4000-8000-00000000000a';
-select is(public.outreach_send_cap('e3910000-0000-4000-8000-00000000000a'), 200, 'never above Gmail''s 200');
+select is(public.outreach_send_cap('e3910000-0000-4000-8000-00000000000a'), 50, 'never above the most one mailbox sends');
 update public.outreach_settings set per_day = 2 where user_id = 'e3910000-0000-4000-8000-00000000000a';
 
 set local role authenticated;
@@ -72,7 +72,7 @@ set local request.jwt.claims = '{"sub":"e3910000-0000-4000-8000-00000000000a"}';
 select throws_ok($$ select public.outreach_send_begin('e3911000-0000-4000-8000-000000000001', 'Hi', 'Body') $$,
   '22023', 'You already wrote to them.', 'never twice');
 select lives_ok($$ select public.outreach_send_begin('e3911000-0000-4000-8000-000000000002', 'Hi', 'Body') $$, 'the second of two today');
-select is(public.outreach_send_today(), '{"sent": 2, "cap": 2}'::jsonb, 'the founder sees two of two');
+select is(public.outreach_send_today() - array['ramp', 'pause', 'domain', 'domainCheckedAt'], '{"sent": 2, "cap": 2}'::jsonb, 'the founder sees two of two');
 select throws_ok($$ select public.outreach_send_begin('e3911000-0000-4000-8000-000000000006', 'Hi', 'Body') $$,
   'P0001', null, 'the third is over the cap');
 reset role;

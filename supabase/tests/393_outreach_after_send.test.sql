@@ -226,7 +226,7 @@ select throws_ok($$ select public.outreach_reply_begin('e3931000-0000-4000-8000-
 reset role;
 
 select ok(not has_function_privilege('authenticated',
-  'public.outreach_inbox_note(text, text, text, text, text, text, text, text)', 'execute'), 'the webhook''s functions are the service''s');
+  'public.outreach_inbox_note(text, text, text, text, text, text, text, text, text)', 'execute'), 'the webhook''s functions are the service''s');
 
 select * from finish();
 rollback;

@@ -10,6 +10,7 @@ import { requirePaid } from "@/lib/paid-first";
 import { accountsStore } from "@/lib/departments/publish/accounts-store";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+import { checkDomain } from "./domain";
 import { readReply } from "./inbox";
 import { MailError, mailAdapter, type MailAdapter } from "./mail";
 import { MAILER } from "./replies";
@@ -109,7 +110,33 @@ export async function finishGmail(
       .catch((err) =>
         console.warn("[outreach] replaced mailbox not deleted at Zernio", err),
       );
+  // What its domain says in DNS is there when they land on Settings. A DNS that is slow or down never fails the connect:
+  // the hourly schedule reads it again. The fake mailbox has no domain to read.
+  if (mail.name !== "fake")
+    await Promise.race([
+      checkDomain(createAdminClient(), userId, box.address).catch((err) =>
+        console.warn("[outreach] domain not read", err),
+      ),
+      new Promise((done) => setTimeout(done, DOMAIN_WAIT_MS)),
+    ]);
   return null;
+}
+
+const DOMAIN_WAIT_MS = 6_000;
+
+/** The founder changed their DNS and asks again. The address is the one Google gave us, never one they type. */
+export async function recheckDomain(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<void> {
+  const { data, error } = await supabase
+    .from("outreach_mailboxes")
+    .select("address")
+    .eq("user_id", userId)
+    .maybeSingle<{ address: string }>();
+  if (error) throw apiErrorFromPostgrest(error);
+  if (!data) throw new ApiError(409, "Connect your Gmail first.");
+  await checkDomain(createAdminClient(), userId, data.address);
 }
 
 /** Zernio first, then here (as posting's Disconnect): a mailbox removed only here would stay billable there. */

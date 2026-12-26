@@ -197,6 +197,12 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
     );
   };
 
+  /** Read the domain's DNS again, or end a stop early. */
+  const health = (action: "check" | "resume") =>
+    void send(() =>
+      api<RadarView>("/outreach/mailbox/health", jsonBody({ action }, "POST")),
+    );
+
   const act = (id: string, body: PersonAction) => {
     void send(() =>
       api<RadarView>(`/outreach/people/${id}`, jsonBody(body, "PATCH")),
@@ -304,6 +310,8 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
               api<RadarView>("/outreach/mailbox", { method: "DELETE" }),
             )
           }
+          checkDomain={() => health("check")}
+          resumeSending={() => health("resume")}
           saveSender={(sender) =>
             void send(() =>
               api<RadarView>("/outreach/sending", jsonBody(sender, "PUT")),
@@ -330,9 +338,9 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
         <div className="flex min-w-0 flex-col gap-4">
           {panel}
           {tab === "drafts" ? (
-            <PeopleList view={view} busy={busy} act={act} connectGmail={connectGmail} />
+            <PeopleList view={view} busy={busy} act={act} connectGmail={connectGmail} resume={() => health("resume")} />
           ) : tab === "replies" ? (
-            <ReplyList view={view} busy={busy} act={act} />
+            <ReplyList view={view} busy={busy} act={act} resume={() => health("resume")} />
           ) : (
             <NumbersView view={view} />
           )}

@@ -95,6 +95,8 @@ export type ZernioUpdate =
       recipient: string | null;
       bounceType: string | null;
       bounceAction: string | null;
+      /** The server's enhanced status ("5.1.1"): x.7.x refuses the sender, not the address. */
+      bounceStatus: string | null;
     }
   | { kind: "ignored"; eventId: string; event: string }
   /**
@@ -187,7 +189,7 @@ export function parseZernioBody(body: Json): ZernioUpdate {
       if (!messageId) throw new WebhookPayloadError("Invalid webhook payload.");
       return {
         kind: "outreach", eventId, event: "reply", zernioAccountId, messageId, threadId: clip(threadId),
-        sentMessageId: clip(sentMessageId), recipient: null, bounceType: null, bounceAction: null,
+        sentMessageId: clip(sentMessageId), recipient: null, bounceType: null, bounceAction: null, bounceStatus: null,
       };
     }
     const bounce = obj(body.bounce);
@@ -197,7 +199,7 @@ export function parseZernioBody(body: Json): ZernioUpdate {
       kind: "outreach", eventId, event: "bounce", zernioAccountId,
       messageId: clip(str(bounce.bounceMessageId)) ?? `bounce:${eventId}`.slice(0, 200),
       threadId: clip(threadId), sentMessageId: clip(sentMessageId), recipient,
-      bounceType: str(bounce.type), bounceAction: str(bounce.recommendedAction),
+      bounceType: str(bounce.type), bounceAction: str(bounce.recommendedAction), bounceStatus: clip(str(bounce.status)),
     };
   }
 
@@ -281,7 +283,7 @@ function parseV2(body: Json): ZernioUpdate {
     if (!threadId && !sentMessageId) throw new WebhookPayloadError("Invalid webhook payload.");
     return {
       kind: "outreach", eventId, event: "reply", zernioAccountId, messageId, threadId: clip(threadId),
-      sentMessageId: clip(sentMessageId), recipient: null, bounceType: null, bounceAction: null,
+      sentMessageId: clip(sentMessageId), recipient: null, bounceType: null, bounceAction: null, bounceStatus: null,
     };
   }
 
@@ -299,7 +301,7 @@ function parseV2(body: Json): ZernioUpdate {
       kind: "outreach", eventId, event: "bounce", zernioAccountId,
       messageId: clip(str(bounce.bounceMessageId)) ?? `bounce:${eventId}`.slice(0, 200),
       threadId: clip(threadId), sentMessageId: clip(sentMessageId), recipient,
-      bounceType: str(bounce.type), bounceAction: str(bounce.recommendedAction),
+      bounceType: str(bounce.type), bounceAction: str(bounce.recommendedAction), bounceStatus: clip(str(bounce.status)),
     };
   }
 
