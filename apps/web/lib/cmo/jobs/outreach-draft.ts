@@ -20,7 +20,7 @@ import { readSite, SiteError, type SiteSnapshot } from "../site";
 import { skillText } from "../skills";
 import { servicesOf } from "../services";
 import { cleanUntrusted, escapeAttribute, escapeForTag } from "../untrusted";
-import { FACTS_SYSTEM, factsPrompt, FactsSchema, mendPrompt, problemsOf, withoutLines, type Problem } from "./outreach-facts";
+import { checkEmail, mendPrompt, withoutLines, type Problem } from "./outreach-facts";
 import type { JobContext, JobOutput } from "./runner";
 import type { OutreachDraftTarget, OutreachLook } from "./types";
 
@@ -101,7 +101,7 @@ function siteText(site: SiteSnapshot): string {
 }
 
 /** What the writer and the checker read about the two businesses, every part marked as data. `site` is empty when their website was not read. */
-function draftData(founder: string, target: OutreachDraftTarget, site: string): string {
+export function draftData(founder: string, target: OutreachDraftTarget, site: string): string {
   return [
     `<founder>${escapeForTag(cleanUntrusted(founder))}</founder>`,
     `<their_business name="${escapeAttribute(cleanUntrusted(target.name))}" site="${escapeAttribute(target.site)}">${escapeForTag(cleanUntrusted(target.personName ?? ""))}</their_business>`,
@@ -142,19 +142,7 @@ export async function writeFirstEmail(
   if (givesAway(`${draft.subject}\n${draft.body}`))
     draft = await write("\n\nYour last draft said how they were found. Write it again without any hint of that.");
   for (let round = 0; round < CHECK_ROUNDS; round++) {
-    const facts = await think({
-      title: "Every claim of a first email against the data",
-      fake: () => ({ lines: [] }),
-      // The writer's model, in a context of its own: the small one missed claims and flagged true lines (2026-12-26).
-      agent: "sales",
-      system: FACTS_SYSTEM,
-      prompt: factsPrompt(data, draft),
-      schema: FactsSchema,
-      maxTokens: 3000,
-      label: "outreach_facts",
-      failure: "We could not check this email. Try again in a minute.",
-    });
-    const problems = problemsOf(facts, draft);
+    const problems = await checkEmail(think, data, draft);
     onProblems?.(problems, draft);
     if (problems.length === 0) break;
     if (round === CHECK_ROUNDS - 1) return withoutLines(draft, problems);

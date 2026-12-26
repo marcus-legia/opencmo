@@ -5,9 +5,11 @@
  *     cd apps/web && ANTHROPIC_API_KEY=… NODE_OPTIONS=--conditions=react-server npx tsx scripts/try-email.mts
  *
  * The same code as the job, the fact check included; "caught" is what the check took out.
+ * It ends with the check on its own, on fixed lines with a known answer: what the model writes that day changes nothing there.
  * TRY_FAKE=1 checks the script itself with a stand-in, for free.
  */
-import { cleanDraft, cleanLook, givesAway, writeFirstEmail } from "../lib/cmo/jobs/outreach-draft";
+import { cleanDraft, cleanLook, draftData, givesAway, writeFirstEmail } from "../lib/cmo/jobs/outreach-draft";
+import { checkEmail } from "../lib/cmo/jobs/outreach-facts";
 import { think } from "../lib/cmo/jobs/think";
 import type { OutreachDraftTarget } from "../lib/cmo/jobs/types";
 
@@ -105,4 +107,34 @@ for (let run = 1; run <= RUNS; run++) {
     }),
   );
   console.log(texts.join("\n"));
+}
+
+/** Fixed lines for the check alone: `wrong` must be caught, the others must pass. The wrong ones are slips it once let through, or nearly so. */
+const fixed: { from: number; body: string; wrong: boolean }[] = [
+  { from: 4, wrong: false, body: "I make Tentwise, software that tracks tents and tables for event rental shops." },
+  { from: 0, wrong: false, body: "We build online booking pages, so patients can ask for a visit when the phones are closed." },
+  { from: 1, wrong: false, body: "We build a page for each service and each area, and send a report every month." },
+  { from: 5, wrong: false, body: "Homeowners with storm damage get a free inspection from you." },
+  { from: 4, wrong: true, body: "It gives you one place to see which pieces you have, so a date check doesn't depend on someone remembering what is out." },
+  { from: 4, wrong: true, body: "It keeps a record of what you own, so checking a date doesn't depend on remembering what is already out." },
+  { from: 4, wrong: true, body: "It keeps a record of which tents and tables are available." },
+  { from: 0, wrong: true, body: "Your practice has seen families in Cedar Park since 2009." },
+  { from: 5, wrong: true, body: "You see each inspection request the moment it comes in." },
+  { from: 7, wrong: true, body: "You offer full grooms and puppy trims." },
+];
+const checked = await Promise.all(
+  fixed.flatMap((f) =>
+    Array.from({ length: RUNS }, async () => {
+      const c = cases[f.from];
+      const problems = await checkEmail(think, draftData(c.founder, c.target, c.site), { subject: "A question", body: f.body });
+      return { f, caught: problems.find((p) => p.line === 1)?.problem };
+    }),
+  ),
+);
+console.log("##### THE CHECK ON FIXED LINES");
+for (const f of fixed) {
+  const runs = checked.filter((r) => r.f === f);
+  const right = runs.filter((r) => (r.caught !== undefined) === f.wrong).length;
+  console.log(`${right}/${runs.length} right · should ${f.wrong ? "be caught" : "pass"} · ${f.body}`);
+  for (const r of runs) if (r.caught !== undefined && !f.wrong) console.log(`    said: ${r.caught}`);
 }
