@@ -16,7 +16,7 @@ import { currentUser } from "@/lib/supabase/user";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Feed" };
 
-type Params = { site?: string; url?: string; source?: string; count?: string; length?: string; paid?: string };
+type Params = { site?: string; url?: string; source?: string; count?: string; length?: string };
 
 /**
  * The home page after sign-in = AI CMO. Without documents it is onboarding (enter a website);
@@ -35,17 +35,20 @@ export default async function CmoHome({ searchParams }: { searchParams: Promise<
   const user = await currentUser();
   const site = typeof params.site === "string" ? params.site.slice(0, 300) : "";
 
-  // The first run is free (CMO review 3, 3.1, replacing "paid first" of 2026-11-08): a new account goes to Setup and
-  // gets its documents, its first week and its first drafts before any plan. The paywall answers the first action that
-  // sends something out or costs credits again (`cmo_require_paid`). `paid=1` is Creem's return, which anyone can type:
-  // Setup says the payment arrived only when the plan or credits are there, and that it is on its way otherwise.
+  // A new account goes to Setup, and from there to the Feed while its first run still works: the results arrive here
+  // (`SetupProgress`). A run that failed leaves no documents, so it goes back to Setup, which says why.
   if (UI_V2) {
     // Only whether a document exists: the feed reads its own data on the client, so the bodies are not read here.
     const { data: any } = await supabase.from("marketing_documents").select("id").in("kind", DOCUMENT_KINDS).limit(1);
     if (!any?.length) {
-      const paid = params.paid === "1" ? ((await supabase.rpc("cmo_require_paid", { p_user: user?.id ?? null })).error ? "pending" : "1") : null;
-      const query = new URLSearchParams({ ...(site ? { site } : {}), ...(paid ? { paid } : {}) }).toString();
-      redirect(query ? `/app/setup?${query}` : "/app/setup");
+      const { data: run } = await supabase
+        .from("cmo_runs")
+        .select("id")
+        .eq("kind", "onboard")
+        .in("status", ["queued", "running"])
+        .gte("created_at", new Date(Date.now() - 10 * 60_000).toISOString())
+        .limit(1);
+      if (!run?.length) redirect(site ? `/app/setup?${new URLSearchParams({ site })}` : "/app/setup");
     }
     // The feed and its Context column read `?doc=` (useSearchParams). The route is dynamic, so this rarely suspends;
     // the boundary keeps a static render from turning the whole page client-only, and the frame stays either way.

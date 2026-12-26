@@ -1,33 +1,31 @@
-"use client";
+import { priceText, type WorkPrice } from "@/lib/billing/credits";
 
-import { useState } from "react";
+import { PLAN_LINES } from "./data";
 
-import { billedLine, dollars, PLAN_LINES, saveDollars, termName, type Prices } from "./data";
+/** The three prices a visitor asks about first; Billing in the app has the whole list. */
+const SHOWN = ["email_agent_day", "post_draft", "account_day"];
 
-/** One plan, the prepaid term first. What the card is charged is always stated under the price. */
-export function PricingSection({ prices, action }: { prices: Prices; action: string }) {
-  const [prepaid, setPrepaid] = useState(true);
-  const save = saveDollars(prices.term, prices.monthly, prices.annualBilled);
-
+/** Credits, not plans (owner, 2026-12-23): what it takes to start, and what that pays for. Every number is the database's. */
+export function PricingSection({ from, prices }: { from: number; prices: WorkPrice[] }) {
+  const lines = SHOWN.flatMap((kind) => prices.find((p) => p.kind === kind) ?? []);
   return (
     <section id="pricing" aria-labelledby="pricing-title">
       <div className="ln-wrap">
-        <div className="ln-head"><h2 id="pricing-title">One plan, all six agents</h2></div>
+        <div className="ln-head"><h2 id="pricing-title">Just ${from} to start. No subscription.</h2></div>
         <div className="ln-offer ln-panel">
           <div>
-            <div className="ln-seg" role="radiogroup" aria-label="Billing period">
-              <button type="button" role="radio" aria-checked={prepaid} onClick={() => setPrepaid(true)}>{termName(prices.term)}</button>
-              <button type="button" role="radio" aria-checked={!prepaid} onClick={() => setPrepaid(false)}>Monthly</button>
-            </div>
-            <p className="ln-price"><b>${dollars(prepaid ? prices.annual : prices.monthly)}</b> a month</p>
-            <p className="ln-fine">
-              {prepaid ? <>{billedLine(prices.term, prices.annualBilled)}. {save > 0 && <span className="ln-save">Save ${dollars(save)}.</span>}</> : "Billed monthly."}
-            </p>
-            <a className="ln-btn ln-brand" href={action}>Start free trial</a>
-            <p className="ln-fine">Add a card, pay $0 today. Cancel within 3 days and pay nothing.</p>
+            <p className="ln-price"><b>${from}</b> gets you started</p>
+            <p>Add credits when you need them. 1 credit is $1, and credits don&rsquo;t expire.</p>
+            <a className="ln-btn ln-brand" href="#early-access">Get early access</a>
+            <p className="ln-fine">You pay once we&rsquo;ve set you up, not when you ask. Unused credits are refunded within 7 days.</p>
           </div>
           <div>
             <ul className="ln-incl">{PLAN_LINES.map((line) => <li key={line}>{line}</li>)}</ul>
+            {lines.length ? (
+              <dl className="ln-rates" aria-label="Prices in credits">
+                {lines.map((p) => <div key={p.kind}><dt>{p.label}</dt><dd>{priceText(p.price)}</dd></div>)}
+              </dl>
+            ) : null}
           </div>
         </div>
       </div>

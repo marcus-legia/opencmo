@@ -118,7 +118,7 @@ export function PeopleList({
             />
             {/* A short list needs no filters. */}
             {view.people.length > 8 || filter.zone !== "all" || filter.label !== "all" ? (
-        <div className="flex gap-1 px-2 py-2 max-sm:w-full" data-testid="people-filters">
+        <div className="flex gap-1 px-2 py-2 max-sm:w-full" data-demo="ok" data-testid="people-filters">
           <Select
             value={filter.zone}
             onValueChange={(zone) => setFilter({ ...filter, zone })}

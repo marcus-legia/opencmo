@@ -3,14 +3,13 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
 const SCENES = {
-  night: () => import("./scenes/night"),
-  mail: () => import("./scenes/mail"),
+  email: () => import("./scenes/film"),
   posts: () => import("./scenes/posts"),
 };
 
 /**
- * One of the page's 3D scenes. The markup around it is server-rendered and never re-renders, so the scene's script may
- * change it freely. The script (GSAP included) loads only when the scene is about to be on screen, which keeps the
+ * One of the page's CSS 3D films (`scenes/`). The markup around it is server-rendered and never re-renders, so the script
+ * may change it freely. The script (GSAP included) loads only when the film is about to be on screen, which keeps the
  * page's first load to its words and the form.
  */
 export function Scene({ name, className, children }: { name: keyof typeof SCENES; className: string; children: ReactNode }) {
@@ -26,7 +25,7 @@ export function Scene({ name, className, children }: { name: keyof typeof SCENES
         near.disconnect();
         void SCENES[name]()
           .then(({ mount }) => { if (!gone) stop = mount(root); })
-          // The scene is an illustration: if its chunk does not load, the page still says everything.
+          // The film is an illustration: if its chunk does not load, the page still says everything.
           .catch(() => {});
       },
       { rootMargin: "500px" },

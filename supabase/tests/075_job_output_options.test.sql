@@ -16,7 +16,7 @@ insert into auth.users (id, email)
 values ('d0000000-0000-4000-8000-00000000000d', 'd@test.local');
 
 insert into public.credit_ledger (user_id, delta, reason)
-values ('d0000000-0000-4000-8000-00000000000d', 500, 'Test top-up');
+values ('d0000000-0000-4000-8000-00000000000d', 62500, 'Test top-up');
 
 -- An upload the user reserved and finished: what `create_upload_edit` consumes.
 create function pg_temp.upload(p_user uuid, p_name text) returns text

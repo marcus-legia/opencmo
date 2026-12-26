@@ -1,5 +1,7 @@
 "use client";
 
+import { useOptionalShellState } from "@/components/shell-v2/ShellState";
+import { priceLabel } from "@/lib/billing/credits";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -56,12 +58,12 @@ function Row({
 }
 
 /** One control of the bar: its name, then the control. */
-function Item({ title, line, children }: { title: string; line?: string; children: ReactNode }) {
+function Item({ title, line, quiet, children }: { title: string; line?: string; /** The line is left out while the bar is narrow, so the bar stays one row. */ quiet?: boolean; children: ReactNode }) {
   return (
     <div className="flex min-h-11 min-w-0 items-center gap-2 px-3 max-sm:w-full max-sm:px-4 max-sm:justify-between">
       <p className="m-0 min-w-0 text-[13px]">
         <span className="font-medium">{title}</span>
-        {line ? <span className="ml-1.5 inline-block max-w-[17ch] @min-[1000px]:max-w-[26ch] truncate align-bottom text-muted-foreground max-sm:max-w-[20ch]" title={line}>{line}</span> : null}
+        {line ? <span className={cn("ml-1.5 inline-block max-w-[17ch] @min-[1000px]:max-w-[26ch] truncate align-bottom text-muted-foreground max-sm:max-w-[20ch]", quiet && "sm:hidden @min-[1000px]:inline-block")} title={line}>{line}</span> : null}
       </p>
       <div className="flex-none">{children}</div>
     </div>
@@ -116,6 +118,8 @@ export function RadarPanel({
   }
 
   const { enabled, perDay, scope, location } = view.settings;
+  // Always the day's total, never a price per person.
+  const person = useOptionalShellState()?.wallet.prices.outreach_radar;
   const fewer = Math.max(1, perDay - STEP);
   const more = Math.min(PER_DAY_MAX, perDay < STEP ? STEP : perDay + STEP);
   const where = scope.length
@@ -201,7 +205,7 @@ export function RadarPanel({
               </Link>
             </Button>
         </Item>
-        <Item title="Gmail" line={view.mailbox ? (view.mailbox.disconnected ? "Lost its connection" : view.mailbox.address) : undefined}>
+        <Item title="Gmail" quiet={Boolean(view.mailbox && !view.mailbox.disconnected)} line={view.mailbox ? (view.mailbox.disconnected ? "Lost its connection" : view.mailbox.address) : undefined}>
           {gmail}
         </Item>
       </div>
@@ -225,7 +229,7 @@ export function RadarPanel({
 
         <Row
           title="Emails a day"
-          line="About this many new people a day, less the ones still waiting for you."
+          line={`About this many new people a day, less the ones still waiting for you.${person ? ` A full day uses about ${priceLabel(person * perDay)}.` : ""}`}
         >
           {stepper}
         </Row>

@@ -1,6 +1,7 @@
 
 "use client";
 
+import { priceLabel } from "@/lib/billing/credits";
 import { IdeaDraft } from "@/components/today/IdeaDraft";
 import { isIdea } from "@/lib/cmo/idea";
 import Link from "next/link";
@@ -508,7 +509,7 @@ export function GoalBody({ body }: { body: Body<"goal"> }) {
         <span>
           Target: {body.target} {body.metric}
         </span>
-        {body.budgetCredits !== null ? <span>Budget {body.budgetCredits} credits</span> : null}
+        {body.budgetCredits !== null ? <span>Budget {priceLabel(body.budgetCredits)}</span> : null}
       </div>
     </>
   );
@@ -566,7 +567,7 @@ export function ScriptBody({
       <div className="m-0 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] font-normal text-subtle [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-2">
         {body.seconds ? <span>{formatSeconds(body.seconds)}</span> : null}
         {body.aspect ? <span>{body.aspect}</span> : null}
-        {body.nextPriceCredits !== null ? <span>Whole video: {body.nextPriceCredits} credits</span> : null}
+        {body.nextPriceCredits !== null ? <span>Whole video: {priceLabel(body.nextPriceCredits)}</span> : null}
       </div>
     </>
   );

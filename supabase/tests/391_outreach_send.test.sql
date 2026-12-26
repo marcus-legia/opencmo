@@ -14,6 +14,7 @@ insert into public.profiles (id, email, timezone, plan) values
   ('e3910000-0000-4000-8000-00000000000a', 'send-a@test.local', 'UTC', 'creator'),
   ('e3910000-0000-4000-8000-00000000000b', 'send-b@test.local', 'UTC', 'free')
 on conflict (id) do update set plan = excluded.plan;
+insert into public.credit_ledger (user_id, delta, reason) values ('e3910000-0000-4000-8000-00000000000a', 5000, 'test grant');
 insert into public.outreach_settings (user_id, per_day) values ('e3910000-0000-4000-8000-00000000000a', 2);
 insert into public.outreach_people (id, user_id, source, site, name, email, email_label, checked_at, state) values
   ('e3911000-0000-4000-8000-000000000001', 'e3910000-0000-4000-8000-00000000000a', 'maps', 'one.test', 'One', 'hi@one.test', 'sure', now(), 'waiting'),
@@ -135,7 +136,7 @@ select public.outreach_mailbox_save('e3910000-0000-4000-8000-00000000000b', 'acc
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e3910000-0000-4000-8000-00000000000b"}';
 select throws_ok($$ select public.outreach_send_begin('e3911000-0000-4000-8000-000000000009', 'Hi', 'Body') $$,
-  'P0001', 'Pick a plan to send emails.', 'no plan, no send');
+  'P0402', 'Add credits to use this. Everything Ferreto found for you stays here.', 'no plan, no send');
 reset role;
 select is((select array_agg(zernio_account_id) from public.lapsed_outreach_mailboxes(100)
   where user_id in ('e3910000-0000-4000-8000-00000000000a', 'e3910000-0000-4000-8000-00000000000b')),

@@ -1,5 +1,6 @@
 "use client";
 
+import { creditsText } from "@/lib/billing/credits";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -101,11 +102,11 @@ export function LogsDrawer({ onClose, running = 0 }: { onClose: () => void; runn
       agent: "Credits",
       who: null,
       what: c.reason,
-      cost: `${c.delta > 0 ? "+" : ""}${c.delta} cr`,
+      cost: `${c.delta > 0 ? "+" : ""}${creditsText(c.delta, 3)} cr`,
       tone: "ok",
-      held: c.delta < 0 ? `${-c.delta} cr` : "0 cr",
-      spent: c.delta < 0 ? `${-c.delta} cr` : "0 cr",
-      back: c.delta > 0 ? `${c.delta} cr` : "0 cr",
+      held: c.delta < 0 ? `${creditsText(-c.delta, 3)} cr` : "0 cr",
+      spent: c.delta < 0 ? `${creditsText(-c.delta, 3)} cr` : "0 cr",
+      back: c.delta > 0 ? `${creditsText(c.delta, 3)} cr` : "0 cr",
     }));
     const only = FILTERS.find((f) => f.id === filter)?.who ?? null;
     return [...events, ...credits]
@@ -159,7 +160,7 @@ export function LogsDrawer({ onClose, running = 0 }: { onClose: () => void; runn
 
         <div className="flex flex-wrap gap-4 border-b px-5 py-2.5 tabular-nums [&_b]:font-semibold">
           <span>
-            <b style={{ fontWeight: "600" }}>{logs?.week.spent ?? 0}</b> <span className="text-[12.5px] text-subtle">credits spent this week</span>
+            <b style={{ fontWeight: "600" }}>{creditsText(logs?.week.spent ?? 0)}</b> <span className="text-[12.5px] text-subtle">credits spent this week</span>
           </span>
           <span>
             <b style={{ fontWeight: "600" }}>{logs?.week.returned ?? 0}</b> <span className="text-[12.5px] text-subtle">refunded</span>

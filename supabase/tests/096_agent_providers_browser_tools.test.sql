@@ -27,7 +27,7 @@ insert into public.jobs (id, user_id, source_url, duration_seconds, status) valu
 insert into public.clips (id, job_id, idx, start_seconds, end_seconds, source_start, source_end) values
   ('e9620000-0000-4000-8000-00000000000a', 'e9610000-0000-4000-8000-00000000000a', 0, 1, 20, 1, 20);
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e9600000-0000-4000-8000-00000000000a', 20, 'test grant');
+  ('e9600000-0000-4000-8000-00000000000a', 2500, 'test grant');
 
 -- ================================================================ giá
 select is(public.agent_micro_usd('claude-opus-5', 1000, 100, 0, 0), 7500::bigint, 'Opus: 1000×5 + 100×25');
@@ -98,7 +98,7 @@ select lives_ok(
 );
 select lives_ok($$ select public.agent_pause_turn((select id from t)) $$, 'tạm dừng lần hai');
 select is((select status from public.agent_stop((select id from sg))), 'stopped', 'Stop khi đang chờ trình duyệt');
-select is(public.credit_balance('e9600000-0000-4000-8000-00000000000a'), 20, 'không usage thì hoàn đủ');
+select is(public.credit_balance('e9600000-0000-4000-8000-00000000000a'), 2500, 'không usage thì hoàn đủ');
 select is(
   (select status from public.agent_tool_calls where turn_id = (select id from t) and tool_use_id = 'gc_2'),
   'failed', 'tool pending thành failed khi chốt'

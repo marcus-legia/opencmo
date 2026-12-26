@@ -7,7 +7,7 @@ import { accountsStore } from "@/lib/departments/publish/accounts-store";
 import { publishAdapter } from "@/lib/departments/publish/adapter";
 import { PublishError } from "@/lib/departments/publish/types";
 import { planAfterConnect } from "@/lib/cmo/plan-after-connect";
-import { isPlanRequired } from "@/lib/plan-offer";
+import { isPlanRequired } from "@/lib/plan-required";
 
 export const dynamic = "force-dynamic";
 

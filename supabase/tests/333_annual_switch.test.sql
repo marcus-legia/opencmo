@@ -1,12 +1,11 @@
--- Wave 2 A6 and A7 (20270131020004): a credit pack paid this period raises this period's allowance and lifts the
--- pause (net of a claw-back; last month's pack does not count); the annual switch finds the founder's own live monthly
+-- Wave 2 A7 (20270131020004): the annual switch finds the founder's own live monthly
 -- subscription and the annual product, and refuses everything else.
 create extension if not exists pgtap with schema extensions;
 
 begin;
 set search_path to public, extensions;
 
-select plan(12);
+select plan(7);
 
 insert into auth.users (id, email) values
   ('e3330000-0000-4000-8000-00000000000a', 'pk-a@test.local'),
@@ -29,24 +28,7 @@ insert into public.creem_subscriptions
 update public.profiles set plan = 'starter' where id = 'e3330000-0000-4000-8000-00000000000a';
 update public.profiles set plan = 'creator' where id = 'e3330000-0000-4000-8000-00000000000b';
 insert into public.credit_ledger (user_id, delta, reason, external_id) values
-  ('e3330000-0000-4000-8000-00000000000a', 500, 'Plan payment', 'test:333:grant');
-
--- A6: paused at 100 of 100, then a pack.
-select public.credit_hold('e3330000-0000-4000-8000-00000000000a', 'cmo_run', 'e3330000-0000-4000-8000-0000000000f1', 100, 'test');
-select is((select paused from public.plan_usage_for('e3330000-0000-4000-8000-00000000000a')), true, 'paused at 100%');
-insert into public.creem_transactions (transaction_id, customer_id, user_id, product_id, amount, granted_credits, clawed_credits, paid_at) values
-  ('tran_333_old', 'cus_333_a', 'e3330000-0000-4000-8000-00000000000a', 'prod_333pack', 2500, 50, 0, now() - interval '40 days');
-select is((select allowance from public.plan_usage_for('e3330000-0000-4000-8000-00000000000a')), 100, 'last month''s pack does not count');
-insert into public.creem_transactions (transaction_id, customer_id, user_id, product_id, amount, granted_credits, clawed_credits, paid_at) values
-  ('tran_333_pack', 'cus_333_a', 'e3330000-0000-4000-8000-00000000000a', 'prod_333pack', 2500, 50, 0, now());
-select is((select row(allowance, percent, paused)::text from public.plan_usage_for('e3330000-0000-4000-8000-00000000000a')),
-  row(150, 66, false)::text, 'a pack this period adds its credits and lifts the pause');
-set local role authenticated;
-set local request.jwt.claims = '{"sub":"e3330000-0000-4000-8000-00000000000a","role":"authenticated"}';
-select is((select credits from public.enqueue_cmo_run('sales_scan', '{}')), 5, 'a scan runs again');
-reset role;
-update public.creem_transactions set clawed_credits = 50 where transaction_id = 'tran_333_pack';
-select is((select allowance from public.plan_usage_for('e3330000-0000-4000-8000-00000000000a')), 100, 'a refunded pack no longer counts');
+  ('e3330000-0000-4000-8000-00000000000a', 62500, 'Plan payment', 'test:333:grant');
 
 -- A7: the annual switch.
 select ok(not has_function_privilege('anon', 'public.billing_switch_target(text)', 'execute'), 'anon cannot ask');

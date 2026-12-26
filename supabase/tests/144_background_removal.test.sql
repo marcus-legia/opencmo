@@ -15,7 +15,7 @@ insert into storage.objects (bucket_id, name) values
   ('sources', 'e1440000-0000-4000-8000-00000000000a/job/proxy/1/clip.mp4');
 
 select is(public.ai_price((select m from public.ai_models m where id = 'fal-veed-cutout'),
-  '{"prompt":"Remove background","aspectRatio":"9:16","duration":6}'), 6, '1 credit per second');
+  '{"prompt":"Remove background","aspectRatio":"9:16","duration":6}'), 750, '1 credit per second');
 
 set local request.jwt.claims = '{"sub":"e1440000-0000-4000-8000-00000000000a"}';
 create temporary table cutout as select m from public.ai_models m where id = 'fake-cutout';

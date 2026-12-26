@@ -57,7 +57,7 @@ set local request.jwt.claims = '{"sub":"e7000000-0000-4000-8000-000000000001"}';
 
 select throws_ok(
   $$ select public.create_upload_edit(pg_temp.upload(auth.uid(), 'paywall.mp4')) $$,
-  'P0001', 'Not enough credits: 10 needed, 0 left. Top up on the Credits page.',
+  'P0402', 'Not enough credits: 1.25 needed, 0.00 left. Add credits to keep going.',
   'tài khoản mới không tạo được job cho tới khi mua gói'
 );
 
@@ -65,7 +65,7 @@ reset role;
 
 -- Mua gói xong thì mở khoá — đường duy nhất vào sản phẩm phải thật sự thông.
 insert into public.credit_ledger(user_id, delta, reason)
-values ('e7000000-0000-4000-8000-000000000001', 150, 'Starter purchase');
+values ('e7000000-0000-4000-8000-000000000001', 18750, 'Starter purchase');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e7000000-0000-4000-8000-000000000001"}';

@@ -35,6 +35,8 @@ async function seedFounder(db: SupabaseClient): Promise<{ user: E2EUser; ids: Re
     if (r.error) throw new Error(`Could not seed ${what}: ${r.error.message}`);
   };
   must(await db.from("profiles").update({ plan: "starter", timezone: "UTC" }).eq("id", user.id), "the plan");
+  // 50 credits, in thousandths: a connected Gmail and each email cost some.
+  must(await db.from("credit_ledger").insert({ user_id: user.id, delta: 50_000, reason: "E2E top-up" }), "credits");
   must(await db.from("marketing_documents").insert({ user_id: user.id, kind: "product", version: 1, created_by: "user",
     body: { name: "Ferreto", one_liner: "A customer-finding tool for founders." } }), "a document");
   must(await db.from("outreach_settings").upsert({ user_id: user.id, per_day: 30, signature: "Marcus\nFerreto",

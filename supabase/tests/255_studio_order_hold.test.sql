@@ -13,7 +13,7 @@ insert into auth.users (id, email) values ('e2550000-0000-4000-8000-00000000000a
 create temp table t (name text primary key, id uuid) on commit drop;
 grant all on t to authenticated;
 insert into t select 'root', id from public.work_order_create('e2550000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
-  null, 'plan_week', 'Week', '{}', 1000);
+  null, 'plan_week', 'Week', '{}', 125000);
 insert into t select 'video', id from public.work_order_create('e2550000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
   (select id from t where name = 'root'), 'build_video', 'Video', '{}', 0);
 insert into t select 'empty', id from public.work_order_create('e2550000-0000-4000-8000-00000000000a', date_trunc('week', current_date)::date,
@@ -24,16 +24,16 @@ set local request.jwt.claims = '{"sub":"e2550000-0000-4000-8000-00000000000a","r
 select throws_ok($$ select public.studio_order_hold((select id from t where name = 'video')) $$, '42501', null, 'only the brain''s runner holds');
 set local request.jwt.claims = '{"sub":"e2550000-0000-4000-8000-00000000000a","role":"authenticated","opencmo_actor":"brain"}';
 -- At 0 credits the team does not start: nothing is called for free (review C1).
-select throws_ok($$ select public.studio_order_hold((select id from t where name = 'video')) $$, 'P0001', null, 'refused at 0 credits');
+select throws_ok($$ select public.studio_order_hold((select id from t where name = 'video')) $$, 'P0402', null, 'refused at 0 credits');
 reset role;
 
-insert into public.credit_ledger (user_id, delta, reason) values ('e2550000-0000-4000-8000-00000000000a', 20, 'test grant');
+insert into public.credit_ledger (user_id, delta, reason) values ('e2550000-0000-4000-8000-00000000000a', 2500, 'test grant');
 set local role authenticated;
 select is(public.studio_order_hold((select id from t where name = 'video')), public.studio_plan_hold(), 'holds the allowance');
 select is(public.studio_order_hold((select id from t where name = 'video')), public.studio_plan_hold(), 'a retried order holds nothing more');
 select public.studio_order_hold((select id from t where name = 'empty'));
 reset role;
-select is(public.credit_balance('e2550000-0000-4000-8000-00000000000a'), 20 - 2 * public.studio_plan_hold(), 'two orders, two allowances');
+select is(public.credit_balance('e2550000-0000-4000-8000-00000000000a'), 2500 - 2 * public.studio_plan_hold(), 'two orders, two allowances');
 
 -- Usage within the allowance is not charged twice; the order ends keeping only what was used.
 set local role authenticated;

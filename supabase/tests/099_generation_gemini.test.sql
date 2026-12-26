@@ -11,10 +11,10 @@ insert into auth.users (id, email) values ('e9900000-0000-4000-8000-00000000000a
 insert into public.jobs (id, user_id, source_url, duration_seconds, status) values
   ('e9910000-0000-4000-8000-00000000000a', 'e9900000-0000-4000-8000-00000000000a', 'https://a', 600, 'done');
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e9900000-0000-4000-8000-00000000000a', 30, 'test grant');
+  ('e9900000-0000-4000-8000-00000000000a', 3750, 'test grant');
 
 select is((select count(*) from public.ai_models where id in ('gemini-image', 'gemini-video') and enabled), 2::bigint, 'Gemini image and video (served through fal since 20261112; the Gemini voice is off since 20261127)');
-select is(public.ai_price((select m from public.ai_models m where id = 'gemini-video'), '{"prompt":"x","aspectRatio":"9:16","duration":8}'), 24, 'Veo: 3 credit mỗi giây');
+select is(public.ai_price((select m from public.ai_models m where id = 'gemini-video'), '{"prompt":"x","aspectRatio":"9:16","duration":8}'), 3000, 'Veo: 3 credit mỗi giây');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e9900000-0000-4000-8000-00000000000a"}';
@@ -38,9 +38,9 @@ select is(
   (select (public.create_generation('e9910000-0000-4000-8000-00000000000a', null, 'gemini-video',
     '{"prompt":"waves at dusk","aspectRatio":"9:16","duration":8}', repeat('b', 64), gen_random_uuid())
     ->'generation'->>'credits_reserved')::int),
-  24, 'Veo 8 giây đặt trước 24 credit'
+  3000, 'Veo 8 giây đặt trước 24 credit'
 );
-select is(public.credit_balance('e9900000-0000-4000-8000-00000000000a'), 6, 'số dư trừ phần đặt trước');
+select is(public.credit_balance('e9900000-0000-4000-8000-00000000000a'), 750, 'số dư trừ phần đặt trước');
 
 select * from finish();
 rollback;

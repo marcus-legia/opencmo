@@ -7,6 +7,7 @@
  * một lớp `captions` mới qua `insert_captions` (tránh chỗ của phụ đề đang chạy cùng lúc), nên Undo gỡ được như mọi thao tác khác.
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import { useEffect, useState } from "react";
 
 import { captionCredits, captionsNode, mediaOf, sourceRange, TRANSCRIPT_SRC } from "@/lib/editor/captions-source";
@@ -128,7 +129,7 @@ export function GenerateCaptionsSection({ ctx, parent, clipId }: { ctx: Inspecto
   return (
     <Section title="Captions" testid="ins-media-captions">
       <button type="button" className="ed2-btn" data-testid="generate-captions" disabled={busy || !mediaId || !available} onClick={() => void run()}>
-        {busy ? "Creating captions…" : `Generate captions (${credits} credit${credits === 1 ? "" : "s"})`}
+        {busy ? "Creating captions…" : `Generate captions (${priceLabel(credits)})`}
       </button>
       {!available ? <p className="ed2-hint">Automatic captions are not set up on this server yet.</p> : null}
       {available && !mediaId ? <p className="ed2-hint">Captions need the file stored with this project. Wait for it to finish uploading.</p> : null}
@@ -242,7 +243,7 @@ export function TranslateCaptionsRow({ ctx, parent, clipId }: { ctx: InspectorCo
           label="Translate captions"
           testid="translate-captions"
           value=""
-          options={[{ value: "", label: busy ? "Translating…" : "Choose a language (1 credit/min)" }, ...TRANSLATE_LANGUAGES.map((language) => ({ value: language, label: language }))]}
+          options={[{ value: "", label: busy ? "Translating…" : `Choose a language (${priceLabel(captionCredits(60))}/min)` }, ...TRANSLATE_LANGUAGES.map((language) => ({ value: language, label: language }))]}
           onChange={(value) => value && !busy && void run(value)}
         />
       </Row>

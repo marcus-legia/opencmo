@@ -12,7 +12,7 @@ select ok(not has_function_privilege('authenticated', 'public.cmo_release_parked
 select ok(not has_function_privilege('authenticated', 'public.refund_stale_caption_translations()', 'execute'), 'only the cron refunds stale translations');
 
 insert into auth.users (id, email) values ('e2400000-0000-4000-8000-00000000000a', 'r5credits@test.local');
-insert into public.credit_ledger(user_id, delta, reason) values ('e2400000-0000-4000-8000-00000000000a', 50, 'test grant');
+insert into public.credit_ledger(user_id, delta, reason) values ('e2400000-0000-4000-8000-00000000000a', 6250, 'test grant');
 
 -- A founder asked to think with Claude: the run is OpenCMO's own and priced as such.
 create temp table f1 as select * from public.cmo_enqueue('e2400000-0000-4000-8000-00000000000a', 'post_draft', '{"brain":"claude","idea":"A"}');
@@ -50,8 +50,8 @@ insert into public.caption_translations (id, user_id, clip_id, credits, created_
   ('e2403000-0000-4000-8000-00000000000a', 'e2400000-0000-4000-8000-00000000000a', 'e2402000-0000-4000-8000-00000000000a', 3, now() - interval '20 minutes'),
   ('e2403000-0000-4000-8000-00000000000b', 'e2400000-0000-4000-8000-00000000000a', 'e2402000-0000-4000-8000-00000000000a', 3, now());
 insert into public.credit_ledger (user_id, delta, reason, ref_kind, ref_id) values
-  ('e2400000-0000-4000-8000-00000000000a', -3, 'Caption translation', 'caption_translation', 'e2403000-0000-4000-8000-00000000000a'),
-  ('e2400000-0000-4000-8000-00000000000a', -3, 'Caption translation', 'caption_translation', 'e2403000-0000-4000-8000-00000000000b');
+  ('e2400000-0000-4000-8000-00000000000a', -375, 'Caption translation', 'caption_translation', 'e2403000-0000-4000-8000-00000000000a'),
+  ('e2400000-0000-4000-8000-00000000000a', -375, 'Caption translation', 'caption_translation', 'e2403000-0000-4000-8000-00000000000b');
 select is(public.refund_stale_caption_translations(), 1, 'only the stale charge is refunded');
 select is((select status from public.caption_translations where id = 'e2403000-0000-4000-8000-00000000000b'), 'charged', 'a request still running keeps its charge');
 

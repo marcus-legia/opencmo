@@ -6,7 +6,6 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent } from "react";
 
-import { AllowanceBanner, FreeLockedCard, useUsageState } from "@/components/billing/UsageNotice";
 import { ApprovalCard } from "@/components/cards/ApprovalCard";
 import { ApiError, api, jsonBody } from "@/components/clipping/api";
 import { Skeleton } from "@/components/clipping/Skeleton";
@@ -21,7 +20,6 @@ import { useLiveWork } from "./live";
 import { Pill, useListMotion } from "./motion";
 import { PageHeader } from "./PageHeader";
 import { planSummary } from "./plan-summary";
-import { SamplePosts } from "./SamplePosts";
 import { useDecide } from "./useDecide";
 import { PlatformMark, hasLogo } from "./platform-logos";
 
@@ -185,7 +183,6 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
   const params = useSearchParams();
   const asked = params.get("from");
   const range: "week" | "month" = params.get("range") === "month" ? "month" : "week";
-  const usageState = useUsageState();
   const askedWeek = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : null;
   const [from, setFrom] = useState<string | null>(askedWeek);
   // A link to another week while the Calendar is open (the component stays mounted) moves it there too.
@@ -366,10 +363,6 @@ export function CalendarView({ channel, embedded = false }: { channel?: string; 
           </div>
         </PageHeader>
 
-        <AllowanceBanner state={usageState} />
-        <FreeLockedCard state={usageState} where="post" />
-        {/* A free account cannot connect, so nothing is written for it: fixed samples show what Post makes instead. */}
-        {live && usageState?.plan === "free" && data && !data.accounts.some((a) => a.status === "connected") ? <SamplePosts /> : null}
 
         {state.status === "error" ? <p className="text-sm leading-normal text-muted-foreground">{state.message}</p> : null}
 

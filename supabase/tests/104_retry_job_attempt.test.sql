@@ -10,7 +10,7 @@ select plan(3);
 insert into auth.users (id, email) values
   ('e1040000-0000-4000-8000-00000000000a', 'retry-attempt@test.local');
 insert into public.credit_ledger (user_id, delta, reason) values
-  ('e1040000-0000-4000-8000-00000000000a', 100, 'Test top-up');
+  ('e1040000-0000-4000-8000-00000000000a', 12500, 'Test top-up');
 insert into public.jobs (id, user_id, source_url, duration_seconds, status, attempt, error) values
   ('e1041000-0000-4000-8000-00000000000a', 'e1040000-0000-4000-8000-00000000000a',
    'https://a', 600, 'failed', 3, 'Processing was interrupted too many times.');

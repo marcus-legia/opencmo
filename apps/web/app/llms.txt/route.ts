@@ -1,7 +1,8 @@
 import { PLAN_LINES } from "@/components/landing/data";
 import { CATEGORIES } from "@/content/blog/categories";
 import { getAllPosts } from "@/lib/blog";
-import { plansOnSale } from "@/lib/billing-catalog";
+import { priceText } from "@/lib/billing/credits";
+import { priceList, topUpsOnSale } from "@/lib/billing-catalog";
 import { absoluteUrl, blogUrl, SITE_DESCRIPTION } from "@/lib/site";
 
 // Prices are read at request time, like the pricing page: a build-time copy would print last month's numbers.
@@ -13,28 +14,32 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   const posts = getAllPosts();
-  // Only plans with a catalogue row have a price; none listed when the catalogue cannot be read.
-  const paid = (await plansOnSale()).filter((plan) => plan.slug);
+  // Nothing is listed when the catalogue cannot be read.
+  const [topUps, prices] = await Promise.all([topUpsOnSale(), priceList()]);
   const lines = [
     "# Ferreto",
     "",
     `> ${SITE_DESCRIPTION}`,
     "",
-    "Ferreto is an all-in-one sales and marketing platform for B2B SaaS founders: an email finder and a social media scheduler that also write the emails and the posts. You enter your website; Ferreto reads it and writes down what you sell and who buys it. The Email agent looks for companies with a reason to buy, finds who decides, checks their work email, and writes the first email and the follow-ups; when it cannot confirm an address, it says so. You send every email yourself, from your own Gmail or Outlook. Five more agents write posts for X, Threads, LinkedIn, Facebook and Reddit. Posts go out at your hours after you approve them, only to accounts you connect; autopilot is optional, for X, Threads and LinkedIn. Reddit posts are written after reading the community's rules, and you paste them yourself. Ferreto never likes, follows or comments on its own.",
+    "Ferreto is software for small agencies that sell websites, ads or SEO to local businesses in the US and the UK. You enter your agency's website; Ferreto reads it and writes down what you sell and who buys it. The Email agent then looks for businesses that fit, says what each one does and why it is worth writing to, checks the email address, and writes the first email and two follow-ups. You read each email and send it yourself, from your own Gmail. When a business answers, you get an email and a draft reply; one that says \"not now\" comes back on the day you choose. Nothing is sent without you.",
     "",
-    "Every plan starts with a 3-day free trial: a card is required, nothing is charged for 3 days, and you can cancel anytime before then.",
+    "Ferreto also writes posts for X, Threads, LinkedIn, Facebook and Reddit, which you approve before they go out. It never likes, follows or comments on its own.",
+    "",
+    `The Email agent is in early access: ask for it at ${absoluteUrl("/#early-access")}.`,
     "",
     "## Pricing",
     "",
-    ...paid.map((plan) => `- ${plan.name}: $${plan.price}/month${plan.interval === "year" ? ` (billed $${plan.billedPrice} yearly)` : plan.interval === "quarter" ? ` (billed $${plan.billedPrice} every 3 months)` : ""}`),
-    ...(paid.length ? [] : [`- See ${absoluteUrl("/#pricing")} for current prices.`]),
-    `- Every plan includes: ${PLAN_LINES.join("; ")}.`,
-    "- The AI work spends the plan's monthly credits, shown in the app.",
+    ...(topUps[0]
+      ? [`- Just $${topUps[0].dollars} to start, no subscription. You add credits in one payment (${topUps.map((t) => `$${t.dollars}`).join(", ")}); 1 credit is $1 and credits do not expire.`]
+      : [`- See ${absoluteUrl("/#pricing")} for current prices.`]),
+    ...prices.map((p) => `- ${p.label}: ${priceText(p.price)} credits a ${p.unit}`),
+    `- What the credits pay for: ${PLAN_LINES.join("; ")}.`,
+    "- Unused credits are refunded within 7 days of adding them. Work that fails is given back.",
     "",
     "## Links",
     "",
     `- [Home](${absoluteUrl("/")}): product overview and pricing`,
-    `- [Blog](${blogUrl()}): guides on finding customers, positioning, launching and posting, for founders`,
+    `- [Blog](${blogUrl()}): guides on finding customers, positioning, and writing to them`,
     "",
     ...CATEGORIES.flatMap((category) => {
       const inCategory = posts.filter((post) => post.category === category.slug);

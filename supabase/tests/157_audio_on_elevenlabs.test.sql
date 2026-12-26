@@ -21,7 +21,7 @@ select ok(
 );
 select is(
   public.ai_price((select x from public.ai_models x where id = 'elevenlabs-voice'), '{"prompt":"Hello there","voice":"Aria"}'),
-  5, 'voice keeps its price'
+  625, 'voice keeps its price'
 );
 select throws_ok(
   $$ select public.ai_check_spec((select x from public.ai_models x where id = 'elevenlabs-sfx'), '{"prompt":"a whoosh","duration":30}') $$,

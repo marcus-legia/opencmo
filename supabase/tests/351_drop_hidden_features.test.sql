@@ -38,6 +38,8 @@ select ok(not has_table_privilege('authenticated', 'public.legacy_photo_posts', 
 
 -- A photo is a text post's only: no WebP, nothing under something that is not a post.
 insert into auth.users (id, email) values ('e3510000-0000-4000-8000-00000000000a', 'drop-a@test.local');
+-- Stored files and exports are for accounts that added credits (20270226020000).
+update public.profiles set plan = 'starter' where id in ('e3510000-0000-4000-8000-00000000000a');
 create function pg_temp.as_user(p_user uuid) returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);

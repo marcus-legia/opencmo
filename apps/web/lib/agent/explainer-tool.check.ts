@@ -89,10 +89,10 @@ async function main() {
   assert.ok(typeof planned !== "string", String(planned));
   assert.equal(planned.credits, prepared.credits, "the plan's price is the render add_explainer starts");
   assert.match(preparePlanExplainer({ ...storyboard }) as string, /^voice: choose one of/);
-  const planCard = planExplainerCard(planned, "clip", 20);
-  assert.match(planCard.changes[0]!, /^Explainer “.+” · \d+s · .+ · paper, playful · voice Aria · up to \d+ credits$/);
-  assert.equal(planCard.credits, planned.credits + 20, "the card shows the render and the code allowance");
-  assert.match(planCard.changes[1]!, /^Render · \d+ credits · writing and checking the animation · billed as used, up to 20 credits$/);
+  const planCard = planExplainerCard(planned, "clip", 2500);
+  assert.match(planCard.changes[0]!, /^Explainer “.+” · \d+s · .+ · paper, playful · voice Aria · up to [\d.]+ credits$/);
+  assert.equal(planCard.credits, planned.credits + 2500, "the card shows the render and the code allowance");
+  assert.match(planCard.changes[1]!, /^Render · [\d.]+ credits · writing and checking the animation · billed as used, up to 2\.50 credits$/);
   assert.ok(planCard.changes.some((line) => /Picture: a drawn syringe slides in from the left/.test(line)), "the pictures are on the one card");
   const specs = explainerToolSpecs();
   assert.equal(specs.find((spec) => spec.name === "plan_explainer")?.approval, true, "the plan is the card");
@@ -159,7 +159,7 @@ async function main() {
   assert.deepEqual(jobs.map((job) => job.open), [false, true, true], "a plan approved again here gives the old hold back first");
   // The card quotes the Assistant's writing only where it is billed (the editor), never over MCP.
   assert.equal(planExplainerCard(planned, "c").credits, planned.credits, "MCP: the render alone");
-  assert.equal(planExplainerCard(planned, "c", 20).credits, planned.credits + 20, "editor: render plus the capped writing");
+  assert.equal(planExplainerCard(planned, "c", 2500).credits, planned.credits + 2500, "editor: render plus the capped writing");
   assert.doesNotMatch(planExplainerCard(planned, "c").changes[1]!, /writing/);
 
   // A3: a numeric direction first, previews at chosen times, the review checklist with every clean preview.
@@ -275,7 +275,7 @@ async function main() {
   assert.deepEqual((silentPrepared.spec.scene as { template: string; beats: unknown[] }).beats, [{ say: "The mark lands.", seconds: 2 }, { say: "The name rises.", label: "Ferreto", seconds: 2.5 }]);
   assert.equal((silentPrepared.spec.scene as { template: string }).template, "clip");
   const silentCard = explainerCard(silentPrepared, "clip");
-  assert.match(silentCard.changes[0]!, /^Motion clip “.*” · 5s · 16:9 .*· No narration · 1 credit$/);
+  assert.match(silentCard.changes[0]!, /^Motion clip “.*” · 5s · 16:9 .*· No narration · 0\.13 credits$/);
   assert.match(silentCard.changes[1]!, /^Beat 1 · 2s: “The mark lands\.”/);
   const narrated = await runPreviewExplainer({ ...input, beats: input.beats.slice(0, 2) }, { preview: async () => assert.fail("must not render") });
   assert.match(narrated.content, /3 to 16 beats/);

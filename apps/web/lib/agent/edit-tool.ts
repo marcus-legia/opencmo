@@ -4,6 +4,7 @@
  * op over the speaker, so Approve and Undo are one step each.
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import { randomInt } from "node:crypto";
 
 import { z } from "zod";
@@ -45,7 +46,7 @@ export function editToolSpec(): ToolSpec | null {
   };
 }
 
-const credits = (value: number) => `${value} ${value === 1 ? "credit" : "credits"}`;
+const credits = (value: number) => priceLabel(value);
 
 /** The generation and the op, priced and checked against the current document. */
 export function prepareEdit(input: unknown, document: ClipDocument, ctx: Pick<OpContext, "media">): PreparedGeneration | string {

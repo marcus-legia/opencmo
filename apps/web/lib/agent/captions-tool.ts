@@ -6,6 +6,7 @@ import "server-only";
  * DUYỆT có giá như `generate_media`, rồi chạy đúng RPC của inspector (`lib/editor/captions-run.ts`).
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import { z } from "zod";
 
 import type { Manifest } from "@opencmo/clip-assets";
@@ -163,7 +164,7 @@ function linkedCaptions(document: ClipDocument, elementId: string): { id: string
 }
 
 export function captionsCard(prepared: PreparedCaptions, clipId: string) {
-  const credits = prepared.credits === 0 ? "free (already transcribed)" : `${prepared.credits} ${prepared.credits === 1 ? "credit" : "credits"}`;
+  const credits = prepared.credits === 0 ? "free (already transcribed)" : priceLabel(prepared.credits);
   return {
     clips: [{ id: clipId, label: "This clip" }],
     changes: [

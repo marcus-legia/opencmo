@@ -5,6 +5,7 @@
  * dịch), đánh thức worker.
  */
 
+import { priceText } from "@/lib/billing/credits";
 import { MASTER_SRC } from "@opencmo/editor-core";
 import { priceOf, specSchema, type AiModel, type GenerationSpec } from "@opencmo/editor-core/generate";
 
@@ -176,7 +177,7 @@ export async function requireCredits(supabase: SupabaseClient, needed: number): 
   const { data, error } = await supabase.from("profiles").select("credit_balance").maybeSingle<{ credit_balance: number | null }>();
   if (error) throw error;
   const left = Number(data?.credit_balance ?? 0);
-  if (left < needed) throw new ApiError(409, `Not enough credits: ${needed} needed, ${left} left. Top up on the Billing page.`);
+  if (left < needed) throw new ApiError(409, `Not enough credits: ${priceText(needed)} needed, ${priceText(left)} left. Add credits on the Billing page.`);
 }
 
 /**

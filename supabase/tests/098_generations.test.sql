@@ -20,15 +20,15 @@ insert into public.jobs (id, user_id, source_url, duration_seconds, status) valu
   ('e9810000-0000-4000-8000-00000000000c', 'e9800000-0000-4000-8000-00000000000a', 'https://c', 600, 'done'),
   ('e9810000-0000-4000-8000-00000000000b', 'e9800000-0000-4000-8000-00000000000b', 'https://b', 600, 'done');
 insert into public.clips (id, job_id, idx, start_seconds, end_seconds, source_start, source_end) values
-  ('e9820000-0000-4000-8000-00000000000a', 'e9810000-0000-4000-8000-00000000000a', 0, 1, 20, 1, 20),
-  ('e9820000-0000-4000-8000-00000000000b', 'e9810000-0000-4000-8000-00000000000b', 0, 1, 20, 1, 20);
+  ('e9820000-0000-4000-8000-00000000000a', 'e9810000-0000-4000-8000-00000000000a', 0, 1, 20, 1, 2500),
+  ('e9820000-0000-4000-8000-00000000000b', 'e9810000-0000-4000-8000-00000000000b', 0, 1, 20, 1, 2500);
 insert into public.credit_ledger(user_id, delta, reason) values
-  ('e9800000-0000-4000-8000-00000000000a', 10, 'test grant');
+  ('e9800000-0000-4000-8000-00000000000a', 1250, 'test grant');
 
 -- ================================================================ giá
-select is(public.ai_price((select m from public.ai_models m where id = 'fake-image'), '{"prompt":"x","aspectRatio":"1:1"}'), 1, 'ảnh: theo lượt');
-select is(public.ai_price((select m from public.ai_models m where id = 'fake-video'), '{"prompt":"x","aspectRatio":"1:1","duration":5}'), 5, 'video: theo giây');
-select is(public.ai_price((select m from public.ai_models m where id = 'fake-voice'), jsonb_build_object('prompt', repeat('a', 1001), 'voice', 'Aria')), 2, 'giọng: theo nghìn ký tự, làm tròn lên');
+select is(public.ai_price((select m from public.ai_models m where id = 'fake-image'), '{"prompt":"x","aspectRatio":"1:1"}'), 125, 'ảnh: theo lượt');
+select is(public.ai_price((select m from public.ai_models m where id = 'fake-video'), '{"prompt":"x","aspectRatio":"1:1","duration":5}'), 625, 'video: theo giây');
+select is(public.ai_price((select m from public.ai_models m where id = 'fake-voice'), jsonb_build_object('prompt', repeat('a', 1001), 'voice', 'Aria')), 250, 'giọng: theo nghìn ký tự, làm tròn lên');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"e9800000-0000-4000-8000-00000000000a"}';
@@ -78,8 +78,8 @@ create temporary table g1 as
     'e9830000-0000-4000-8000-000000000001') as r;
 grant select on g1 to authenticated;
 select is((select r->>'reused' from g1), 'false', 'lượt mới');
-select is((select (r->'generation'->>'credits_reserved')::int from g1), 3, 'đặt trước 3 credit');
-select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 7, 'số dư trừ phần đặt trước');
+select is((select (r->'generation'->>'credits_reserved')::int from g1), 375, 'đặt trước 3 credit');
+select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 875, 'số dư trừ phần đặt trước');
 select is(
   (select kind || ':' || status from public.tasks where id = (select (r->'generation'->>'task_id')::uuid from g1)),
   'generate:queued', 'task generate xếp hàng cùng giao dịch'
@@ -94,17 +94,17 @@ select is(
     'fake-image', '{"prompt":"other","aspectRatio":"1:1"}', repeat('9', 64), 'e9830000-0000-4000-8000-000000000001') as r) x),
   (select r->'generation'->>'id' from g1), 'gửi lại cùng request id: trả đúng lượt đó'
 );
-select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 7, 'trùng không trừ lần hai');
+select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 875, 'trùng không trừ lần hai');
 select is(
   (select r->>'reused' from (select public.create_generation('e9810000-0000-4000-8000-00000000000c', null,
     'fake-video', '{"prompt":"a cat","aspectRatio":"9:16","duration":3}', repeat('1', 64), gen_random_uuid()) as r) x),
   'false', 'cùng hash ở project khác là lượt riêng'
 );
-select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 4, 'lượt ở project khác trả tiền riêng');
+select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 500, 'lượt ở project khác trả tiền riêng');
 select throws_ok(
   $$ select public.create_generation('e9810000-0000-4000-8000-00000000000a', null, 'fake-video',
        '{"prompt":"long","aspectRatio":"1:1","duration":5}', repeat('2', 64), gen_random_uuid()) $$,
-  'P0001', 'Not enough credits: 5 needed, 4 left. Top up on the Credits page.', 'thiếu credit bị chặn'
+  'P0402', 'Not enough credits: 0.63 needed, 0.50 left. Add credits to keep going.', 'thiếu credit bị chặn'
 );
 
 -- người khác không đọc, không huỷ
@@ -128,32 +128,32 @@ select is(
 );
 select throws_ok(
   $$ select public.complete_generation((select id from claimed), (select attempt_id from claimed),
-       'someone/else/gen-00000000-0000-4000-8000-000000000000.mp4', 'x', 3, 1080, 1920, 3) $$,
+       'someone/else/gen-00000000-0000-4000-8000-000000000000.mp4', 'x', 3, 1080, 1920, 375) $$,
   'P0001', 'invalid generated object name', 'đường dẫn ngoài project bị chặn'
 );
 select ok(
   public.complete_generation((select id from claimed), (select attempt_id from claimed),
     'e9800000-0000-4000-8000-00000000000a/e9810000-0000-4000-8000-00000000000a/gen-' || (select r->'generation'->>'id' from g1) || '.mp4',
-    'a cat.mp4', 3, 1080, 1920, 2),
+    'a cat.mp4', 3, 1080, 1920, 250),
   'chốt thành công'
 );
 select is(
   (select status || ':' || credits_final || ':' || (media_asset_id is not null)
      from public.generations where id = (select (r->'generation'->>'id')::uuid from g1)),
-  'done:2:true', 'done, chốt 2 credit, có media asset'
+  'done:250:true', 'done, chốt 2 credit, có media asset'
 );
 select is(
   (select status from public.media_assets where id = (select media_asset_id from public.generations where id = (select (r->'generation'->>'id')::uuid from g1))),
   'ready', 'media asset sẵn sàng ngay'
 );
-select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 5, 'hoàn phần dư 1 credit');
+select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 625, 'hoàn phần dư 1 credit');
 select ok(
   public.complete_generation((select id from claimed), (select attempt_id from claimed),
     'e9800000-0000-4000-8000-00000000000a/e9810000-0000-4000-8000-00000000000a/gen-' || (select r->'generation'->>'id' from g1) || '.mp4',
-    'a cat.mp4', 3, 1080, 1920, 2),
+    'a cat.mp4', 3, 1080, 1920, 250),
   'chốt lại (response mất) vẫn true'
 );
-select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 5, 'chốt lặp không hoàn thêm');
+select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 625, 'chốt lặp không hoàn thêm');
 
 -- ================================================================ hoàn: fail_task
 create temporary table claimed2 as select * from public.claim_next_task(array['generate'], 300);
@@ -162,9 +162,9 @@ select is(
   (select status || ':' || error from public.generations where task_id = (select id from claimed2)),
   'failed:Generation failed. Your credits were refunded.', 'lỗi chung của worker được thay bằng câu đúng việc'
 );
-select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 8, 'hoàn toàn bộ 3 credit');
+select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 1000, 'hoàn toàn bộ 3 credit');
 select ok(public.fail_task((select id from claimed2), (select attempt_id from claimed2), 'again'), 'báo lỗi lặp');
-select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 8, 'không hoàn hai lần');
+select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 1000, 'không hoàn hai lần');
 
 -- lượt hỏng không chặn lượt sau cùng spec
 set local role authenticated;
@@ -174,18 +174,18 @@ select is(
     'fake-video', '{"prompt":"a cat","aspectRatio":"9:16","duration":3}', repeat('1', 64), gen_random_uuid()) as r) x),
   'false', 'sau lượt hỏng, cùng spec chạy lại được'
 );
-select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 5, 'lượt mới đặt trước lại');
+select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 625, 'lượt mới đặt trước lại');
 
 -- ================================================================ hoàn: huỷ
 create temporary table g3 as
   select public.create_generation('e9810000-0000-4000-8000-00000000000a', null,
     'fake-image', '{"prompt":"sunset","aspectRatio":"1:1","seed":7}', repeat('3', 64), gen_random_uuid()) as r;
 grant select on g3 to authenticated;
-select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 4, 'đặt trước ảnh');
+select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 500, 'đặt trước ảnh');
 select is((select public.cancel_generation((select (r->'generation'->>'id')::uuid from g3))->>'status'), 'cancelled', 'huỷ lượt đang xếp hàng');
-select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 5, 'huỷ hoàn toàn bộ');
+select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 625, 'huỷ hoàn toàn bộ');
 select is((select public.cancel_generation((select (r->'generation'->>'id')::uuid from g3))->>'status'), 'cancelled', 'huỷ lần hai vô hại');
-select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 5, 'không hoàn hai lần');
+select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 625, 'không hoàn hai lần');
 
 -- huỷ khi worker đang chạy: complete thua
 reset role;
@@ -202,18 +202,18 @@ reset role;
 select ok(
   not public.complete_generation((select id from claimed3), (select attempt_id from claimed3),
     'e9800000-0000-4000-8000-00000000000a/e9810000-0000-4000-8000-00000000000c/gen-' || (select payload->>'generation_id' from claimed3) || '.mp4',
-    'x.mp4', 3, 1, 1, 3),
+    'x.mp4', 3, 1, 1, 375),
   'worker chốt sau khi bị huỷ: false (worker xoá file)'
 );
 -- The worker had sent the paid request: cancelling stops the result, the credits stay spent.
-select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 5, 'cancelled while running: no refund');
-select is((select credits_final from public.generations where id = (select (payload->>'generation_id')::uuid from claimed3)), 3,
+select is(public.credit_balance('e9800000-0000-4000-8000-00000000000a'), 625, 'cancelled while running: no refund');
+select is((select credits_final from public.generations where id = (select (payload->>'generation_id')::uuid from claimed3)), 375,
   'cancelled while running: credits_final is the hold');
 
 -- quyền: người dùng không gọi được RPC của worker
 set local role authenticated;
 select throws_ok(
-  $$ select public.complete_generation(gen_random_uuid(), gen_random_uuid(), 'a', 'b', 1, 1, 1, 1) $$,
+  $$ select public.complete_generation(gen_random_uuid(), gen_random_uuid(), 'a', 'b', 1, 1, 1, 125) $$,
   '42501', null, 'người dùng không chốt được'
 );
 

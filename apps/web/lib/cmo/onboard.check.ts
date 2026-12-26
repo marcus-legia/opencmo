@@ -38,10 +38,10 @@ async function main() {
   const at = (hoursAgo: number, status = "done"): Run => ({ status, created_at: new Date(Date.now() - hoursAgo * 3_600_000).toISOString() });
   const status = (runs: Run[], paid: boolean) => requireOnboardRun(db(runs, paid), "u1").then(() => 200, (e: unknown) => (e as ApiError).status);
   assert.equal(await status([], false), 200, "the first run is free");
-  assert.equal(await status([at(50)], false), 200, "and one more for a typo");
-  assert.equal(await status([at(50), at(60)], false), 402);
+  assert.equal(await status([at(50)], false), 402, "one scan, no second");
+  assert.equal(await status([at(50, "failed")], false), 200, "a run that failed on our side does not count");
   assert.equal(await status([at(50), at(60)], true), 200);
-  assert.equal(await status([at(50), at(60, "failed")], false), 200, "a failed run does not count");
+  assert.equal(await status([at(50, "failed"), at(60, "failed")], false), 200, "nor two");
   assert.equal(await status([1, 2, 3, 4, 5].map((h) => at(h)), true), 409, "five a day");
   assert.equal(await status([at(0.01, "running")], true), 409, "one at a time");
   assert.equal(await status([at(1, "running")], true), 200, "a run that died long ago does not block");

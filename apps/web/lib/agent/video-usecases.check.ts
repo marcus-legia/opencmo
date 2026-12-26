@@ -8,6 +8,7 @@
  * money. Which tool a REAL model picks for these requests is measured by
  * `npm run agent:eval -- --provider anthropic --yes --until-card --task video-`.
  */
+import { priceLabel } from "@/lib/billing/credits";
 import assert from "node:assert/strict";
 
 import type { ClipDocument } from "@opencmo/clip-doc";
@@ -146,15 +147,15 @@ async function main(): Promise<void> {
     const asked = await ask({ prompt: "a 20-second video introducing a note-taking app for students", seconds: 20 });
     assert.ok(!("error" in asked), "error" in asked ? asked.error : "");
     const [summary, parts, flow, once, ...rest] = asked.card.changes;
-    assert.match(summary!, /^Create a 20s 9:16 video: 4 shots on 5 keyframes, voice-over \(Test A\), music · (\d+) credits · ready in about .+$/, summary);
-    assert.match(parts!, /^5 keyframes · 5 credits · 4 shots · \d+ credits$/, parts);
+    assert.match(summary!, /^Create a 20s 9:16 video: 4 shots on 5 keyframes, voice-over \(Test A\), music · ([\d.]+) credits · ready in about .+$/, summary);
+    assert.match(parts!, /^5 keyframes · 0\.63 credits · 4 shots · [\d.]+ credits$/, parts);
     assert.equal(flow, "Shots flow from one keyframe into the next, with 1 cut where the story changes place");
     assert.match(once!, /^One approval makes the whole video/);
     assert.ok(!asked.card.changes.some((line) => /Test video|Test image/.test(line)), "the card names no model");
     assert.ok(rest.some((line) => line.startsWith("Script: ")), "the card shows the script the voice will read");
     const runs = [{ model: asked.planned.prepared.model, spec: asked.planned.prepared.spec }, ...(asked.planned.prepared.extra ?? [])];
     assert.equal(asked.card.credits, runs.reduce((sum, run) => sum + priceOf(run.model, run.spec), 0), "the price is every piece: keyframes, shots, voice, music");
-    assert.equal(Number(/· (\d+) credits ·/.exec(summary!)![1]), asked.card.credits);
+    assert.ok(summary!.includes(`· ${priceLabel(asked.card.credits!)} ·`), summary);
     assert.deepEqual(runs.map((run) => run.model.kind), ["image", "image", "image", "image", "image", "video", "video", "video", "video", "voice", "audio"]);
     assert.equal(asked.card.storyboard.seconds, 20);
     assert.deepEqual(asked.card.storyboard.beats.map((beat) => [beat.at, beat.dur]), [[0, 5], [5, 5], [10, 5], [15, 5]]);
@@ -215,7 +216,7 @@ async function main(): Promise<void> {
     const half = await approve(asked.planned, blank(), { failStart: 6, sent: 2 });
     assert.equal(half.outcome.outcome.ok, false);
     assert.equal(half.calls.filter((call) => call === "cancel_generation").length, 6);
-    assert.match(half.outcome.outcome.content, /2 credits for pieces already sent to be made were kept; the rest came back/);
+    assert.match(half.outcome.outcome.content, /0\.01 credits for pieces already sent to be made were kept; the rest came back/);
     const clean = await approve(asked.planned, blank(), { failStart: 6 });
     assert.match(clean.outcome.outcome.content, /Your credits were returned/);
   }
@@ -235,7 +236,7 @@ async function main(): Promise<void> {
     // fake-video is 1 credit a second and makes 5 s shots; the keyframes, voice and music add their own.
     const shots = asked.planned.later.filter((piece) => piece.kind === "video").length;
     assert.equal(shots, 12);
-    assert.ok(asked.card.credits! >= 60 + 13, "at least the 60 shot seconds and the keyframes");
+    assert.ok(asked.card.credits! >= (60 + 13) * 125, "at least the 60 shot seconds and the keyframes");
   }
 
   // 3. Square and landscape: the frame follows.

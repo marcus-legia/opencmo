@@ -4,6 +4,7 @@
  * fields are the ones `approval_snapshot` reads (`A.md` notes): storage paths, never signed URLs.
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import { rpcOrThrow } from "@/lib/api/handler";
 import type { LongTakePlan } from "@opencmo/editor-core";
 
@@ -78,7 +79,7 @@ async function overOrderBudget(ctx: StudioContext, credits: number): Promise<num
 
 /** The price card's line, saying when approving it goes past the video's budget (the founder decides, knowing it). */
 export function withBudgetNote(what: string, over: number): string {
-  return over > 0 ? `${what ? `${what} · ` : ""}${over} credits past this video's budget`.slice(0, 200) : what;
+  return over > 0 ? `${what ? `${what} · ` : ""}${priceLabel(over)} past this video's budget`.slice(0, 200) : what;
 }
 
 export async function raiseStep(ctx: StudioContext, plan: Priced, options: { redoOf?: string } = {}): Promise<{ stepId: string }> {

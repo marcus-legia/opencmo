@@ -5,7 +5,7 @@
  *
  * Every entry follows `capabilities.schema.json` (the same rules as the zod schema below, compared field by field so
  * the two cannot drift), every CMO job is listed once, and a job's fixed price is the one SQL charges
- * (`cmo_job_price` in the latest migration that defines it). Studio (A4): the six adapter entries have the callers
+ * (`work_prices`, as the migrations fill it). Studio (A4): the six adapter entries have the callers
  * `STUDIO_ACCESS` gives them, and every priced Studio tool (MCP's `PRICED`, the caption tools) is listed.
  *
  * Caller paths (A4): every file that starts a CMO job or calls the Studio adapter must be in `CALLER_PATHS`, and
@@ -90,21 +90,20 @@ check("every CMO job is listed, with its order kind", () => {
   }
 });
 
-/** `cmo_job_price` as the latest migration defining it writes it: `when '<kind>' then <n>`. */
+/** The `work_prices` rows a migration writes: `('<kind>', <price>, …`, in thousandths of a credit. */
 export function sqlPrices(sql: string): Map<string, number> | null {
-  const matches = [...sql.matchAll(/function public\.cmo_job_price\(p_kind text\)[\s\S]*?\$\$([\s\S]*?)\$\$/gi)];
-  const last = matches.at(-1);
-  if (!last) return null;
-  return new Map([...last[1]!.matchAll(/when '([a-z_]+)' then (\d+)/g)].map((m) => [m[1]!, Number(m[2])]));
+  const rows = [...sql.matchAll(/insert into public\.work_prices \(kind, price[^)]*\) values([\s\S]*?);/gi)].map((m) => m[1]!).join("\n");
+  if (!rows) return null;
+  return new Map([...rows.matchAll(/^\s*\('([a-z_]+)', (\d+),/gm)].map((m) => [m[1]!, Number(m[2])]));
 }
 
 check("a job's price is the one SQL charges", () => {
   const dir = join(ROOT, "supabase", "migrations");
   let prices: Map<string, number> | null = null;
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
-    prices = sqlPrices(readFileSync(join(dir, file), "utf8")) ?? prices;
+    prices = new Map([...(prices ?? []), ...(sqlPrices(readFileSync(join(dir, file), "utf8")) ?? [])]);
   }
-  assert.ok(prices, "cmo_job_price not found in any migration");
+  assert.ok(prices?.size, "no work_prices rows in any migration");
   for (const kind of CMO_JOB_KINDS) assert.equal(byName.get(kind)!.credits, prices.get(kind) ?? 0, kind);
 });
 

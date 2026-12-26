@@ -1,5 +1,5 @@
 {
-  "$comment": "Catalog of media generation models (AI Studio spec §7.2). ONE source for the route (zod), SQL (ai_models, seeded in migrations — check:api compares the two) and the worker. `limits.maxReferences`: how many reference images the model takes (0 = none; the prompt box does not attach the selected image). `price.unit`: generation = per generation; second = per second (rounded up); kchars = per 1,000 prompt characters (rounded up); explainer = `credits` per started 10 s plus `voiceKchars` per started 1,000 characters of narration (the beats' `say`, trimmed, joined with one space). Models with `provider: fake` run only with OPENCMO_AI_FAKE=1 outside production. `providerModel`: the provider's model id — read by the worker; env `OPENCMO_AI_MODEL_<ID>` (e.g. OPENCMO_AI_MODEL_GEMINI_VIDEO) overrides it, so a real id can be pinned without editing the catalog. Gemini prices are PROVISIONAL (COSTS.md §6c). `limits.scene`: 3D Studio and explainers — the spec also has `scene` (SceneContentSchema in packages/clip-three/src/spec.ts, or the explainer script); `prompt` is only a summary for people. `elevenlabs-voice`: narration with per-word timings (captions for voiceovers); voice name → voice_id in the Python adapter; price PROVISIONAL (COSTS.md §6e). `motion-explainer` (docs/explainer-build.md): scene {template: \"explainer\", code_ref, title, beats, accent?} plus `voice` (a premade ElevenLabs voice) and `prompt` = \"Explainer: <title>\"; price PROVISIONAL until measured on Modal. `motion-clip` (docs/plans/editor/2026-10-22-motion-quality-plan.md): the same renderer with no voice; scene {template: \"clip\", code_ref, title, beats with `seconds` (1-8 beats, 30 s at most), accent?, theme?, personality?, assets?}; `duration` = the beats' seconds rounded up (3-30); price = `credits` per started 10 s (no `voiceKchars`). Long take (docs/plans/editor/2026-10-23-ai-long-take-plan.md): `providerModels.frames` is the endpoint a spec with both `startImage` and `endImage` goes to; `limits.providerInputs` {start, end} names the frame fields on the endpoint that takes the last frame (`frames` when the row has one, else `image`; missing = `image_url` / `end_image_url`). `limits.silent`: the model can make sound but the worker always turns it off (the voice-over and music are ours, so model audio is never paid for). `fal-veo` and `fal-kling-v3` durations, input names and typicalSeconds are PROVISIONAL until the first real call (plan Task 1).",
+  "$comment": "Catalog of media generation models (AI Studio spec §7.2). ONE source for the route (zod), SQL (ai_models, seeded in migrations — check:api compares the two) and the worker. `price.credits` and `voiceKchars` are thousandths of a credit (1 credit is $1). `limits.maxReferences`: how many reference images the model takes (0 = none; the prompt box does not attach the selected image). `price.unit`: generation = per generation; second = per second (rounded up); kchars = per 1,000 prompt characters (rounded up); explainer = `credits` per started 10 s plus `voiceKchars` per started 1,000 characters of narration (the beats' `say`, trimmed, joined with one space). Models with `provider: fake` run only with OPENCMO_AI_FAKE=1 outside production. `providerModel`: the provider's model id — read by the worker; env `OPENCMO_AI_MODEL_<ID>` (e.g. OPENCMO_AI_MODEL_GEMINI_VIDEO) overrides it, so a real id can be pinned without editing the catalog. Gemini prices are PROVISIONAL (COSTS.md §6c). `limits.scene`: 3D Studio and explainers — the spec also has `scene` (SceneContentSchema in packages/clip-three/src/spec.ts, or the explainer script); `prompt` is only a summary for people. `elevenlabs-voice`: narration with per-word timings (captions for voiceovers); voice name → voice_id in the Python adapter; price PROVISIONAL (COSTS.md §6e). `motion-explainer` (docs/explainer-build.md): scene {template: \"explainer\", code_ref, title, beats, accent?} plus `voice` (a premade ElevenLabs voice) and `prompt` = \"Explainer: <title>\"; price PROVISIONAL until measured on Modal. `motion-clip` (docs/plans/editor/2026-10-22-motion-quality-plan.md): the same renderer with no voice; scene {template: \"clip\", code_ref, title, beats with `seconds` (1-8 beats, 30 s at most), accent?, theme?, personality?, assets?}; `duration` = the beats' seconds rounded up (3-30); price = `credits` per started 10 s (no `voiceKchars`). Long take (docs/plans/editor/2026-10-23-ai-long-take-plan.md): `providerModels.frames` is the endpoint a spec with both `startImage` and `endImage` goes to; `limits.providerInputs` {start, end} names the frame fields on the endpoint that takes the last frame (`frames` when the row has one, else `image`; missing = `image_url` / `end_image_url`). `limits.silent`: the model can make sound but the worker always turns it off (the voice-over and music are ours, so model audio is never paid for). `fal-veo` and `fal-kling-v3` durations, input names and typicalSeconds are PROVISIONAL until the first real call (plan Task 1).",
   "version": 1,
   "models": [
     {
@@ -11,7 +11,7 @@
       "description": "Google's fast image model. Good for thumbnails and B-roll stills.",
       "price": {
         "unit": "generation",
-        "credits": 1
+        "credits": 125
       },
       "limits": {
         "maxPromptChars": 2000,
@@ -37,7 +37,7 @@
       "description": "Google's video model with sound. Short B-roll shots.",
       "price": {
         "unit": "second",
-        "credits": 3
+        "credits": 375
       },
       "limits": {
         "maxPromptChars": 2000,
@@ -63,7 +63,7 @@
       "description": "Natural narration for intros and calls to action.",
       "price": {
         "unit": "kchars",
-        "credits": 1
+        "credits": 125
       },
       "limits": {
         "maxPromptChars": 5000,
@@ -88,7 +88,7 @@
       "description": "Studio-quality narration in 29 languages, with word timing for captions.",
       "price": {
         "unit": "kchars",
-        "credits": 5
+        "credits": 625
       },
       "limits": {
         "maxPromptChars": 5000,
@@ -117,7 +117,7 @@
       "description": "A short sound effect from a description: whooshes, impacts, clicks, room tone.",
       "price": {
         "unit": "generation",
-        "credits": 1
+        "credits": 125
       },
       "limits": {
         "maxPromptChars": 450,
@@ -134,7 +134,7 @@
       "description": "Instrumental background music from a mood, genre and tempo. No vocals.",
       "price": {
         "unit": "generation",
-        "credits": 3
+        "credits": 375
       },
       "limits": {
         "maxPromptChars": 2000,
@@ -150,8 +150,8 @@
       "description": "An animated explainer with narration, built from a script you approve.",
       "price": {
         "unit": "explainer",
-        "credits": 1,
-        "voiceKchars": 5
+        "credits": 125,
+        "voiceKchars": 625
       },
       "limits": {
         "maxPromptChars": 80,
@@ -203,7 +203,7 @@
       "description": "A short silent animation (3-30 s): an intro, a logo reveal or a product moment.",
       "price": {
         "unit": "explainer",
-        "credits": 1
+        "credits": 125
       },
       "limits": {
         "maxPromptChars": 80,
@@ -253,7 +253,7 @@
       "description": "A solid color frame with your prompt on it. Development only.",
       "price": {
         "unit": "generation",
-        "credits": 1
+        "credits": 125
       },
       "limits": {
         "maxPromptChars": 2000,
@@ -275,7 +275,7 @@
       "description": "A moving test pattern with your prompt on it. Development only.",
       "price": {
         "unit": "second",
-        "credits": 1,
+        "credits": 125,
         "resolution": {
           "480p": 1,
           "720p": 2
@@ -311,7 +311,7 @@
       "description": "Tints the source video and writes your prompt on it. Development only.",
       "price": {
         "unit": "second",
-        "credits": 1
+        "credits": 125
       },
       "limits": {
         "maxPromptChars": 2500,
@@ -343,7 +343,7 @@
       "description": "Scales the source video up. Development only.",
       "price": {
         "unit": "second",
-        "credits": 1,
+        "credits": 125,
         "resolution": {
           "1080p": 1,
           "2160p": 3
@@ -389,7 +389,7 @@
       "description": "Keeps an ellipse of the source as the subject. Development only.",
       "price": {
         "unit": "second",
-        "credits": 1
+        "credits": 125
       },
       "limits": {
         "maxPromptChars": 200,
@@ -427,7 +427,7 @@
       "description": "A tone as long as the text would take to read. Development only.",
       "price": {
         "unit": "kchars",
-        "credits": 1
+        "credits": 125
       },
       "limits": {
         "maxPromptChars": 5000,
@@ -446,7 +446,7 @@
       "description": "Filtered noise of the length you ask for. Development only.",
       "price": {
         "unit": "second",
-        "credits": 1
+        "credits": 125
       },
       "limits": {
         "maxPromptChars": 500,
@@ -466,7 +466,7 @@
       "description": "Fast, faithful stills; follows reference images closely. Good for B-roll stills and first frames.",
       "price": {
         "unit": "generation",
-        "credits": 1
+        "credits": 125
       },
       "limits": {
         "maxPromptChars": 3000,
@@ -492,7 +492,7 @@
       "description": "Detailed, high-resolution stills with strong composition.",
       "price": {
         "unit": "generation",
-        "credits": 1
+        "credits": 125
       },
       "limits": {
         "maxPromptChars": 3000,
@@ -519,7 +519,7 @@
       "description": "Affordable short shots; can start and end on your own images.",
       "price": {
         "unit": "second",
-        "credits": 1,
+        "credits": 125,
         "resolution": {
           "480p": 1,
           "720p": 2
@@ -557,7 +557,7 @@
       "description": "Top-quality motion and camera moves. The most expensive option.",
       "price": {
         "unit": "second",
-        "credits": 6
+        "credits": 750
       },
       "limits": {
         "maxPromptChars": 2500,
@@ -587,7 +587,7 @@
       "description": "Our best-looking shots: film-like motion and detail. Can start and end on your own images.",
       "price": {
         "unit": "second",
-        "credits": 4
+        "credits": 500
       },
       "limits": {
         "maxPromptChars": 2000,
@@ -626,7 +626,7 @@
       "description": "Film-like shots in any frame, square included. Can start and end on your own images.",
       "price": {
         "unit": "second",
-        "credits": 3
+        "credits": 375
       },
       "limits": {
         "maxPromptChars": 2500,
@@ -672,7 +672,7 @@
       "description": "Cheap, realistic physics for everyday scenes.",
       "price": {
         "unit": "second",
-        "credits": 1
+        "credits": 125
       },
       "limits": {
         "maxPromptChars": 2000,
@@ -698,7 +698,7 @@
       "description": "Change a 3 to 10 second video with words: its subject, setting or style. Keeps the motion and camera.",
       "price": {
         "unit": "second",
-        "credits": 4
+        "credits": 500
       },
       "limits": {
         "maxPromptChars": 2500,
@@ -731,7 +731,7 @@
       "description": "Sharper, higher-resolution copy of a 1 to 15 second video.",
       "price": {
         "unit": "second",
-        "credits": 2,
+        "credits": 250,
         "resolution": {
           "1080p": 1,
           "2160p": 3
@@ -778,7 +778,7 @@
       "description": "Cuts the person out of 1 to 15 seconds of your video, with a real alpha matte.",
       "price": {
         "unit": "second",
-        "credits": 1
+        "credits": 125
       },
       "limits": {
         "maxPromptChars": 200,

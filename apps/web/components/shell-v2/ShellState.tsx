@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 
-import type { PlanUsage } from "@/lib/billing/usage";
+import type { Wallet } from "@/lib/billing/credits";
 
 import type { DepartmentName } from "./nav";
 
@@ -28,8 +28,12 @@ export type ShellState = {
    * `AssistantPanel` here, so the panel keeps all of the editor's state (playhead, selection, capture tools).
    */
   clipAssistantSlot: HTMLElement | null;
-  /** The fair-use bar the top bar shows; Sales reads `paused` for its banner. Refreshed with the account. */
-  usage: PlanUsage;
+  /** Credits left and whether any were ever added. Refreshed with the account. */
+  wallet: Wallet;
+  /** Demo mode (owner, 2026-12-22): the founder's real data, nothing to press until the first top-up. */
+  demo: boolean;
+  /** Opens the Add credits sheet; `action` is what they were about to do, in a few words. */
+  addCredits: (action?: string) => void;
 };
 
 export const ShellStateContext = createContext<ShellState | null>(null);

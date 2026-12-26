@@ -17,8 +17,10 @@ export type EmailMessage = {
   subject: string;
   text: string;
   html: string;
-  /** The page that asks before unsubscribing; also sent as `List-Unsubscribe` for the mail client's own button. */
-  unsubscribeUrl: string;
+  /** Left out only for an email to ourselves. The page that asks before unsubscribing; also sent as `List-Unsubscribe` for the mail client's own button. */
+  unsubscribeUrl?: string;
+  /** Who "Reply" writes to; our support address when left out. */
+  replyTo?: string;
 };
 
 export type EmailSender = { readonly name: "resend" | "local"; send(message: EmailMessage): Promise<{ id: string }> };
@@ -51,9 +53,9 @@ function resendSender(key: string, from: string, doFetch: typeof fetch): EmailSe
             subject: m.subject,
             text: m.text,
             html: m.html,
-            reply_to: SUPPORT_EMAIL,
+            reply_to: m.replyTo ?? SUPPORT_EMAIL,
             // RFC 8058: the mail client's own unsubscribe button posts to the same page, which then acts at once.
-            headers: { "List-Unsubscribe": `<${m.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+            ...(m.unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${m.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}),
           }),
           redirect: "error",
           signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -82,7 +84,7 @@ function localSender(base: string, doFetch: typeof fetch): EmailSender {
           Subject: m.subject,
           Text: m.text,
           HTML: m.html,
-          Headers: { "List-Unsubscribe": `<${m.unsubscribeUrl}>` },
+          ...(m.unsubscribeUrl ? { Headers: { "List-Unsubscribe": `<${m.unsubscribeUrl}>` } } : {}),
         }),
         signal: AbortSignal.timeout(10_000),
       });

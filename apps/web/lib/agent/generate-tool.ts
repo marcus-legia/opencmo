@@ -9,6 +9,7 @@
  * trả lại lượt vừa tạo — không trừ lần hai.
  */
 
+import { priceLabel } from "@/lib/billing/credits";
 import { randomInt, randomUUID } from "node:crypto";
 
 import { z } from "zod";
@@ -295,7 +296,7 @@ export async function prepareGeneration(
 }
 
 export function generateCard(prepared: PreparedGeneration, clipId: string) {
-  const credits = `${prepared.credits} ${prepared.credits === 1 ? "credit" : "credits"}`;
+  const credits = priceLabel(prepared.credits);
   if (prepared.lines) return { clips: [{ id: clipId, label: "This clip" }], changes: prepared.lines, credits: prepared.credits };
   return {
     clips: [{ id: clipId, label: "This clip" }],
@@ -457,7 +458,7 @@ export async function runGeneration(env: GenerateEnv, prepared: PreparedGenerati
     return { outcome: applied };
   }
   const ids = started.map((item) => item.id);
-  const credits = `${generation.credits_reserved} ${generation.credits_reserved === 1 ? "credit" : "credits"}`;
+  const credits = priceLabel(generation.credits_reserved);
   // Variants are alternatives of one piece; `extra` are other pieces (a /video's shots, voice, music).
   const variants = 1 + (prepared.variants?.length ?? 0);
   const pieces = started.length;

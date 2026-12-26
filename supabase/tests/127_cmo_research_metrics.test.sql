@@ -9,14 +9,14 @@ select plan(9);
 insert into auth.users (id, email) values
   ('e1270000-0000-4000-8000-00000000000a', 'rm-a@test.local'),
   ('e1270000-0000-4000-8000-00000000000b', 'rm-b@test.local');
-insert into public.credit_ledger (user_id, delta, reason) values ('e1270000-0000-4000-8000-00000000000a', 10, 'test');
+insert into public.credit_ledger (user_id, delta, reason) values ('e1270000-0000-4000-8000-00000000000a', 1250, 'test');
 insert into public.content_items (id, user_id, department, platform, day, idea, status) values
   ('e1271000-0000-4000-8000-00000000000a', 'e1270000-0000-4000-8000-00000000000a', 'post', 'X', current_date, 'Posted', 'published'),
   ('e1271000-0000-4000-8000-00000000000b', 'e1270000-0000-4000-8000-00000000000a', 'post', 'X', current_date, 'Draft', 'in_review'),
   ('e1271000-0000-4000-8000-00000000000c', 'e1270000-0000-4000-8000-00000000000b', 'post', 'X', current_date, 'Other', 'published');
 
-select is((select credits from public.enqueue_cmo_run_for('e1270000-0000-4000-8000-00000000000a', 'competitor_research', '{}')), 2, 'nghiên cứu giữ 2 credit');
-select is(public.credit_balance('e1270000-0000-4000-8000-00000000000a'), 8, 'trừ khi vào hàng');
+select is((select credits from public.enqueue_cmo_run_for('e1270000-0000-4000-8000-00000000000a', 'competitor_research', '{}')), 113, 'nghiên cứu giữ 2 credit');
+select is(public.credit_balance('e1270000-0000-4000-8000-00000000000a'), 1137, 'trừ khi vào hàng');
 select is((select credits from public.enqueue_cmo_run_for('e1270000-0000-4000-8000-00000000000a', 'pull_metrics', '{}')), 0, 'số liệu miễn phí');
 select throws_ok($$ select public.enqueue_cmo_run_for('e1270000-0000-4000-8000-00000000000a', 'post_everything', '{}') $$, '22023', 'Unknown task.', 'kind lạ bị từ chối');
 

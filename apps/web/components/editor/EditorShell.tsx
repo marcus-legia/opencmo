@@ -12,6 +12,7 @@
  * từng pixel, và rail bên trái của app không có việc gì ở đây.
  */
 
+import { creditsText, priceLabel } from "@/lib/billing/credits";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -1134,7 +1135,7 @@ function Workspace({
       items: [
         // Dòng thông tin, không bấm được — như khối Usage của DS.
         {
-          label: credits === null ? "Balance unavailable" : `${credits.toLocaleString("en-US")} credits left`,
+          label: credits === null ? "Balance unavailable" : `${creditsText(credits)} credits left`,
           disabled: true,
           onSelect: () => undefined,
           testid: "menu-credits-balance",
@@ -1307,7 +1308,7 @@ function Workspace({
                 ? ([
                     { kind: "separator" },
                     {
-                      label: `AI transition · ${priceOf(transitionModel, transitionSpec as never)} credits`,
+                      label: `AI transition · ${priceLabel(priceOf(transitionModel, transitionSpec as never))}`,
                       onSelect: () => void aiTransition(nearCut.at),
                       testid: "cut-ai-transition",
                     },
@@ -1950,7 +1951,7 @@ function aiMenuItems({
     if (priced.every((value) => value !== null)) {
       const price = priced.reduce<number>((sum, value) => sum + value!, 0);
       const chain = following.length ? ` (and the ${following.length === 1 ? "shot" : `${following.length} shots`} after it)` : "";
-      items.push({ label: `Regenerate${chain} · ${price} ${price === 1 ? "credit" : "credits"}`, onSelect: () => regenerate(String(found.id)), testid: "ai-regenerate" });
+      items.push({ label: `Regenerate${chain} · ${priceLabel(price)}`, onSelect: () => regenerate(String(found.id)), testid: "ai-regenerate" });
     }
     // Same numbering as the Inspector's Variants row, so "variant 2" means one thing.
     const variants = variantsOf(found);
@@ -1967,7 +1968,7 @@ function aiMenuItems({
       for (const resolution of ladder.slice(current + 1)) {
         const spec = { ...resolveGeneration(video).spec, resolution };
         const cost = priceOf(videoModel, spec as never);
-        items.push({ label: `Enhance to ${resolution} · ${cost} credits`, onSelect: () => enhance(String(found.id), resolution), testid: `ai-enhance-${resolution}` });
+        items.push({ label: `Enhance to ${resolution} · ${priceLabel(cost)}`, onSelect: () => enhance(String(found.id), resolution), testid: `ai-enhance-${resolution}` });
       }
     }
   }
@@ -1985,7 +1986,7 @@ function aiMenuItems({
     for (const resolution of upscaleModel.limits.resolutions ?? []) {
       const price = priceOf(upscaleModel, { prompt: UPSCALE_PROMPT, aspectRatio: small.aspect, duration: small.seconds, resolution } as never);
       items.push({
-        label: `Upscale to ${resolution === "2160p" ? "4K" : resolution} · ${price} credits`,
+        label: `Upscale to ${resolution === "2160p" ? "4K" : resolution} · ${priceLabel(price)}`,
         onSelect: () => upscale(small, upscaleModel, resolution),
         testid: `ai-upscale-${resolution}`,
       });
@@ -2002,7 +2003,7 @@ function aiMenuItems({
   const plan = extendPlanOf(found, document, enabled);
   if (plan) {
     const price = priceOf(plan.model, { prompt: plan.prompt, aspectRatio: plan.aspectRatio, duration: plan.duration } as never);
-    items.push({ label: `Extend · ${price} credits`, onSelect: () => extend(plan), testid: "ai-extend" });
+    items.push({ label: `Extend · ${priceLabel(price)}`, onSelect: () => extend(plan), testid: "ai-extend" });
   }
   return items;
 }
