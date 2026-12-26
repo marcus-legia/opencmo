@@ -26,6 +26,9 @@ export const LEFT_COLUMN = [
   "max-sm:max-h-[85vh] max-sm:overflow-auto max-sm:rounded-t-[14px] max-sm:border max-sm:px-3 max-sm:pt-3.5 max-sm:pb-[calc(14px+env(safe-area-inset-bottom))] max-sm:shadow-[0_-12px_32px_rgba(0,0,0,.2)]",
 ].join(" ");
 
+/** The quiet word at the end of a sidebar row. On the current page's tinted row it takes the row's colour: grey is too faint there. */
+export const SIDE_HINT = "ml-auto min-w-0 truncate text-xs font-normal text-subtle group-has-[[data-active=true]]/menu-item:text-primary-text";
+
 export const CHAT_COLUMN = [
   "relative flex min-h-0 max-w-[380px] flex-[1_1_320px] flex-col border-l bg-card",
   "max-[900px]:order-3 max-[900px]:max-w-none max-[900px]:border-0 max-[900px]:border-t",

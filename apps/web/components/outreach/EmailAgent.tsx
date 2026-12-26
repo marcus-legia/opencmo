@@ -72,7 +72,7 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
   const askedToRead = useRef(false);
   const askedToDraft = useRef(false);
   // Demo mode asks for nothing: what onboarding started is all there is until the first top-up.
-  const { demo } = useShellState();
+  const { demo, workChanged } = useShellState();
 
   const take = useCallback((next: RadarView) => {
     setView(next);
@@ -113,6 +113,17 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
     else return;
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
+
+  // The sidebar beside this page counts the same emails and answers: it reads them again when they change here.
+  const counted = view
+    ? `${view.people.filter((p) => p.state === "waiting" && p.draft).length}/${replyCounts(view.conversations, new Date()).replies}`
+    : null;
+  const lastCounted = useRef<string | null>(null);
+  useEffect(() => {
+    if (counted === null) return;
+    if (lastCounted.current !== null && lastCounted.current !== counted) workChanged();
+    lastCounted.current = counted;
+  }, [counted, workChanged]);
 
   // Nothing to show yet: Ferreto reads the founder's website into zones on its own, once per visit (no button).
   useEffect(() => {
