@@ -364,6 +364,8 @@ test("a business whose website named no services says what it sells before an em
   await signIn(page, user);
   await page.goto("/app/agents/email");
   const card = page.getByTestId("services-card");
+  // Other emails are ready below, so it asks in one line until pressed.
+  await card.getByRole("button", { name: "Add your services" }).click();
   await card.getByLabel("One service per line").fill("New websites\n- Monthly care\n");
   await card.getByRole("button", { name: "Save and write my emails" }).click();
   await expect(card).toHaveCount(0);

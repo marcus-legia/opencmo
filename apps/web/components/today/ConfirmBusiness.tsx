@@ -33,7 +33,7 @@ export function ConfirmBusiness({ site, initial, note, error, onConfirm, onCance
           <h2 className="m-0 text-xl font-semibold tracking-tight">Does this look right?</h2>
           <p className="m-0 mt-1 text-sm text-muted-foreground">From {host(site)}</p>
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1 max-sm:gap-3">
           {BUSINESS_FIELDS.map((f) => (
             <div key={f.key} className="grid grid-cols-[108px_minmax(0,1fr)] items-start gap-2 max-sm:grid-cols-1 max-sm:gap-0.5">
               <Label htmlFor={`confirm-${f.key}`} className="pt-2.5 text-muted-foreground max-sm:pt-1">
