@@ -87,3 +87,20 @@ test("demo mode on Billing: what it takes to start, and the four amounts", async
   await page.getByTestId("billing-add").click();
   for (const dollars of [10, 20, 50, 100]) await expect(page.getByTestId(`topup-${dollars}`)).toBeVisible();
 });
+
+test("an account that never paid sees its deletion date in the last month, and not before", async ({ page }) => {
+  await signIn(page, await founder());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/app/billing");
+  // New today: the real date is a year away.
+  await expect(page.getByTestId("demo-bar")).toContainText("Demo mode.");
+  await expect(page.getByTestId("deletion-notice")).toHaveCount(0);
+
+  const date = new Date(Date.now() + 20 * 86_400_000).toISOString();
+  await page.route("**/api/v1/account/retention", (route) => route.fulfill({ json: { paid: false, delete_after: date } }));
+  await page.reload();
+  await expect(page.getByTestId("deletion-notice")).toContainText(/This account is deleted on \w+ \d+, \d{4}\. Add credits to keep it\./);
+  const overflow = await sidewaysOverflow(page);
+  expect(overflow.width, overflow.culprits.join("; ")).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: "test-results/deletion-notice-390.png" });
+});

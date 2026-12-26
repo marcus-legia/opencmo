@@ -21,6 +21,8 @@ Owner decisions of 2026-11-04 and after. Creem's own docs are in `docs/creem-llm
 - **Connected accounts are paid from a reserve.** Three days of each are kept aside, so a scheduled post still goes out.
   At zero, new work stops and what was approved still goes out; accounts nobody pays for are disconnected
   (`account_fees_run`, in the cleanup cron).
+- **An account that never paid is deleted 12 months after sign-up** (`purge_unpaid_accounts`; owner, 2026-12-26). The demo
+  bar shows the date in the last 30 days (`useDeletionDate`); no email goes out.
 - **Unused credits are refunded within 7 days** of a top-up.
 - **Prices are tested in production.**
   - Price and credits per product live in the billing catalogue (data), not in code or copy.

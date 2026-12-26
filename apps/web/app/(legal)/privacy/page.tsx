@@ -50,7 +50,7 @@ export default function PrivacyPage() {
         },
         {
           heading: "Retention",
-          body: <p>Account data and your content are kept while your account is open. Accounts that never make a purchase are deleted, with all their content, 30 days after sign-up; the app shows the date in advance. When you delete your account, we delete your content and personal data within 30 days, except records we must keep for legal or tax reasons.</p>,
+          body: <p>Account data and your content are kept while your account is open. Accounts that never make a purchase are deleted, with all their content, 12 months after sign-up; the app shows the date in the last 30 days. When you delete your account, we delete your content and personal data within 30 days, except records we must keep for legal or tax reasons.</p>,
         },
         {
           heading: "Your rights",

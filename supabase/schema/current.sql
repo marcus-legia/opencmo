@@ -258,7 +258,7 @@ begin
     return jsonb_build_object('paid', true, 'delete_after', null);
   end if;
   select retention_from into v_from from public.profiles where id = v_user;
-  return jsonb_build_object('paid', false, 'delete_after', coalesce(v_from, now()) + interval '30 days');
+  return jsonb_build_object('paid', false, 'delete_after', coalesce(v_from, now()) + interval '12 months');
 end;
 $$;
 
@@ -16629,7 +16629,7 @@ begin
   for v_user in
     select p.id
     from public.profiles p
-    where p.retention_from + interval '30 days' < now()
+    where p.retention_from + interval '12 months' < now()
       and not public.account_is_paid(p.id)
       and not exists (
         select 1 from public.tasks t
