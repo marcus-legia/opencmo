@@ -24,6 +24,7 @@ import { replyCounts } from "@/lib/outreach/replies";
 import {
   shouldDraft,
   shouldReadSite,
+  radarState,
   statusLine,
   type RadarView,
   type RadarZone,
@@ -223,7 +224,7 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
         <Header
           tab={tab}
           status={error ?? "Loading the radar…"}
-          enabled={null}
+          state={null}
         />
         {tab === "radar" || tab === "settings" ? (
           <div className="grid grid-cols-[minmax(0,1fr)_280px] items-start gap-5 @max-[860px]:grid-cols-1">
@@ -268,7 +269,7 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
       <Header
         tab={tab}
         status={statusLine(view)}
-        enabled={view.settings.enabled}
+        state={radarState(view)}
         toAnswer={replyCounts(view.conversations, new Date()).replies}
       />
       {error ? (
@@ -468,14 +469,14 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
 function Header({
   tab,
   status,
-  enabled,
+  state,
   toAnswer = 0,
 }: {
   tab: EmailTab;
   status: string;
   /** People who wrote back and wait for an answer. */
   toAnswer?: number;
-  enabled: boolean | null;
+  state: ReturnType<typeof radarState> | null;
 }) {
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
@@ -486,7 +487,7 @@ function Header({
             <h1 className="m-0 font-sans text-2xl leading-tight font-semibold tracking-tight text-foreground">
               Email
             </h1>
-            {enabled === null ? null : (
+            {state === null ? null : (
               <Badge
                 variant="outline"
                 className="gap-1.5 text-muted-foreground"
@@ -495,11 +496,11 @@ function Header({
                 <span
                   className={cn(
                     "size-1.5 rounded-full transition-colors",
-                    enabled ? "bg-success" : "bg-border",
+                    state === "Active" ? "bg-success" : state === "Off" ? "bg-border" : "bg-warning",
                   )}
                   aria-hidden="true"
                 />
-                {enabled ? "Active" : "Off"}
+                {state}
               </Badge>
             )}
           </div>

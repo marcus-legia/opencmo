@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { creditsText, dailyUse, daysOf, paceText, parseWallet, priceLabel, priceText } from "./credits";
+import { creditsText, dailyUse, daysOf, daysText, paceText, parseWallet, priceLabel, priceText, withDays } from "./credits";
 
 const prices = { post_draft: 209, plan_week: 197, account_day: 250, outreach_radar: 75 };
 
@@ -24,6 +24,16 @@ test("the days rest on what the account really runs", () => {
   assert.equal(paceText(wallet, 1), "2 connected accounts and a post a day");
   assert.equal(paceText({ accounts: 1, radarPerDay: 30 }, 0), "1 connected account and the Email agent");
   assert.ok(dailyUse({ ...wallet, radarPerDay: 30 }, 1) > 2_900);
+});
+
+test("the top bar claims days only when it knows the pace", () => {
+  const wallet = parseWallet({ open: true, balance: 11_000, spendable: 10_000, reserve: 1_000, accounts: 2, released: 0, radar_per_day: null, prices, out: false })!;
+  assert.equal(withDays(wallet, 1)?.days, 13, "the same days Billing says");
+  assert.equal(withDays(wallet, null)?.days, null, "the plan could not be read");
+  assert.equal(withDays({ ...wallet, accounts: 0 }, 0)?.days, null, "nothing uses credits");
+  assert.equal(withDays({ ...wallet, out: true }, 1)?.days, null);
+  assert.equal(withDays(null, 1), null);
+  assert.deepEqual([1, 14, 400].map(daysText), ["1 day", "14 days", "90+ days"]);
 });
 
 test("an unreadable wallet is not an empty one", () => {

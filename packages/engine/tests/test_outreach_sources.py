@@ -60,6 +60,8 @@ def test_maps_leads_skip_closed_and_shared(monkeypatch):
     assert lurk.maps_pages == [(1, 30.27, -97.74, None), (2, 30.27, -97.74, None)], "around the city's centre; stops at the first empty page"
     text = read_page(Plan("maps", "wedding venue"), Area("text:austin", "Austin, Texas", "text"), None, Services(lurk, None, None, first_run=True))
     assert text.cursor == 2 and lurk.maps_pages[-1] == (1, None, None, "Austin, Texas"), "a place without a point is searched by name"
+    read_page(Plan("maps", "wedding venue"), None, None, Services(lurk, None, None, first_run=True))
+    assert lurk.maps_pages[-1] == (1, None, None, "United States"), "no place chosen: all of the US, as the app says"
 
 
 def test_launches_drop_only_on_proof(monkeypatch):

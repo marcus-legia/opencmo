@@ -42,6 +42,8 @@ export type Wallet = {
   prices: Record<string, number>;
   /** Open, and too little left to write another post. */
   out: boolean;
+  /** About how many days that lasts, for the top bar (`withDays`); null when nothing uses credits or it was not read. */
+  days?: number | null;
 };
 
 /** Before the account is read: nothing is called locked or empty until the database says so. */
@@ -82,6 +84,18 @@ export function dailyUse(wallet: Pick<Wallet, "accounts" | "radarPerDay" | "pric
 export function daysOf(units: number, daily: number): number | null {
   return daily > 0 && units > 0 ? Math.max(1, Math.floor(units / daily)) : null;
 }
+
+/** The wallet with its days at today's pace; `postsPerDay` null: the plan could not be read, so no days are claimed. */
+export function withDays(wallet: Wallet | null, postsPerDay: number | null): Wallet | null {
+  if (!wallet) return null;
+  return { ...wallet, days: wallet.open && !wallet.out && postsPerDay !== null ? daysOf(wallet.spendable, dailyUse(wallet, postsPerDay)) : null };
+}
+
+/** Past this the pace is a guess: "90+ days". */
+const MANY_DAYS = 90;
+
+/** "14 days", "1 day", "90+ days". */
+export const daysText = (days: number): string => (days > MANY_DAYS ? `${MANY_DAYS}+ days` : `${days} ${days === 1 ? "day" : "days"}`);
 
 /** "2 connected accounts and a post a day", what the days in the sheet and on Billing rest on. */
 export function paceText(wallet: Pick<Wallet, "accounts" | "radarPerDay">, postsPerDay: number): string {
