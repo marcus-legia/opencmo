@@ -18,6 +18,7 @@ cd apps/web && NODE_OPTIONS=--conditions=react-server npx tsx scripts/email-prev
 | Gmail or a posting account lost its connection | 10 minutes to an hour after | `account-notices.ts` | No |
 | Account about to be deleted | 30 and 7 days before (an account that never paid, 12 months after sign-up) | `account-notices.ts` | No |
 | Trial ends | A day before; only for a trial started before credits replaced the plan | `trial-reminder.ts` | No |
+| Anthropic is out of credit | To us, at most once a day (UTC), when a call on the shared key is refused for it | `ai-credit.ts`, from `lib/cmo/jobs/llm.ts` and `lib/agent/loop.ts` | |
 | Early access asked for | To us, from the landing page's form | `early-access.ts` | |
 
 Receipts come from Creem, not from us.

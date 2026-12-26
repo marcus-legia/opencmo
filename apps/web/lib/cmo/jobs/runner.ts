@@ -17,7 +17,7 @@ import { outreachReply } from "./outreach-reply";
 import { outreachZones } from "./outreach-zones";
 import { repurposePost } from "./repurpose-post";
 import { draftPost } from "./draft-post";
-import { LlmError } from "./llm-error";
+import { LlmError, notChargedMessage } from "./llm-error";
 import { planWeek } from "./plan-week";
 import { pullMetrics } from "./pull-metrics";
 import { refreshIngredients } from "./refresh-ingredients";
@@ -175,7 +175,7 @@ export async function runOne(store: CmoStore, run: QueuedRun, opts: RunOptions =
     }
     // Past the daily cap the run fails with the founder message; complete_cmo_run returns its credits.
     const capped = error instanceof SpendCapError || (error instanceof SocialReadError && error.kind === "cap");
-    const message = capped ? SPEND_CAP_MESSAGE : error instanceof LlmError ? error.message : "Something went wrong. Try again in a minute.";
+    const message = capped ? SPEND_CAP_MESSAGE : error instanceof LlmError ? notChargedMessage(error) : "Something went wrong. Try again in a minute.";
     if (!(error instanceof LlmError) && !capped) console.error(`[cmo] ${run.kind} ${run.id} failed`, error);
     await store.complete(run, false, null, message).catch((e) => console.error("[cmo] complete_cmo_run", e));
     return { ok: false, error: message };

@@ -17,6 +17,7 @@ import { businessBlock } from "./field-research";
 import { tooAlike } from "./jobs/pillar-sources";
 import { escapeAttribute, escapeForTag } from "./untrusted";
 import { fakeAllowed, LlmError, structured } from "./jobs/llm";
+import { notChargedMessage } from "./jobs/llm-error";
 import type { SiteSnapshot } from "./site";
 import { NO_AI_SLOP } from "./skills";
 
@@ -202,7 +203,7 @@ export async function draftDocuments(site: SiteSnapshot, business: Business): Pr
     });
     return clampAll(finishDrafts({ ...drafts, post_plan: { ...drafts.post_plan, topics: [] } }, site, business));
   } catch (error) {
-    if (error instanceof LlmError) throw new GenerateError(error.message);
+    if (error instanceof LlmError) throw new GenerateError(notChargedMessage(error));
     throw error;
   }
 }

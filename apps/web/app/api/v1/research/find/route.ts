@@ -4,7 +4,7 @@ import { ApiError } from "@/lib/api/errors";
 import { withApi } from "@/lib/api/handler";
 import { defaultCompetitorReaders, findCompetitors, knownNames, type CompetitorIdea } from "@/lib/agent/cmo-competitors";
 import { RESEARCH_CALLS_PER_TURN } from "@/lib/agent/cmo-research";
-import { LlmError } from "@/lib/cmo/jobs/llm-error";
+import { LlmError, notChargedMessage } from "@/lib/cmo/jobs/llm-error";
 import { ScBudget } from "@/lib/cmo/social/scrapecreators";
 import { withSpend } from "@/lib/spend/record";
 
@@ -30,7 +30,7 @@ export const POST = withApi({ body, rateLimit: { bucket: "agent-turn", limit: 12
     );
     return { query: body.query, ideas: found.ideas satisfies CompetitorIdea[], failed: found.failed };
   } catch (err) {
-    if (err instanceof LlmError) throw new ApiError(502, err.message);
+    if (err instanceof LlmError) throw new ApiError(502, notChargedMessage(err));
     throw err;
   }
 });
