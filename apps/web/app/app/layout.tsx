@@ -62,8 +62,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const boot = (
       <>
         <script dangerouslySetInnerHTML={{ __html: RAIL_BOOT + THEME_BOOT + TODAY_COLUMNS_BOOT + "document.documentElement.dataset.ui='v2';" }} />
-        {/* Every v2 screen sets its text in Geist; without this the browser finds the font only after the CSS. */}
-        <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        {/* Every v2 screen sets its text in Inter, like the landing page; without this the browser finds the font only after the CSS. */}
+        <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </>
     );
     return (

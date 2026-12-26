@@ -1,7 +1,7 @@
 # The emails Ferreto sends a founder
 
 Not the cold emails a founder sends (those leave from their own Gmail, `lib/outreach`). Every one uses the layout in
-`apps/web/lib/notify/layout.ts` and has a sample in `lib/notify/samples.ts`, which the checks read. To look at them all:
+`apps/web/lib/notify/layout.ts` (the logo: [[docs/brand]]) and has a sample in `lib/notify/samples.ts`, which the checks read. To look at them all:
 
 ```bash
 cd apps/web && NODE_OPTIONS=--conditions=react-server npx tsx scripts/email-previews.mts /tmp/emails

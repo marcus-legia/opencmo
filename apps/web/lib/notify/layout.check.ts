@@ -1,6 +1,6 @@
 /**
  * Every email uses one layout (2026-12-01): a whole document with a preheader, everything escaped, inline styles only
- * (Gmail drops <style>), a PNG logo, and a table-cell button Outlook draws. And what every email must not say: how
+ * (Gmail drops <style>), a GIF logo with a still beside it, and a table-cell button Outlook draws. And what every email must not say: how
  * Ferreto finds people (owner, 2026-12-22), the old name, or anything the copy rules forbid.
  *
  *     cd apps/web && NODE_OPTIONS=--conditions=react-server npx tsx lib/notify/layout.check.ts
@@ -20,7 +20,7 @@ assert.ok(/bgcolor="#d63d11"/.test(html), "the button is a table cell with a bgc
 
 for (const [name, mail] of Object.entries(EMAIL_SAMPLES)) {
   const all = `${mail.subject}\n${mail.text}\n${mail.html}`;
-  assert.ok(mail.html.startsWith("<!doctype html>") && mail.html.includes("https://ferreto.io/email/logo.png"), `${name} uses the layout`);
+  assert.ok(mail.html.startsWith("<!doctype html>") && mail.html.includes("https://ferreto.io/email/logo.gif") && mail.html.includes("https://ferreto.io/email/logo.png"), `${name} uses the layout`);
   assert.ok(!/<style|<script|\.svg/.test(mail.html), `${name}: inline styles, no script, no SVG`);
   assert.ok(Buffer.byteLength(mail.html) < 90_000, `${name}: Gmail cuts an email at 102 KB`);
   assert.ok(!/undefined|null|NaN|\[object/.test(all), `${name} says nothing broken`);

@@ -8,6 +8,7 @@ page in the same PR.
 |---|---|---|
 | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) | The system: shape, data and security, media budget, editor, the Email and Post agents, the job engine, clock, providers, deploy order | Before touching a part you have not worked on |
 | [`agents/`](agents/) | Rules for agents: [strategy](agents/strategy.md), [product rules](agents/product-rules.md), [engineering](agents/engineering.md), [billing](agents/billing.md), [working style](agents/working-style.md) | Every session, for the parts your task touches (`CLAUDE.md`) |
+| [`brand.md`](brand.md) | The logo, colours, type, share cards, the logo in the emails, and the script that draws them all | Before changing how anything looks |
 | [`emails.md`](emails.md) | Every email a founder gets: when, from where, how to look at them all | Before changing or adding an email |
 | [`runbooks/incident.md`](runbooks/incident.md) | What to do when something is broken for founders | During an incident |
 | [`cmo/2026-11-20-scan-quality.md`](cmo/2026-11-20-scan-quality.md) | Search quality of the old Sales scan (retired 2026-12-18), kept for the numbers code comments cite | Before changing how Reddit is searched |

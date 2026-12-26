@@ -1,7 +1,7 @@
 /*
  * The public site outside the home page: the blog, the legal pages, the 404 and the sign-in page (`.site`). Paper, ink
- * and one brand orange; flat surfaces separated by thin rules, a tight sans for headlines and an uppercase mono for
- * labels. The home page has its own sheet, styles/landing-home.css. Every colour lives in the tokens at the top.
+ * and one brand orange, bold Inter for headlines and rounded surfaces, as on the home page (docs/brand.md), which has its
+ * own sheet, styles/landing-home.css. Every colour lives in the tokens at the top.
  */
 @font-face { font-family: "Source Code Pro"; src: url("/fonts/source-code-pro.woff2") format("woff2"); font-weight: 200 900; font-display: swap; }
 
@@ -11,13 +11,15 @@
   --paper2: #fafaf8;
   --paper3: #e8e8de;
   --ink: #2b2723;
-  --ink2: #69695d;
-  --mute: #8b8b7d;
+  --ink2: #5f5f54;
+  --mute: #6f6f62;
   --ghost: #cfcfc2;
   --line: #d6d6c9;
   --line2: #b9b9aa;
   --brand: #ef4a1a;
-  --brand-deep: #c93a0f;
+  /* Behind white text: the brand orange itself is too light for it. */
+  --btn: #d63d11;
+  --btn-hover: #b93308;
   --brand-soft: #ffd8c6;
   /* The second accent: keywords and the few places that matter, about a fifth of the colour on a page. Orange stays
      the brand. */
@@ -48,9 +50,9 @@ html:has(.site) { background: #f3f3ee; }
     --paper2: #222120;
     --paper3: #2c2a27;
     --ink: #efece6;
-    --ink2: #aaa598;
-    --mute: #8e8a7e;
-    --ghost: #46433d;
+    --ink2: #b3aea1;
+    --mute: #9a9588;
+    --ghost: #35322d;
     --line: #36332f;
     --line2: #4b4741;
     --brand-soft: #5a2414;
@@ -68,30 +70,26 @@ html:has(.site) { background: #f3f3ee; }
 .lv-social svg { display: block; }
 
 /* shared type */
-.lv-eyebrow, .lv-mono-eyebrow { display: flex; align-items: center; gap: 12px; font: 400 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink2); }
-.lv-eyebrow::before, .lv-mono-eyebrow::before { content: ""; flex: none; width: 7px; height: 7px; background: var(--brand); }
+.lv-eyebrow { font: 600 15px var(--sans); color: var(--ink2); }
 
-/* buttons + inputs: mono uppercase labels, brand fill or outline */
-.lv-btn-terra, .lv-btn-light, .lv-btn-ghost { border: 1px solid transparent; border-radius: 999px; cursor: pointer; white-space: nowrap; font: 500 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; transition: background .25s, color .25s, border-color .25s; }
-.site .lv-btn-terra { padding: 13px 22px; background: var(--brand); color: #fff; }
-.site .lv-btn-terra:hover { background: var(--ink); }
-.site .lv-btn-light { padding: 9px 18px; border-color: var(--brand); background: transparent; color: var(--brand); }
-.site .lv-btn-light:hover { background: var(--brand); color: #fff; }
-.site .lv-btn-ghost { padding: 9px 16px; background: transparent; color: var(--ink2); }
+/* buttons: the landing's pills */
+.lv-btn-terra, .lv-btn-ghost { border: 1px solid transparent; border-radius: 999px; cursor: pointer; white-space: nowrap; font: 600 15px var(--sans); transition: background .25s, color .25s, border-color .25s; }
+.site .lv-btn-terra { padding: 10px 18px; background: var(--btn); color: #fff; }
+.site .lv-btn-terra:hover { background: var(--btn-hover); }
+.site .lv-btn-ghost { padding: 9px 12px; background: transparent; color: var(--ink2); font-weight: 400; }
 .site .lv-btn-ghost:hover { color: var(--ink); }
 
-/* nav */
-.lv-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 40; display: flex; align-items: center; gap: clamp(16px, 3vw, 48px); height: 68px; padding: 0 var(--gutter); background: transparent; border-bottom: 1px solid transparent; transition: background .4s, border-color .4s; }
-.lv-nav.is-scrolled, .lv-nav.is-menu { background: rgb(243 243 238 / .92); border-bottom-color: var(--line); backdrop-filter: blur(10px); }
-.site .lv-nav-brand { display: flex; align-items: center; gap: 10px; color: var(--ink); }
-.lv-nav-brand > span { font: 600 21px var(--sans); letter-spacing: -.04em; }
-.lv-nav-menus { min-width: 0; display: flex; align-items: center; margin-left: auto; }
-.lv-nav-trig { position: relative; height: 68px; display: flex; align-items: center; }
-.site .lv-nav-item { display: flex; align-items: center; gap: 7px; padding: 8px clamp(8px, 1vw, 14px); white-space: nowrap; color: var(--ink2); font: 400 12.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; transition: color .25s; }
-.site .lv-nav-item:hover { color: var(--brand); }
-.lv-nav-actions { flex: none; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-@media (max-width: 959px) { .lv-nav-trig.is-plain { display: none; } }
-@media (max-width: 719px) { .lv-nav-menus { display: none; } .lv-nav-actions { margin-left: auto; } .lv-nav-actions .lv-btn-ghost { display: none; } }
+/* nav: the landing's floating bar */
+.lv-nav { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 0; right: 0; z-index: 40; box-sizing: border-box; display: flex; align-items: center; gap: 28px; width: min(100% - 2 * clamp(16px, 4vw, 56px), 1160px); height: 58px; margin: 0 auto; padding: 0 7px 0 18px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper2); }
+.site .lv-nav-brand { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.lv-nav-brand > span { font: 800 20px var(--sans); letter-spacing: -.03em; }
+.lv-nav-menus { min-width: 0; display: flex; align-items: center; gap: 22px; }
+.site .lv-nav-item { white-space: nowrap; color: var(--ink2); font: 400 15px var(--sans); transition: color .25s; }
+.site .lv-nav-item:hover { color: var(--ink); }
+.lv-nav-actions { flex: none; display: flex; align-items: center; gap: 6px; margin-left: auto; white-space: nowrap; }
+@media (max-width: 860px) { .lv-nav-menus { display: none; } }
+@media (max-width: 480px) { .lv-nav { gap: 8px; padding-left: 14px; } .site .lv-nav-actions .lv-btn-ghost { padding-inline: 6px; } .site .lv-nav-actions .lv-btn-terra { padding-inline: 13px; } .lv-nav-actions { gap: 2px; } .lv-nav-actions > a { font-size: 14px; } }
+@media (max-width: 374px) { .lv-nav-actions .lv-btn-ghost { display: none; } }
 
 /* The second accent (blue): a keyword in a headline. */
 .lv-key { color: var(--blue); }
@@ -103,36 +101,31 @@ html:has(.site) { background: #f3f3ee; }
 .lv-foot-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 32px; align-items: start; }
 .lv-foot-brand { display: flex; flex-direction: column; gap: 14px; max-width: 360px; }
 .lv-foot-brand > span { display: flex; align-items: center; gap: 10px; color: var(--ink); }
-.lv-foot-brand > span > span { font: 600 22px var(--sans); letter-spacing: -.04em; }
+.lv-foot-brand > span > span { font: 800 22px var(--sans); letter-spacing: -.03em; }
 .lv-foot-brand p { font: 400 14px/1.6 var(--sans); color: var(--ink2); }
 .lv-foot-token { display: flex; flex-direction: column; gap: 8px; font: 400 13px var(--sans); }
 .site .lv-foot-token a { width: fit-content; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .site .lv-foot-token a:hover { color: var(--brand); }
 .lv-foot-token-ca { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .lv-foot-token code { font: 400 12px var(--mono); color: var(--ink2); overflow-wrap: anywhere; }
-.lv-foot-token button { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink2); font: 400 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.lv-foot-token button { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink2); font: 600 12px var(--sans); cursor: pointer; }
 .lv-foot-token button:hover { color: var(--brand); border-color: var(--brand); }
 .lv-foot-support { justify-self: end; display: flex; flex-direction: column; gap: 10px; }
-.site .lv-foot-support a { font: 500 18px var(--sans); letter-spacing: -.02em; color: var(--ink); }
+.site .lv-foot-support a { font: 700 18px var(--sans); letter-spacing: -.02em; color: var(--ink); }
 .site .lv-foot-support a:hover { color: var(--brand); }
-.lv-foot-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 36px 24px; padding-top: 32px; border-top: 1px solid var(--ink); }
+.lv-foot-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 36px 24px; padding-top: 32px; border-top: 1px solid var(--line); }
 .lv-foot-cols > div { display: flex; flex-direction: column; gap: 16px; }
-.lv-foot-cols h3 { font: 400 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink2); }
+.site .lv-foot-cols h3 { font: 700 14px var(--sans); letter-spacing: -.01em; }
 .lv-foot-cols ul { display: flex; flex-direction: column; gap: 12px; }
 .site .lv-foot-cols a { display: flex; align-items: center; gap: 9px; font: 400 14px var(--sans); color: var(--ink); }
 .site .lv-foot-cols a:hover { color: var(--brand); }
 .lv-foot-bottom { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; padding-top: 28px; border-top: 1px solid var(--line); }
 .lv-foot-bottom p { max-width: 620px; font: 400 12.5px/1.7 var(--sans); color: var(--mute); }
-.lv-foot-legal { display: flex; gap: 22px; flex-wrap: wrap; font: 400 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.lv-foot-legal { display: flex; gap: 8px 22px; flex-wrap: wrap; font: 400 13px var(--sans); }
 .site .lv-foot-legal a { color: var(--ink2); }
 .site .lv-foot-legal a:hover { color: var(--brand); }
-.lv-wordmark { pointer-events: none; user-select: none; padding: 0 var(--gutter) .14em; font: 600 clamp(88px, 21vw, 380px)/.8 var(--sans); letter-spacing: -.07em; text-align: center; white-space: nowrap; color: var(--brand); }
+.lv-wordmark { pointer-events: none; user-select: none; padding: 0 var(--gutter) .14em; font: 800 clamp(80px, 21vw, 380px)/.8 var(--sans); letter-spacing: -.055em; text-align: center; white-space: nowrap; color: var(--brand); }
 @media (max-width: 719px) { .lv-foot-support { justify-self: start; } }
-
-/* Dark overrides for the few colours written outside the tokens. They sit last so they beat the rules above. */
-@media (prefers-color-scheme: dark) {
-  .lv-nav.is-scrolled, .lv-nav.is-menu { background: rgb(26 25 23 / .92); }
-}
 
 /* ── The rest of the public site: blog, legal pages, 404 (`.site`, 2026-11-20) ─────────────────────────────────────
    Those pages were drawn with the app's older design system (serif titles, navy, gold) and looked like another
@@ -173,40 +166,46 @@ html:has(.site) { background: #f3f3ee; }
   --ds-font-mono: var(--mono);
   --ds-shadow-card: none;
   --ds-shadow-media: none;
-  --ds-radius-frame: 0;
-  --ds-radius-panel: 0;
+  --ds-radius-frame: 14px;
+  --ds-radius-panel: 18px;
+  --ds-radius-control: 999px;
 
   min-height: 100vh;
-  padding-top: 68px;
-  background: var(--paper);
+  /* The nav: 10px above it, 58px of it, and the page's own space below. */
+  padding-top: 76px;
+  background: radial-gradient(var(--ghost) 1px, transparent 1px) 0 0 / 22px 22px var(--paper);
   color: var(--ink);
   font-family: var(--sans);
   font-feature-settings: "ss01", "cv11";
 }
+/* Long reading gets plain paper: the dots would sit behind every line. */
+.site:has(.blog-prose, .legal-page) { background: var(--paper); }
 .site .marketing { background: transparent; }
-.site :is(h1, h2, h3) { font-family: var(--sans); font-weight: 500; letter-spacing: -.035em; color: var(--ink); }
-.site .blog-header h1, .site .blog-article-header h1, .site .legal-page h1 { font-weight: 500; letter-spacing: -.045em; line-height: .98; }
-.site .section-kicker { display: flex; align-items: center; gap: 12px; font: 400 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink2); }
-.site .section-kicker::before { content: ""; flex: none; width: 7px; height: 7px; background: var(--brand); }
+.site :is(h1, h2, h3) { font-family: var(--sans); font-weight: 700; letter-spacing: -.03em; color: var(--ink); }
+.site .blog-header h1, .site .blog-article-header h1, .site .legal-page h1 { font-weight: 800; letter-spacing: -.045em; line-height: 1.02; }
+.site .section-kicker { font: 600 15px var(--sans); letter-spacing: 0; text-transform: none; color: var(--ink2); }
+/* The older sheet's small labels were spaced capitals; here a label is a short line of bold text. */
+.site :is(.post-cover-label, .post-card-category, .blog .blog-article-category, .blog-toc-title, .blog-answer-label, .bk-title, .bk-callout-kicker, .bk-frame-no, .blog-cta-kicker, .blog-cta-inline-kicker) { font-family: var(--sans); font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.site :is(.post-card-category, .blog .blog-article-category, .blog-toc-title, .bk-title, .bk-callout-kicker) { color: var(--ink2); }
+.site .marketing .post-card :is(h2, h3) { font-weight: 700; letter-spacing: -.03em; }
+.site .blog-prose h2 { font-weight: 700; letter-spacing: -.03em; }
+.site .blog-prose h3 { font-weight: 700; letter-spacing: -.02em; }
 .site ::selection { background: var(--blue-soft); }
 /* Blue marks what matters in reading: links in a post or a policy, and the short answer at the top of a post. */
 .site :is(.blog-prose, .legal-page) a { color: var(--blue); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--blue) 40%, transparent); text-underline-offset: 3px; }
 .site :is(.blog-prose, .legal-page) a:hover { text-decoration-color: var(--blue); }
 .site .blog-answer { border-color: var(--blue); }
 .site .blog-answer-label { color: var(--blue); }
-.site .lv-nav { background: color-mix(in srgb, var(--paper) 92%, transparent); border-bottom-color: var(--line); backdrop-filter: blur(10px); }
-.site .lv-nav-item[aria-current="page"] { color: var(--brand); }
+.site .lv-nav-item[aria-current="page"] { color: var(--ink); font-weight: 600; }
 .site .lv-footer { margin-top: 48px; border-top: 1px solid var(--line); }
 /* Dark surfaces (covers, code, the storyboard, the closing call to action) wrote their light text as `--ds-marble-50`,
    which is now the page colour and turns dark in dark mode: inside them it is the light ink of a dark surface. */
 .site :is(.post-cover, .blog-run pre, .bk-storyboard, .blog-cta, .bk-callout-glyph, .bk-compare-label span) { --ds-marble-50: var(--char-ink); }
-/* The in-post call to action reads like the site's section labels: mono kicker with the brand square, ink link. */
-.site .blog-cta-link { background: var(--brand-deep); color: #fff; }
-.site .blog-cta-link:hover { background: var(--brand); }
+.site .blog-cta-link { background: var(--btn); color: #fff; }
+.site .blog-cta-link:hover { background: var(--btn-hover); }
 .site .blog-cta-inline { border-top-color: var(--ink); border-bottom-color: var(--line); }
-.site .blog-cta-inline-kicker { display: flex; align-items: center; gap: 10px; height: fit-content; white-space: nowrap; font: 400 11px var(--mono); letter-spacing: .12em; color: var(--ink2); }
-.site .blog-cta-inline-kicker::before { content: ""; flex: none; width: 7px; height: 7px; background: var(--brand); }
-.site .blog-cta-inline-title { font-family: var(--sans); font-weight: 500; font-size: 21px; letter-spacing: -.025em; color: var(--ink); }
+.site .blog-cta-inline-kicker { display: flex; align-items: center; gap: 10px; height: fit-content; white-space: nowrap; color: var(--ink2); }
+.site .blog-cta-inline-title { font-family: var(--sans); font-weight: 700; font-size: 21px; letter-spacing: -.025em; color: var(--ink); }
 .site .blog-cta-inline-title + p { color: var(--ink2); }
 .site .blog-prose .blog-cta-inline-link { color: var(--ink); text-decoration-color: var(--brand); text-decoration-thickness: 2px; }
 .site .blog-prose .blog-cta-inline-link:hover { color: var(--brand); text-decoration-color: var(--brand); }

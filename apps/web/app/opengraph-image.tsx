@@ -5,7 +5,6 @@ export const alt = `${BRAND}: the email finder for agencies that writes the emai
 export const size = OG_SIZE;
 export const contentType = "image/png";
 
-// The footer stays on the live domain until the move to ferre.to.
 export default function Image() {
-  return ogCard({ kicker: "Agency lead generation software", title: "The email finder for agencies that writes the email too.", footer: "ferreto.io" });
+  return ogCard({ kicker: "Agency lead generation software", title: "The email finder for agencies that writes the email too", keyword: "email finder", footer: "ferreto.io" });
 }

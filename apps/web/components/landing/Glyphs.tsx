@@ -1,7 +1,6 @@
 import { SOCIAL, type SocialKey } from "./icons";
 
-/** Logo "Open O": vòng hở 76° + chấm terracotta, dựng trên lưới 64. */
-/** Con chồn gõ laptop (`public/logo.svg`, có chuyển động). `size` là chiều cao; ảnh rộng gấp ~1.8. */
+/** The ferret at its laptop (`public/logo.svg`, which moves). `size` is the height; it is about 1.8 times as wide. */
 export function LogoMark({ size = 28 }: { size?: number }) {
   // SVG gains nothing from the image optimizer, so it stays a plain <img>.
   return <img src="/logo.svg" width={Math.round(size * LOGO_RATIO)} height={size} alt="" className="lv-logo" />;
