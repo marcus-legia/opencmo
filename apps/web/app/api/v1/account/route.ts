@@ -1,7 +1,8 @@
 import { rpcOrThrow, withApi } from "@/lib/api/handler";
-import { parseWallet, type Wallet } from "@/lib/billing/credits";
+import { parseWallet, withDays, type Wallet } from "@/lib/billing/credits";
 import { cmoPending } from "@/lib/cmo/pending";
 import { postPlanAsks } from "@/lib/cmo/plan-asks";
+import { postsPerDay } from "@/lib/cmo/read-posting-plan";
 
 export const dynamic = "force-dynamic";
 
@@ -30,11 +31,12 @@ type AccountSummary = {
  * Account summary đọc một snapshot database gồm credit, plan và quota UTC.
  */
 export const GET = withApi({}, async ({ supabase }) => {
-  const [summary, pending, wallet, asks] = await Promise.all([
+  const [summary, pending, wallet, asks, posts] = await Promise.all([
     rpcOrThrow<Omit<AccountSummary, "cmo_pending" | "wallet" | "post_plan_asks">>(supabase, "account_summary", {}),
     cmoPending(supabase),
     supabase.rpc("my_credits"),
     postPlanAsks(supabase),
+    postsPerDay(supabase).catch(() => null),
   ]);
-  return { ...summary, cmo_pending: pending, wallet: parseWallet(wallet.data), post_plan_asks: asks } satisfies AccountSummary;
+  return { ...summary, cmo_pending: pending, wallet: withDays(parseWallet(wallet.data), posts), post_plan_asks: asks } satisfies AccountSummary;
 });
