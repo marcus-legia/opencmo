@@ -14,6 +14,9 @@ insert into public.profiles (id, email, timezone, plan) values
   ('e3910000-0000-4000-8000-00000000000a', 'send-a@test.local', 'UTC', 'creator'),
   ('e3910000-0000-4000-8000-00000000000b', 'send-b@test.local', 'UTC', 'free')
 on conflict (id) do update set plan = excluded.plan;
+-- The day's count follows the founder's own day: a zone where midnight is far off, so "11 minutes ago" is today whenever this runs.
+update public.profiles set timezone = case when extract(hour from now() at time zone 'UTC') between 6 and 17 then 'UTC' else 'Etc/GMT-12' end
+where id = 'e3910000-0000-4000-8000-00000000000a';
 insert into public.credit_ledger (user_id, delta, reason) values ('e3910000-0000-4000-8000-00000000000a', 5000, 'test grant');
 insert into public.outreach_settings (user_id, per_day) values ('e3910000-0000-4000-8000-00000000000a', 2);
 insert into public.outreach_people (id, user_id, source, site, name, email, email_label, checked_at, state) values
