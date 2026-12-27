@@ -15,7 +15,7 @@ import os
 import re
 import time
 from collections.abc import Callable
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, as_completed, wait
 from datetime import UTC, datetime
 from typing import Any
 
@@ -65,6 +65,8 @@ def process(store: Any, task: Task) -> None:
     run_task(store, task, name="outreach-radar", failed=FAILED, body=_run)
 
 
+#: An address the founder typed, in their words.
+BY_FOUNDER = "you added it"
 #: Where an address printed on a profile or a page came from, in the founder's words (never which service).
 ON_PROFILE = "on their public profile"
 
@@ -115,13 +117,18 @@ def _person(zone_id: str, source: str, lead: Lead, choice: Choice, now: datetime
 def _run(ctx: TaskContext) -> None:
     store, task = ctx.store, ctx.task
     need = int((task.payload or {}).get("need") or 0)
+    mode = (task.payload or {}).get("mode")
+    if mode == "added":
+        _run_added(ctx)
+        return
     lurk_key = os.environ.get("LURK_API_KEY", "")
     if not lurk_key:
         raise TaskError(NOT_SET_UP)
     context = store.outreach_context(task.user_id)
     settings = context["settings"] or {}
     zones = zones_from(context)
-    if need <= 0 or not settings.get("enabled") or not zones:
+    # A search the founder asked for runs even when the mornings are switched off.
+    if need <= 0 or not (settings.get("enabled") or mode == "now") or not zones:
         ctx.complete(lambda: _finish(store, task, "short", {"off": True}))
         return
 
@@ -238,6 +245,72 @@ def _run(ctx: TaskContext) -> None:
     if reasons:
         detail["dropped"] = dict(sorted(reasons.items(), key=lambda kv: -kv[1])[:5])
     status = "enough" if found >= need else "short"
+    ctx.complete(lambda: _finish(store, task, status, detail))
+
+
+def _run_added(ctx: TaskContext) -> None:
+    """Businesses the founder added themselves: nothing is searched. The address they typed is checked; with none, or when it
+    does not work, their website is read for one. Someone the checker could not answer for stays as they are, and the next
+    run takes them."""
+    store, task = ctx.store, ctx.task
+    reoon_key = os.environ.get("REOON_API_KEY", "")
+    if not reoon_key:
+        raise TaskError(NOT_SET_UP)
+    blocks: set[str] = set(store.outreach_context(task.user_id).get("blocks") or ())
+    started = time.monotonic()
+    found = unanswered = 0
+    rows = store.outreach_added(task.id)
+
+    def blocked(email: str) -> bool:
+        email = email.lower()
+        return email in blocks or email.split("@")[-1] in blocks
+
+    with httpx.Client(timeout=httpx.Timeout(60.0, connect=10.0)) as api, web_client() as web:
+        reoon = Reoon(reoon_key, api)
+
+        def check(options: list[Candidate]) -> Choice:
+            return choose(options, reoon, has_mx=mx_lookup, invalid=store.email_is_invalid, blocked=blocked,
+                          add_invalid=lambda e: store.email_invalid_add(e, "reoon_invalid"))
+
+        def work(row: dict[str, Any]) -> Choice:
+            typed = row.get("email")
+            if typed:
+                choice = check([Candidate(typed, BY_FOUNDER)])
+                if choice.state != "dropped":
+                    return choice
+            emails = read_site(row["site"], lambda url: safe_get(url, web), mode="business")
+            if not emails.reachable:
+                return choice if typed else Choice(state="dropped", reason="site did not open")
+            options = [c for c in candidates(emails, row["site"], person_name=row.get("person_name")) if c.email != typed]
+            return check(options)
+
+        with ThreadPoolExecutor(max_workers=THREADS, thread_name_prefix="added") as pool:
+            pending = {pool.submit(work, row): row for row in rows}
+            for future in as_completed(pending):
+                row = pending[future]
+                if ctx.lost() or time.monotonic() - started > TIME_BUDGET:
+                    for other in pending:
+                        other.cancel()
+                    break
+                try:
+                    choice = future.result()
+                except TransientError:
+                    raise
+                except Exception:  # one stranger's site never ends the founder's run
+                    log.warning("Outreach radar: one added site could not be read", exc_info=True)
+                    choice = Choice(state="dropped", reason="site did not open")
+                if choice.state == "unchecked":
+                    unanswered += 1
+                    continue
+                lead = Lead(site=row["site"], name=row.get("name") or "", source_url=None, signal=row.get("signal") or "",
+                            mode="business", person_name=row.get("person_name"))
+                store.outreach_person_save(task.id, _person("", "founder", lead, choice, datetime.now(UTC)))
+                found += 1 if choice.email else 0
+
+    if ctx.lost():
+        return
+    status = "enough" if found == len(rows) else "short"
+    detail = {"added": len(rows), "with_address": found, "unanswered": unanswered, "reoon_checks": reoon.calls}
     ctx.complete(lambda: _finish(store, task, status, detail))
 
 

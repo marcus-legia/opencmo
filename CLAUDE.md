@@ -31,7 +31,7 @@ and presses Send; it leaves from their own Gmail.
 
 - **Customer (owner, 2026-12-26):** small agencies in the US and the UK that sell websites, ads or SEO to local
   businesses (the landing page says one to five people). Code, SQL and older docs say "founder" for the user; new copy and prompts speak to an agency.
-- **Email agent leads; Post comes with it.** Email (`/app/agents/email`: Drafts, Replies, Numbers, Radar, Settings) is
+- **Email agent leads; Post comes with it.** Email (`/app/agents/email`: Drafts, Replies, People, Numbers, Radar, Settings) is
   first in the app and on the landing page. Five Post agents write for the agency's own X, Threads, LinkedIn, Facebook
   and Reddit. The video editor is off in production (`lib/editor-flag.ts`); its code stays.
 - **Gone, do not bring back:** the Sales tab and its scan for people asking on social networks (`sales_scan`, reply

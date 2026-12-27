@@ -83,8 +83,8 @@ export function ApiKeys({ endpoint: configured, paid = false }: { endpoint?: str
     <div className="settings-card" data-testid="api-keys">
       <h2>API keys</h2>
       <p>
-        Connect Claude, Cursor or another MCP client to edit your clips. Generating media from a client still shows you the
-        price first. Anyone with a key can edit your projects and spend your credits: keep it private.
+        Connect Claude, Cursor or another MCP client to your Ferreto account. It shows you the price before anything that
+        costs credits. Anyone with a key can read and change your account and spend your credits: keep it private.
       </p>
       {paid ? null : <PaidPlanNote />}
       {created ? (

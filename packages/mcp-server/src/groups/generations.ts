@@ -39,6 +39,7 @@ const NEXT: Record<string, string> = {
 const CANCELLED_SPENT = "Cancelled after it was sent; its credits were spent.";
 
 registerGroup({
+  editor: true,
   tools: [
     {
       name: "get_generation",

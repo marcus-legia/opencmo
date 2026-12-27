@@ -45,6 +45,7 @@ const kitOutput = z.object({
 });
 
 registerGroup({
+  editor: true,
   tools: [
     {
       name: "get_explainer_kit",

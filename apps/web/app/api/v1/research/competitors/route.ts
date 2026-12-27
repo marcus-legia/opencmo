@@ -2,8 +2,7 @@ import { z } from "zod";
 
 import { ApiError } from "@/lib/api/errors";
 import { rpcOrThrow, withApi } from "@/lib/api/handler";
-import { nameFrom, offerFrom, priceFrom } from "@/lib/cmo/competitor-site";
-import { readSite, SiteError, type SiteSnapshot } from "@/lib/cmo/site";
+import { addCompetitor } from "@/lib/cmo/competitor-add";
 
 export const dynamic = "force-dynamic";
 // Reading a site is a few page fetches, each with its own timeout.
@@ -24,22 +23,7 @@ const body = z.object({
 // The CMO runs bucket (an allowlisted tuple in `rate_limit_hit`), not onboarding's: adding competitors must not use up
 // the founder's website reads.
 export const POST = withApi({ body, rateLimit: { bucket: "cmo-runs", limit: 60, windowSeconds: 3600 } }, async ({ supabase, body }) => {
-  let site: SiteSnapshot | null = null;
-  try {
-    site = await readSite(body.url);
-  } catch (error) {
-    // A site that will not open is still a competitor: keep the name and the address, with nothing read from it.
-    if (!(error instanceof SiteError) && !(error instanceof TypeError)) throw error;
-  }
-  const row = await rpcOrThrow<{ id: string; name: string; site: string }>(supabase, "competitor_add", {
-    p_url: site?.url ?? body.url,
-    p_name: body.name ?? (site ? nameFrom(site.pages[0]?.title ?? "") : null),
-    p_logo_url: site?.look?.logo_url || null,
-    p_price: site ? priceFrom(site) : null,
-    p_offer: site ? offerFrom(site) : null,
-    p_via: body.via,
-  });
-  return { id: row.id, name: row.name, site: row.site, read: site !== null };
+  return addCompetitor(supabase, body);
 });
 
 /** The competitors the founder keeps, for the left panel (RLS: their own rows). */

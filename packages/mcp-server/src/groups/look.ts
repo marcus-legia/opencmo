@@ -45,6 +45,7 @@ const tool = (name: string, title: string, op: LookOp, description: string, inpu
 });
 
 registerGroup({
+  editor: true,
   tools: [
     tool(
       "capture_frame",

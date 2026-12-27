@@ -31,6 +31,7 @@ import { moneyText, type Currency, type Money } from "@/lib/outreach/numbers";
 import { emailTail, senderMissing, type RadarView } from "@/lib/outreach/view";
 
 import { ConfirmSent } from "./ConfirmSent";
+import { PersonNotes } from "./PersonNotes";
 import { SendingPaused } from "./InboxHealth";
 import { DESK_ACTIONS, Desk, DeskEmpty, DeskHeader, DeskRow, DeskTabs, SHEET, SHEET_FIELD } from "./Desk";
 import type { PersonAction } from "./PeopleList";
@@ -388,6 +389,8 @@ function ConversationCard({
             />
           </Flip>
         ) : null}
+
+        {view.notes ? <PersonNotes key={c.id} personId={c.id} /> : null}
 
         <div className="flex flex-col gap-3" data-testid="our-messages">
           <p className="m-0 text-sm font-medium">{c.subject}</p>

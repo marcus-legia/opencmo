@@ -33,6 +33,7 @@ import {
 import { MailSettings } from "./MailSettings";
 import { EmailMark } from "./EmailToday";
 import { NumbersView } from "./NumbersView";
+import { PeopleBook } from "./PeopleBook";
 import { PeopleList, type PersonAction } from "./PeopleList";
 import { PlacePicker } from "./PlacePicker";
 import { useWork } from "./useWork";
@@ -50,10 +51,11 @@ const POLL_MS = 8000;
 /** With nothing running, a reply can still land: the page says it shows here as soon as someone writes back. */
 const IDLE_POLL_MS = 30_000;
 
-export type EmailTab = "drafts" | "replies" | "numbers" | "radar" | "settings";
+export type EmailTab = "drafts" | "replies" | "people" | "numbers" | "radar" | "settings";
 const EMAIL_TABS: { tab: EmailTab; label: string; href: string }[] = [
   { tab: "drafts", label: "Drafts", href: "/app/agents/email" },
   { tab: "replies", label: "Replies", href: "/app/agents/email/replies" },
+  { tab: "people", label: "People", href: "/app/agents/email/people" },
   { tab: "numbers", label: "Numbers", href: "/app/agents/email/numbers" },
   { tab: "radar", label: "Radar", href: "/app/agents/email/radar" },
   { tab: "settings", label: "Settings", href: "/app/agents/email/settings" },
@@ -225,7 +227,7 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
   };
 
   const panel =
-    tab === "settings" ? null : tab !== "radar" ? (
+    tab === "settings" || tab === "people" ? null : tab !== "radar" ? (
       <RadarPanel view={view} busy={busy} compact save={saveSettings} connectGmail={connectGmail} />
     ) : (
       <aside
@@ -373,6 +375,8 @@ export function EmailAgent({ tab }: { tab: EmailTab }) {
             <PeopleList view={view} busy={busy} act={act} connectGmail={connectGmail} resume={() => health("resume")} />
           ) : tab === "replies" ? (
             <ReplyList view={view} busy={busy} act={act} resume={() => health("resume")} />
+          ) : tab === "people" ? (
+            <PeopleBook />
           ) : (
             <NumbersView view={view} />
           )}

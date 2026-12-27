@@ -34,7 +34,9 @@ Deploy:
         OPENCMO_LOOK_TOKEN=...           # capture_frame & co.; same value as in `opencmo`
         OPENCMO_VOICE_ENABLED=1          # list voice tools; the worker holds the voice key
         OPENCMO_MOTION=modal             # explainers (preview_explainer, add_explainer); unset hides them
-        OPENCMO_ENV=production           # turns on the production-only guards (isProduction())
+        OPENCMO_ENV=production           # turns on the production-only guards (isProduction()) \
+        [OPENCMO_WATCH=1]                # competitors and notes; same value as on Vercel
+        [OPENCMO_EDITOR=1]               # the video editor's tools; same value as on Vercel
     modal deploy mcp_app.py            # prints the URL; OPENCMO_MCP_URL is it plus /mcp
 After changing only the secret, stop the warm container (`modal container stop -y <id>`): a deploy
 without code changes keeps it running with the old values.

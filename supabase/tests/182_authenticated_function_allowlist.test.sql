@@ -195,8 +195,20 @@ insert into allowed values
   ('outreach_reply_alerts_set(boolean)'),  -- 2026-12-25: an email when someone writes back, on or off
   ('outreach_person_later(uuid,date)'),  -- 2026-12-25: Not now, with the day they come back
   ('outreach_person_won(uuid,bigint,text)'),  -- 2026-12-26: Won, with what the customer is worth
+  -- 2026-12-27: competitors' customers, agencies behind the founder's list, notes on a person. Their own rows only.
+  ('competitor_ideas()'),
+  ('competitor_idea_hide(text)'),
+  ('competitor_customer_hide(uuid)'),
+  ('outreach_note_add(uuid,text,text)'),
+  ('outreach_note_remove(uuid)'),
   ('outreach_reply_draft_redo(uuid)'),  -- 2026-12-26: draft the answer to a reply again
   ('outreach_person_reopen(uuid)'),  -- 2026-12-25: undo Won, Done or Not now
+  ('outreach_people_add(jsonb)'),  -- 2026-12-26: businesses the founder adds to their list
+  ('outreach_search_now(integer)'),  -- 2026-12-26: a search the founder asks for, beside the morning's
+  ('outreach_book(text,text,integer,integer)'),  -- 2026-12-26: everyone in one list, what comes next first
+  ('outreach_book_person(text)'),  -- 2026-12-26: one person and what was said both ways
+  ('outreach_book_prices()'),  -- 2026-12-26: what a search and an added business cost at most
+  ('outreach_contact_check(text)'),  -- 2026-12-26: may the founder write to this address
   ('outreach_todo()'),  -- 2026-12-25: what waits on the founder in the Email agent, for the Feed
   ('outreach_demo_people()'),  -- demo mode: the free look's people, the address masked
   ('outreach_numbers(integer)'),  -- 2026-12-24: the Email agent's Numbers tab (cold outreach spec 07)

@@ -224,6 +224,7 @@ function toMcp(spec: ToolSpec): McpTool {
 }
 
 registerGroup({
+  editor: true,
   async toolsFor(ctx) {
     // The model catalog decides which generation tools exist, as for the Assistant.
     await loadCatalog(ctx.supabase);

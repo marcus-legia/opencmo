@@ -42,6 +42,13 @@ class OutreachMixin(_Http):
             "select": "zone_id,source,site,name,source_url,signal,person_name,email,email_source,backups",
         }).json()
 
+    def outreach_added(self, task_id: str) -> list[dict[str, Any]]:
+        """The businesses the founder added that this run checks (`outreach_added_start` gave each one to it)."""
+        return self._send("GET", "/rest/v1/outreach_people", idempotent=True, params={
+            "task_id": f"eq.{task_id}", "state": "eq.checking", "order": "created_at.asc", "limit": "50",
+            "select": "site,name,signal,person_name,email",
+        }).json()
+
     def outreach_radar_enqueue_due(self, limit: int = 200) -> int:
         """Queue today's run for every founder whose morning has come (the hourly clock)."""
         return int(self._rpc("outreach_radar_enqueue_due", {"p_limit": limit}, idempotent=False).json() or 0)

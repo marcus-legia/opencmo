@@ -158,6 +158,29 @@ export async function fetchPage(start: URL, resolve: Resolver = publicAddresses)
   throw new SiteError("That website redirects too many times.");
 }
 
+/**
+ * A site's robots.txt, with the same checks as `fetchPage` on every hop. "" when there is none (or an HTML
+ * page in its place); a site whose server fails is closed to readers until it answers (RFC 9309).
+ */
+export async function fetchRobots(origin: URL, resolve: Resolver = publicAddresses): Promise<string> {
+  let url = new URL("/robots.txt", origin);
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const { host } = checkHop(url);
+    const response = await get(url, await resolve(host), "text/plain");
+    if (response.status >= 300 && response.status < 400 && response.headers.location) {
+      response.body.resume();
+      url = new URL(response.headers.location, url);
+      continue;
+    }
+    if (response.status !== 200 || String(response.headers["content-type"] ?? "").includes("html")) {
+      response.body.resume();
+      return response.status >= 500 ? "User-agent: *\nDisallow: /" : "";
+    }
+    return readCapped(response.body);
+  }
+  return "";
+}
+
 const RASTER = /^image\/(?:png|x-icon|vnd\.microsoft\.icon|jpeg|gif|webp)\b/;
 const ICON_BYTES = 200_000;
 
