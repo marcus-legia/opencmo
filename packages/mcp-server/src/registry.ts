@@ -95,6 +95,8 @@ export type McpResourceTemplate = {
 export type McpGroup = {
   /** The video editor's: left out wherever the editor itself is off (`lib/editor-flag.ts`). */
   editor?: boolean;
+  /** Another switch the group sits behind; read once, when the group registers. */
+  live?: () => boolean;
   tools?: McpTool[];
   /** Tools built per request (after the catalog is loaded); names must not clash with static ones. */
   toolsFor?: (ctx: McpToolContext) => Promise<McpTool[]>;
@@ -116,7 +118,7 @@ function add<T>(map: Map<string, T>, key: string, value: T, kind: string): void 
 }
 
 export function registerGroup(group: McpGroup): void {
-  if (group.editor && !editorLive()) return;
+  if ((group.editor && !editorLive()) || group.live?.() === false) return;
   for (const tool of group.tools ?? []) {
     if (tool.costsCredits && !tool.price) throw new Error(`MCP tool "${tool.name}" costs credits but has no price step.`);
     add(tools, tool.name, tool, "tool");

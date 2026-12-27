@@ -18,6 +18,7 @@ import { wakeWorker } from "@/lib/modal";
 import { ADD_MAX, BOOK_VIEWS, addedText, entryText, nextStep, readAdded, readBook, readBookPerson, readPrices, stageText, type BookPerson, type BookPrices } from "@/lib/outreach/book";
 import { CURRENCIES, WORTH_MAX_CENTS, moneyText } from "@/lib/outreach/numbers";
 import { SITE_URL } from "@/lib/site";
+import { watchLive } from "@/lib/watch/flag";
 
 import { errorResult, registerGroup, type McpPrompt, type McpQuote, type McpResult, type McpTool, type McpToolContext } from "../registry";
 
@@ -64,6 +65,14 @@ function person(p: BookPerson): Record<string, unknown> {
 
 async function detail(ctx: McpToolContext, who: string) {
   return readBookPerson(await rpc(ctx, "outreach_book_person", { p_who: who }));
+}
+
+/** What the founder keeps in mind about them (`add_note`), the newest first. */
+async function notesOn(ctx: McpToolContext, id: string) {
+  if (!watchLive()) return [];
+  const { data, error } = await ctx.supabase.from("outreach_notes").select("body, via, created_at").eq("user_id", ctx.userId).eq("person_id", id).order("created_at", { ascending: false }).limit(100);
+  if (error) throw apiErrorFromPostgrest(error);
+  return ((data ?? []) as { body: string; via: string; created_at: string }[]).map((n) => ({ on: n.created_at.slice(0, 10), note: n.body, written_by: n.via === "claude" ? "Claude" : "the user" }));
 }
 
 const NOT_FOUND = "Nobody on the list matches that. Use find_customers to look them up, or add_customers to add them.";
@@ -163,8 +172,10 @@ const tools: McpTool[] = [
     async run(input, ctx) {
       const p = await detail(ctx, input.who);
       if (!p) return errorResult(NOT_FOUND);
+      const notes = await notesOn(ctx, p.id);
       return structured({
         ...person(p),
+        ...(notes.length ? { notes } : {}),
         ...(p.draft ? { first_email: p.draft } : {}),
         history: p.history.map((h) => ({
           on: h.at.slice(0, 10), what: entryText(h),
@@ -222,7 +233,9 @@ const tools: McpTool[] = [
       const p = await detail(ctx, whom);
       if (!p) return errorResult(NOT_FOUND);
       if (outcome === "not_now") await rpc(ctx, "outreach_person_later", { p_person: p.id, p_on: come_back_on });
-      else if (outcome === "won") await rpc(ctx, "outreach_person_won", { p_person: p.id, p_cents: amount === undefined ? null : Math.round(amount * 100), p_currency: currency ?? null });
+      else if (outcome === "won")
+        // No amount said: one already on record stays.
+        await rpc(ctx, "outreach_person_won", { p_person: p.id, p_cents: amount === undefined ? (p.worth?.cents ?? null) : Math.round(amount * 100), p_currency: currency ?? p.worth?.currency ?? null });
       else if (outcome === "closed") await rpc(ctx, "outreach_person_close", { p_person: p.id });
       else await rpc(ctx, "outreach_person_decide", { p_person: p.id, p_choice: outcome === "skipped" ? "skip" : "not_fit", p_reason: null });
       const after = await detail(ctx, p.id);
@@ -315,6 +328,7 @@ const prompts: McpPrompt[] = [
     arguments: [{ name: "competitor", description: "The competitor's website", required: true }],
     render: ({ competitor }) => [
       `Find the customers of ${competitor} that could become mine.`,
+      ...(watchLive() ? ["If list_competitors names it, start with find_competitor_customers: Ferreto has read its pages already."] : []),
       "Read only its public pages yourself: customer stories, case studies, portfolio, testimonials. List each business it names, with its website and the page where you saw it. Leave out any you cannot find a website for, and never guess one.",
       "Run check_contact on each, and leave out the ones I should not write to.",
       "Show me the list and let me pick. Add only the ones I pick with add_customers, with a one-line note on what the competitor did for them, and show me the price first.",

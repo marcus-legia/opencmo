@@ -3,6 +3,7 @@ import "server-only";
 import { ApiError } from "@/lib/api/errors";
 import type { SupabaseClient } from "@/lib/api/handler";
 import { servicesOf } from "@/lib/cmo/services";
+import { watchLive } from "@/lib/watch/flag";
 
 import { readSending } from "./health";
 import { readMoney, readNumbers } from "./numbers";
@@ -328,6 +329,7 @@ export async function loadRadar(
   }
   const zoneName = new Map(zoneRows.map((z) => [z.id, z.who]));
   return {
+    notes: watchLive(),
     settings: s
       ? {
           enabled: s.enabled,

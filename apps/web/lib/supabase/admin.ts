@@ -15,7 +15,8 @@ import { createClient } from "@supabase/supabase-js";
  * usage, messages, tool calls and settlement for the user the route verified), and caption translation
  * refunds (`lib/editor/captions-run.ts`: after the server's own LLM call failed), and the health probe
  * (`lib/ops/health.ts`: the oldest queued job's timestamp, nothing a request can steer), and the founder-failure
- * alert (`app/api/cron/failures`: grouped failure counts for Sentry, behind `CRON_SECRET`). Không bao giờ
+ * alert (`app/api/cron/failures`: grouped failure counts for Sentry, behind `CRON_SECRET`), and the competitor watch
+ * (`lib/watch/run.ts`: the hourly cron, and "Check now" once the route has read the competitor as the founder). Không bao giờ
  * import từ component, kể cả server component: chỉ cần một lần lỡ tay bọc nó
  * vào code chạy phía client là khóa này ra ngoài. `server-only` ở trên là chốt
  * cứng cho đúng câu đó.

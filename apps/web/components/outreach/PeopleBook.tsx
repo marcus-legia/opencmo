@@ -36,8 +36,9 @@ import { moneyText } from "@/lib/outreach/numbers";
 import { cn } from "@/lib/utils";
 
 import { DeskEmpty, DeskTabs } from "./Desk";
+import { PersonNotes } from "./PersonNotes";
 
-type Page = Book & { price: number | null; claude: string | null };
+type Page = Book & { price: number | null; claude: string | null; notes: boolean };
 
 const POLL_MS = 8000;
 const EMPTY: Record<BookView, string> = {
@@ -211,7 +212,7 @@ export function PeopleBook() {
       </Sheet>
       <Sheet open={openPerson !== null} onOpenChange={(on) => (on ? undefined : setOpenPerson(null))}>
         <SheetContent aria-describedby={undefined} className="sm:w-[460px]" data-testid="people-sheet">
-          {openPerson ? <Person key={openPerson.id} person={openPerson} /> : null}
+          {openPerson ? <Person key={openPerson.id} person={openPerson} notes={page.notes} /> : null}
         </SheetContent>
       </Sheet>
       <Sheet open={claude} onOpenChange={setClaude}>
@@ -289,7 +290,7 @@ function Row({ person: p, onOpen }: { person: BookPerson; onOpen: () => void }) 
 }
 
 /** One person: who they are, then everything said so far, oldest first. */
-function Person({ person }: { person: BookPerson }) {
+function Person({ person, notes }: { person: BookPerson; notes: boolean }) {
   const [detail, setDetail] = useState<BookDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -327,6 +328,7 @@ function Person({ person }: { person: BookPerson }) {
           {p.why ? <><dt>Why</dt><dd>{p.why}</dd></> : null}
           {p.note ? <><dt>Your note</dt><dd>{p.note}</dd></> : null}
         </dl>
+        {notes ? <PersonNotes personId={person.id} /> : null}
         {error ? <Alert>{error}</Alert> : null}
         {detail ? (
           <ol className="m-0 flex list-none flex-col gap-4 border-t p-0 pt-5" data-testid="people-history">

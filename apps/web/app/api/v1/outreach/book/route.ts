@@ -4,6 +4,7 @@ import { rpcOrThrow, withApi } from "@/lib/api/handler";
 import { mcpEndpoint } from "@/lib/cmo/connect";
 import { wakeWorker } from "@/lib/modal";
 import { ADD_MAX, BOOK_VIEWS, readAdded, readBook, readPrices } from "@/lib/outreach/book";
+import { watchLive } from "@/lib/watch/flag";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export const GET = withApi({}, async ({ supabase, request }) => {
     rpcOrThrow<unknown>(supabase, "outreach_book", { p_view: view, p_query: q || null, p_limit: PAGE, p_offset: offset }),
     rpcOrThrow<unknown>(supabase, "outreach_book_prices", {}),
   ]);
-  return { ...readBook(book), price: readPrices(prices)?.add ?? null, claude: mcpEndpoint() };
+  return { ...readBook(book), price: readPrices(prices)?.add ?? null, claude: mcpEndpoint(), notes: watchLive() };
 });
 
 const AddBody = z.object({

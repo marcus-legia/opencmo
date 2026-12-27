@@ -195,6 +195,12 @@ insert into allowed values
   ('outreach_reply_alerts_set(boolean)'),  -- 2026-12-25: an email when someone writes back, on or off
   ('outreach_person_later(uuid,date)'),  -- 2026-12-25: Not now, with the day they come back
   ('outreach_person_won(uuid,bigint,text)'),  -- 2026-12-26: Won, with what the customer is worth
+  -- 2026-12-27: competitors' customers, agencies behind the founder's list, notes on a person. Their own rows only.
+  ('competitor_ideas()'),
+  ('competitor_idea_hide(text)'),
+  ('competitor_customer_hide(uuid)'),
+  ('outreach_note_add(uuid,text,text)'),
+  ('outreach_note_remove(uuid)'),
   ('outreach_reply_draft_redo(uuid)'),  -- 2026-12-26: draft the answer to a reply again
   ('outreach_person_reopen(uuid)'),  -- 2026-12-25: undo Won, Done or Not now
   ('outreach_people_add(jsonb)'),  -- 2026-12-26: businesses the founder adds to their list

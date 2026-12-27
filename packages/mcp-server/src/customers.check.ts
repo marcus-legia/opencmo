@@ -10,6 +10,7 @@ process.env.OPENCMO_WEB_URL = "https://ferreto.test/";
 // Read when the groups register, so before they are imported.
 process.env.VERCEL_ENV = "production";
 delete process.env.OPENCMO_EDITOR;
+delete process.env.OPENCMO_WATCH;
 
 const ID = "33333333-3333-4333-8333-333333333333";
 const SECRET = "how the radar found them";
@@ -88,6 +89,9 @@ async function main() {
   assert.match((await call("log_outcome", { who: ID, outcome: "won", amount: 900 })).text, /together/);
   await call("log_outcome", { who: ID, outcome: "won", amount: 900.5, currency: "USD" });
   assert.deepEqual(calls[1], { name: "outreach_person_won", args: { p_person: ID, p_cents: 90050, p_currency: "USD" } });
+  answers.outreach_book_person = { ...row, stage: "won", won_cents: 90050, won_currency: "USD" };
+  await call("log_outcome", { who: ID, outcome: "won" });
+  assert.deepEqual(calls[1]?.args, { p_person: ID, p_cents: 90050, p_currency: "USD" }, "said again without the amount: the recorded one stays");
   answers.outreach_person_close = new Error("You did not write to them yet.");
   assert.equal((await call("log_outcome", { who: ID, outcome: "closed" })).text, "You did not write to them yet.", "the database's own sentence reaches Claude");
 

@@ -7749,6 +7749,183 @@ $_$;
 
 
 --
+-- Name: competitor_customer_hide(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.competitor_customer_hide(p_customer uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  update public.competitor_customers set hidden_at = now() where id = p_customer and user_id = public.require_user();
+  if not found then raise exception 'That business is no longer on this list.' using errcode = 'P0002'; end if;
+end;
+$$;
+
+
+--
+-- Name: competitor_customer_save(uuid, text, text, jsonb, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.competitor_customer_save(p_customer uuid, p_error text, p_credit text DEFAULT NULL::text, p_signals jsonb DEFAULT '[]'::jsonb, p_email text DEFAULT NULL::text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_row public.competitor_customers;
+  v_name text;
+begin
+  select * into v_row from public.competitor_customers where id = p_customer for update;
+  if not found or v_row.gone_at is not null then return; end if;
+  if p_error is not null then
+    update public.competitor_customers set last_error = left(p_error, 200), next_read_at = now() + interval '7 days' where id = p_customer;
+    return;
+  end if;
+  update public.competitor_customers set read_at = now(), last_error = null, signals = p_signals, email = p_email,
+    next_read_at = now() + interval '14 days' where id = p_customer;
+  if p_credit is not null then
+    update public.competitor_customers set how = 'credit', evidence = left(p_credit, 400), evidence_url = 'https://' || site || '/',
+      missing_since = null, next_read_at = now() + interval '7 days'
+    where id = p_customer;
+  elsif v_row.how = 'credit' and v_row.missing_since is null then
+    update public.competitor_customers set missing_since = now(), next_read_at = now() + interval '3 days' where id = p_customer;
+  elsif v_row.how = 'credit' and v_row.missing_since <= now() - interval '70 hours' then
+    update public.competitor_customers set gone_at = now() where id = p_customer;
+    select name into v_name from public.competitors where id = v_row.competitor_id;
+    insert into public.competitor_events (user_id, competitor_id, kind, url, text, site)
+    values (v_row.user_id, v_row.competitor_id, 'credit_gone', v_row.evidence_url,
+      left(v_row.site || ' no longer names ' || v_name || '. It used to say: ' || v_row.evidence, 600), v_row.site);
+  elsif v_row.how = 'credit' then
+    update public.competitor_customers set next_read_at = now() + interval '1 day' where id = p_customer;
+  end if;
+end;
+$$;
+
+
+--
+-- Name: competitor_customer_site(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.competitor_customer_site(p_customer uuid, p_site text, p_error text DEFAULT NULL::text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_row public.competitor_customers;
+begin
+  select * into v_row from public.competitor_customers where id = p_customer for update;
+  if not found or v_row.site is not null then return; end if;
+  if p_error is not null then
+    update public.competitor_customers set last_error = left(p_error, 200), next_read_at = now() + interval '7 days' where id = p_customer;
+  elsif p_site is null then
+    -- The story names no website: nothing more to read, unless the founder asks for a check.
+    update public.competitor_customers set last_error = null, read_at = now(), next_read_at = 'infinity' where id = p_customer;
+  elsif exists (select 1 from public.competitor_customers where competitor_id = v_row.competitor_id and (key = p_site or site = p_site)) then
+    -- Hidden, not deleted: the story is still on their page, and would be news again next week.
+    update public.competitor_customers set hidden_at = now(), next_read_at = 'infinity' where id = p_customer;
+  else
+    update public.competitor_customers set site = p_site, last_error = null, next_read_at = now() where id = p_customer;
+  end if;
+end;
+$$;
+
+
+--
+-- Name: competitor_idea_hide(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.competitor_idea_hide(p_site text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  update public.site_makers set hidden = true where user_id = public.require_user() and maker_site = lower(btrim(p_site));
+end;
+$$;
+
+
+--
+-- Name: competitor_ideas(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.competitor_ideas() RETURNS TABLE(site text, name text, businesses integer, examples text[])
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+begin
+  if not public.outreach_open() then return; end if;
+  return query
+  select m.maker_site, (array_agg(m.maker_name order by m.created_at))[1], count(*)::int, (array_agg(m.site order by m.created_at desc))[1:3]
+  from public.site_makers m
+  where m.user_id = v_user and m.maker_site is not null and not m.hidden
+    and not exists (select 1 from public.competitors c where c.user_id = v_user and c.site = m.maker_site)
+    -- The founder's own signature on a customer's website.
+    and not exists (select 1 from public.outreach_mailboxes b where b.user_id = v_user and split_part(b.address, '@', 2) = m.maker_site)
+  group by m.maker_site order by count(*) desc, max(m.created_at) desc limit 12;
+end;
+$$;
+
+
+--
+-- Name: competitor_page_save(uuid, text, jsonb, jsonb, text[], jsonb, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.competitor_page_save(p_page uuid, p_error text, p_lines jsonb DEFAULT NULL::jsonb, p_events jsonb DEFAULT '[]'::jsonb, p_more text[] DEFAULT '{}'::text[], p_customers jsonb DEFAULT '[]'::jsonb, p_claim timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_page public.competitor_pages;
+  v_known boolean;
+  v_soon boolean;
+begin
+  select * into v_page from public.competitor_pages where id = p_page for update;
+  if not found or v_page.next_read_at <> p_claim then return; end if;
+  if p_error is not null then
+    update public.competitor_pages set last_error = left(p_error, 200) where id = p_page;
+    return;
+  end if;
+  v_known := v_page.first_read_at is not null;
+  -- A line that went missing is looked at again in three days: gone needs two readings.
+  v_soon := exists (select 1 from jsonb_array_elements(p_lines) l where l ? 'm' and not coalesce((l->>'g')::boolean, false));
+  update public.competitor_pages set lines = p_lines, first_read_at = coalesce(first_read_at, now()), last_read_at = now(),
+    last_error = null, next_read_at = now() + case when v_soon then interval '3 days' else interval '7 days' end
+  where id = p_page;
+
+  if v_known then
+    insert into public.competitor_events (user_id, competitor_id, kind, url, text)
+    select v_page.user_id, v_page.competitor_id, e->>'kind', v_page.url, left(e->>'text', 600)
+    from jsonb_array_elements(p_events) e;
+  end if;
+
+  insert into public.competitor_pages (user_id, competitor_id, url)
+  select v_page.user_id, v_page.competitor_id, u from unnest(p_more) with ordinality as x(u, n)
+  where char_length(u) <= 1000
+    and not exists (select 1 from public.competitor_pages k where k.competitor_id = v_page.competitor_id and k.url = u)
+  order by n limit greatest(0, 8 - (select count(*) from public.competitor_pages where competitor_id = v_page.competitor_id))
+  on conflict do nothing;
+
+  with fresh as (
+    insert into public.competitor_customers (user_id, competitor_id, key, name, site, how, evidence, evidence_url)
+    select v_page.user_id, v_page.competitor_id, left(x.c->>'key', 260), left(x.c->>'name', 200), x.c->>'site', x.c->>'how',
+      left(x.c->>'evidence', 400), left(x.c->>'url', 1000)
+    from jsonb_array_elements(p_customers) with ordinality as x(c, n)
+    where not exists (select 1 from public.competitor_customers k
+      where k.competitor_id = v_page.competitor_id and k.key = left(x.c->>'key', 260))
+    order by x.n limit greatest(0, 80 - (select count(*) from public.competitor_customers where competitor_id = v_page.competitor_id))
+    on conflict (competitor_id, key) do nothing
+    returning name, site, evidence
+  )
+  insert into public.competitor_events (user_id, competitor_id, kind, url, text, site)
+  select v_page.user_id, v_page.competitor_id, 'new_customer', v_page.url, left(name || ': ' || evidence, 600), site
+  from fresh where v_known;
+end;
+$$;
+
+
+--
 -- Name: competitor_remove(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7759,6 +7936,91 @@ CREATE FUNCTION public.competitor_remove(p_id uuid) RETURNS boolean
 begin
   delete from public.competitors c where c.id = p_id and c.user_id = public.require_user();
   return found;
+end;
+$$;
+
+
+--
+-- Name: competitor_watch_claim(integer, integer, uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.competitor_watch_claim(p_limit integer, p_each integer DEFAULT 12, p_competitor uuid DEFAULT NULL::uuid, p_again boolean DEFAULT true) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_out jsonb;
+begin
+  insert into public.competitor_pages (user_id, competitor_id, url)
+  select c.user_id, c.id, 'https://' || c.site || '/' from public.competitors c
+  where (p_competitor is null or c.id = p_competitor) and public.cmo_paid(c.user_id)
+    and not exists (select 1 from public.competitor_pages p where p.competitor_id = c.id)
+  on conflict do nothing;
+
+  -- Businesses whose website that competitor signed, seen before it was one.
+  insert into public.competitor_customers (user_id, competitor_id, key, name, site, how, evidence, evidence_url)
+  select c.user_id, c.id, m.site, coalesce(nullif((select o.name from public.outreach_people o where o.user_id = m.user_id and o.site = m.site), ''), m.site),
+    m.site, 'credit', coalesce(nullif(m.evidence, ''), 'Signed by ' || m.maker_name), 'https://' || m.site || '/'
+  from public.competitors c join public.site_makers m on m.user_id = c.user_id and m.maker_site = c.site
+  where (p_competitor is null or c.id = p_competitor) and public.cmo_paid(c.user_id)
+    and not exists (select 1 from public.competitor_customers x where x.competitor_id = c.id and (x.key = m.site or x.site = m.site))
+  on conflict do nothing;
+
+  if p_competitor is null then
+    insert into public.site_makers (user_id, site)
+    select p.user_id, p.site from public.outreach_people p
+    where p.state <> 'dropped' and public.cmo_paid(p.user_id)
+      and exists (select 1 from public.outreach_settings s where s.user_id = p.user_id)
+      and not exists (select 1 from public.site_makers m where m.user_id = p.user_id and m.site = p.site)
+    order by p.created_at desc limit 500
+    on conflict do nothing;
+  end if;
+
+  with due as (
+    select 'page' as kind, p.id::text as id, p.user_id, p.competitor_id, p.next_read_at, 0 as rank
+    from public.competitor_pages p
+    where case when p_competitor is null then p.next_read_at <= now()
+      else p.competitor_id = p_competitor and (p.next_read_at <= now()
+        or (p_again and coalesce(p.last_read_at, '-infinity') < now() - interval '10 minutes')) end
+    union all
+    select 'customer', c.id::text, c.user_id, c.competitor_id, c.next_read_at, 1
+    from public.competitor_customers c
+    where c.hidden_at is null and c.gone_at is null and (c.site is not null or c.how = 'case_study')
+      and case when p_competitor is null then c.next_read_at <= now()
+        else c.competitor_id = p_competitor and (c.next_read_at <= now()
+          or (p_again and coalesce(c.read_at, '-infinity') < now() - interval '10 minutes')) end
+    union all
+    select 'site', m.site, m.user_id, null, m.next_read_at, 2
+    from public.site_makers m where p_competitor is null and m.next_read_at <= now()
+  ), lined as (
+    select d.*, row_number() over (partition by d.user_id, d.rank order by d.next_read_at) as nth
+    from due d where public.cmo_paid(d.user_id) and not public.cmo_paused(d.user_id)
+  ), ranked as (
+    select l.*, row_number() over (partition by l.user_id order by l.nth, l.rank) as n from lined l
+  ), picked as (
+    -- One page, one customer, one business on the list, and round again: a busy hour never starves one kind of work.
+    select * from ranked where n <= greatest(1, least(coalesce(p_each, 12), 100))
+    order by row_number() over (partition by rank order by next_read_at), rank limit greatest(1, least(coalesce(p_limit, 50), 200))
+  ), pages as (
+    update public.competitor_pages p set next_read_at = now() + interval '1 day'
+    from picked k where k.kind = 'page' and p.id::text = k.id and p.next_read_at = k.next_read_at
+    returning jsonb_build_object('kind', 'page', 'id', p.id, 'user', p.user_id, 'competitor', p.competitor_id,
+      'url', p.url, 'lines', p.lines, 'baseline', p.first_read_at is null,
+      'claim', p.next_read_at) as j
+  ), customers as (
+    update public.competitor_customers c set next_read_at = now() + interval '1 day'
+    from picked k where k.kind = 'customer' and c.id::text = k.id and c.next_read_at = k.next_read_at
+    returning jsonb_build_object('kind', 'customer', 'id', c.id, 'user', c.user_id, 'competitor', c.competitor_id,
+      'customer', c.name, 'site', c.site, 'how', c.how, 'evidenceUrl', c.evidence_url) as j
+  ), sites as (
+    update public.site_makers m set next_read_at = now() + interval '1 day'
+    from picked k where k.kind = 'site' and m.user_id = k.user_id and m.site = k.id and m.next_read_at = k.next_read_at
+    returning jsonb_build_object('kind', 'site', 'user', m.user_id, 'site', m.site) as j
+  ), work as (select j from pages union all select j from customers union all select j from sites)
+  select coalesce(jsonb_agg(w.j || case when c.id is null then '{}'::jsonb
+    else jsonb_build_object('name', c.name, 'domain', c.site) end), '[]'::jsonb)
+  into v_out from work w left join public.competitors c on c.id = (w.j->>'competitor')::uuid;
+  return v_out;
 end;
 $$;
 
@@ -13066,6 +13328,7 @@ begin
     when v_hit.rank = 5 then 'customer'
     when v_hit.rank = 6 then 'contacted_recently'
     when v_hit.rank = 7 then 'in_conversation'
+    when v_hit.rank = 9 and v_hit.last_at is not null then 'contacted_recently'
     when v_hit.id is not null then 'ok'
     else 'unknown' end;
   return jsonb_build_object('allowed', case when v_reason in ('ok', 'in_conversation') then true when v_reason = 'unknown' then null else false end,
@@ -13577,6 +13840,53 @@ begin
   insert into public.outreach_senders (user_id, address) values (p_user, lower(btrim(p_address))) on conflict do nothing;
   perform public.account_fee_take(p_user, p_user, 'mailbox_day', 'Gmail');
   return case when v_old is distinct from p_account then v_old end;
+end;
+$$;
+
+
+--
+-- Name: outreach_note_add(uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_note_add(p_person uuid, p_body text, p_via text DEFAULT 'app'::text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_user uuid := public.require_user();
+  v_id uuid;
+begin
+  if not public.outreach_open() then
+    raise exception 'Add credits to open your customers.' using errcode = 'P0402';
+  end if;
+  if char_length(coalesce(btrim(p_body), '')) not between 1 and 1000 then
+    raise exception 'A note is 1 to 1,000 characters.' using errcode = '22023';
+  end if;
+  if coalesce(p_via, '') not in ('app', 'claude') then
+    raise exception 'Unknown source.' using errcode = '22023';
+  end if;
+  perform 1 from public.outreach_people where id = p_person and user_id = v_user for update;
+  if not found then raise exception 'That person is no longer on your list.' using errcode = 'P0002'; end if;
+  if (select count(*) from public.outreach_notes where person_id = p_person) >= 100 then
+    raise exception 'Keep at most 100 notes on one person.' using errcode = 'P0001';
+  end if;
+  insert into public.outreach_notes (user_id, person_id, body, via) values (v_user, p_person, btrim(p_body), p_via) returning id into v_id;
+  return v_id;
+end;
+$$;
+
+
+--
+-- Name: outreach_note_remove(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.outreach_note_remove(p_note uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  delete from public.outreach_notes where id = p_note and user_id = public.require_user();
+  return found;
 end;
 $$;
 
@@ -18285,7 +18595,10 @@ begin
       or (p_bucket = 'composer' and p_limit = 120 and p_window_seconds = 3600)
       -- Reads the Composer pays a provider for (a sub not in the week's cache, the founder's post search): a paid
       -- account only, 30 a day (security review 2026-11-25).
-      or (p_bucket = 'composer-read' and p_limit = 30 and p_window_seconds = 86400);
+      or (p_bucket = 'composer-read' and p_limit = 30 and p_window_seconds = 86400)
+      -- 20270228020000: "Check now" on Competitors opens other people's websites; Claude's reads and writes over MCP.
+      or (p_bucket = 'watch-check' and p_limit = 30 and p_window_seconds = 3600)
+      or (p_bucket = 'mcp-competitors' and p_limit = 600 and p_window_seconds = 3600);
   end if;
 
   if not v_allowed then
@@ -21880,6 +22193,33 @@ CREATE FUNCTION public.signup_credits() RETURNS integer
 
 
 --
+-- Name: site_maker_save(uuid, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.site_maker_save(p_user uuid, p_site text, p_error text, p_maker_site text DEFAULT NULL::text, p_maker_name text DEFAULT NULL::text, p_evidence text DEFAULT NULL::text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if p_error is not null then
+    update public.site_makers set next_read_at = now() + interval '14 days' where user_id = p_user and site = p_site;
+    return;
+  end if;
+  update public.site_makers set maker_site = p_maker_site, maker_name = left(p_maker_name, 80), evidence = left(p_evidence, 400),
+    hidden = exists (select 1 from public.site_makers h where h.user_id = p_user and h.maker_site = p_maker_site and h.hidden),
+    next_read_at = now() + interval '30 days'
+  where user_id = p_user and site = p_site;
+  if not found or p_maker_site is null then return; end if;
+  insert into public.competitor_customers (user_id, competitor_id, key, name, site, how, evidence, evidence_url)
+  select p_user, c.id, p_site, coalesce(nullif((select o.name from public.outreach_people o where o.user_id = p_user and o.site = p_site), ''), p_site),
+    p_site, 'credit', left(p_evidence, 400), 'https://' || p_site || '/'
+  from public.competitors c where c.user_id = p_user and c.site = p_maker_site
+  on conflict (competitor_id, key) do nothing;
+end;
+$$;
+
+
+--
 -- Name: slice_transcript(jsonb, numeric, numeric); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -25021,6 +25361,82 @@ ALTER TABLE public.cmo_voice_events ALTER COLUMN seq ADD GENERATED ALWAYS AS IDE
 
 
 --
+-- Name: competitor_customers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.competitor_customers (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    competitor_id uuid NOT NULL,
+    key text NOT NULL,
+    name text NOT NULL,
+    site text,
+    how text NOT NULL,
+    evidence text NOT NULL,
+    evidence_url text NOT NULL,
+    signals jsonb DEFAULT '[]'::jsonb NOT NULL,
+    email text,
+    read_at timestamp with time zone,
+    last_error text,
+    missing_since timestamp with time zone,
+    gone_at timestamp with time zone,
+    hidden_at timestamp with time zone,
+    next_read_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT competitor_customers_email_check CHECK (((char_length(email) <= 254) AND (email = lower(email)) AND (email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'::text))),
+    CONSTRAINT competitor_customers_evidence_check CHECK (((char_length(evidence) >= 1) AND (char_length(evidence) <= 400))),
+    CONSTRAINT competitor_customers_evidence_url_check CHECK (((char_length(evidence_url) <= 1000) AND (evidence_url ~ '^https?://'::text))),
+    CONSTRAINT competitor_customers_how_check CHECK ((how = ANY (ARRAY['credit'::text, 'linked'::text, 'case_study'::text, 'logo'::text]))),
+    CONSTRAINT competitor_customers_key_check CHECK (((char_length(key) >= 1) AND (char_length(key) <= 260))),
+    CONSTRAINT competitor_customers_last_error_check CHECK ((char_length(last_error) <= 200)),
+    CONSTRAINT competitor_customers_name_check CHECK (((char_length(name) >= 1) AND (char_length(name) <= 200))),
+    CONSTRAINT competitor_customers_signals_check CHECK (((jsonb_typeof(signals) = 'array'::text) AND (octet_length((signals)::text) <= 2000))),
+    CONSTRAINT competitor_customers_site_check CHECK (((site ~ '^[a-z0-9.-]+$'::text) AND ((char_length(site) >= 3) AND (char_length(site) <= 253))))
+);
+
+
+--
+-- Name: competitor_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.competitor_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    competitor_id uuid NOT NULL,
+    kind text NOT NULL,
+    url text NOT NULL,
+    text text NOT NULL,
+    site text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT competitor_events_kind_check CHECK ((kind = ANY (ARRAY['price'::text, 'added'::text, 'removed'::text, 'rewritten'::text, 'new_customer'::text, 'credit_gone'::text]))),
+    CONSTRAINT competitor_events_site_check CHECK ((char_length(site) <= 253)),
+    CONSTRAINT competitor_events_text_check CHECK (((char_length(text) >= 1) AND (char_length(text) <= 600))),
+    CONSTRAINT competitor_events_url_check CHECK (((char_length(url) <= 1000) AND (url ~ '^https?://'::text)))
+);
+
+
+--
+-- Name: competitor_pages; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.competitor_pages (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    competitor_id uuid NOT NULL,
+    url text NOT NULL,
+    lines jsonb DEFAULT '[]'::jsonb NOT NULL,
+    first_read_at timestamp with time zone,
+    last_read_at timestamp with time zone,
+    last_error text,
+    next_read_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT competitor_pages_last_error_check CHECK ((char_length(last_error) <= 200)),
+    CONSTRAINT competitor_pages_lines_check CHECK (((jsonb_typeof(lines) = 'array'::text) AND (octet_length((lines)::text) <= 4000000))),
+    CONSTRAINT competitor_pages_url_check CHECK (((char_length(url) <= 1000) AND (url ~ '^https?://'::text)))
+);
+
+
+--
 -- Name: credit_ledger; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -25564,6 +25980,22 @@ CREATE TABLE public.outreach_messages (
 
 
 --
+-- Name: outreach_notes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.outreach_notes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    body text NOT NULL,
+    via text DEFAULT 'app'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT outreach_notes_body_check CHECK (((char_length(body) >= 1) AND (char_length(body) <= 1000))),
+    CONSTRAINT outreach_notes_via_check CHECK ((via = ANY (ARRAY['app'::text, 'claude'::text])))
+);
+
+
+--
 -- Name: outreach_people; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -25979,6 +26411,27 @@ ALTER TABLE public.signup_outcomes ALTER COLUMN id ADD GENERATED ALWAYS AS IDENT
     NO MINVALUE
     NO MAXVALUE
     CACHE 1
+);
+
+
+--
+-- Name: site_makers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.site_makers (
+    user_id uuid NOT NULL,
+    site text NOT NULL,
+    maker_site text,
+    maker_name text,
+    evidence text,
+    hidden boolean DEFAULT false NOT NULL,
+    next_read_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT site_makers_check CHECK (((maker_site IS NULL) = (maker_name IS NULL))),
+    CONSTRAINT site_makers_evidence_check CHECK ((char_length(evidence) <= 400)),
+    CONSTRAINT site_makers_maker_name_check CHECK (((char_length(maker_name) >= 1) AND (char_length(maker_name) <= 80))),
+    CONSTRAINT site_makers_maker_site_check CHECK (((maker_site ~ '^[a-z0-9.-]+$'::text) AND ((char_length(maker_site) >= 3) AND (char_length(maker_site) <= 253)))),
+    CONSTRAINT site_makers_site_check CHECK (((site ~ '^[a-z0-9.-]+$'::text) AND ((char_length(site) >= 3) AND (char_length(site) <= 253))))
 );
 
 
@@ -26591,6 +27044,46 @@ ALTER TABLE ONLY public.cmo_voice_events
 
 
 --
+-- Name: competitor_customers competitor_customers_competitor_id_key_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.competitor_customers
+    ADD CONSTRAINT competitor_customers_competitor_id_key_key UNIQUE (competitor_id, key);
+
+
+--
+-- Name: competitor_customers competitor_customers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.competitor_customers
+    ADD CONSTRAINT competitor_customers_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: competitor_events competitor_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.competitor_events
+    ADD CONSTRAINT competitor_events_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: competitor_pages competitor_pages_competitor_id_url_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.competitor_pages
+    ADD CONSTRAINT competitor_pages_competitor_id_url_key UNIQUE (competitor_id, url);
+
+
+--
+-- Name: competitor_pages competitor_pages_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.competitor_pages
+    ADD CONSTRAINT competitor_pages_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: competitors competitors_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -26999,6 +27492,14 @@ ALTER TABLE ONLY public.outreach_messages
 
 
 --
+-- Name: outreach_notes outreach_notes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_notes
+    ADD CONSTRAINT outreach_notes_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: outreach_people outreach_people_one_site; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -27220,6 +27721,14 @@ ALTER TABLE ONLY public.shorts
 
 ALTER TABLE ONLY public.signup_outcomes
     ADD CONSTRAINT signup_outcomes_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: site_makers site_makers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.site_makers
+    ADD CONSTRAINT site_makers_pkey PRIMARY KEY (user_id, site);
 
 
 --
@@ -27748,6 +28257,48 @@ CREATE INDEX cmo_voice_events_document_id_idx ON public.cmo_voice_events USING b
 --
 
 CREATE INDEX cmo_voice_events_user_idx ON public.cmo_voice_events USING btree (user_id, seq DESC);
+
+
+--
+-- Name: competitor_customers_due_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX competitor_customers_due_idx ON public.competitor_customers USING btree (next_read_at);
+
+
+--
+-- Name: competitor_customers_user_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX competitor_customers_user_idx ON public.competitor_customers USING btree (user_id);
+
+
+--
+-- Name: competitor_events_competitor_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX competitor_events_competitor_idx ON public.competitor_events USING btree (competitor_id);
+
+
+--
+-- Name: competitor_events_user_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX competitor_events_user_idx ON public.competitor_events USING btree (user_id, created_at DESC);
+
+
+--
+-- Name: competitor_pages_due_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX competitor_pages_due_idx ON public.competitor_pages USING btree (next_read_at);
+
+
+--
+-- Name: competitor_pages_user_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX competitor_pages_user_idx ON public.competitor_pages USING btree (user_id);
 
 
 --
@@ -28311,6 +28862,20 @@ CREATE INDEX outreach_messages_user_day ON public.outreach_messages USING btree 
 
 
 --
+-- Name: outreach_notes_person_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_notes_person_idx ON public.outreach_notes USING btree (person_id, created_at DESC);
+
+
+--
+-- Name: outreach_notes_user_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX outreach_notes_user_idx ON public.outreach_notes USING btree (user_id);
+
+
+--
 -- Name: outreach_people_checking_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -28532,6 +29097,13 @@ CREATE INDEX shorts_parent_clip_id_idx ON public.shorts USING btree (parent_clip
 --
 
 CREATE INDEX shorts_user_idx ON public.shorts USING btree (user_id, created_at);
+
+
+--
+-- Name: site_makers_maker_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX site_makers_maker_idx ON public.site_makers USING btree (user_id, maker_site) WHERE (maker_site IS NOT NULL);
 
 
 --
@@ -29558,6 +30130,54 @@ ALTER TABLE ONLY public.cmo_voice_events
 
 
 --
+-- Name: competitor_customers competitor_customers_competitor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.competitor_customers
+    ADD CONSTRAINT competitor_customers_competitor_id_fkey FOREIGN KEY (competitor_id) REFERENCES public.competitors(id) ON DELETE CASCADE;
+
+
+--
+-- Name: competitor_customers competitor_customers_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.competitor_customers
+    ADD CONSTRAINT competitor_customers_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: competitor_events competitor_events_competitor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.competitor_events
+    ADD CONSTRAINT competitor_events_competitor_id_fkey FOREIGN KEY (competitor_id) REFERENCES public.competitors(id) ON DELETE CASCADE;
+
+
+--
+-- Name: competitor_events competitor_events_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.competitor_events
+    ADD CONSTRAINT competitor_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: competitor_pages competitor_pages_competitor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.competitor_pages
+    ADD CONSTRAINT competitor_pages_competitor_id_fkey FOREIGN KEY (competitor_id) REFERENCES public.competitors(id) ON DELETE CASCADE;
+
+
+--
+-- Name: competitor_pages competitor_pages_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.competitor_pages
+    ADD CONSTRAINT competitor_pages_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: competitors competitors_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -30046,6 +30666,22 @@ ALTER TABLE ONLY public.outreach_messages
 
 
 --
+-- Name: outreach_notes outreach_notes_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_notes
+    ADD CONSTRAINT outreach_notes_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.outreach_people(id) ON DELETE CASCADE;
+
+
+--
+-- Name: outreach_notes outreach_notes_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.outreach_notes
+    ADD CONSTRAINT outreach_notes_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: outreach_people outreach_people_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -30307,6 +30943,14 @@ ALTER TABLE ONLY public.shorts
 
 ALTER TABLE ONLY public.shorts
     ADD CONSTRAINT shorts_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: site_makers site_makers_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.site_makers
+    ADD CONSTRAINT site_makers_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 
 --
@@ -30719,6 +31363,24 @@ ALTER TABLE public.cmo_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cmo_voice_events ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: competitor_customers; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.competitor_customers ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: competitor_events; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.competitor_events ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: competitor_pages; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.competitor_pages ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: competitors; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -30987,6 +31649,12 @@ ALTER TABLE public.outreach_mailboxes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.outreach_messages ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: outreach_notes; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.outreach_notes ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: outreach_people; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -31119,6 +31787,27 @@ CREATE POLICY "read own card budget" ON public.card_budget FOR SELECT TO authent
 
 
 --
+-- Name: competitor_customers read own competitor customers; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY "read own competitor customers" ON public.competitor_customers FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.outreach_open() AS outreach_open)));
+
+
+--
+-- Name: competitor_events read own competitor events; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY "read own competitor events" ON public.competitor_events FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.outreach_open() AS outreach_open)));
+
+
+--
+-- Name: competitor_pages read own competitor pages; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY "read own competitor pages" ON public.competitor_pages FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.outreach_open() AS outreach_open)));
+
+
+--
 -- Name: competitors read own competitors; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -31245,6 +31934,13 @@ CREATE POLICY "read own outreach messages" ON public.outreach_messages FOR SELEC
 
 
 --
+-- Name: outreach_notes read own outreach notes; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY "read own outreach notes" ON public.outreach_notes FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.outreach_open() AS outreach_open)));
+
+
+--
 -- Name: outreach_people read own outreach people; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -31312,6 +32008,13 @@ CREATE POLICY "read own short batches" ON public.short_batches FOR SELECT TO aut
 --
 
 CREATE POLICY "read own shorts" ON public.shorts FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
+
+
+--
+-- Name: site_makers read own site makers; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY "read own site makers" ON public.site_makers FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) AND ( SELECT public.outreach_open() AS outreach_open)));
 
 
 --
@@ -31405,6 +32108,12 @@ ALTER TABLE public.shorts ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.signup_outcomes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: site_makers; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.site_makers ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: social_accounts; Type: ROW SECURITY; Schema: public; Owner: -
